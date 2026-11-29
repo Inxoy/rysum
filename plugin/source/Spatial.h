@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Common.h"
+#include <vector>
 
 namespace rysum
 {
@@ -548,6 +549,38 @@ inline void generateLayout(const LayoutSettings &s, int stopIndex, std::array<Po
     for (int i = 0; i < kNumKeys; ++i)
         rank[(size_t)byPitch[(size_t)i]] = (float)i / (float)(kNumKeys - 1);
 
+    // "Gehaeuse": each side (C and C#) on its own, its pipes one after another by pitch, as far apart as
+    // they are wide plus a gap - the wide bass pipes get room, the treble closes up, as in a case's front.
+    // (Not the rank among all keys: the short octave lacks C# D# F# G#, which squeezed one side of the
+    // bass and opened gaps on the other.) caseU: 0 = the middle, 1 = the outside.
+    std::array<float, kNumKeys> caseU{};
+    if ((Layout)s.type == Layout::Case)
+        for (int side = 0; side < 2; ++side)
+        {
+            std::vector<int> keys;
+            for (int i = 0; i < kNumKeys; ++i)
+            {
+                const int k = byPitch[(size_t)i];
+                if ((kPhysKeys[(size_t)k] % 2 == 0) == (side == 0))
+                    keys.push_back(k);
+            }
+            std::vector<float> d(keys.size());
+            float meanD = 0.0f;
+            for (size_t i = 0; i < keys.size(); ++i)
+            {
+                float len = 0.0f, rad = 0.0f;
+                pipeSizeOf(stopIndex, keys[i], len, rad);
+                d[i] = 2.0f * rad;
+                meanD += d[i] / (float)keys.size();
+            }
+            std::vector<float> at(keys.size(), 0.0f);
+            for (size_t i = 1; i < keys.size(); ++i)
+                at[i] = at[i - 1] + 0.5f * (d[i - 1] + d[i]) + meanD;
+            const float total = at.empty() ? 1.0f : juce::jmax(1.0e-6f, at.back());
+            for (size_t i = 0; i < keys.size(); ++i)
+                caseU[(size_t)keys[i]] = at[i] / total;
+        }
+
     for (int k = 0; k < kNumKeys; ++k)
     {
         const float r = rank[(size_t)k];
@@ -559,8 +592,9 @@ inline void generateLayout(const LayoutSettings &s, int stopIndex, std::array<Po
             // C side / C# side as in an organ case: alternate semitones left/right,
             // bass in the middle, treble towards the outside
             const bool cSide = (kPhysKeys[(size_t)k] % 2) == 0;
-            p.az = s.center + (cSide ? 1.0f : -1.0f) * half * (0.06f + 0.94f * r);
-            p.el = s.elevation + s.spread * (0.5f - r) * 0.5f;
+            const float u = caseU[(size_t)k];
+            p.az = s.center + (cSide ? 1.0f : -1.0f) * half * (0.06f + 0.94f * u);
+            p.el = s.elevation + s.spread * (0.5f - u) * 0.5f;
             break;
         }
         case Layout::Pitch:

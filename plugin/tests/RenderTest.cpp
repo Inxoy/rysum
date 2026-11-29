@@ -6138,6 +6138,41 @@ int main(int argc, char **argv)
                     ok = ok && std::isfinite(q.az) && std::abs(q.el) <= 85.0f;
                 check(ok, "Tonnetz: a layout on the sphere");
             }
+            // "Gehaeuse": each side evenly by its pipes' widths - no squeezed bass where the short octave
+            // lacks notes, the two sides alike in the middle, the treble closer than the bass
+            {
+                std::array<Pos, kNumKeys> pos{};
+                LayoutSettings ls;
+                ls.type = (int)Layout::Case;
+                ls.width = 120.0f;
+                generateLayout(ls, 0, pos);
+                bool even = true;
+                std::array<float, 2> first{}, last{};
+                float worstJump = 0.0f;
+                for (int side = 0; side < 2; ++side)
+                {
+                    std::vector<float> az;
+                    for (int k : keysByPitch())
+                        if ((kPhysKeys[(size_t)k] % 2 == 0) == (side == 0))
+                            az.push_back(std::abs(pos[(size_t)k].az));
+                    std::vector<float> step;
+                    for (size_t i = 1; i < az.size(); ++i)
+                        step.push_back(az[i] - az[i - 1]);
+                    for (size_t i = 0; i < step.size(); ++i)
+                    {
+                        even = even && step[i] > 0.0f;
+                        if (i > 0)
+                            worstJump = juce::jmax(worstJump, step[i] / juce::jmax(1.0e-6f, step[i - 1]));
+                    }
+                    first[(size_t)side] = step.front();
+                    last[(size_t)side] = step.back();
+                }
+                std::cout << "Gehaeuse: first steps " << first[0] << " / " << first[1] << " deg, last " << last[0] << " / "
+                          << last[1] << " deg, the largest jump between neighbouring steps x" << worstJump << std::endl;
+                check(even && worstJump < 1.15f && std::abs(first[0] / first[1] - 1.0f) < 0.15f && last[0] < first[0] &&
+                          last[1] < first[1],
+                      "Gehaeuse: both sides evenly spaced by the pipes' widths, alike in the middle, closer in the treble");
+            }
             // difference tones: a held fifth c'-g' sounds c (an octave below c') between / below
             // the pipes
             {
