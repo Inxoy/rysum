@@ -829,7 +829,8 @@ bool WalkView::shownWhileListening (juce::Component* c) const
     // walking and looking always; the hands the player allows
     if (c == &back) return ! alwaysSpectator;
     if (c == &immerse || c == &home || c == &actJump || c == &controlsButton || c == &actLight || c == &actPano || c == &actLook) return true;
-    if (c == &actShock || c == &actClap) return handsMay (1);
+    if (c == &actClap) return true;
+    if (c == &actShock) return handsMay (1);
     if (c == &actGrab || c == &actHome) return handsMay (2);
     return false;
 }
@@ -876,7 +877,7 @@ bool WalkView::keyPressed (const juce::KeyPress& k)
         // the hands, as far as the player allows
         const bool hard = juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown();
         if (c == 'e' && handsMay (1)) { shock (hard ? 1.7f : 1.0f); return true; }
-        if (c == 'c' && handsMay (1)) { clap(); return true; }
+        if (c == 'c') { clap(); return true; }      // (clapping always: everyone hears it)
         if (c == 'r' && ! ctrlKey && handsMay (2)) { callHome(); return true; }
         if (c == 't' && ! ctrlKey && handsMay (2)) { whirl (hard ? 1.7f : 1.0f); return true; }
         // (the other keys are taken, so none of them plays the computer keyboard's notes)
@@ -1325,6 +1326,8 @@ void WalkView::clap()
     const double now = juce::Time::getMillisecondCounterHiRes();
     if (now - lastClap < 160.0) return;
     lastClap = now;
+    // (a listener: heard here at once, and at the player, which passes it on to everyone else - from where one stands)
+    if (proc.engine.actRedirect) proc.engine.localAct (OrganEngine::Act::Clap);
     proc.engine.playerAct (OrganEngine::Act::Clap);
 }
 
@@ -2036,10 +2039,11 @@ void WalkView::addPipe (V3 bottom, float len, float rad, float faceAngle, float 
     }
 }
 
-void WalkView::addFigure (V3 feet, float height, float yawDeg)
+void WalkView::addFigure (V3 feet, float height, float yawDeg, bool player)
 {
     // someone else in the Saal (Konzert): a plain turned figure - a body narrowing to the feet, a head,
-    // a dark band where the eyes are, so one sees where it looks
+    // a dark band where the eyes are, so one sees where it looks. The player is of pipe metal, in a robe
+    // that widens to the floor, with a ring over its head like the rim of a pipe - one sees at once who plays
     const float ya = juce::degreesToRadians (yawDeg);
     const V3 fwd { -std::sin (ya), std::cos (ya), 0.0f };
     const int segs = 12;
@@ -2056,17 +2060,40 @@ void WalkView::addFigure (V3 feet, float height, float yawDeg)
         }
     };
     Raster::Vert body[4][segs + 1];
-    ringAt (feet.z, 0.12f, 0.0f, body[0], -0.1f);
-    ringAt (feet.z + 0.45f * height, 0.17f, 0.4f, body[1], 0.0f);
+    ringAt (feet.z, player ? 0.30f : 0.12f, 0.0f, body[0], player ? 0.35f : -0.1f);
+    ringAt (feet.z + 0.45f * height, player ? 0.21f : 0.17f, 0.4f, body[1], player ? 0.2f : 0.0f);
     ringAt (zs, 0.22f, 0.8f, body[2], 0.25f);
     ringAt (zs + 0.06f, 0.07f, 0.85f, body[3], 0.9f);      // the shoulders close in towards the neck
-    const float tone = 0.55f, em = 0.08f;
+    const int bodySlot = player ? kSlotMetal : kSlotWood;
+    const float tone = player ? 0.85f : 0.55f, em = player ? 0.16f : 0.08f;
     for (int r = 0; r < 3; ++r)
         for (int i = 0; i < segs; ++i)
         {
-            rast.triangle (body[r][i], body[r][i + 1], body[r + 1][i + 1], kSlotWood, tone, em);
-            rast.triangle (body[r][i], body[r + 1][i + 1], body[r + 1][i], kSlotWood, tone, em);
+            rast.triangle (body[r][i], body[r][i + 1], body[r + 1][i + 1], bodySlot, tone, em);
+            rast.triangle (body[r][i], body[r + 1][i + 1], body[r + 1][i], bodySlot, tone, em);
         }
+    if (player)
+    {
+        // the ring over the head: a flat band, seen from below and above
+        Raster::Vert in[segs + 1], out[segs + 1];
+        const float zr = feet.z + height + 0.10f;
+        for (int i = 0; i <= segs; ++i)
+        {
+            const float a = juce::MathConstants<float>::twoPi * (float) i / (float) segs;
+            const float ca = std::cos (a), sa = std::sin (a);
+            in[i].p = { feet.x + 0.10f * ca, feet.y + 0.10f * sa, zr };
+            out[i].p = { feet.x + 0.17f * ca, feet.y + 0.17f * sa, zr + 0.015f };
+            in[i].n = out[i].n = { 0.0f, 0.0f, 1.0f };
+            in[i].u = out[i].u = (float) i / (float) segs; in[i].v = 0.0f; out[i].v = 1.0f;
+        }
+        for (int i = 0; i < segs; ++i)
+        {
+            rast.triangle (in[i], out[i], out[i + 1], kSlotMetal, 1.0f, 0.5f);
+            rast.triangle (in[i], out[i + 1], in[i + 1], kSlotMetal, 1.0f, 0.5f);
+            rast.triangle (in[i], out[i + 1], out[i], kSlotMetal, 1.0f, 0.5f);      // (and from below)
+            rast.triangle (in[i], in[i + 1], out[i + 1], kSlotMetal, 1.0f, 0.5f);
+        }
+    }
     // the head: a sphere of a few rings
     const int lat = 6;
     Raster::Vert head[lat + 1][segs + 1];
@@ -2089,7 +2116,7 @@ void WalkView::addFigure (V3 feet, float height, float yawDeg)
             // (the band of the eyes: the faces of the middle ring turned the way it looks)
             const float a = juce::MathConstants<float>::twoPi * ((float) i + 0.5f) / (float) segs;
             const bool eyes = (j == 2 || j == 3) && std::cos (a) * fwd.x + std::sin (a) * fwd.y > 0.55f;
-            const int slot = eyes ? kSlotDark : kSlotWood;
+            const int slot = eyes ? kSlotDark : bodySlot;
             rast.triangle (head[j][i], head[j][i + 1], head[j + 1][i + 1], slot, tone, eyes ? 0.0f : em);
             rast.triangle (head[j][i], head[j + 1][i + 1], head[j + 1][i], slot, tone, eyes ? 0.0f : em);
         }
@@ -2758,7 +2785,7 @@ void WalkView::buildScene (float phys)
             const bool level = surf < kSurfWall0;
             if (own < 0) return level ? floorMaterial (r.absFloor, r.highDamp, r.scatter, surf == kSurfCeiling) : wm;
             const auto& sm = surfMaterial (own);
-            Material m = wallMaterial (sm.aw, sm.hi, r.scatter);
+            Material m = wallMaterial (sm.aw, sm.hi, r.scatter, true);
             m.tone = juce::jlimit (0.12f, 1.0f, m.tone * (1.0f - 0.5f * (sa.low[(size_t) surf] - sm.aw)));
             if (level)
             {
@@ -2773,6 +2800,16 @@ void WalkView::buildScene (float phys)
         rast.setMaterial (kSlotFloor, look (kSurfFloor));
         rast.setMaterial (kSlotCeiling, look (kSurfCeiling));
         for (int i = 0; i < kMaxPlanVerts; ++i) rast.setMaterial (kSlotWall0 + i, look (kSurfWall0 + i));
+        // (what the walls are, as one sees them: one material, or several)
+        wallsMixed = false;
+        wallLook = wm.kind;
+        const int nWalls = juce::jlimit (1, kMaxPlanVerts, r.plan.n >= 3 ? r.plan.n : 4);
+        for (int i = 0; i < nWalls; ++i)
+        {
+            const auto k = look (kSurfWall0 + i).kind;
+            if (i == 0) wallLook = k;
+            else if (k != wallLook) wallsMixed = true;
+        }
     }
     rast.setMaterial (kSlotModel, wm);
     if (testStep >= 1 && testStep <= 9)
@@ -2818,7 +2855,6 @@ void WalkView::buildScene (float phys)
                 mats[(size_t) sl].gone = 0.35f;
         rast.setMaterials (mats);
     }
-    wallLook = wm.kind;
 
     scene.mesh = proc.getWalkMesh();
     scene.homeP = homeP;
@@ -2891,7 +2927,7 @@ void WalkView::buildScene (float phys)
             for (int m = 0; m < kNumSurfMaterials; ++m)
             {
                 const auto& sm = surfMaterial (m);
-                rast.setMaterial (kSlotPaint0 + m, wallMaterial (sm.aw, sm.hi, r.scatter));
+                rast.setMaterial (kSlotPaint0 + m, wallMaterial (sm.aw, sm.hi, r.scatter, true));
             }
             addPaint (r);
         }
@@ -2970,7 +3006,7 @@ void WalkView::buildScene (float phys)
             next[f.id] = s;
             const V3 feet { homeP.x + s[0], homeP.y + s[1], juce::jmax (0.0f, s[2]) };
             const float h = juce::jlimit (1.2f, 2.0f, homeP.z + 0.12f);
-            addFigure (feet, h, s[3]);
+            addFigure (feet, h, s[3], f.id == 0);
             scene.figureLabels.push_back ({ { feet.x, feet.y, feet.z + h + 0.18f }, f.name });
         }
         figSmooth = std::move (next);
@@ -3313,23 +3349,16 @@ void WalkView::drawOver (juce::Graphics& g)
     g.setColour (col::mute);
     const auto info = rysum::tr("Begehen \xc2\xb7 ") + (mesh != nullptr ? mesh->name : U ("Saal ") + juce::String (r.W(), 1) + U (" \xc3\x97 ") + juce::String (r.L(), 1) + U (" \xc3\x97 ") + juce::String (r.H(), 1) + " m")
                     + rysum::tr("   \xc2\xb7   Platz ") + juce::String (eye.x, 1) + " / " + juce::String (eye.y, 1) + rysum::tr(" m   Blick ") + juce::String (juce::roundToInt (-yaw)) + U ("\xc2\xb0")
-                    + rysum::tr("   \xc2\xb7   W\xc3\xa4nde: ") + rysum::tr (materialName (wallLook))
+                    + rysum::tr("   \xc2\xb7   W\xc3\xa4nde: ") + (wallsMixed ? rysum::tr ("verschieden") : rysum::tr (materialName (wallLook)))
                     + (proc.engine.hiddenNow.load() > 0 ? U ("   \xc2\xb7   ") + juce::String (proc.engine.hiddenNow.load()) + rysum::tr(" Pfeifen um die Ecke geh\xc3\xb6rt") : juce::String())
                     + (aimSurf >= 0 && ! isSpectator() ? U ("   \xc2\xb7   ") + rysum::trText (surfaceName (r, aimSurf)) + rysum::tr("  [M: Material]") : juce::String());
     g.drawText (info + (proc.timeBackNow.load() > 0.05f ? rysum::tr("   \xc2\xb7   du h\xc3\xb6rst, was vor ") + juce::String (proc.timeBackNow.load(), 1) + rysum::tr(" s erklang") : juce::String())
                      + (proc.engine.breakCount.load() > 0 ? U ("   \xc2\xb7   ") + juce::String ((int) proc.engine.breakCount.load()) + rysum::tr(" Pfeifen gebrochen") : juce::String()),
                 area.reduced (18, 0).withTrimmedTop (84).removeFromTop (16), juce::Justification::centredLeft);
     g.setColour (col::faint);
-    if (isSpectator())
-        g.drawText (rysum::tr("W A S D gehen  \xc2\xb7  Leertaste springen  \xc2\xb7  Maus ziehen: schauen  \xc2\xb7  \xe2\x86\x90 \xe2\x86\x92 drehen  \xc2\xb7  Shift schneller  \xc2\xb7  Rad: Blickwinkel  \xc2\xb7  "
-                       "I immersiv  \xc2\xb7  L Licht  \xc2\xb7  H Ohren hierlassen")
-                       + (handsMay (2) ? rysum::tr("  \xc2\xb7  E Druckwelle  \xc2\xb7  C klatschen  \xc2\xb7  Klick: anklopfen  \xc2\xb7  Q tragen und werfen  \xc2\xb7  R zur\xc3\xbc" "ckrufen  \xc2\xb7  T Wirbel")
-                          : handsMay (1) ? rysum::tr("  \xc2\xb7  E Druckwelle  \xc2\xb7  C klatschen  \xc2\xb7  Klick: anklopfen")
-                                         : rysum::tr("   \xe2\x80\x94   du h\xc3\xb6rst zu: gespielt wird beim Spieler")),
-                    area.reduced (18, 0).removeFromBottom (24), juce::Justification::centredLeft);
-    else
-        g.drawText (rysum::tr("W A S D gehen  \xc2\xb7  Leertaste springen  \xc2\xb7  Maus ziehen: schauen  \xc2\xb7  \xe2\x86\x90 \xe2\x86\x92 drehen  \xc2\xb7  Shift schneller  \xc2\xb7  M: Material der Fl\xc3\xa4" "che  \xc2\xb7  Rad: Blickwinkel  \xc2\xb7  Tab: alle Tasten  \xc2\xb7  Esc zur\xc3\xbc" "ck"
-                      "   \xe2\x80\x94   gespielt wird hier \xc3\xbc" "ber MIDI oder \xe2\x80\x9eHalten\xe2\x80\x9c"),
+    // (the keys are in the overview, Tab; here only what is going on)
+    if (isSpectator() && ! handsMay (1))
+        g.drawText (rysum::tr("du h\xc3\xb6rst zu: gespielt wird beim Spieler"),
                     area.reduced (18, 0).removeFromBottom (24), juce::Justification::centredLeft);
     g.drawText (rysum::tr("Tab: alle Tasten  \xc2\xb7  G: Bild ") + (gpuOn() ? rysum::tr("Grafikkarte") : (gpuWanted() && gpuNote.isNotEmpty() ? rysum::tr("Prozessor (") + gpuNote + ")" : rysum::tr("Prozessor"))), handsArea.withTrimmedLeft (8), juce::Justification::centredLeft);
     {
@@ -3339,7 +3368,7 @@ void WalkView::drawOver (juce::Graphics& g)
         if (params.live.playerMode > 0 && ! anyBodies && juce::Time::getMillisecondCounterHiRes() >= statusUntil)
         {
             g.setColour (col::rubric.brighter (0.2f));
-            g.drawText (rysum::tr("Die Pfeifen reagieren auf dich, wenn die Bewegung eines Registers (Raum-Seite) im Saal stattfindet: Schweben, Flug, Fall, Schwarm oder Str\xc3\xb6mung."),
+            g.drawText (rysum::tr("Die Pfeifen reagieren auf dich, wenn die Bewegung eines Registers (Raum-Seite) im Saal stattfindet: Schweben, Flug, Fall, Schwerkraft, Schwarm oder Str\xc3\xb6mung."),
                         area.reduced (18, 0).withTrimmedTop (102).removeFromTop (16), juce::Justification::centredLeft);
         }
     }

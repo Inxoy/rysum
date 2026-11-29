@@ -168,7 +168,7 @@ juce::String makeTestObj()
 // ---------------------------------------------------------------------------
 // materials from the acoustics
 // ---------------------------------------------------------------------------
-Material wallMaterial (float aw, float hi, float scatter)
+Material wallMaterial (float aw, float hi, float scatter, bool chosen)
 {
     // the Saal page's materials (absorption walls, high damping): the nearest one decides the pattern
     struct P { Material::Kind k; float aw, hi, mul, gloss; };
@@ -179,6 +179,7 @@ Material wallMaterial (float aw, float hi, float scatter)
     float bd = 1.0e9f;
     for (const auto& p : presets)
     {
+        if (! chosen && (p.k == Material::glass || p.k == Material::mirror)) continue;
         const float da = (aw - p.aw) / 0.05f, dh = (hi - p.hi) / 0.12f;
         const float d = da * da + dh * dh;
         if (d < bd) { bd = d; best = &p; }

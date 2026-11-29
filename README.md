@@ -645,7 +645,15 @@ renders the organ itself, from wherever they stand and walk in the 3D Saal, with
   bowed pipes and the lengths of *Wachsen & Brechen* are heard at the listener as well, from the
   listener's own place.
 - Everyone in the Saal is a figure the others see: the player and every listener, with their names
-  over their heads (red dots on the map). A listener sets their name in the listener app.
+  over their heads (red dots on the map). A listener sets their name in the listener app. The
+  player is of pipe metal, in a robe that widens to the floor, with a ring over the head.
+- **Claps**: everyone may clap (C), whatever the hands may do, and everyone hears every clap from
+  where the clapper stands; the clapper hears their own at once.
+- **The pipes react to chosen listeners**: in the Konzert window the player lights the names of the
+  listeners the pipes should react to as to the player itself – drawn to them, fleeing them,
+  circling them or carried along, as *Spieler bewegt Pfeifen*, *Kraft* and *Reichweite* say.
+- **The input where the player stands**: *Eingang · Ort: beim Spieler* puts the audio input at the
+  player's place in the 3D Saal; every listener hears it from the player's figure as it walks.
 - The player's audio input (*Eingang*) travels too: while it is on, the input goes out as plain
   16-bit audio (about 1.5 Mbit/s per listener) on the player's clock, and every listener places and
   processes it themselves, in time with the notes. Lucier works at the listener on that input.

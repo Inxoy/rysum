@@ -1352,9 +1352,12 @@ every mode.
 \end{description}
 The bodies are integrated in fixed steps of $1/480$\,s, with the remainder carried over, and the steps are counted in
 whole samples, so that the same paths and the same impacts arise at every buffer size. A pipe keeps a margin of
-\SI{0.25}{m} from the walls. The size of a pipe follows its pitch: with the footage $f$ of the stop in feet and the key
-index $k$ (0 is the lowest key, C) its length is $\ell = 2.44\,\mathrm{m}\cdot f/8\cdot
-2^{-k/12}$, halved for the Gedackt, and its radius $0.035\,\ell$ ($0.07\,\ell$ stopped).
+\SI{0.25}{m} from the walls. The size of a pipe follows the pitch it sounds: with the footage $f$ of the stop in feet and the
+meantone frequency $f_\text{mt}(n)$ of the key's note $n$ (the short octave's keys sound C\,F\,D\,G\,E\,A\,B$\flat$\,B, so
+the key index is not a semitone count) its length is $\ell = 2.44\,\mathrm{m}\cdot f/8\cdot f_\text{mt}(\mathrm{C})/f_\text{mt}(n)$,
+halved for the Gedackt; its radius halves every 17 semitones (the organ builders' normal scale),
+$r = r_8\,(f/8)^{12/17}\,2^{-s/17}$ with $s$ the semitones above C and $r_8 = 7.8$\,cm (8.5\,cm stopped). Until
+November 2026 the key index was taken for semitones, which drew every pipe from c upwards up to a third too long.
 
 \paragraph{Aufprall (impacts).} Where a pipe hits a wall, the floor or the ceiling it knocks. The switch is
 \ui{Aufprall} on the \ui{Effekte} page, tab \ui{Lebendige Orgel} (\S\ref{sec:live}), with \ui{Lautstärke} (off by

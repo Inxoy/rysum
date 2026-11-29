@@ -1,4 +1,5 @@
 #pragma once
+#include <set>
 
 #include "Common.h"
 #include "Modulation.h"
@@ -137,6 +138,13 @@ public:
         double seenMs = 0.0;
     };
     std::vector<Figure> figures() const;
+    /** the player: the pipes react to this listener as to the player itself (its force on the Saal page) -
+        drawn to it, fleeing it, circling it (message thread; for as long as it stays) */
+    void setPulls(int id, bool on);
+    bool pulls(int id) const
+    {
+        return pullIds.count(id) > 0;
+    }
 
     /** the player: what the listeners' hands may do in the Saal - 0 nothing, 1 knock, push (the
         shockwave) and clap, 2 also carry, throw, call the pipes home, whirl and sound pipes */
@@ -318,7 +326,7 @@ private:
     double lastFiguresMs = 0.0, lastPoseMs = 0.0; // network thread
     mutable juce::CriticalSection figLock;
     std::vector<Figure> figs; // what figures() gives
-    int myId = -1;             // the listener: its own id (from the player)
+    std::atomic<int> myId{-1}; // the listener: its own id (from the player; the audio thread reads it)
     juce::String myName{"Gast"};
     juce::MemoryBlock figuresFrame(const std::vector<Figure> &all);
     // the listeners' hands
@@ -336,6 +344,8 @@ private:
     double lastHandMs = 0.0;
     static constexpr int kHoverRequest = 200;
     void applyGuestActs(); // the player, message thread
+    void publishPeople();  // message thread: where the others are, for the engine (people, the player's figure)
+    std::set<int> pullIds; // the player, message thread: the listeners the pipes react to (as to the player)
     void releaseGuestHand(int clientId); // the player, network thread
     void readClientFrame(Client &c, char type, juce::MemoryInputStream &in); // the player, network thread
     // the message thread makes join packages and parameter / state changes

@@ -7,7 +7,8 @@ namespace rysum
 {
 namespace
 {
-constexpr int kProtocol = 3; // 2: the pipes as bodies, the sounds of the hands; 3: the password, the voice
+constexpr int kProtocol = 4; // 2: the pipes as bodies, the sounds of the hands; 3: the password, the voice;
+                              // 4: claps from everyone, heard from where they were
 constexpr int kMaxListeners = 32;
 constexpr int kMaxStateBytes = 16 * 1024 * 1024;
 constexpr int kMaxFrameBytes = 4096;
@@ -466,6 +467,9 @@ void ConcertLink::stop()
     talking = false;
     clients.clear();
     numListeners = 0;
+    pullIds.clear();
+    proc.engine.numPeople = 0;
+    proc.engine.playerFigOn = false;
     {
         const juce::ScopedLock sl(figLock);
         figs.clear();
@@ -709,7 +713,7 @@ void ConcertLink::captureClocks(double blockEndTime, const double *motion, const
         Ev e;
         e.type = 'K';
         e.t = blockEndTime;
-        e.index = r.stop * 64 + r.key;
+        e.index = r.kind == 1 ? r.key : r.stop * 64 + r.key; // (a clap: who clapped, 0 = the player)
         e.b[0] = (uint8_t)r.kind;
         e.b[1] = (uint8_t)juce::jlimit(0, 255, r.room);
         e.b[2] = (uint8_t)((r.floor ? 1 : 0) | (r.struck ? 2 : 0));
@@ -1239,6 +1243,21 @@ void ConcertLink::applyGuestActs()
                     prm->setValueNotifyingHost(prm->convertTo0to1((float)(int)Motion::Hover));
             continue;
         }
+        if (act == Act::Clap)
+        {
+            // a clap: whatever the hands may, everyone hears it - from where that listener stands
+            Vec3f at{en.homeX[0].load(), en.homeY[0].load(), en.homeZ[0].load()};
+            bool found = false;
+            for (auto &f : where)
+                if (f.id == a.client)
+                {
+                    at = {at.x + f.x, at.y + f.y, at.z + f.z};
+                    found = true;
+                }
+            if (found)
+                en.playerAct(Act::ClapAt, -1, a.client, at, a.amount);
+            continue;
+        }
         const bool knock = act == Act::Shock || act == Act::Clap || act == Act::Strike;
         const bool carry = act == Act::Throw || act == Act::Home || act == Act::Whirl || act == Act::BowOn;
         if (act == Act::BowOff)
@@ -1260,6 +1279,63 @@ void ConcertLink::applyGuestActs()
         }
         en.playerAct(act, a.stop, a.key, a.v, a.amount);
     }
+}
+
+void ConcertLink::setPulls(int id, bool on)
+{
+    if (on)
+        pullIds.insert(id);
+    else
+        pullIds.erase(id);
+    publishPeople();
+}
+
+void ConcertLink::publishPeople()
+{
+    // the others in the Saal, for the engine (it may not wait for figLock): the player - the listeners it chose
+    // move the pipes as it does; a listener - where the player stands (its input can sound there)
+    auto &en = proc.engine;
+    std::vector<Figure> where;
+    {
+        const juce::ScopedLock sl(figLock);
+        where = figs;
+    }
+    const bool listener = roleNow.load() == Role::listener;
+    const Vec3f home{en.homeX[0].load(), en.homeY[0].load(), en.homeZ[0].load()};
+    int n = 0;
+    bool playerSeen = false;
+    std::set<int> present;
+    for (const auto &f : where)
+    {
+        if (!std::isfinite(f.x + f.y + f.z))
+            continue;
+        const Vec3f at{home.x + f.x, home.y + f.y, home.z + f.z};
+        if (f.id == 0)
+        {
+            if (listener)
+            {
+                en.playerFigX = at.x;
+                en.playerFigY = at.y;
+                en.playerFigZ = at.z;
+                playerSeen = true;
+            }
+            continue;
+        }
+        present.insert(f.id);
+        if (n >= OrganEngine::kMaxPeople)
+            continue;
+        auto &person = en.people[(size_t)n++];
+        person.x = at.x;
+        person.y = at.y;
+        person.z = at.z;
+        person.pulls = !listener && pullIds.count(f.id) > 0;
+    }
+    en.numPeople = n;
+    en.playerFigOn = playerSeen;
+    // (who left is no longer chosen: a newcomer with the same id starts free)
+    if (!listener)
+        for (auto it = pullIds.begin(); it != pullIds.end();)
+            it = present.count(*it) > 0 ? std::next(it) : pullIds.erase(it);
 }
 
 void ConcertLink::requestHover(int stop)
@@ -1757,6 +1833,17 @@ void ConcertLink::playInto(juce::MidiBuffer &midi, double blockTime, int numSamp
             r.struck = (e.b[2] & 2) != 0;
             r.stop = e.index / 64;
             r.key = e.index % 64;
+            if (r.kind == 1)
+            {
+                // a clap: who clapped - this listener heard its own at once
+                r.stop = -1;
+                r.key = e.index;
+                if (e.index == myId.load())
+                {
+                    fifo.finishedRead(1);
+                    continue;
+                }
+            }
             r.x = (float)e.clocks[0];
             r.y = (float)e.clocks[1];
             r.z = (float)e.clocks[2];
@@ -2199,6 +2286,7 @@ void ConcertLink::timerCallback()
             joinPackages.push_back(std::move(pk));
         }
         applyGuestActs();
+        publishPeople();
         scanParameters();
         const int n = numListeners.load();
         if (relayMode.load() && !relayUp.load())
@@ -2212,6 +2300,7 @@ void ConcertLink::timerCallback()
     }
     if (r != Role::listener)
         return;
+    publishPeople();
     // a state whose time has come (or the first one: at once)
     const int want = barrierWanted.load();
     if (want > barrierDone.load())

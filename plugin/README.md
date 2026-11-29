@@ -268,6 +268,8 @@ outside the circle = below the horizon). Select a stop on the right, then
   - *Fall*: gravity. The pipes fall, bounce on the floor with their whole length (a long one
     stands tall), slide to a halt and are thrown up again after a moment (*Geschwindigkeit* = how
     hard). *Tiefe* = how bouncy.
+  - *Schwerkraft*: only gravity. The pipes fall, bounce (*Tiefe* = how bouncy), slide to a halt
+    and stay down – nothing throws them up again. Pushed, thrown or blown they fly and fall again.
   - *Schwarm*: the pipes of the stop flock – together, in one direction, never too close.
     *Tiefe* = how much each one wants its own way.
   - *Strömung*: a slow current through the room carries them. *Tiefe* = turbulence.
@@ -793,8 +795,8 @@ it; they are saved with the project.
 *The player and the pipes* (*Pfeifen: …* in the 3D view, or *Spieler bewegt die Pfeifen* on
 Effekte · Lebendige Orgel): the listener pulls the pipes like a mass (*zieht an*), pushes them
 away (*stößt ab*), lets them circle (*Umlaufbahn*) or drags them along (*Sog*), with *Kraft* and
-*Reichweite*. It acts on stops whose motion takes place in the Saal (Flug, Fall, Schwarm,
-Strömung) – and on the new motion *Schweben*, where the pipes rest at their place until the
+*Reichweite*. It acts on stops whose motion takes place in the Saal (Flug, Fall, Schwerkraft,
+Schwarm, Strömung) – and on the new motion *Schweben*, where the pipes rest at their place until the
 player moves them (*Tiefe* = how free they are, *Geschwindigkeit* = an unrest of their own).
 **G** lets the graphics card or the processor draw the picture (see chapter 6; the card is the default).
 **L** (or *L Licht aus* in the row at the bottom) turns the light off: the room goes dark – with nothing sounding it can
@@ -959,7 +961,8 @@ they knock on the walls. **Q** (held) – takes the pipe under the cross (it get
 pipe is within 9 m), carries it ahead of you, and throws it when you let go – with the speed
 of your hand and your walk; a hovering pipe stays where it comes to rest. **F** (held) – holds
 everything that moves still. **R** – calls every pipe back to its place in the organ.
-**C** – a hand clap where you stand, to hear the room from there. A **click** on a pipe knocks
+**C** – a hand clap where you stand, to hear the room from there. In a concert everyone may clap,
+whatever the hands may do, and everyone hears every clap from where the clapper stands. A **click** on a pipe knocks
 on it: it rings with its own modes and faintly its note, without its key.
 Pushing, carrying and throwing need the pipes to be bodies in the Saal: a stop that stands still
 is given the motion *Schweben* by E and Q (the 3D view says so); stops with another motion
@@ -1099,7 +1102,9 @@ pipes. Switch it on with the square left of **Eingang (Audio)**; click the row f
 *Mono / Stereo* (two sources, *Breite* apart), *Pegel*, *Richtung*, *Höhe*, *Abstand* (level,
 air and travel time like a pipe: moving sources get Doppler), *Kreisen* (turns around you, °/s),
 *Hall-Anteil*, and **Ort**: *eigener Ort*, or *auf <Register>* – the input rides on the pipes of
-that stop and makes its motion (left on the low, right on the high side). **Tasten öffnen**:
+that stop and makes its motion (left on the low, right on the high side) –, or *beim Spieler*: where
+the player stands in the 3D Saal. In a concert every listener hears it from the player's figure
+(as it walks); the player hears it just before its own face. **Tasten öffnen**:
 the input only sounds while keys are held (*Ausklang* = how fast it closes). Drag the input
 in the top view to place it.
 

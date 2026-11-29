@@ -175,7 +175,7 @@ private:
     float voxLevelMax = 1.0e-3f;
     struct RTri { Raster::Vert a, b, c; int slot; float tone; };
     void addPipe (V3 bottom, float len, float rad, float faceAngle, float tone, float glowAmt, int stop);
-    void addFigure (V3 feet, float height, float yawDeg);      // Konzert: someone else in the Saal
+    void addFigure (V3 feet, float height, float yawDeg, bool player = false);      // Konzert: someone else in the Saal (the player: its own figure)
     void addWoodPipe (V3 bottom, float len, float rad, float faceAngle, float glowAmt);
     void addReedPipe (V3 bottom, float len, float rad, float faceAngle, float tone, float glowAmt, float px);
     V3 pipeAt (const RoomParams& r, V3 homeP, Pos pos, int stop, int key) const;
@@ -190,6 +190,7 @@ private:
     uint32_t frame = 0;
     bool testMode = false;
     Material::Kind wallLook = Material::plain;
+    bool wallsMixed = false; // (the walls are of several materials)
     void timerCallback() override;
     void step (double dt, bool fwd, bool back, bool left, bool right, float turn, bool fast);            // (at once: the tests)
     void advance (double dt, bool fwd, bool back, bool left, bool right, float turnKeys, bool fast, bool jump);   // (smooth: the timer)

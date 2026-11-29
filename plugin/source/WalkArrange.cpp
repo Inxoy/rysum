@@ -346,7 +346,7 @@ void WalkView::drawHelp (juce::Graphics& g, juce::Rectangle<int> area)
     auto& A = Assets::get();
     struct Line { const char* key; const char* what; };
     struct Group { const char* title; std::vector<Line> lines; };
-    const std::vector<Group> groups {
+    const std::vector<Group> all {
         { "Gehen", { { "W A S D", "gehen" }, { "\xe2\x86\x90 \xe2\x86\x92", "drehen" }, { "Maus ziehen", "schauen" }, { "Leertaste", "springen" },
                      { "Shift", "schneller" }, { "Rad", "Blickwinkel" }, { "Shift + Rad", "Gehtempo" } } },
         { "H\xc3\xa4nde", { { "Klick", "anschlagen (Shift: st\xc3\xa4rker)" }, { "Klick halten", "die Pfeife klingt, solange gehalten" },
@@ -362,6 +362,30 @@ void WalkView::drawHelp (juce::Graphics& g, juce::Rectangle<int> area)
                       { "Esc", "Auswahl leeren" }, { "1 2 3 4 5", "Reihe, Kreis, Spirale, Raster, verstreut" }, { "F1 \xe2\x80\x93 F8", "Aufstellung abrufen" },
                       { "Strg + F1 \xe2\x80\x93 F8", "Aufstellung speichern" }, { "Strg + Z", "r\xc3\xbc" "ckg\xc3\xa4ngig" } } } };
 
+    // (a listener: only what it may do - walking and looking always, clapping too, the hands the player allows)
+    std::vector<Group> groups;
+    if (! isSpectator())
+        groups = all;
+    else
+    {
+        groups.push_back (all[0]);
+        Group hands { all[1].title, {} };
+        if (handsMay (1))
+            hands.lines.push_back ({ "Klick", "anklopfen" });
+        if (handsMay (2))
+            hands.lines.push_back ({ "Q halten", "greifen, loslassen: werfen" });
+        if (handsMay (1))
+            hands.lines.push_back ({ "E", "Druckwelle (Shift: st\xc3\xa4rker)" });
+        if (handsMay (2))
+        {
+            hands.lines.push_back ({ "T", "Wirbelwind (Shift: st\xc3\xa4rker)" });
+            hands.lines.push_back ({ "R", "alle zur\xc3\xbc" "ckrufen" });
+        }
+        hands.lines.push_back ({ "C", "klatschen (alle h\xc3\xb6ren es)" });
+        groups.push_back (hands);
+        groups.push_back ({ all[2].title, { { "L", "Licht aus / an" }, { "H", "die Ohren hier lassen" }, { "I", "immersiv" },
+                                            { "G", "Grafikkarte / Prozessor" }, { "Tab halten", "diese Tasten" } } });
+    }
     const int colW = 380, lineH = 20, headH = 38, pad = 22;
     const int cols = area.getWidth() >= 2 * colW + 3 * pad ? 2 : 1;
     std::array<int, 2> colH {};

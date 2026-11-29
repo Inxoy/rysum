@@ -5489,12 +5489,15 @@ public:
                         rysum::wallMaterial(0.5f, 0.85f, 0.3f).kind == rysum::Material::curtain &&
                         rysum::wallMaterial(0.12f, 0.55f, 0.3f).kind == rysum::Material::wood &&
                         rysum::wallMaterial(0.02f, 0.3f, 0.3f).kind == rysum::Material::stone &&
-                        rysum::wallMaterial(0.04f, 0.1f, 0.3f).kind == rysum::Material::glass &&
-                        rysum::wallMaterial(0.0f, 0.0f, 0.0f).kind == rysum::Material::mirror &&
+                        rysum::wallMaterial(0.04f, 0.1f, 0.3f, true).kind == rysum::Material::glass &&
+                        rysum::wallMaterial(0.0f, 0.0f, 0.0f, true).kind == rysum::Material::mirror &&
+                        // (the sliders alone never make glass or mirrors: the defaults are stone)
+                        rysum::wallMaterial(0.06f, 0.15f, 0.3f).kind == rysum::Material::stone &&
+                        rysum::wallMaterial(0.04f, 0.1f, 0.3f).kind != rysum::Material::glass &&
                         rysum::wallMaterial(0.5f, 0.85f, 0.3f).tone <
                             rysum::wallMaterial(0.02f, 0.3f, 0.3f).tone;
                     std::cout << "Begehen: materials from the absorption (curtain, wood, stone, "
-                                 "glass, mirror; curtain darker than stone)"
+                                 "glass, mirror only when chosen, the default room stone; curtain darker than stone)"
                               << (okM ? "  ok" : "  FAIL") << std::endl;
                     const struct
                     {
@@ -6403,6 +6406,104 @@ private:
                     juce::String((int)fb.size()) + ", not itself)",
                 seesListener && seesPlayer);
             A.walkPose[0] = A.walkPose[1] = A.walkPose[2] = 0.0f;
+        }
+        // claps: everyone's, heard by everyone from where the clapper stands - the listener its own at once
+        // (no leave needed); the pipes react to a listener the player chose; the input where the player stands
+        {
+            using Act = rysum::OrganEngine::Act;
+            auto setPlain = [](RysumProcessor &p, const juce::String &id, float v)
+            {
+                if (auto *q = p.apvts.getParameter(id))
+                    q->setValueNotifyingHost(q->convertTo0to1(v));
+            };
+            A.concert.setGuestHands(0);
+            B->walkPose[0] = 2.0f;
+            B->walkPose[1] = 3.0f;
+            A.walkPose[0] = -1.0f;
+            A.walkPose[1] = 4.0f;
+            run(0.8);
+            const int aPlaced0 = A.engine.clapsPlaced.load(), bHeard0 = B->engine.clapsHeard.load(),
+                      bPlaced0 = B->engine.clapsPlaced.load();
+            // the listener claps, as its key C does
+            B->engine.localAct(Act::Clap);
+            B->engine.playerAct(Act::Clap);
+            run(1.0);
+            const int playerHeard = A.engine.clapsPlaced.load() - aPlaced0;
+            const float fromListener = A.engine.lastClapDist.load();
+            const int ownHeard = B->engine.clapsHeard.load() - bHeard0, echo = B->engine.clapsPlaced.load() - bPlaced0;
+            // the player claps where it stands (its ears two metres to the left of the listening place)
+            A.engine.viewWalkOn = true;
+            A.engine.viewX = -2.0f;
+            run(0.4);
+            A.engine.playerAct(Act::Clap);
+            run(1.0);
+            const int listenerHeard = B->engine.clapsPlaced.load() - bPlaced0 - echo;
+            const float fromPlayer = B->engine.lastClapDist.load();
+            A.engine.viewWalkOn = false;
+            A.engine.viewX = 0.0f;
+            say("concert: claps - the listener's (without leave) is heard at the player from " + juce::String(fromListener, 2) +
+                    " m (expected 3.6), at the listener itself at once and once (" + juce::String(ownHeard) + ", echo " +
+                    juce::String(echo) + "); the player's at the listener from " + juce::String(fromPlayer, 2) +
+                    " m (expected 2) (" + juce::String(listenerHeard) + ")",
+                playerHeard == 1 && std::abs(fromListener - 3.6f) < 0.5f && ownHeard == 1 && echo == 0 &&
+                    listenerHeard == 1 && std::abs(fromPlayer - 2.0f) < 0.5f);
+
+            // the pipes react to the listener the player chose: drawn to it as to the player
+            const auto fa = A.concert.figures();
+            const int bId = fa.empty() ? -1 : fa[0].id;
+            setN(A, RysumProcessor::motionParamId(2),
+                 A.apvts.getParameter(RysumProcessor::motionParamId(2))->convertTo0to1((float)rysum::Motion::Hover));
+            setPlain(A, "lvPlayerMode", 1.0f);
+            setPlain(A, "lvPlayerForce", 1.0f);
+            setPlain(A, "lvPlayerRange", 3.0f);
+            const rysum::Vec3f bAt{A.engine.homeX[0].load() + 2.0f, A.engine.homeY[0].load() + 3.0f, A.engine.homeZ[0].load()};
+            auto meanTo = [&](rysum::Vec3f q)
+            {
+                double sum = 0.0;
+                int cnt = 0;
+                for (int k = 0; k < rysum::kNumKeys; ++k)
+                {
+                    rysum::Vec3f v{};
+                    if (A.engine.bodyAt(2, k, v))
+                    {
+                        sum += std::sqrt((v.x - q.x) * (v.x - q.x) + (v.y - q.y) * (v.y - q.y));
+                        ++cnt;
+                    }
+                }
+                return cnt > 0 ? sum / cnt : 1.0e9;
+            };
+            A.engine.playerAct(Act::Home);
+            run(2.0);
+            run(3.0);
+            const double off = meanTo(bAt);
+            A.engine.playerAct(Act::Home);
+            run(2.0);
+            A.concert.setPulls(bId, true);
+            run(3.0);
+            const double on = meanTo(bAt);
+            const bool chosen = A.concert.pulls(bId) && A.engine.numPeople.load() == 1 && A.engine.people[0].pulls.load();
+            A.concert.setPulls(bId, false);
+            setPlain(A, "lvPlayerMode", 0.0f);
+            A.engine.playerAct(Act::Home);
+            say("concert: the pipes react to a listener the player chose - on average " + juce::String(on, 2) +
+                    " m from it, " + juce::String(off, 2) + " m when not chosen",
+                bId > 0 && chosen && on < off - 0.3);
+
+            // the input where the player stands: the listener hears it from the player's figure, the player at its face
+            setPlain(A, "inpFollow", (float)(rysum::kNumStops + 1));
+            setN(A, "inpOn", 1.0f);
+            run(1.0);
+            const float distB = B->engine.inShowDist[0].load(), distA = A.engine.inShowDist[0].load();
+            const bool followCame = juce::roundToInt(B->apvts.getRawParameterValue("inpFollow")->load()) == rysum::kNumStops + 1;
+            setN(A, "inpOn", 0.0f);
+            setPlain(A, "inpFollow", 0.0f);
+            setN(A, RysumProcessor::motionParamId(2), 0.0f);
+            A.walkPose[0] = A.walkPose[1] = 0.0f;
+            B->walkPose[0] = B->walkPose[1] = 0.0f;
+            run(1.0);
+            say("concert: the input where the player stands - the listener hears it " + juce::String(distB, 2) +
+                    " m away (expected about 4.1), the player at its face (" + juce::String(distA, 2) + " m)",
+                followCame && std::abs(distB - 4.12f) < 0.5f && distA < 0.6f);
         }
         // the listeners' hands: only as far as the player allows, and they act at the player
         {

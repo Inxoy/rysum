@@ -113,6 +113,24 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
             pp = P;
             br.player = P; br.playerVel = pv;
         }
+        if (ri == 0)
+        {
+            // Konzert, the player: the people it chose - where they are and how fast they go (for the wake)
+            const int np = juce::jlimit (0, kMaxPeople, numPeople.load());
+            const float inv = blockSeconds > 1.0e-6 ? (float) (1.0 / blockSeconds) : 0.0f;
+            const float kv = 1.0f - std::exp (-(float) blockSeconds / 0.15f);
+            for (int i = 0; i < np; ++i)
+            {
+                const Vec3f q { people[(size_t) i].x.load(), people[(size_t) i].y.load(), people[(size_t) i].z.load() };
+                auto& pv = personVel[(size_t) i];
+                if (! personOk[(size_t) i]) { personPrev[(size_t) i] = q; pv = {}; personOk[(size_t) i] = true; }
+                const auto& pp = personPrev[(size_t) i];
+                const Vec3f raw { juce::jlimit (-12.0f, 12.0f, (q.x - pp.x) * inv), juce::jlimit (-12.0f, 12.0f, (q.y - pp.y) * inv), juce::jlimit (-12.0f, 12.0f, (q.z - pp.z) * inv) };
+                pv = { pv.x + kv * (raw.x - pv.x), pv.y + kv * (raw.y - pv.y), pv.z + kv * (raw.z - pv.z) };
+                personPrev[(size_t) i] = q;
+            }
+            for (int i = np; i < kMaxPeople; ++i) personOk[(size_t) i] = false;
+        }
         br.valid = true;
     }
 
@@ -153,7 +171,7 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
                 b.clear = 0.0f;
                 float dx = b.rng.bi(), dy = b.rng.bi(), dz = 0.4f * b.rng.bi();
                 const float l = juce::jmax (1.0e-3f, len3 (dx, dy, dz));
-                const float v0 = mode == (int) Motion::Fall ? 0.0f : speed;
+                const float v0 = mode == (int) Motion::Fall || mode == (int) Motion::Gravity ? 0.0f : speed;
                 const float v1 = mode == (int) Motion::Hover ? 0.0f : v0;
                 b.vx = dx / l * v1; b.vy = dy / l * v1; b.vz = dz / l * v1;
                 b.hx = b.x; b.hy = b.y; b.hz = b.z;
@@ -206,12 +224,27 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
         const uint64_t sounding = soundingMask[(size_t) s].load();
         const bool knocks = lv.impLevel > 0.0f && p.stopOn[(size_t) s];
         // how bouncy the surfaces are in this mode
-        const float eWall = mode == (int) Motion::Flight ? 1.0f : (mode == (int) Motion::Fall ? 0.3f + 0.65f * depth : (mode == (int) Motion::Swarm ? 0.8f : (mode == (int) Motion::Hover ? 0.7f : 0.5f)));
+        const bool falls = mode == (int) Motion::Fall || mode == (int) Motion::Gravity;
+        const float eWall = mode == (int) Motion::Flight ? 1.0f : (falls ? 0.3f + 0.65f * depth : (mode == (int) Motion::Swarm ? 0.8f : (mode == (int) Motion::Hover ? 0.7f : 0.5f)));
         // the player's force on this stop's pipes
         const int pMode = lv.playerMode;
         const float pForce = juce::jlimit (0.0f, 1.0f, lv.playerForce), pRange = juce::jlimit (0.5f, 30.0f, lv.playerRange);
         const bool pOn = pMode > 0 && pForce > 0.0f;
-        const float eFloor = mode == (int) Motion::Fall ? 0.3f + 0.65f * depth : eWall;
+        std::array<Vec3f, kMaxPeople + 1> fcAt {}, fcVel {};
+        int numFc = 0;
+        if (pOn)
+        {
+            fcAt[0] = br.player; fcVel[0] = br.playerVel; numFc = 1;
+            if (ri == 0)
+                for (int i = 0, np = juce::jlimit (0, kMaxPeople, numPeople.load()); i < np; ++i)
+                    if (people[(size_t) i].pulls.load())
+                    {
+                        fcAt[(size_t) numFc] = { people[(size_t) i].x.load(), people[(size_t) i].y.load(), people[(size_t) i].z.load() };
+                        fcVel[(size_t) numFc] = personVel[(size_t) i];
+                        ++numFc;
+                    }
+        }
+        const float eFloor = falls ? 0.3f + 0.65f * depth : eWall;
         // the player's hands: everything held still (freeze), one pipe carried, all of them called home
         const bool frozen = actFreeze.load() || actPause.load();
         const uint64_t pinned = pinMask[(size_t) s].load();
@@ -408,6 +441,19 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
                         }
                         break;
                     }
+                    case Motion::Gravity:
+                    {
+                        // only gravity: down, a little air, sliding to rest on the floor - and there it stays
+                        // (thrown, pushed or blown it flies again, and falls again)
+                        b.vz -= 9.81f * h;
+                        b.vx *= 1.0f - 0.05f * h; b.vy *= 1.0f - 0.05f * h;
+                        if (b.z <= zMin + 0.01f || b.meshGround)
+                        {
+                            b.vx *= 1.0f - 4.0f * h; b.vy *= 1.0f - 4.0f * h;
+                            if (std::abs (b.vz) < 0.3f && len3 (b.vx, b.vy, 0.0f) < 0.05f) { b.vx = b.vy = 0.0f; }
+                        }
+                        break;
+                    }
                     case Motion::Swarm:
                     {
                         // towards the middle, along with the others, away from close neighbours, and a will of its own
@@ -454,10 +500,13 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
                     }
                 }
 
-                // ---- the player: a mass the pipes fall towards, or flee; a centre they circle; a wake that takes them along
+                // ---- the player (and the people it chose): a mass the pipes fall towards, or flee; a centre they
+                //      circle; a wake that takes them along
                 if (pOn && ! held && ! goHome && b.going <= 0.0f)
+                for (int fi = 0; fi < numFc; ++fi)
                 {
-                    const float rx = br.player.x - b.x, ry = br.player.y - b.y, rz = br.player.z - b.z;
+                    const Vec3f fp = fcAt[(size_t) fi], fpv = fcVel[(size_t) fi];
+                    const float rx = fp.x - b.x, ry = fp.y - b.y, rz = fp.z - b.z;
                     const float d2 = rx * rx + ry * ry + rz * rz, d = std::sqrt (d2) + 1.0e-4f;
                     // (like gravity, softened near the player: strong within the range, never endless)
                     const float acc = 30.0f * pForce * pRange * pRange / (d2 + 0.3f * pRange * pRange);
@@ -473,14 +522,14 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
                             const float dh = std::sqrt (rx * rx + ry * ry) + 1.0e-4f;
                             const float tx = -ry / dh, ty = rx / dh, vc = std::sqrt (acc * dh);
                             const float k2 = juce::jmin (1.0f, 1.5f * h);
-                            b.vx += (br.playerVel.x + vc * tx - b.vx) * k2; b.vy += (br.playerVel.y + vc * ty - b.vy) * k2;
+                            b.vx += (fpv.x + vc * tx - b.vx) * k2; b.vy += (fpv.y + vc * ty - b.vy) * k2;
                             break;
                         }
                         default:
                         {
                             // the wake: near the player a pipe takes on the player's speed
                             const float w = juce::jmin (1.0f, 6.0f * pForce * pRange * pRange / (d2 + pRange * pRange) * h);
-                            b.vx += (br.playerVel.x - b.vx) * w; b.vy += (br.playerVel.y - b.vy) * w; b.vz += (br.playerVel.z - b.vz) * w;
+                            b.vx += (fpv.x - b.vx) * w; b.vy += (fpv.y - b.vy) * w; b.vz += (fpv.z - b.vz) * w;
                             break;
                         }
                     }
@@ -765,6 +814,14 @@ void OrganEngine::playerAct (Act a, int stop, int key, Vec3f v, float amount) no
     else if (scope.blockSize2 > 0) actQueue[(size_t) scope.startIndex2] = c;
 }
 
+void OrganEngine::localAct (Act a, int stop, int key, Vec3f v, float amount) noexcept
+{
+    const auto scope = actFifo.write (1);
+    ActCmd c; c.act = a; c.stop = stop; c.key = key; c.v = v; c.amount = amount;
+    if (scope.blockSize1 > 0) actQueue[(size_t) scope.startIndex1] = c;
+    else if (scope.blockSize2 > 0) actQueue[(size_t) scope.startIndex2] = c;
+}
+
 void OrganEngine::handleActs (const EngineParams& p) noexcept
 {
     const int ready = actFifo.getNumReady();
@@ -773,12 +830,13 @@ void OrganEngine::handleActs (const EngineParams& p) noexcept
     if (ready <= 0 && remote <= 0) return;
     const auto scope = actFifo.read (juce::jmax (0, ready));
     const int fromFifo = scope.blockSize1 + scope.blockSize2;
-    auto startBurst = [this] (int type, float gain, float seconds)
+    auto startBurst = [this] (int type, float gain, float seconds) -> Burst&
     {
         Burst* use = &bursts[0];
         for (auto& b : bursts) { if (! b.on) { use = &b; break; } if (b.pos > use->pos) use = &b; }
         *use = Burst {};
         use->on = true; use->type = type; use->gain = gain; use->len = juce::jmax (1, (int) (seconds * sr));
+        return *use;
     };
     auto valid = [] (int s, int k) { return s >= 0 && s < kNumStops && k >= 0 && k < kNumKeys; };
     auto isBody = [this] (int s) { return bodyOn[(size_t) s].load() && isRoomMotion (bodyMode[(size_t) s]); };
@@ -787,19 +845,40 @@ void OrganEngine::handleActs (const EngineParams& p) noexcept
         const ActCmd c = i >= fromFifo ? remoteActs[(size_t) (i - fromFifo)]
                                        : actQueue[(size_t) (i < scope.blockSize1 ? scope.startIndex1 + i : scope.startIndex2 + i - scope.blockSize1)];
         if (tapSounds && i < fromFifo && numTapped < (int) tapped.size()
-            && (c.act == Act::Clap || c.act == Act::Shock || c.act == Act::BowOn || c.act == Act::BowOff))
+            && (c.act == Act::Clap || c.act == Act::ClapAt || c.act == Act::Shock || c.act == Act::BowOn || c.act == Act::BowOff))
         {
-            // Konzert, the player: what the listeners hear of it (where the pipes go comes on its own)
+            // Konzert, the player: what the listeners hear of it (where the pipes go comes on its own); a clap
+            // with where it was and who clapped (0 = the player, at its ears), so each hears it from there
             RemoteSound r;
-            r.kind = c.act == Act::Clap ? 1 : (c.act == Act::Shock ? 2 : (c.act == Act::BowOn ? 3 : 4));
+            r.kind = c.act == Act::Clap || c.act == Act::ClapAt ? 1 : (c.act == Act::Shock ? 2 : (c.act == Act::BowOn ? 3 : 4));
             r.stop = c.stop; r.key = c.key; r.amount = c.amount;
+            if (c.act == Act::Clap) { const auto& L = erListener[0]; r.x = L.x; r.y = L.y; r.z = L.z; r.key = 0; }
+            if (c.act == Act::ClapAt) { r.x = c.v.x; r.y = c.v.y; r.z = c.v.z; }
             tapped[(size_t) numTapped++] = r;
         }
         switch (c.act)
         {
             case Act::Clap:
                 startBurst (0, 0.16f * juce::jlimit (0.1f, 2.0f, c.amount), 0.3f);
+                ++clapsHeard;
                 break;
+            case Act::ClapAt:
+            {
+                // someone else's clap: from where it stands, as loud as a clap at that distance, into the room there
+                auto& b = startBurst (0, 0.16f * juce::jlimit (0.1f, 2.0f, c.amount), 0.3f);
+                const Pos at = seenFrom (erListener[0], c.v);
+                float g[kMaxAmbiChannels];
+                gainsFor (at, g);
+                const float dg = distanceGain (at.dist, p.distAmount);
+                for (int ch = 0; ch < kMaxAmbiChannels; ++ch) b.g[(size_t) ch] = g[ch] * dg;
+                b.send = distanceGain (at.dist, p.distAmount * 0.35f);
+                b.placed = true;
+                ++clapsHeard;
+                ++clapsPlaced;
+                lastClapAz = at.az;
+                lastClapDist = at.dist;
+                break;
+            }
             case Act::Shock:
             case Act::ShockAt:
             {
@@ -958,8 +1037,11 @@ void OrganEngine::remoteSound (const RemoteSound& r) noexcept
     if ((r.kind == 1 || r.kind == 2) && numRemoteActs < (int) remoteActs.size() && std::isfinite (r.amount))
     {
         ActCmd c;
-        c.act = r.kind == 1 ? Act::Clap : Act::Shock;
+        c.act = r.kind == 1 ? Act::ClapAt : Act::Shock;
         c.amount = juce::jlimit (0.1f, 3.0f, r.amount);
+        c.v = { r.x, r.y, r.z };
+        c.key = r.key;
+        if (c.act == Act::ClapAt && ! std::isfinite (r.x + r.y + r.z)) c.act = Act::Clap;
         remoteActs[(size_t) numRemoteActs++] = c;
     }
 }
@@ -1016,8 +1098,22 @@ void OrganEngine::renderBursts (float* const* outs, int n) noexcept
         }
         b.pos += n;
         if (b.pos >= b.len) b.on = false;
-        // (your own hands: from everywhere and nowhere - and into the room, which answers)
-        juce::FloatVectorOperations::add (outs[0], y, n);
+        if (b.placed)
+        {
+            // someone else's clap: where that one stands, and into the room from there
+            for (int c = 0; c < usedChannels; ++c)
+                if (std::abs (b.g[(size_t) c]) > 1.0e-6f) juce::FloatVectorOperations::addWithMultiply (outs[c], y, b.g[(size_t) c], n);
+            juce::FloatVectorOperations::addWithMultiply (roomSend[0].data() + roomOffset, y, 2.5f * b.send, n);
+            continue;
+        }
+        // (your own hands: from everywhere and nowhere - and into the room, which answers; in stereo on both sides)
+        if (order == 0 && usedChannels > 1)
+        {
+            juce::FloatVectorOperations::addWithMultiply (outs[0], y, 0.7071f, n);
+            juce::FloatVectorOperations::addWithMultiply (outs[1], y, 0.7071f, n);
+        }
+        else
+            juce::FloatVectorOperations::add (outs[0], y, n);
         juce::FloatVectorOperations::addWithMultiply (roomSend[0].data() + roomOffset, y, b.type == 0 ? 2.5f : 0.8f, n);
     }
 }

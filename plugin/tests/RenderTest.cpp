@@ -7953,6 +7953,71 @@ int main(int argc, char **argv)
                     if (mode == (int)Motion::Fall)
                         writeWav(outDir.getChildFile("89_fall_im_saal.wav"), b, fsr);
                 }
+                // "Schwerkraft": the pipes fall and stay down - never thrown up again (Fall throws them up)
+                {
+                    auto rise = [&](int mode)
+                    {
+                        OrganEngine e;
+                        std::array<float, kNumKeys> zAt{};
+                        float most = 0.0f, highest = 0.0f;
+                        const auto b = play(
+                            e,
+                            [&](EngineParams &p)
+                            {
+                                saal(p, shapeCross);
+                                p.motionMode[0] = mode;
+                                p.motionRate[0] = 0.4f;
+                                p.motionDepth[0] = 60.0f;
+                            },
+                            {48}, 9.0, 1, 100, -1.0,
+                            [&](int pos)
+                            {
+                                for (int k = 0; k < kNumKeys; ++k)
+                                {
+                                    Vec3f q;
+                                    if (!e.bodyAt(0, k, q))
+                                        continue;
+                                    if (pos < (int)(5.0 * fsr))
+                                        zAt[(size_t)k] = q.z;
+                                    else
+                                    {
+                                        most = juce::jmax(most, q.z - zAt[(size_t)k]);
+                                        highest = juce::jmax(highest, q.z);
+                                    }
+                                }
+                            });
+                        juce::ignoreUnused(b);
+                        return std::make_pair(most, highest);
+                    };
+                    const auto g = rise((int)Motion::Gravity), f = rise((int)Motion::Fall);
+                    std::cout << "room motion Schwerkraft: after 5 s the pipes rise at most " << g.first
+                              << " m (highest " << g.second << " m); Fall at the same speed: " << f.first << " m"
+                              << std::endl;
+                    check(g.first < 0.05f && g.second < 1.5f && f.first > 0.5f,
+                          "room motion Schwerkraft: the pipes fall and stay down (Fall throws them up)");
+                    check(isRoomMotion((int)Motion::Gravity) && motionNames().size() == (int)Motion::Gravity + 1,
+                          "room motion Schwerkraft: a mode in the Saal, at the end of the list");
+                }
+                // the pipes' sizes from the pitch they sound (the short octave's keys, meantone)
+                {
+                    float l0, r0, l1, r1, l2, r2, l8, r8, lg, rg, l16, r16, lt, rt;
+                    pipeSizeOf(0, 0, l0, r0);   // C
+                    pipeSizeOf(0, 1, l1, r1);   // the key E sounds F
+                    pipeSizeOf(0, 2, l2, r2);   // the key F# sounds D
+                    pipeSizeOf(0, 8, l8, r8);   // c
+                    pipeSizeOf(1, 0, lg, rg);   // Gedackt C
+                    pipeSizeOf(kPraestant16, 0, l16, r16);
+                    pipeSizeOf(0, kNumKeys - 1, lt, rt); // a''
+                    const float fRatio = (float)(meantoneHz(36) / meantoneHz(41));
+                    std::cout << "pipe sizes: C " << l0 << " m (r " << r0 << "), F " << l1 << ", D " << l2 << ", c " << l8
+                              << " (r " << r8 << "), a'' " << lt << " (r " << rt << "), Gedackt C " << lg << ", 16' C " << l16
+                              << std::endl;
+                    check(std::abs(l0 - 2.44f) < 0.01f && std::abs(l8 - 1.22f) < 0.01f && std::abs(l1 / l0 - fRatio) < 0.002f &&
+                              l1 < l2 && l2 < l0 && std::abs(lg - 0.5f * l0) < 0.01f && std::abs(l16 - 2.0f * l0) < 0.02f &&
+                              std::abs(lt - (float)(2.44 * meantoneHz(36) / meantoneHz(81))) < 0.01f,
+                          "pipe sizes: from the pitch each key sounds (short octave, meantone), the Gedackt half, 16' double");
+                    check(r8 / r0 > 0.5f && r8 / r0 < 0.65f, "pipe sizes: the width halves every 17 semitones (normal scale)");
+                }
                 // an impact: faster = louder and brighter; a soft wall = quieter and duller
                 {
                     auto knock = [&](float speed, float absorb, int stop = 0)

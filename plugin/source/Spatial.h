@@ -168,7 +168,8 @@ enum class Motion
     Fall,   // "Fall": gravity, bouncing on the floor, thrown up again
     Swarm,  // "Schwarm": flocking
     Flow,   // "Strömung": carried by a slow current through the room
-    Hover   // "Schweben": at rest where it is, until something moves it (the player: "Spieler")
+    Hover,  // "Schweben": at rest where it is, until something moves it (the player: "Spieler")
+    Gravity // "Schwerkraft": only gravity - it falls, bounces as much as Tiefe says, and stays down
 };
 
 inline juce::StringArray motionNames()
@@ -179,30 +180,37 @@ inline juce::StringArray motionNames()
         "Drift",          "Vertikal",          juce::String::fromUTF8("Spr\xc3\xbcnge"),
         "Gezeichnet",     "Schwebung",         "Flug (im Saal)",
         "Fall (im Saal)", "Schwarm (im Saal)", juce::String::fromUTF8("Str\xc3\xb6mung (im Saal)"),
-        "Schweben (im Saal)"};
+        "Schweben (im Saal)", "Schwerkraft (im Saal)"};
 }
 
 /** the modes where a pipe is a body in the room (a place and a speed in the Saal, not a direction
  * around the listener) */
 inline bool isRoomMotion(int mode) noexcept
 {
-    return mode >= (int)Motion::Flight && mode <= (int)Motion::Hover;
+    return mode >= (int)Motion::Flight && mode <= (int)Motion::Gravity;
 }
 
-/** how long / wide a pipe is (m): an 8' C is 2.4 m, every octave halves it (the 3D view draws it
-   so, the room modes let it stand on the floor and knock with its own ring) */
-inline void pipeSize(float footage, bool stopped, int key, float &len, float &rad) noexcept
+/** how long / wide a pipe is (m), from the pitch it sounds: an open 8' pipe on C is 2.44 m (the nominal
+   speaking length), a pipe's length goes with its wavelength - in the organ's own meantone, so every
+   interval has its true ratio - and a stopped one (the Gedackt) is half as long. The width halves only
+   every 17 semitones (the organ builders' "normal scale"), so the high pipes are relatively wider than
+   the low ones. semis = semitones of the pitch above C of the stop's footage. */
+inline void pipeSize(float footage, bool stopped, float semis, float &len, float &rad) noexcept
 {
-    len = 2.44f * footage / 8.0f * std::exp2(-(float)key / 12.0f);
+    const double ratio = meantoneHz(36) / meantoneHz(36 + juce::jlimit(0, 60, juce::roundToInt(semis)));
+    len = (float)(2.44 * footage / 8.0 * ratio);
     if (stopped)
         len *= 0.5f; // stopped (Gedackt): half as long
     len = juce::jlimit(0.12f, 6.0f, len);
-    rad = juce::jlimit(0.012f, 0.13f, len * (stopped ? 0.07f : 0.035f));
+    const float r8 = stopped ? 0.085f : 0.078f; // (an 8' C: about 16 cm across, the Gedackt a little wider)
+    rad = juce::jlimit(0.012f, 0.13f, r8 * std::pow(footage / 8.0f, 12.0f / 17.0f) * std::exp2(-semis / 17.0f));
 }
+/** the size of a stop's pipe on a key (0..40, physical order: the short octave's keys sound C F D G E A Bb B) */
 inline void pipeSizeOf(int stop, int key, float &len, float &rad) noexcept
 {
     const int s = juce::jlimit(0, kNumStops - 1, stop);
-    pipeSize(kStopFootage[(size_t)s], s == 1, key, len, rad); // (stop 1: the Gedackt)
+    const int k = juce::jlimit(0, kNumKeys - 1, key);
+    pipeSize(kStopFootage[(size_t)s], s == 1, (float)(kPhysKeys[(size_t)k] - 36), len, rad); // (stop 1: the Gedackt)
 }
 
 /** a drawn trajectory (Raum page): points on the sphere in the order (and timing) they were drawn

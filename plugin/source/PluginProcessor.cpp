@@ -638,6 +638,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         StringArray follow{"eigener Ort"};
         for (int s = 0; s < kNumStops; ++s)
             follow.add(String::fromUTF8("auf ") + prettyLabel(kStops[(size_t)s].label));
+        // (at the end: patches keep their choices) - where the player stands in the 3D Saal: listeners hear the
+        // input from the player's figure, the player itself right before it
+        follow.add(String::fromUTF8("beim Spieler"));
         l.add(std::make_unique<AudioParameterChoice>(ParameterID{"inpFollow", 1}, "Eingang Ort",
                                                      follow, 0));
         l.add(std::make_unique<AudioParameterBool>(ParameterID{"inpGate", 1},

@@ -5967,6 +5967,20 @@ void OrganEngine::renderInput(juce::AudioBuffer<float> &out, int n, const Engine
             pos = currentPosition(ip.follow, key, p);
             pos.az = wrapAz(pos.az + ip.az + (float)inSpin);
         }
+        else if (ip.follow == kNumStops)
+        {
+            // at the player: a listener hears it from where the player's figure stands (left and right a
+            // shoulder apart); the player itself just before its face, as its own voice
+            const float off = nSrc == 2 ? (c == 0 ? 0.5f : -0.5f) * ip.width : 0.0f;
+            if (playerFigOn.load())
+            {
+                pos = seenFrom(erListener[0], {playerFigX.load(), playerFigY.load(), playerFigZ.load()});
+                pos.az = wrapAz(pos.az + off * juce::jlimit(0.02f, 0.3f, 0.5f / juce::jmax(0.5f, pos.dist)));
+                pos.dist = juce::jlimit(kMinDist, kMaxDist, pos.dist);
+            }
+            else
+                pos = {wrapAz(0.25f * off), 0.0f, kMinDist};
+        }
         else
         {
             const float off = nSrc == 2 ? (c == 0 ? 0.5f : -0.5f) * ip.width : 0.0f;

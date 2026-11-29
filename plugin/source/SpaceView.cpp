@@ -1676,7 +1676,9 @@ void SpaceView::refresh()
         if (on)
         {
             const int f = juce::roundToInt(raw("inpFollow"));
-            if (f > 0)
+            if (f == kNumStops + 1)
+                st << rysum::tr(" \xc2\xb7 beim Spieler");
+            else if (f > 0)
                 st << rysum::tr(" \xc2\xb7 auf ")
                    << prettyLabel(kStops[(size_t)juce::jlimit(0, kNumStops - 1, f - 1)].label);
             if (std::abs(raw("inpSpin")) > 0.05f)

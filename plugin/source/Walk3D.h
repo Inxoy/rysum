@@ -66,7 +66,9 @@ struct Look
 
 /** the surfaces of the Saal from its acoustic parameters: what the walls are made of (the nearest of the
     Saal page's materials) and how bright, rough and glossy they look. Floor and ceiling from their absorption. */
-Material wallMaterial (float absWalls, float highDamp, float scatter);
+/** the look of a wall from its acoustics; chosen = a material picked for it (Saal page, M, paint) - only then
+    glass and mirror, which the sliders alone never mean (their defaults lie nearest to glass) */
+Material wallMaterial (float absWalls, float highDamp, float scatter, bool chosen = false);
 Material floorMaterial (float absFloor, float highDamp, float scatter, bool ceiling);
 /** the name of what the walls look like (for the display) */
 juce::String materialName (Material::Kind k);

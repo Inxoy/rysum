@@ -94,7 +94,8 @@ struct InputParams
           dist = 4.0f;    // deg, deg, m (own place; following a stop: a turn on top of it)
     float width = 60.0f;  // deg between left and right
     float spin = 0.0f;    // deg per second, turning around the listener
-    int follow = -1;      // -1 = own place, else: rides on the pipes of this stop (and its motion)
+    int follow = -1;      // -1 = own place, 0..7: rides on the pipes of this stop (and its motion),
+                          // kNumStops: where the player stands (Konzert: a listener hears it from the player's figure)
     bool gate = false;    // only sounds while keys are held
     float release = 0.3f; // s, gate closing
     float send = 1.0f;    // room send, linear (1 = like a pipe)
@@ -598,12 +599,31 @@ public:
         Whirl,   // a whirlwind at the place v for a few seconds: the pipes near it are spun around it (amount: strength)
         BowOn,   // the pipe (stop, key) sounds like a held key, for as long as the hand holds it
         BowOff,  // ... and is let go
-        ShockAt  // a shockwave from the place v (a listener's hands, Konzert)
+        ShockAt, // a shockwave from the place v (a listener's hands, Konzert)
+        ClapAt   // a clap of someone else, at the place v (Konzert: key = who clapped, 0 = the player)
     };
     void playerAct(Act a, int stop = -1, int key = -1, Vec3f v = {}, float amount = 1.0f) noexcept;
+    /** the same, always here (also while a listener's acts go to the player): the listener's own clap */
+    void localAct(Act a, int stop = -1, int key = -1, Vec3f v = {}, float amount = 1.0f) noexcept;
     /** Konzert, the listener: the hands' acts go to the player instead (message thread; set while
         listening) */
     std::function<void(Act, int, int, Vec3f, float)> actRedirect;
+    /** Konzert: the others in the Saal (message thread writes, audio thread reads), in room 0's coordinates,
+        at the height of their ears. pulls: the player chose them - the pipes are drawn to them (or flee
+        them) as to the player itself. The player's figure (a listener: where the player stands) apart. */
+    static constexpr int kMaxPeople = 32;
+    struct Person
+    {
+        std::atomic<float> x{0.0f}, y{0.0f}, z{0.0f};
+        std::atomic<bool> pulls{false};
+    };
+    std::array<Person, kMaxPeople> people{};
+    std::atomic<int> numPeople{0};
+    std::atomic<bool> playerFigOn{false};
+    std::atomic<float> playerFigX{0.0f}, playerFigY{0.0f}, playerFigZ{0.0f};
+    /** tests: the claps heard here (own and others'), and where the last one of someone else came from */
+    std::atomic<int> clapsHeard{0}, clapsPlaced{0};
+    std::atomic<float> lastClapAz{0.0f}, lastClapDist{0.0f};
     /** Konzert, the player: pipes carried by listeners' hands (stop -1 = none) */
     static constexpr int kGuestHands = 8;
     struct GuestHand
@@ -1490,6 +1510,9 @@ private:
         int type = 0, pos = 0, len = 0; // 0 = clap, 1 = shockwave
         float gain = 0, low = 0, band = 0, lp = 0;
         double phase = 0;
+        bool placed = false;                       // someone else's clap: at its place, not at the ears
+        std::array<float, kMaxAmbiChannels> g{};   // (placed: the direction's gains, with the distance)
+        float send = 0;
     };
     std::array<Burst, 4> bursts{};
     void handleActs(const EngineParams &p) noexcept;
@@ -1538,6 +1561,8 @@ private:
     // the player (the walked listener) as the flying pipes feel it: place and speed per room
     std::array<Vec3f, kNumRooms> playerPos{}, playerVel{};
     std::array<bool, kNumRooms> playerOk{};
+    std::array<Vec3f, kMaxPeople> personPrev{}, personVel{}; // (audio thread: the chosen people's speed)
+    std::array<bool, kMaxPeople> personOk{};
     double walkPhase = 0.0;
     bool liveWalk = false;
     std::array<RoomParams, kNumRooms> roomsEr{}; // the rooms as the walking listener stands in them

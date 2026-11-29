@@ -1012,7 +1012,7 @@ public:
         handsBox.setTooltip(rysum::tr("Was die Zuh\xc3\xb6rer im 3D-Saal mit den Pfeifen tun d\xc3\xbc" "rfen. Was sie tun, geschieht bei dir "
                                "und alle sehen und h\xc3\xb6ren es."));
         addAndMakeVisible(handsBox);
-        setSize(460, 390);
+        setSize(460, 450);
         refresh();
         startTimerHz(4);
     }
@@ -1044,6 +1044,15 @@ public:
                                      juce::String(rysum::ConcertLink::kDefaultPort) + ")",
                                  addrBox, juce::Justification::centredLeft, 2);
             }
+        }
+        if (role == rysum::ConcertLink::Role::performer)
+        {
+            g.setFont(A.monoFont(10.5f));
+            g.setColour(col::dim);
+            g.drawText(pullButtons.empty()
+                           ? rysum::tr("Pfeifen reagieren auch auf: (noch niemand im Saal)")
+                           : rysum::tr("Pfeifen reagieren auch auf (wie auf dich, \xe2\x80\x9eSpieler bewegt Pfeifen\xe2\x80\x9c):"),
+                       pullArea.withHeight(16), juce::Justification::centredLeft, true);
         }
         g.setFont(A.monoFont(9.5f));
         g.setColour(col::faint);
@@ -1082,6 +1091,9 @@ public:
         handsBox.setBounds(r.removeFromTop(26).withWidth(330));
         r.removeFromTop(4);
         voiceRow.setBounds(r.removeFromTop(32).withWidth(330));
+        r.removeFromTop(4);
+        pullArea = r.removeFromTop(48);
+        layoutPulls();
     }
 
 private:
@@ -1115,12 +1127,62 @@ private:
         voiceRow.setEnabled(role != rysum::ConcertLink::Role::performer);
         stopButton.setEnabled(role != rysum::ConcertLink::Role::off);
         delayRow.setEnabled(role != rysum::ConcertLink::Role::performer);
+        refreshPulls();
         repaint();
     }
     void timerCallback() override
     {
         refresh();
     }
+    /** the player: one button per listener in the Saal - lit, the pipes react to that one as to the player */
+    void refreshPulls()
+    {
+        std::vector<int> ids;
+        std::vector<juce::String> names;
+        if (proc.concert.role() == rysum::ConcertLink::Role::performer)
+            for (const auto &f : proc.concert.figures())
+                if (f.id > 0)
+                {
+                    ids.push_back(f.id);
+                    names.push_back(f.name);
+                }
+        if (ids != pullIds)
+        {
+            pullButtons.clear();
+            pullIds = ids;
+            for (size_t i = 0; i < ids.size(); ++i)
+            {
+                auto b = std::make_unique<juce::TextButton>(names[i]);
+                const int id = ids[i];
+                b->setClickingTogglesState(true);
+                b->setTooltip(rysum::tr("Die Pfeifen reagieren auf ") + names[i] +
+                              rysum::tr(" wie auf dich: angezogen, abgesto\xc3\x9f" "en, umkreist oder mitgenommen "
+                                        "(Saal-Seite: Spieler bewegt Pfeifen, Kraft, Reichweite)"));
+                b->onClick = [this, id, btn = b.get()] { proc.concert.setPulls(id, btn->getToggleState()); };
+                addAndMakeVisible(*b);
+                pullButtons.push_back(std::move(b));
+            }
+            layoutPulls();
+            repaint();
+        }
+        for (size_t i = 0; i < pullButtons.size(); ++i)
+            pullButtons[i]->setToggleState(proc.concert.pulls(pullIds[i]), juce::dontSendNotification);
+    }
+    void layoutPulls()
+    {
+        auto row = pullArea.withTrimmedTop(20).withHeight(24);
+        for (auto &b : pullButtons)
+        {
+            const int w = juce::jlimit(60, 120, juce::roundToInt(juce::GlyphArrangement::getStringWidth(
+                                                     Assets::get().sansFont(13.0f), b->getButtonText())) + 22);
+            b->setVisible(row.getWidth() >= w);
+            b->setBounds(row.removeFromLeft(w));
+            row.removeFromLeft(6);
+        }
+    }
+    std::vector<std::unique_ptr<juce::TextButton>> pullButtons;
+    std::vector<int> pullIds;
+    juce::Rectangle<int> pullArea;
     RysumProcessor &proc;
     juce::TextButton playButton{"Spielen"}, listenButton{u8("Zuh\xc3\xb6ren bei")}, stopButton{"Beenden"};
     juce::TextEditor hostField, relayField, pwField;
