@@ -120,6 +120,19 @@ the order, the HRTF or the sample rate changes. The built-in HRTF is the **FABIA
 torso simulator of the TU Berlin (2000 of the 11 950 measured directions). Latency of the
 binaural decoder: 128 samples.
 
+### Gelernter Raum – two loudspeakers without a sweet spot
+Output "Gelernter Raum (2 LS)" (Klang page, box *Zwei Lautsprecher*). The directions go over two
+speakers as a code that arrives the same from any seat:
+- left/right only as a level difference, with no time differences at all;
+- front/back as exaggerated directional bands (after Blauert);
+- up/down as a broad notch that moves with the height.
+
+You learn the code on the **Hörschule** page: show, practise (adaptive, four → eight → any
+direction), test, and compare against Stereo and Transaural. Every answer is logged to
+`Documents/Rysum/Hörschule`. The box *Entfernung* also has **Tiefe** (stronger distance cues for
+every output). Details, the design file format and a sweet-spot model
+(`scripts/sweetspot_map.py`) are in [plugin/README.md](plugin/README.md).
+
 ## 3. The pages
 
 **Language (English / Deutsch):** the interface is in English by default. The small **EN / DE**

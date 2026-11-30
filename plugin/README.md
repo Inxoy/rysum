@@ -127,6 +127,100 @@ hundred ms) and crossfaded in. Extra delay: 5.3 ms. Against FABIAN itself the fa
 head and a real room expect less, and the effect is best on the line between the speakers,
 equally far from both.
 
+### Gelernter Raum – two loudspeakers without a sweet spot
+
+Output *Gelernter Raum (2 LS)*, or *Gelernter Raum an* on the Klang page (box *Zwei Lautsprecher*,
+next to *Transaural an*). Transaural is exact but only in the middle between the speakers. This
+mode gives that up: the directions are coded only in cues that arrive the same from any seat,
+and you learn the code, the way people get used to changed ears (Hofman et al. 1998).
+- **left / right** is only a level difference between the speakers (*links/rechts*, default
+  ±12 dB for a sound fully from the side). There are no time differences of any kind: both
+  speakers get the same phase.
+- **front / back** (code *Blauert*) uses exaggerated directional bands after Blauert. In front
+  there is more energy around 350 Hz and 3.8 kHz, behind more around 1 kHz and 11 kHz, and the
+  front is a little brighter.
+- **up / down**: a broad notch (½ octave) moves from 5 kHz at −45° to 12 kHz at +60°. Above about
+  +45° there is also a band around 8 kHz ("overhead").
+
+The spectral cues are the same in both speakers; only the level differs. So a direction's two
+feeds differ by a gain alone. The design is sampled on ~2000 directions and handed to the same
+MagLS builder as an HRTF set (without diffuse-field EQ). The whole Ambisonics field then carries
+the code: pipes, Saal, IR, Eingang, Wolke and effects.
+
+Settings:
+- *Code* (append-only):
+  - *Blauert*: as above.
+  - *Kerbe*: the height notch only.
+  - *Formant*: vowel-like formants per direction, F1 by height and F2 from back to front. It is
+    stronger and easier to learn.
+  - *Datei*: your own design (JSON; load it with *…* next to the code). The format:
+    ```json
+    { "name": "Meine Kerbe", "version": 2, "lrDb": 12,
+      "bands": [ { "hz": 3500, "octaves": 0.8, "db": 6, "toward": { "az": 0, "el": 0 },
+                   "shape": "cap", "focus": 2 } ],
+      "notch": { "hzLow": 5000, "hzHigh": 12000, "elLow": -45, "elHigh": 60, "db": 15, "octaves": 0.5 } }
+    ```
+    The fields:
+    - *linear* weights a band by the cosine to *toward* (the opposite side gets the inverse).
+    - *cap* weights it by ((1 + cos)/2)^focus.
+    - All dB values are scaled by *Deutlichkeit*.
+
+  Every code has an id with a version (*blauert-v1*, *datei:Meine Kerbe-v2*). The Hörschule logs
+  it, because learning depends on the code staying the same.
+- *Deutlichkeit* 0–200 %: 0 = plain stereo (level only), 100 % = the code, 200 % = exaggerated.
+  It can be automated. A change rebuilds the filters (under a second), which then cross-fade in
+  over 50 ms.
+- *links/rechts* 0–24 dB, *Höhen-Spanne* and *vorn/hinten* 0–200 %.
+- *Ordnung* 1–5 (default 3).
+
+The late reverb (the Saal's tail, an IR) is decoded apart. Each speaker then sends it through its
+own short burst of decaying noise, so the two speakers' reverb is uncorrelated: −0.03 measured in
+the plugin, against 0.75 for a diffuse field through the decoder alone. It carries the
+envelopment, which does not depend on the seat. Flüstern is off in this mode, because its ear
+signals carry time differences. These settings are not stored in patches or scenes.
+
+Measured offline (`RYSUM_ONLY_LEARNED=1 RysumRenderTest`):
+- At order 3 the decoder reproduces the design within 0.5 dB RMS (1/3 octave, 250 Hz–12 kHz,
+  ten directions). The worst bin is 3.7 dB, at the notch.
+- The left/right level is within 0.2 dB.
+- The lag between the speakers is 0 in every direction.
+- Order 1 smears the notch (13 dB off).
+
+**Hörschule** (*Hörschule …* in the box) is a page for learning and testing the code. A sound
+plays from a direction: a noise burst or an organ-like tone, ±6 dB at random so loudness is no
+cue. You click the direction on the top view and the height on the strip beside it, then press
+Space (*R* plays it again). The modes:
+- *Vorführen* plays the directions in turn and shows them.
+- *Üben* shows the answer after each try. It starts with four directions (front, back, up, down),
+  then eight, then any direction: 8 of the last 10 right moves up a level, under 4 moves down.
+- *Test*: 24 sounds from any direction, without feedback.
+- *Vergleich*: the same test in Stereo, Transaural and Gelernter Raum, in random order, 12 sounds
+  each. The output is switched for it and set back afterwards.
+
+Every answer is appended to `Documents/Rysum/Hörschule/<date>.csv` with these fields: time,
+session, mode, code id and version, output, true and answered direction, angle error, front/back
+confusion, reaction time, *Sitzplatz* (the seat you type in), level, stimulus and roving. The
+chart on the page shows the mean error per session over the days.
+
+**Sweet-spot map** (`scripts/sweetspot_map.py`, needs numpy and matplotlib): a free-field model
+with two speakers and a listener anywhere around the middle, using FABIAN HRTFs to each speaker
+from that listener. It reads the cues each method delivers to the ears (notch frequency, the
+3.8 k/1 k band ratio, the level difference between the ears) and maps how far they drift from the
+middle. The method's cue error, averaged within 1 m of the middle (speakers ±30° at 2 m):
+
+| cue | Gelernter Raum | Binaural→Transaural |
+|---|---|---|
+| level difference between the ears | 2.0 dB (48 % of the area within 3 dB) | 3.8 dB (5 %) |
+| notch frequency | 0.12 octave | 0.17 octave |
+| band ratio 3.8 kHz / 1 kHz | 3.6 dB (45 % within 3 dB) | 3.5 dB (21 %) |
+
+So the level difference holds much better off the middle. The front/back band ratio drifts about
+as much as with transaural: the comb filtering between the two speakers reaches its bands.
+With the two speakers' coded sound treated as uncorrelated above 2 kHz (`--decorrelate-above
+2000`, the limit of the outline's "partial decorrelation"), the band ratio drifts only 2.2 dB, and
+80 % of the area stays within 3 dB. The plugin does not do this to the direct sound yet.
+This is a model, not a listening test.
+
 ### Loudspeakers (AllRAD) – a speaker array straight from the plugin or the standalone app
 Output "Lautsprecher". The plugin decodes its Ambisonics to your loudspeaker layout, the
 approach of the IEM *AllRADecoder* (Zotter & Frank 2012): a dense virtual sphere (5000
@@ -587,6 +681,13 @@ switches it on (the IR on the Raum page pauses meanwhile and comes back when it 
 - *Freeze*: while on, released notes do not stop but turn into a grain cloud from the
   pipe's sustain. *Verwischen* = longer, more detuned grains. Switching it off lets the
   frozen notes fade over *Ausklang*.
+- *Entfernung · Doppler* also holds **Tiefe**, three controls that make distance stronger in
+  every output (all at 0 = exactly as before; the reference renders stay bit-identical):
+  - *Tiefe betonen* makes far pipes fall off faster in level (exponent up to ×2.5) and in the
+    highs (air up to ×3), and lets the room come forward against the direct sound.
+  - *Nahbass* gives pipes nearer than 1.5 m a bass boost of up to +9 dB below 250 Hz.
+  - *Nah trocken* gives pipes nearer than 1.2 m almost no room (−90 %) and spreads them, so they
+    are less alike in the channels and sound at the head.
 - *Entfernung · Doppler*: *Doppler* (pitch shift when a pipe's distance changes – with
   Ellipse or Drift; Sprünge never glide), *Entfernung → Lautstärke* (far pipes quieter),
   *Luft* (far pipes duller). Far pipes also send more into the Hall.

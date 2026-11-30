@@ -1159,7 +1159,25 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
     v.pmDist = anyMod ? std::exp2(3.0f * juce::jlimit(-2.0f, 2.0f, pm[tgtDist])) : 1.0f;
     v.gainLin = sg * lvl;
     float g =
-        sg * lvl * distanceGain(dpos.dist, p.distAmount) * (hidDb > 0.0f ? dbToGain(-hidDb) : 1.0f);
+        sg * lvl *
+        distanceGain(dpos.dist, p.depthEmph > 0.0f ? p.distAmount * (1.0f + 1.5f * p.depthEmph) : p.distAmount) *
+        (hidDb > 0.0f ? dbToGain(-hidDb) : 1.0f);
+    // Tiefe: how near the pipe is - 0 from 1.5 m (bass) / 1.2 m (dry) on, 1 at half a metre
+    auto nearness = [&](float from)
+    {
+        const float t = juce::jlimit(0.0f, 1.0f, (from - dpos.dist) / (from - kMinDist));
+        return t * t * (3.0f - 2.0f * t);
+    };
+    const float nearDryNow = p.nearDry > 0.0f ? p.nearDry * nearness(1.2f) : 0.0f;
+    if (p.nearBass > 0.0f || v.nbG != 0.0f)
+    {
+        // (a low shelf: the bass of the pipe added again, up to +9 dB below ~250 Hz)
+        v.nbG = p.nearBass > 0.0f ? dbToGain(9.0f * p.nearBass * nearness(1.5f)) - 1.0f : 0.0f;
+        v.nbA = 1.0f - std::exp(-juce::MathConstants<float>::twoPi * 250.0f / (float)sr);
+        v.nbGlide = 1.0f - std::exp(-1.0f / (0.02f * (float)sr));
+        if (v.fresh)
+            v.nbGs = v.nbG;
+    }
     {
         // how it radiates: its pattern turned to its facing (and its own turning). The direct
         // sound leaves it towards the listener; the reflections take the pattern where they leave
@@ -1182,6 +1200,8 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
                                                       std::cos(juce::degreesToRadians(v.erFace))
                                  : 1.0f;
         v.widNow = juce::jlimit(0.0f, 1.0f, p.stopWidth[st] + pm[tgtWidth]);
+        if (nearDryNow > 0.0f) // (Tiefe: at the head the sound is everywhere at once)
+            v.widNow = juce::jmax(v.widNow, 0.5f * nearDryNow);
         g *= v.dirNow;
     }
     {
@@ -1292,7 +1312,10 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
     v.crkEnv = v.held ? 1.0f : v.crkEnv * spatialCrk;
     v.send1 =
         sg * lvl *
-        distanceGain(pos.dist, p.distAmount * 0.35f); // the room fades much less with distance
+        distanceGain(pos.dist, p.depthEmph > 0.0f ? p.distAmount * 0.35f * (1.0f - 0.8f * p.depthEmph)
+                                                  : p.distAmount * 0.35f); // the room fades much less with distance
+    if (nearDryNow > 0.0f)
+        v.send1 *= 1.0f - 0.9f * nearDryNow;
     v.erBase = sg * lvl;
     v.erPos = homePos; // (from the usual place: the reflections place it from there)
     v.sendAz1 = p.roomFollow ? pos.az : p.roomBaseAz;
@@ -1311,7 +1334,9 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
     }
 
     // air: far pipes lose their highs
-    float fc = juce::jlimit(1200.0f, 20000.0f, 20000.0f / (1.0f + p.air * pos.dist / 5.0f));
+    float fc = juce::jlimit(1200.0f, 20000.0f,
+                            20000.0f / (1.0f + (p.depthEmph > 0.0f ? p.air * (1.0f + 2.0f * p.depthEmph) : p.air) *
+                                                   pos.dist / 5.0f));
     if (anyMod && pm[tgtBright] != 0.0f)
         fc = juce::jlimit(40.0f, 20000.0f, fc * std::exp2(6.0f * pm[tgtBright]));
     v.airA = fc >= 19999.0f ? 1.0f
@@ -1593,6 +1618,7 @@ void OrganEngine::startVoice(int stop, int key, int previewSamples, int noteId)
     v->lpA = 1.0f;
     v->lpAir = 0.0f;
     v->airA = 1.0f;
+    v->nbLp = 0.0f; // (nbG / nbGs: set by the first spatial update, which may come first)
     v->hidLp = 0.0f;
     v->hidA = 1.0f;
     v->hidAc = 1.0f;
@@ -2633,6 +2659,15 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
             v.lpAir += v.airA * (v.lp - v.lpAir);
             // air inversion: the highs the distance took away given back (0.5) or more (1)
             x = (airInv > 0.0f ? v.lpAir + 2.0f * airInv * (v.lp - v.lpAir) : v.lpAir) * amp;
+            if (v.nbG != 0.0f || v.nbGs != 0.0f)
+            {
+                // Tiefe: a near pipe's bass
+                v.nbGs += v.nbGlide * (v.nbG - v.nbGs);
+                if (v.nbG == 0.0f && std::abs(v.nbGs) < 1.0e-5f)
+                    v.nbGs = 0.0f;
+                v.nbLp += v.nbA * (x - v.nbLp);
+                x += v.nbGs * v.nbLp;
+            }
             if (chaosModel && !v.chaos.idle)
             {
                 v.chAir += v.airA * (kChaosLevel * v.chaos.sample() - v.chAir);
@@ -4686,7 +4721,7 @@ void OrganEngine::renderRoom(juce::AudioBuffer<float> &out, int n, const EngineP
             for (int c = 0; c < kMaxAmbiChannels; ++c)
                 oScr[(size_t)c] =
                     doorOut.data() + ((size_t)ri * (size_t)kMaxAmbiChannels + (size_t)c) * (size_t)kDoorCap;
-        float *const *oo = scr ? oScr.data() : o.data();
+        float *const *oo = scr ? oScr.data() : tailBus != nullptr ? tailBus : o.data();
         const TailIR *ir = R.tail.current();
         float rtL = ir != nullptr ? ir->rtLow : eyringRt(rm, false, p.air);
         float rtH = ir != nullptr ? ir->rtHigh : eyringRt(rm, true, p.air);
@@ -4809,7 +4844,7 @@ void OrganEngine::renderRoom(juce::AudioBuffer<float> &out, int n, const EngineP
         }
         if (scr && own)
             for (int c = 0; c < tailCh; ++c)
-                juce::FloatVectorOperations::add(o[(size_t)c], oScr[(size_t)c], n);
+                juce::FloatVectorOperations::add(tailBus != nullptr ? tailBus[c] : o[(size_t)c], oScr[(size_t)c], n);
         tailSerialInUseR[(size_t)ri] = R.tail.oldestSerialInUse();
     }
     if (anyDoor)

@@ -133,6 +133,12 @@ public:
     static constexpr int kBins = kFft / 2 + 1;
 
     explicit BinauralDecoder(const BinauralFilters &f);
+    /** what it was made for: 0 = headphones / transaural (an HRTF), 1 = "Gelernter Raum" (a designed
+     * set) - the processor uses a decoder only in its own mode */
+    int tag = 0;
+    /** "Gelernter Raum": a second decoder of the same filters, for the late reverb (decoded apart and
+     * decorrelated) */
+    std::shared_ptr<BinauralDecoder> twin;
 
     int getOrder() const noexcept
     {

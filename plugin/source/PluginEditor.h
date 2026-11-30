@@ -3,6 +3,7 @@
 #include "ConsoleView.h"
 #include "EffectsView.h"
 #include "KlangView.h"
+#include "HoerschuleView.h"
 #include "ModView.h"
 #include "OrganView.h"
 #include "PluginProcessor.h"
@@ -222,6 +223,11 @@ public:
     void paintOverChildren(juce::Graphics &) override;
     void resized() override;
     void showView(int v);
+    /** (the snapshot tool) the Hoerschule page */
+    rysum::ui::HoerschuleView &hoerschule()
+    {
+        return hoer;
+    }
     /** (the snapshot tool) the stop the Raum page shows */
     void selectRaumStop(int s)
     {
@@ -264,6 +270,7 @@ private:
     rysum::ui::SpeakerView speakers{proc}; // view 7: the loudspeaker layout
     rysum::ui::WalkView walk{proc};        // view 8: the Saal in 3D, walked with WASD and the mouse
     rysum::ui::VerlaufView verlauf{proc}; // view 9: automation over time
+    rysum::ui::HoerschuleView hoer{proc};  // view 10: learning to hear the directions (from the Klang page)
     rysum::ui::ButtonLearnOverlay learnOverlay{proc, *this};
     bool immersive = false;     // the 3D view fills the whole window
     bool immersiveFull = false; // ... and went to the full screen for it

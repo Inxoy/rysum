@@ -16,7 +16,8 @@ bool RysumProcessor::takesPartInScenes(const juce::String &id) const
         "sceneMorph",    "output",  "master",   "binOrder", "binYaw", "binDfEq",  "trAngle",
         "trAmount",      "trBoost", "trSideEq", "irFuma",   "irN3D",  "irOrder",  "temperament",
         "mtsContinuous", "midiCC",  "mpe",      "mpeBend",  "inpOn",  "spkOrder", "spkDistComp",
-        "simKbCh"}; // (the room keyboard's channel: a scene must not silence the keys)
+        "simKbCh",       "cueDesign", "cueStrength", "cueLR", "cueElevRange", "cueFrontBack",
+        "cueOrder"}; // (the room keyboard's channel: a scene must not silence the keys)
     return !id.startsWith("dsf") && !never.contains(id);
 }
 

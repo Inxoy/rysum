@@ -3,6 +3,7 @@
 //   RysumRenderTest <samples folder> <output folder>
 #include "Binaural.h"
 #include "Convolver.h"
+#include "CueDesign.h"
 #include "SampleArchive.h"
 #include "Lucier.h"
 #include "LucierPiece.h"
@@ -566,6 +567,280 @@ static void testBinaural(const juce::File &sofa)
 }
 
 // transaural: binaural over two loudspeakers - the crosstalk to the far ear cancelled
+/** "Gelernter Raum": the designed two-speaker "HRTF" and its decoder */
+static void testLearnedSpace(const juce::File &outDir)
+{
+    std::cout << "learned space (Gelernter Raum)" << std::endl;
+    CueParams cp;
+    // ---- the design itself
+    {
+        // the notch rises steadily with the elevation (straight ahead, 3 .. 16 kHz)
+        float last = 0.0f;
+        bool rising = true;
+        juce::String notches;
+        for (int el = -45; el <= 60; el += 15)
+        {
+            double best = 1e9, at = 0.0;
+            for (double f = 3000.0; f <= 16000.0; f *= std::pow(2.0, 1.0 / 96.0))
+            {
+                const double v = CueDesign::dbAt(f, 0.0f, (float)el, 0, cp, nullptr);
+                if (v < best)
+                {
+                    best = v;
+                    at = f;
+                }
+            }
+            rising = rising && (float)at > last;
+            last = (float)at;
+            notches << juce::String(at / 1000.0, 1) << " ";
+        }
+        std::cout << "  notch (kHz) at -45..60 deg: " << notches << std::endl;
+        check(rising, "learned space: the notch frequency rises steadily with the elevation");
+        // the level difference stays within +-lrDb; no difference straight ahead
+        float maxLr = 0.0f, aheadLr = 0.0f;
+        for (int az = -180; az < 180; az += 15)
+            for (int el = -60; el <= 60; el += 30)
+                for (int i = 0; i < CueDesign::kGrid; i += 7)
+                {
+                    const double f = CueDesign::gridHz(i);
+                    const float d = (float)(CueDesign::dbAt(f, (float)az, (float)el, 0, cp, nullptr) -
+                                            CueDesign::dbAt(f, (float)az, (float)el, 1, cp, nullptr));
+                    maxLr = juce::jmax(maxLr, std::abs(d));
+                    if (az == 0 && el == 0)
+                        aheadLr = juce::jmax(aheadLr, std::abs(d));
+                }
+        std::cout << "  level difference: at most " << maxLr << " dB (lrDb " << cp.lrDb << ")" << std::endl;
+        check(maxLr <= cp.lrDb + 1.0e-3f && maxLr > 0.9f * cp.lrDb && aheadLr < 1.0e-4f,
+              "learned space: left / right only by level, within +-lrDb");
+        // front / back: in front more at 3.8 kHz than at 1 kHz, behind the other way round
+        auto ratio = [&](float az)
+        {
+            return CueDesign::dbAt(3800.0, az, 0.0f, 0, cp, nullptr) - CueDesign::dbAt(1000.0, az, 0.0f, 0, cp, nullptr);
+        };
+        std::cout << "  3.8 kHz - 1 kHz: front " << ratio(0.0f) << " dB, back " << ratio(180.0f) << " dB" << std::endl;
+        check(ratio(0.0f) > 3.0 && ratio(180.0f) < -3.0, "learned space: the front / back band ratio has the right sign");
+        // strength 0: a plain stereo decode (no spectral cues)
+        CueParams flat = cp;
+        flat.strength = 0.0f;
+        bool plain = true;
+        for (int i = 0; i < CueDesign::kGrid; ++i)
+            plain = plain && std::abs(CueDesign::dbAt(CueDesign::gridHz(i), 30.0f, 40.0f, 0, flat, nullptr) -
+                                      CueDesign::dbAt(100.0, 30.0f, 40.0f, 0, flat, nullptr)) < 1e-9;
+        check(plain, "learned space: strength 0 = level only, flat");
+        // ids
+        check(CueDesign::designId(cp, nullptr) == "blauert-v" + juce::String(CueDesign::kVersion),
+              "learned space: the design id carries the version");
+        // a file design: round trip
+        juce::String err;
+        auto fd = CueFileDesign::parse(R"({"name":"Probe","version":3,"bands":[{"hz":3000,"octaves":1,"db":8,"toward":{"az":0,"el":0},"shape":"cap","focus":2}],"notch":{"hzLow":6000,"hzHigh":11000,"db":12}})", err);
+        auto fd2 = fd != nullptr ? CueFileDesign::parse(fd->toJson(), err) : nullptr;
+        CueParams fp = cp;
+        fp.design = CueParams::Datei;
+        check(fd2 != nullptr && CueDesign::designId(fp, fd2.get()) == "datei:Probe-v3" &&
+                  std::abs(CueDesign::dbAt(3000.0, 0.0f, 0.0f, 0, fp, fd.get()) -
+                           CueDesign::dbAt(3000.0, 0.0f, 0.0f, 0, fp, fd2.get())) < 1e-6,
+              "learned space: a design file reads back the same (" + err + ")");
+    }
+    // ---- the HRIR set: deterministic, no time difference
+    const auto t0 = std::chrono::steady_clock::now();
+    auto set = CueDesign::buildHrirSet(cp, nullptr);
+    const double buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    auto set2 = CueDesign::buildHrirSet(cp, nullptr);
+    check(set != nullptr && set2 != nullptr && set->ir == set2->ir && set->az == set2->az,
+          "learned space: the same parameters give bit-identical filters (" + juce::String(buildMs, 0) + " ms for " +
+              juce::String(set->numDirections()) + " directions)");
+    auto lagOf = [](const float *a, const float *b, int len)
+    {
+        int best = 0;
+        double bv = -1e30;
+        for (int lag = -24; lag <= 24; ++lag)
+        {
+            double acc = 0.0;
+            for (int i = 0; i < len; ++i)
+                if (i + lag >= 0 && i + lag < len)
+                    acc += (double)a[i] * b[i + lag];
+            if (acc > bv)
+            {
+                bv = acc;
+                best = lag;
+            }
+        }
+        return best;
+    };
+    {
+        int worst = 0;
+        for (int d = 0; d < set->numDirections(); d += 3)
+            worst = juce::jmax(worst, std::abs(lagOf(set->get(d, 0), set->get(d, 1), set->length)));
+        check(worst == 0, "learned space: the two speakers' filters have no time difference (lag " + juce::String(worst) + ")");
+    }
+    // ---- the decoder (MagLS, no diffuse-field EQ) at order 3: how well does it carry the design?
+    for (int order : {3, 1, 5})
+    {
+        auto f = BinauralFilters::design(*set, order, 48000.0, false);
+        if (f == nullptr)
+        {
+            check(false, "learned space: decoder design");
+            return;
+        }
+        const int K = f->numChannels, L = f->length;
+        constexpr int kFft = 4096;
+        juce::dsp::FFT fft(12);
+        struct Dir
+        {
+            float az, el;
+        };
+        const Dir dirs[]{{0, 0}, {90, 0}, {180, 0}, {-90, 0}, {45, 30}, {-135, 20}, {0, 60}, {30, -40}, {120, 45}, {-60, -20}};
+        // the response of a plane wave from a direction at each speaker
+        std::vector<double> errs;
+        double meanDiff = 0.0;
+        int nDiff = 0, worstLag = 0;
+        std::vector<std::array<std::vector<double>, 2>> resp;
+        for (const auto &dd : dirs)
+        {
+            float y[kMaxAmbiChannels];
+            encodeAmbiX(dd.az, dd.el, order, y);
+            std::array<std::vector<float>, 2> ir;
+            std::array<std::vector<double>, 2> db;
+            for (int e = 0; e < 2; ++e)
+            {
+                ir[(size_t)e].assign((size_t)L, 0.0f);
+                for (int k = 0; k < K; ++k)
+                    for (int n = 0; n < L; ++n)
+                        ir[(size_t)e][(size_t)n] += y[k] * f->get(e, k)[n];
+                std::vector<float> b((size_t)(2 * kFft), 0.0f);
+                std::copy(ir[(size_t)e].begin(), ir[(size_t)e].end(), b.begin());
+                fft.performFrequencyOnlyForwardTransform(b.data(), true);
+                // 1/3 octave smoothed (power), on the design grid
+                db[(size_t)e].resize(CueDesign::kGrid);
+                for (int i = 0; i < CueDesign::kGrid; ++i)
+                {
+                    const double fc = CueDesign::gridHz(i);
+                    const int lo = juce::jmax(1, (int)(fc / std::pow(2.0, 1.0 / 6.0) * kFft / 48000.0)),
+                              hi = juce::jmin(kFft / 2, juce::jmax(lo, (int)(fc * std::pow(2.0, 1.0 / 6.0) * kFft / 48000.0)));
+                    double pw = 0.0;
+                    for (int k = lo; k <= hi; ++k)
+                        pw += (double)b[(size_t)k] * b[(size_t)k];
+                    db[(size_t)e][(size_t)i] = 10.0 * std::log10(pw / (hi - lo + 1) + 1e-20);
+                }
+            }
+            worstLag = juce::jmax(worstLag, std::abs(lagOf(ir[0].data(), ir[1].data(), L)));
+            resp.push_back(db);
+        }
+        // the design, smoothed the same way (power over the band)
+        auto designDb = [&](const Dir &dd, int e, int i)
+        {
+            const double fc = CueDesign::gridHz(i);
+            double pw = 0.0;
+            int cnt = 0;
+            for (double ff = fc / std::pow(2.0, 1.0 / 6.0); ff <= fc * std::pow(2.0, 1.0 / 6.0); ff *= std::pow(2.0, 1.0 / 48.0))
+            {
+                pw += std::pow(10.0, CueDesign::dbAt(ff, dd.az, dd.el, e, cp, nullptr) / 10.0);
+                ++cnt;
+            }
+            return 10.0 * std::log10(pw / cnt);
+        };
+        auto inBand = [](int i) { return CueDesign::gridHz(i) >= 250.0 && CueDesign::gridHz(i) <= 12000.0; };
+        for (size_t di = 0; di < std::size(dirs); ++di)
+            for (int e = 0; e < 2; ++e)
+                for (int i = 0; i < CueDesign::kGrid; ++i)
+                    if (inBand(i))
+                    {
+                        meanDiff += resp[di][(size_t)e][(size_t)i] - designDb(dirs[di], e, i);
+                        ++nDiff;
+                    }
+        meanDiff /= juce::jmax(1, nDiff);
+        double worst = 0.0, rms = 0.0;
+        int cnt = 0;
+        juce::String worstAt;
+        for (size_t di = 0; di < std::size(dirs); ++di)
+            for (int e = 0; e < 2; ++e)
+                for (int i = 0; i < CueDesign::kGrid; ++i)
+                    if (inBand(i))
+                    {
+                        const double d = resp[di][(size_t)e][(size_t)i] - designDb(dirs[di], e, i) - meanDiff;
+                        rms += d * d;
+                        ++cnt;
+                        if (std::abs(d) > worst)
+                        {
+                            worst = std::abs(d);
+                            worstAt = juce::String(dirs[di].az) + "/" + juce::String(dirs[di].el) + " " +
+                                      (e == 0 ? "L" : "R") + " " + juce::String(CueDesign::gridHz(i) / 1000.0, 2) + " kHz";
+                        }
+                    }
+        rms = std::sqrt(rms / juce::jmax(1, cnt));
+        // the left / right level difference as decoded (250 Hz .. 12 kHz mean) against the design
+        double lrErr = 0.0;
+        for (size_t di = 0; di < std::size(dirs); ++di)
+        {
+            double dec = 0.0, des = 0.0;
+            int c2 = 0;
+            for (int i = 0; i < CueDesign::kGrid; ++i)
+                if (inBand(i))
+                {
+                    dec += resp[di][0][(size_t)i] - resp[di][1][(size_t)i];
+                    des += designDb(dirs[di], 0, i) - designDb(dirs[di], 1, i);
+                    ++c2;
+                }
+            lrErr = juce::jmax(lrErr, std::abs(dec - des) / c2);
+        }
+        // a diffuse field through the decoder: the coherence of the two speakers (SN3D: channel
+        // power 1 / (2l + 1))
+        double cohSum = 0.0;
+        int cohN = 0;
+        {
+            std::vector<std::vector<std::complex<float>>> sp((size_t)(2 * K));
+            for (int e = 0; e < 2; ++e)
+                for (int k = 0; k < K; ++k)
+                {
+                    std::vector<float> b((size_t)(2 * kFft), 0.0f);
+                    std::copy(f->get(e, k), f->get(e, k) + L, b.begin());
+                    fft.performRealOnlyForwardTransform(b.data(), true);
+                    auto &v = sp[(size_t)(e * K + k)];
+                    v.resize(kFft / 2 + 1);
+                    for (int bb = 0; bb <= kFft / 2; ++bb)
+                        v[(size_t)bb] = {b[(size_t)(2 * bb)], b[(size_t)(2 * bb + 1)]};
+                }
+            for (int bb = (int)(200.0 * kFft / 48000.0); bb <= (int)(4000.0 * kFft / 48000.0); ++bb)
+            {
+                std::complex<double> x = 0.0;
+                double pl = 0.0, pr = 0.0;
+                for (int k = 0; k < K; ++k)
+                {
+                    const int l = (int)std::floor(std::sqrt((double)k) + 1e-9);
+                    const double w = 1.0 / (2 * l + 1);
+                    const std::complex<double> a = sp[(size_t)k][(size_t)bb], b = sp[(size_t)(K + k)][(size_t)bb];
+                    x += w * std::conj(a) * b;
+                    pl += w * std::norm(a);
+                    pr += w * std::norm(b);
+                }
+                cohSum += std::abs(x) / std::sqrt(pl * pr + 1e-30);
+                ++cohN;
+            }
+        }
+        std::cout << "  order " << order << ": against the design (1/3 octave, 250 Hz .. 12 kHz) rms " << rms
+                  << " dB, worst " << worst << " dB (" << worstAt << "), left/right level off by at most " << lrErr
+                  << " dB, lag " << worstLag << ", diffuse-field coherence 200 Hz .. 4 kHz " << cohSum / juce::jmax(1, cohN)
+                  << std::endl;
+        if (order == 3)
+        {
+            check(worstLag == 0, "learned space: decoded, the two speakers have no time difference");
+            check(rms < 2.0 && lrErr < 2.0, "learned space: order 3 carries the design (rms within 2 dB, level difference within 2 dB)");
+        }
+        if (order == 3 && outDir != juce::File())
+        {
+            // the design and the decoded responses for the sweet-spot script (scripts/sweetspot_map.py)
+            juce::String csv = "az,el,speaker,hz,design_db\n";
+            for (int az = -180; az < 180; az += 15)
+                for (int el = -60; el <= 90; el += 15)
+                    for (int e = 0; e < 2; ++e)
+                        for (int i = 0; i < CueDesign::kGrid; i += 2)
+                            csv << az << "," << el << "," << e << "," << juce::String(CueDesign::gridHz(i), 1) << ","
+                                << juce::String(CueDesign::dbAt(CueDesign::gridHz(i), (float)az, (float)el, e, cp, nullptr), 3) << "\n";
+            outDir.getChildFile("learned_space_design.csv").replaceWithText(csv);
+        }
+    }
+}
+
 static void testTransaural()
 {
     juce::String err;
@@ -2660,6 +2935,116 @@ static void testHeldPipeTuning()
     }
 }
 
+/** "Tiefe": the distance cues made stronger (Tiefe betonen, Nahbass, Nah trocken) */
+static void testDepth(std::shared_ptr<const SampleLibrary> lib)
+{
+    std::cout << "depth (Tiefe)" << std::endl;
+    const double fsr = 48000.0;
+    constexpr int B = 512;
+    int keyA = -1;
+    for (int k = 0; k < kNumKeys; ++k)
+        if (kPhysKeys[(size_t)k] == 69)
+            keyA = k;
+    auto run = [&](std::function<void(EngineParams &)> setup, double secs, double offAt, const juce::String &,
+                   int ch, OrganEngine *keep)
+    {
+        OrganEngine &e = *keep;
+        e.prepare(fsr, B);
+        e.setLibrary(lib);
+        EngineParams p;
+        p.stopOn = {};
+        p.stopOn[0] = true;
+        p.clickLevel = 0;
+        p.releaseClick = 0;
+        p.wind = 0;
+        p.stopPull = 0;
+        p.outputMode = ch == 4 ? 1 : (ch == 2 ? 0 : 3);
+        setup(p);
+        if (p.room.on)
+            e.setTailIR(TailIR::build(p.room, p.air, p.outputMode, fsr, 1));
+        juce::AudioBuffer<float> b(ch, B), all(ch, (int)(fsr * secs));
+        for (int pos = 0; pos < all.getNumSamples(); pos += B)
+        {
+            juce::MidiBuffer mb;
+            if (pos == 0)
+                mb.addEvent(juce::MidiMessage::noteOn(1, 69, (juce::uint8)110), 0);
+            if (offAt > 0 && pos == ((int)(offAt * fsr) / B) * B)
+                mb.addEvent(juce::MidiMessage::noteOff(1, 69), 0);
+            e.process(b, mb, p);
+            for (int c = 0; c < ch; ++c)
+                all.copyFrom(c, pos, b, c, 0, juce::jmin(B, all.getNumSamples() - pos));
+        }
+        return all;
+    };
+    auto en = [&](const juce::AudioBuffer<float> &a, int c, double t0, double t1)
+    {
+        double sum = 0.0;
+        const int i0 = juce::jlimit(0, a.getNumSamples(), (int)(t0 * fsr)),
+                  i1 = juce::jlimit(0, a.getNumSamples(), (int)(t1 * fsr));
+        const float *x = a.getReadPointer(c);
+        for (int i = i0; i < i1; ++i)
+            sum += (double)x[i] * x[i];
+        return sum;
+    };
+    auto dB = [](double a, double b) { return 10.0 * std::log10((a + 1.0e-30) / (b + 1.0e-30)); };
+    // 0) "Tiefe": the distance cues made stronger
+    {
+        auto at = [&](OrganEngine &e, float dist)
+        {
+            e.baseAz[0][(size_t)keyA] = 0.0f;
+            e.baseEl[0][(size_t)keyA] = 0.0f;
+            e.baseDist[0][(size_t)keyA] = dist;
+        };
+            auto dryAt = [&](float dist, std::function<void(EngineParams &)> more)
+        {
+            OrganEngine e;
+            at(e, dist);
+            return run([&](EngineParams &p) { p.room.on = false; more(p); }, 1.0, -1, "", 4, &e);
+        };
+        auto none = [](EngineParams &) {};
+        auto emph = [](EngineParams &p) { p.depthEmph = 1.0f; };
+        const double plain = dB(en(dryAt(12.0f, none), 0, 0.3, 1.0), en(dryAt(2.0f, none), 0, 0.3, 1.0)),
+                     strong = dB(en(dryAt(12.0f, emph), 0, 0.3, 1.0), en(dryAt(2.0f, emph), 0, 0.3, 1.0));
+        std::cout << "tiefe: 12 m against 2 m " << plain << " dB, emphasised " << strong << " dB" << std::endl;
+        check(strong < plain - 3.0, "tiefe: 'Tiefe betonen' lets far pipes fall off faster");
+        auto bass = [](EngineParams &p) { p.nearBass = 1.0f; };
+        // (the A4 pipe is nearly a pure 440 Hz tone: its level rises with the shelf, about +4 dB there;
+    //  at 4 m nothing changes)
+    auto lowBand = [&](const juce::AudioBuffer<float> &a)
+    {
+        juce::IIRFilter lo;
+        lo.setCoefficients(juce::IIRCoefficients::makeLowPass(fsr, 600.0));
+        double e = 0;
+        for (int i = (int)(0.3 * fsr); i < a.getNumSamples(); ++i)
+        {
+            const double y = lo.processSingleSampleRaw(a.getSample(0, i));
+            e += y * y;
+        }
+        return e;
+    };
+    const double nearGain = dB(lowBand(dryAt(0.6f, bass)), lowBand(dryAt(0.6f, none))),
+                 farGain = dB(lowBand(dryAt(4.0f, bass)), lowBand(dryAt(4.0f, none)));
+    std::cout << "tiefe: Nahbass, 440 Hz and below: at 0.6 m " << nearGain << " dB, at 4 m " << farGain << " dB" << std::endl;
+    check(nearGain > 3.0 && std::abs(farGain) < 1e-9, "tiefe: 'Nahbass' lifts the bass of near pipes only");
+        auto roomAt = [&](float dist, float nearDry)
+        {
+            OrganEngine e;
+            at(e, dist);
+            return run(
+                [&](EngineParams &p)
+                {
+                    p.room.on = true;
+                    p.nearDry = nearDry;
+                },
+                2.0, 0.5, "", 4, &e);
+        };
+        const auto wet0 = roomAt(0.6f, 0.0f), wet1 = roomAt(0.6f, 1.0f);
+        const double tail = dB(en(wet1, 0, 0.7, 1.6), en(wet0, 0, 0.7, 1.6));
+        std::cout << "tiefe: the room's tail of a pipe at 0.6 m with 'Nah trocken' " << tail << " dB" << std::endl;
+        check(tail < -6.0, "tiefe: 'Nah trocken' takes the room from near pipes");
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (std::getenv("RYSUM_ONLY_PITCH") != nullptr)
@@ -2681,6 +3066,13 @@ int main(int argc, char **argv)
                   << std::endl;
         return failures;
     }
+    if (std::getenv("RYSUM_ONLY_LEARNED") != nullptr)
+    {
+        testLearnedSpace(argc > 2 ? juce::File(argv[2]) : juce::File());
+        std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures))
+                  << std::endl;
+        return failures;
+    }
     if (std::getenv("RYSUM_ONLY_SPEAKERS") != nullptr)
     {
         testSpeakers();
@@ -2698,6 +3090,7 @@ int main(int argc, char **argv)
         testBinaural(argc > 3 ? juce::File(argv[3])
                               : juce::File()); // optional 3rd argument: a SOFA file to test with
         testTransaural();
+        testLearnedSpace(argc > 2 ? juce::File(argv[2]) : juce::File());
         testSpeakers();
     }
     if (argc < 3)
@@ -2773,6 +3166,12 @@ int main(int argc, char **argv)
                   fromArc->wind.size() == lib->wind.size() && irOk,
               "the scrambled sample archive gives the same library, read in memory (no audio visible in the file)");
         dir.deleteRecursively();
+    }
+    if (std::getenv("RYSUM_ONLY_DEPTH") != nullptr)
+    {
+        testDepth(lib);
+        std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures)) << std::endl;
+        return failures;
     }
     if (std::getenv("RYSUM_LUCIER_DEMO") != nullptr)
     {
@@ -4572,6 +4971,8 @@ int main(int argc, char **argv)
                 writeWav(outDir.getChildFile(name + ".wav"), all, fsr);
             return all;
         };
+
+        testDepth(lib);
 
         // ---------------- how the pipes radiate, doors, the room keyboard ----------------
         {

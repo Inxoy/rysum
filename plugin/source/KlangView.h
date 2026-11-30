@@ -11,6 +11,7 @@ class KlangView : public juce::Component
 {
 public:
     std::function<void()> onOpenSpeakers; // the editor shows the page "Lautsprecher"
+    std::function<void()> onOpenHoerschule; // ... the page "Hoerschule"
     explicit KlangView(RysumProcessor &);
     void paint(juce::Graphics &) override;
     void resized() override;
@@ -76,5 +77,16 @@ private:
     ParamRow *trAngle = nullptr, *trAmount = nullptr, *trBoost = nullptr;
     juce::Rectangle<int> trBox, trStatusArea;
     juce::String shownTrStatus;
+    // ... or "Gelernter Raum" (a learnable code instead of a sweet spot): the box shows one of the two
+    bool showLearned = false;
+    void showTwoSpeakerTab(bool learned);
+    juce::TextButton lrOn{"Gelernter Raum an"};
+    juce::ComboBox cueDesign, cueOrder;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> cueDesignAtt, cueOrderAtt;
+    ParamRow *cueStrength = nullptr, *cueLR = nullptr, *cueElev = nullptr, *cueFB = nullptr;
+    juce::TextButton cueFileButton{juce::String::fromUTF8("\xe2\x80\xa6")},
+        hoerButton{juce::String::fromUTF8("H\xc3\xb6rschule \xe2\x80\xa6")};
+    // Tiefe (in the box Entfernung)
+    ParamRow *depthEmph = nullptr, *nearBass = nullptr, *nearDry = nullptr;
 };
 } // namespace rysum::ui

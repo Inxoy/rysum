@@ -72,7 +72,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
     l.add(std::make_unique<AudioParameterChoice>(
         ParameterID{"output", 1}, "Ausgabe",
         StringArray{"Stereo", "AmbiX 1", "AmbiX 2", "AmbiX 3", "AmbiX 4", "AmbiX 5", "Binaural",
-                    "Lautsprecher", "Transaural (2 LS)", "AmbiX 6", "AmbiX 7"},
+                    "Lautsprecher", "Transaural (2 LS)", "AmbiX 6", "AmbiX 7", "Gelernter Raum (2 LS)"},
         0));
     // loudspeakers: AllRAD decoding of this order to the layout set up on the page "Lautsprecher"
     l.add(std::make_unique<AudioParameterChoice>(
@@ -122,6 +122,34 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
             [](float v, int) { return String(v, 1) + " dB"; })));
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"trSideEq", 1},
                                                "Transaural Seitenklang ausgleichen", true));
+    // "Gelernter Raum": two loudspeakers that carry a learnable code of the directions instead of a
+    // sweet spot (level and spectrum only, see CueDesign.h). Output settings: not in patches or scenes.
+    l.add(std::make_unique<AudioParameterChoice>(ParameterID{"cueDesign", 1}, "Gelernter Raum Code",
+                                                 StringArray{"Blauert", "Kerbe", "Formant", "Datei"}, 0));
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"cueStrength", 1},
+                                                "Gelernter Raum Deutlichkeit",
+                                                NormalisableRange<float>(0.0f, 2.0f, 0.01f), 1.0f, pct));
+    l.add(std::make_unique<AudioParameterFloat>(
+        ParameterID{"cueLR", 1}, "Gelernter Raum links/rechts",
+        NormalisableRange<float>(0.0f, 24.0f, 0.1f), 12.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return juce::String::fromUTF8("\xc2\xb1") + String(v, 1) + " dB"; })));
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"cueElevRange", 1},
+                                                juce::String::fromUTF8("Gelernter Raum H\xc3\xb6hen-Spanne"),
+                                                NormalisableRange<float>(0.0f, 2.0f, 0.01f), 1.0f, pct));
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"cueFrontBack", 1},
+                                                "Gelernter Raum vorn/hinten",
+                                                NormalisableRange<float>(0.0f, 2.0f, 0.01f), 1.0f, pct));
+    l.add(std::make_unique<AudioParameterChoice>(
+        ParameterID{"cueOrder", 1}, "Gelernter Raum Ordnung",
+        StringArray{"1. Ordnung", "2. Ordnung", "3. Ordnung", "4. Ordnung", "5. Ordnung"}, 2));
+    // "Tiefe": the distance cues made stronger (every output; 0 = as before)
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"depthEmph", 1}, "Tiefe betonen",
+                                                NormalisableRange<float>(0, 1), 0.0f, pct));
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"nearBass", 1}, "Nahbass",
+                                                NormalisableRange<float>(0, 1), 0.0f, pct));
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"nearDry", 1}, "Nah trocken",
+                                                NormalisableRange<float>(0, 1), 0.0f, pct));
 
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"click", 1}, "Tastenklick",
                                                 NormalisableRange<float>(0, 1), 0.2f, pct));
@@ -1582,6 +1610,7 @@ RysumProcessor::RysumProcessor()
     binYawParam = apvts.getRawParameterValue("binYaw");
     audioThreadsParam = apvts.getRawParameterValue("audioThreads");
     binDfParam = apvts.getRawParameterValue("binDfEq");
+    cueOrderParam = apvts.getRawParameterValue("cueOrder");
     // the standalone app is mostly used with headphones: start in binaural mode
     if (juce::PluginHostType::getPluginLoadedAs() == wrapperType_Standalone)
         if (auto *o = apvts.getParameter("output"))
@@ -1784,6 +1813,9 @@ RysumProcessor::RysumProcessor()
             for (int k = 0; k < 4; ++k)
                 ix.stopFx[(size_t)st][(size_t)k] = I(pipeSndParamId(kStopFxKeys[k], st));
         ix.airInvert = I("airInvert");
+        ix.depthEmph = I("depthEmph");
+        ix.nearBass = I("nearBass");
+        ix.nearDry = I("nearDry");
         ix.clickRes = I("clickRes");
         ix.clickResDecay = I("clickResDecay");
         ix.clickResBright = I("clickResBright");
@@ -1948,7 +1980,16 @@ void RysumProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
         voxIdx[i] = getParamIndex(kVoxIds[i]);
     voxMidi.ensureSize(4096);
     if (binActive != nullptr)
+    {
         binActive->reset();
+        if (binActive->twin != nullptr)
+            binActive->twin->reset();
+    }
+    binFadeOut.reset();
+    tailBuf.setSize(kMaxAmbiChannels, juce::jmax(512, samplesPerBlock), false, true, false);
+    fadeIn.setSize(2 * kMaxAmbiChannels, juce::jmax(512, samplesPerBlock), false, true, false);
+    fadeOut.setSize(6, juce::jmax(512, samplesPerBlock), false, true, false);
+    tailDecor.prepare(sampleRate, juce::jmax(512, samplesPerBlock));
     if (rateChanged && irFile.existsAsFile())
         juce::MessageManager::callAsync(
             [this, alive = aliveFlag]
@@ -2029,6 +2070,8 @@ EngineParams RysumProcessor::readParams(const float *vals) const
     if (outChoice == kBinauralOutput || outChoice == kTransauralOutput)
         p.outputMode =
             1 + juce::roundToInt(binOrderParam->load()); // processBlock uses the decoder's order
+    else if (outChoice == kLearnedOutput)
+        p.outputMode = 1 + juce::roundToInt(cueOrderParam->load()); // (likewise)
     else if (outChoice == kSpeakerOutput)
         p.outputMode = spkOrderNow.load(); // processBlock uses the decoder's order
     else
@@ -2085,6 +2128,9 @@ EngineParams RysumProcessor::readParams(const float *vals) const
             p.stopSpin[(size_t)st] = V(ix.radiate[(size_t)st][3]);
         }
         p.airInvert = V(ix.airInvert);
+        p.depthEmph = V(ix.depthEmph);
+        p.nearBass = V(ix.nearBass);
+        p.nearDry = V(ix.nearDry);
         p.resClick = V(ix.clickRes);
         p.resDecay = V(ix.clickResDecay);
         p.resBright = V(ix.clickResBright);
@@ -2912,9 +2958,24 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
     // channels), the decoder turns it into left / right at the end. Until the first decoder is
     // ready: stereo.
     if (auto pending = std::atomic_exchange(&pendingBin, std::shared_ptr<rysum::BinauralDecoder>()))
+    {
+        // (a new decoder of the same kind - other settings: the old one fades out over 50 ms)
+        if (binActive != nullptr && binFadeOut == nullptr && pending->tag == binActive->tag &&
+            pending->getNumChannels() == binActive->getNumChannels())
+        {
+            binFadeOut = binActive;
+            binFadeLen = binFadeLeft = juce::jmax(64, (int)(0.05 * getSampleRate()));
+        }
         binActive = std::move(pending); // the old one is still referenced by retiredBin
+    }
     const int n = buffer.getNumSamples();
-    const bool binaural = isBinaural() && binActive != nullptr && buffer.getNumChannels() > 0;
+    // (each mode its own decoder: headphones / transaural an HRTF, "Gelernter Raum" the designed set)
+    const bool learnedMode = isLearned();
+    const bool binaural = isBinaural() && binActive != nullptr && binActive->tag == (learnedMode ? 1 : 0) &&
+                          buffer.getNumChannels() > 0;
+    const bool learned = binaural && learnedMode && buffer.getNumChannels() > 1 && binActive->twin != nullptr;
+    if (!binaural)
+        binFadeOut.reset(); // (still referenced by retiredBin)
     if (isBinaural())
         params.outputMode = binaural ? binActive->getOrder() : 0;
     const bool transaural = binaural && isTransaural() && buffer.getNumChannels() > 1;
@@ -2990,10 +3051,20 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
                 yaw = rysum::wrapAz(yaw + engine.viewYaw.load());
         }
         engine.headYaw = yaw;
-        engine.nearHeard = buffer.getNumChannels() > 1 && (binaural || (params.outputMode == 0 && !speakers));
+        // (not in "Gelernter Raum": the ear signals carry time differences, and the speakers no ears)
+        engine.nearHeard = buffer.getNumChannels() > 1 && !learned &&
+                           (binaural || (params.outputMode == 0 && !speakers));
     }
     runVox(midi, n, params); // the Vox humana, and the notes the input plays (into `midi`)
+    if (learned)
+    {
+        // "Gelernter Raum": the late reverb into its own buffer, decoded apart (see below)
+        tailBuf.setSize(binActive->getNumChannels(), n, false, false, true);
+        tailBuf.clear();
+        engine.setTailBus(tailBuf.getArrayOfWritePointers());
+    }
     engine.process(work, midi, params);
+    engine.setTailBus(nullptr);
     engine.setInput(nullptr, nullptr, 0);
     engine.setVox(nullptr, 0, 0);
     if (concertRole == rysum::ConcertLink::Role::performer)
@@ -3047,8 +3118,10 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
             for (int c = 0; c < used; ++c)
                 work.applyGainRamp(c, start, m, d0, d1);
             float *outs[rysum::kMaxOutChannels]{};
+            // ("Gelernter Raum": the room's reverb with the engine's, decoded apart and decorrelated)
+            const bool toTail = learned && tailBuf.getNumChannels() >= used;
             for (int c = 0; c < used; ++c)
-                outs[c] = work.getWritePointer(c, start);
+                outs[c] = toTail ? tailBuf.getWritePointer(c, start) : work.getWritePointer(c, start);
             irActive->process(ins, m, outs, used, 1.0f);
         }
     }
@@ -3227,8 +3300,58 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
             yaw = rysum::wrapAz(yaw + engine.viewYaw.load()); // looking around in the 3D view
         float *l = buffer.getWritePointer(0);
         if (buffer.getNumChannels() > 1)
-            binActive->process(binBuf.getArrayOfWritePointers(), n, l, buffer.getWritePointer(1),
-                               yaw);
+        {
+            float *r = buffer.getWritePointer(1);
+            const int K = binActive->getNumChannels();
+            // a decoder fading out: it hears the same field (copied first: the decoders turn it in
+            // place)
+            const bool fading = binFadeOut != nullptr && binFadeLeft > 0 && fadeIn.getNumSamples() >= n;
+            if (fading)
+                for (int c = 0; c < K; ++c)
+                    fadeIn.copyFrom(c, 0, binBuf, c, 0, n);
+            binActive->process(binBuf.getArrayOfWritePointers(), n, l, r, yaw);
+            if (fading)
+            {
+                if (learned && binFadeOut->twin != nullptr)
+                    for (int c = 0; c < K; ++c)
+                        fadeIn.copyFrom(K + c, 0, tailBuf, c, 0, n);
+                float *ol = fadeOut.getWritePointer(0), *orr = fadeOut.getWritePointer(1);
+                binFadeOut->process(fadeIn.getArrayOfWritePointers(), n, ol, orr, yaw);
+                for (int i = 0; i < n; ++i)
+                {
+                    const float t = 1.0f - (float)juce::jmax(0, binFadeLeft - i) / (float)binFadeLen;
+                    l[i] = t * l[i] + (1.0f - t) * ol[i];
+                    r[i] = t * r[i] + (1.0f - t) * orr[i];
+                }
+            }
+            if (learned)
+            {
+                // the late reverb: decoded apart, then made less alike in the two speakers
+                float *tl = fadeOut.getWritePointer(2), *tr = fadeOut.getWritePointer(3);
+                binActive->twin->process(tailBuf.getArrayOfWritePointers(), n, tl, tr, yaw);
+                if (fading && binFadeOut->twin != nullptr)
+                {
+                    float *ol = fadeOut.getWritePointer(4), *orr = fadeOut.getWritePointer(5);
+                    binFadeOut->twin->process(fadeIn.getArrayOfWritePointers() + K, n, ol, orr, yaw);
+                    for (int i = 0; i < n; ++i)
+                    {
+                        const float t = 1.0f - (float)juce::jmax(0, binFadeLeft - i) / (float)binFadeLen;
+                        tl[i] = t * tl[i] + (1.0f - t) * ol[i];
+                        tr[i] = t * tr[i] + (1.0f - t) * orr[i];
+                    }
+                }
+                tailDecor.process(tl, tr, n);
+                juce::FloatVectorOperations::add(l, tl, n);
+                juce::FloatVectorOperations::add(r, tr, n);
+            }
+            if (fading)
+            {
+                if ((binFadeLeft -= n) <= 0)
+                    binFadeOut.reset(); // (still referenced by retiredBin: not freed here)
+            }
+            else if (binFadeOut != nullptr)
+                binFadeOut.reset();
+        }
         else
         {
             // mono host: decode in place pairwise (rare); the right ear goes through the last
@@ -4094,6 +4217,14 @@ void RysumProcessor::updateLucier(double dt)
 // ---------------------------------------------------------------------------
 juce::String RysumProcessor::binauralKey() const
 {
+    if (isLearned())
+    {
+        auto v = [&](const char *id) { return juce::String(apvts.getRawParameterValue(id)->load(), 3); };
+        return "learned|" + v("cueDesign") + "|" + v("cueStrength") + "|" + v("cueLR") + "|" + v("cueElevRange") +
+               "|" + v("cueFrontBack") + "|" + juce::String(1 + juce::roundToInt(cueOrderParam->load())) + "|" +
+               juce::String::toHexString((juce::pointer_sized_int)cueFile.get()) + "|" +
+               juce::String(hostRate.load() > 0 ? hostRate.load() : 48000.0, 0);
+    }
     return sofaFile.getFullPathName() + "|" +
            juce::String(1 + juce::roundToInt(binOrderParam->load())) + "|" +
            juce::String((int)(binDfParam->load() > 0.5f)) + "|" +
@@ -4111,8 +4242,105 @@ void RysumProcessor::setSofaFile(const juce::File &f)
             juce::String::fromUTF8(" \xe2\x80\x93 aktiv, sobald die Ausgabe auf Binaural steht"));
 }
 
+rysum::CueParams RysumProcessor::cueParamsNow() const
+{
+    rysum::CueParams cp;
+    cp.design = juce::jlimit(0, rysum::CueParams::kNumDesigns - 1,
+                             juce::roundToInt(apvts.getRawParameterValue("cueDesign")->load()));
+    cp.strength = apvts.getRawParameterValue("cueStrength")->load();
+    cp.lrDb = apvts.getRawParameterValue("cueLR")->load();
+    cp.elevRange = apvts.getRawParameterValue("cueElevRange")->load();
+    cp.frontBack = apvts.getRawParameterValue("cueFrontBack")->load();
+    return cp;
+}
+
+juce::String RysumProcessor::learnedDesignId() const
+{
+    return rysum::CueDesign::designId(cueParamsNow(), cueFile.get());
+}
+
+bool RysumProcessor::setCueFile(const juce::File &f, juce::String &error)
+{
+    if (f == juce::File())
+    {
+        cueFile.reset();
+        cueFilePath = juce::File();
+        return true;
+    }
+    if (!f.existsAsFile() || f.getSize() > 1024 * 1024)
+    {
+        error = juce::String::fromUTF8("Datei nicht lesbar");
+        return false;
+    }
+    auto d = rysum::CueFileDesign::parse(f.loadFileAsString(), error);
+    if (d == nullptr)
+        return false;
+    cueFile = d;
+    cueFilePath = f;
+    return true;
+}
+
+void RysumProcessor::hoerProbe(float az, float el, int kind, int midiKey, float gainDb)
+{
+    engine.localAct(rysum::OrganEngine::Act::Probe, kind, midiKey, rysum::Vec3f{az, el, 2.5f},
+                    juce::Decibels::decibelsToGain(gainDb));
+}
+
+void RysumProcessor::rebuildLearned()
+{
+    const auto key = binauralKey();
+    builtBinKey = key;
+    const auto cp = cueParamsNow();
+    const int order = 1 + juce::roundToInt(cueOrderParam->load());
+    const double rate = hostRate.load() > 0 ? hostRate.load() : 48000.0;
+    auto file = cueFile;
+    if (cp.design == rysum::CueParams::Datei && file == nullptr)
+    {
+        setBinStatus(juce::String::fromUTF8("Code \xe2\x80\x9e" "Datei\xe2\x80\x9c: noch keine Datei geladen"));
+        return;
+    }
+    setBinStatus(juce::String::fromUTF8("berechne Filter \xe2\x80\xa6"));
+    irPool.addJob(
+        [this, key, cp, order, rate, file, alive = aliveFlag]
+        {
+            auto set = rysum::CueDesign::buildHrirSet(cp, file.get());
+            std::shared_ptr<rysum::BinauralDecoder> dec;
+            if (set != nullptr)
+                if (auto f = rysum::BinauralFilters::design(*set, order, rate, false,
+                                                            [alive] { return !alive->load(); }))
+                {
+                    dec = std::make_shared<rysum::BinauralDecoder>(*f);
+                    dec->tag = 1;
+                    dec->twin = std::make_shared<rysum::BinauralDecoder>(*f);
+                }
+            const auto id = rysum::CueDesign::designId(cp, file.get());
+            juce::MessageManager::callAsync(
+                [this, key, dec, id, order, alive]
+                {
+                    if (!alive->load() || key != builtBinKey)
+                        return;
+                    if (dec == nullptr)
+                    {
+                        setBinStatus("Gelernter Raum: Filter nicht berechenbar");
+                        return;
+                    }
+                    retiredBin = binUi;
+                    retireCountdown = 20;
+                    binUi = dec;
+                    std::atomic_store(&pendingBin, dec);
+                    setBinStatus("Code " + id + juce::String::fromUTF8(" \xc2\xb7 ") + juce::String(order) +
+                                 ". Ordnung" + juce::String::fromUTF8(" \xc2\xb7 ") + "Nachhall entkoppelt");
+                });
+        });
+}
+
 void RysumProcessor::rebuildBinaural()
 {
+    if (isLearned())
+    {
+        rebuildLearned();
+        return;
+    }
     const auto key = binauralKey();
     builtBinKey = key;
     const int order = 1 + juce::roundToInt(binOrderParam->load());
@@ -4613,7 +4841,10 @@ juce::ValueTree RysumProcessor::makeState(bool forPatch)
     extra.setProperty("irFile", irFile.getFullPathName(), nullptr);
     extra.setProperty("customFolder", customOverride.getFullPathName(), nullptr);
     if (!forPatch)
+    {
         extra.setProperty("sofaFile", sofaFile.getFullPathName(), nullptr);
+        extra.setProperty("cueFile", cueFilePath.getFullPathName(), nullptr);
+    }
     extra.setProperty("patch", patchName, nullptr);
     if (forPatch && apvts.getRawParameterValue("inpOn")->load() > 0.5f)
         extra.setProperty("input", true, nullptr); // a patch made for the input
@@ -4777,7 +5008,8 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
         "binOrder",    "binYaw",      "binDfEq",   "mpe",          "mpeBend",     "inpOn",
         "spkOrder",    "spkDistComp", "dsfOn",     "dsfFrequency", "dsfSpectrum", "dsfLevel",
         "dsfMethod",   "dsfMidi",     "dsfOffset", "dsfPartials",  "dsfFootage",  "dsfMixtur",
-        "dsfRegister", "trAngle",     "trAmount",  "trBoost",      "trSideEq"};
+        "dsfRegister", "trAngle",     "trAmount",  "trBoost",      "trSideEq",
+        "cueDesign",   "cueStrength", "cueLR",     "cueElevRange", "cueFrontBack", "cueOrder"};
     float keepVals[std::size(keepIds)]{};
     for (size_t i = 0; i < std::size(keepIds); ++i)
         keepVals[i] = apvts.getRawParameterValue(keepIds[i])->load();
@@ -5097,6 +5329,12 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
             const juce::File sf(extra["sofaFile"].toString());
             if (sf != sofaFile)
                 setSofaFile(sf.existsAsFile() ? sf : juce::File());
+            const juce::File cf(extra["cueFile"].toString());
+            if (cf != cueFilePath)
+            {
+                juce::String err;
+                setCueFile(cf.existsAsFile() ? cf : juce::File(), err);
+            }
         }
         const juce::File f(forPatch ? juce::File() : juce::File(extra["samplesFolder"].toString()));
         if (f != juce::File() && f != samplesFolder && SampleLibrary::looksLikeSampleFolder(f))

@@ -19,7 +19,9 @@ bool isLocalSetting(const juce::String &id)
     static const juce::StringArray local{"output",      "master",   "binOrder", "binYaw",
                                          "binDfEq",     "spkOrder", "spkDistComp",
                                          "trAngle",     "trAmount", "trBoost",  "trSideEq",
-                                         "audioThreads", "midiCC"};
+                                         "audioThreads", "midiCC",
+                                         "cueDesign",   "cueStrength", "cueLR", "cueElevRange",
+                                         "cueFrontBack", "cueOrder"};
     return local.contains(id) || id.startsWith("dsf");
 }
 

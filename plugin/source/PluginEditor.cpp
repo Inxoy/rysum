@@ -15,6 +15,13 @@ RysumContent::RysumContent(RysumProcessor &p)
     addChildComponent(speakers);
     addChildComponent(walk);
     klang.onOpenSpeakers = [this] { showView(7); };
+    addChildComponent(hoer);
+    klang.onOpenHoerschule = [this]
+    {
+        releaseComputerKeys();
+        showView(10);
+    };
+    hoer.onBack = [this] { showView(3); };
     // the Raum page's timetables are lanes of the Verlauf page (and its undo)
     space.onTimetable = [this](int stop, bool exists)
     {
@@ -556,6 +563,7 @@ void RysumContent::showView(int v)
     fx.setVisible(v == 4);
     mod.setVisible(v == 5);
     verlauf.setVisible(v == 9);
+    hoer.setVisible(v == 10);
     for (int i = 0; i < kNumTabs; ++i)
         tabs[(size_t)i].setToggleState(tabView(i) == v, juce::dontSendNotification);
     if (v == 8)
@@ -577,6 +585,7 @@ void RysumContent::resized()
     klang.setBounds(body);
     mod.setBounds(body);
     verlauf.setBounds(body);
+    hoer.setBounds(body);
     fx.setBounds(body);
     saal.setBounds(body);
     organ.setBounds(body);
@@ -1329,7 +1338,7 @@ void RysumContent::paint(juce::Graphics &g)
     g.setFont(A.monoFont(11.0f));
 
     const int out = (int)proc.apvts.getRawParameterValue("output")->load();
-    const bool tr = out == RysumProcessor::kTransauralOutput;
+    const bool tr = out == RysumProcessor::kTransauralOutput || out == RysumProcessor::kLearnedOutput;
     const bool bin = out == RysumProcessor::kBinauralOutput || tr,
                spk = out == RysumProcessor::kSpeakerOutput;
     auto dec = proc.getSpeakerDecoder();

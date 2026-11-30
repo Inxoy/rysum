@@ -3975,6 +3975,148 @@ public:
             juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
         }
         {
+            // "Gelernter Raum": the output switched, the designed decoder made (its own, not the HRTF's);
+            // a probe from the left louder on the left speaker, from the right on the right, both in time;
+            // the late reverb decoded apart and decorrelated
+            auto *o = proc->apvts.getParameter("output");
+            const float outBefore = o->getValue();
+            o->setValueNotifyingHost(o->convertTo0to1((float)RysumProcessor::kLearnedOutput));
+            for (int t = 0; t < 400 && !proc->outputReady(); ++t)
+                juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+            std::cout << "gelernter raum: decoder " << (proc->outputReady() ? "ready" : "not ready") << ", "
+                      << proc->getBinauralStatus() << (proc->outputReady() ? "  ok" : "  FAIL") << std::endl;
+            juce::MidiBuffer none;
+            auto probe = [&](float az, float el, double &lagOut)
+            {
+                juce::AudioBuffer<float> io(2, 512);
+                for (int b = 0; b < 30; ++b)
+                {
+                    io.clear();
+                    proc->processBlock(io, none);
+                }
+                proc->hoerProbe(az, el, 0, 60, 0.0f);
+                std::vector<float> L, R;
+                for (int b = 0; b < 40; ++b)
+                {
+                    io.clear();
+                    proc->processBlock(io, none);
+                    L.insert(L.end(), io.getReadPointer(0), io.getReadPointer(0) + 512);
+                    R.insert(R.end(), io.getReadPointer(1), io.getReadPointer(1) + 512);
+                }
+                double eL = 0, eR = 0;
+                for (size_t i = 0; i < L.size(); ++i)
+                {
+                    eL += (double)L[i] * L[i];
+                    eR += (double)R[i] * R[i];
+                }
+                int best = 0;
+                double bv = -1e30;
+                for (int lag = -48; lag <= 48; ++lag)
+                {
+                    double acc = 0;
+                    for (size_t i = 64; i + 64 < L.size(); ++i)
+                        acc += (double)L[i] * R[(size_t)((int)i + lag)];
+                    if (acc > bv)
+                    {
+                        bv = acc;
+                        best = lag;
+                    }
+                }
+                lagOut = best;
+                return 10.0 * std::log10((eL + 1e-20) / (eR + 1e-20));
+            };
+            double lagL = 0, lagR = 0, lagF = 0;
+            const double left = probe(90.0f, 0.0f, lagL), right = probe(-90.0f, 0.0f, lagR), front = probe(0.0f, 0.0f, lagF);
+            std::cout << "gelernter raum: probe from the left " << left << " dB (left - right speaker), right "
+                      << right << " dB, ahead " << front << " dB, lags " << lagL << " / " << lagR << " / " << lagF
+                      << ((left > 6.0 && right < -6.0 && std::abs(front) < 1.0 && lagL == 0 && lagR == 0 && lagF == 0)
+                              ? "  ok"
+                              : "  FAIL")
+                      << std::endl;
+            // the late reverb (the simulated Saal): chords, let go; the correlation of the speakers in the
+            // tail (1 = alike)
+            {
+                auto *sim = proc->apvts.getParameter("simOn");
+                const float simBefore = sim->getValue();
+                sim->setValueNotifyingHost(1.0f);
+                for (int t = 0; t < 30; ++t) // (the Saal's reverb is made in the background)
+                {
+                    juce::AudioBuffer<float> warm(2, 512);
+                    warm.clear();
+                    proc->processBlock(warm, none);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil(60);
+                }
+                juce::AudioBuffer<float> io(2, 512);
+                std::vector<float> L, R;
+                for (int b = 0; b < 200; ++b)
+                {
+                    io.clear();
+                    juce::MidiBuffer mb;
+                    if (b == 0)
+                        for (int m : {48, 55, 60, 64, 67})
+                            mb.addEvent(juce::MidiMessage::noteOn(1, m, (juce::uint8)110), 0);
+                    if (b == 40)
+                        for (int m : {48, 55, 60, 64, 67})
+                            mb.addEvent(juce::MidiMessage::noteOff(1, m), 0);
+                    proc->processBlock(io, mb);
+                    if (b >= 50)
+                    {
+                        L.insert(L.end(), io.getReadPointer(0), io.getReadPointer(0) + 512);
+                        R.insert(R.end(), io.getReadPointer(1), io.getReadPointer(1) + 512);
+                    }
+                }
+                double lr = 0, ll = 0, rr = 0;
+                for (size_t i = 0; i < L.size(); ++i)
+                {
+                    lr += (double)L[i] * R[i];
+                    ll += (double)L[i] * L[i];
+                    rr += (double)R[i] * R[i];
+                }
+                const double corr = lr / std::sqrt(ll * rr + 1e-30);
+                // (how the energy falls: 0.1 s after letting go, and a second later)
+                auto win = [&](size_t a0, size_t a1)
+                {
+                    double e = 0;
+                    for (size_t i = a0; i < a1 && i < L.size(); ++i)
+                        e += (double)L[i] * L[i] + (double)R[i] * R[i];
+                    return e;
+                };
+                std::cout << "gelernter raum: the speakers' correlation in the late reverb " << corr << " (energy "
+                          << ll + rr << ", first 0.1 s " << win(0, 4800) << ", 1 s later " << win(48000, 52800) << ")"
+                          << ((ll + rr > 1e-8 && corr < 0.5) ? "  ok" : "  FAIL") << std::endl;
+                sim->setValueNotifyingHost(simBefore);
+            }
+            // the Hoerschule: a practice run answered right ten times climbs a level; every answer logged with
+            // the code and its version
+            if (auto *c = dynamic_cast<RysumContent *>(content))
+            {
+                auto &h = c->hoerschule();
+                auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("rysum-hoer-test");
+                dir.deleteRecursively();
+                h.setLogFolderForTest(dir);
+                c->showView(10);
+                h.startForTest(rysum::hoer::Practice);
+                for (int i = 0; i < 10; ++i)
+                {
+                    h.answerForTest(h.truthForTest());
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil(1800);
+                }
+                const int lvl = h.levelNow();
+                shoot(10, "ui_hoerschule.png");
+                h.stop();
+                const auto all = rysum::hoer::readAll(dir);
+                const bool design = !all.empty() && all.front().design == proc->learnedDesignId() &&
+                                    all.front().design.contains("-v");
+                std::cout << "hoerschule: " << all.size() << " trials logged, level after ten right answers " << lvl
+                          << ", design " << (all.empty() ? juce::String("-") : all.front().design)
+                          << ((all.size() == 10 && lvl == 1 && design) ? "  ok" : "  FAIL") << std::endl;
+                dir.deleteRecursively();
+            }
+            shoot(3, "ui_klang_learned.png");
+            o->setValueNotifyingHost(outBefore);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+        }
+        {
             // loudspeakers: 7.1.4 at 3rd order through the processor - sound on the layout's
             // channels only, the LFE channel silent
             auto l714 = rysum::speakerPresets()[3];
@@ -5212,11 +5354,13 @@ public:
             setReal("simOn", 0.0f);
             // Fluestern: binaural, the stop's pipes half a metre to the left, the listener walks
             // up to 15 cm - the left ear gains much more than the right
+            auto *out = proc->apvts.getParameter("output");
+            const float outBefore = out->getValue();
+            out->setValueNotifyingHost(out->convertTo0to1((float)RysumProcessor::kBinauralOutput));
+            for (int t = 0; t < 100 && !proc->outputReady(); ++t) // (its own decoder: made when needed)
+                juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
             if (proc->binauralReady())
             {
-                auto *out = proc->apvts.getParameter("output");
-                const float outBefore = out->getValue();
-                out->setValueNotifyingHost(out->convertTo0to1((float)RysumProcessor::kBinauralOutput));
                 std::array<float, rysum::kNumKeys> az{}, dist{};
                 for (int k = 0; k < rysum::kNumKeys; ++k)
                 {
@@ -5258,7 +5402,10 @@ public:
                 pumpRun(10);
             }
             else
+            {
                 std::cout << "Fluestern (plugin): no binaural decoder  FAIL" << std::endl;
+                out->setValueNotifyingHost(outBefore);
+            }
         }
 
         {

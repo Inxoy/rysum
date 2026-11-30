@@ -1505,6 +1505,90 @@ on the line between the speakers, equally far from both. The render test of 15~N
 far ear against near ear $-13\rightarrow\SI{-28}{dB}$ at $\pm90°$, $-13\rightarrow\SI{-26}{dB}$ at $\pm60°$ and $-7\rightarrow\SI{-20}{dB}$ at $\pm30°$
 (the design values are \SIrange{-35}{-37}{dB}), with the level at the near ear changed by less than \SI{0.3}{dB}.
 
+\subsection{Two loudspeakers without a sweet spot (\ui{Gelernter Raum})}
+\label{sec:learned}
+Transaural reproduction is exact only on the line between the loudspeakers. The output \ui{Gelernter Raum (2 LS)} gives
+that up for a code that survives any listening position and can be learned, the way listeners adapt to modified
+pinnae \cite{hofman1998}. It uses no time differences between the speakers and no crosstalk cancellation, only level and
+spectrum (\fn{CueDesign.h}). The two loudspeakers are treated as the two ``ears'' of a synthetic HRTF set: for a source in
+direction $(\varphi,\vartheta)$ with front, left and up components $x, y, z$, the two feeds are
+\begin{equation}
+  G_{L,R}(f) = \pm\tfrac12\,\Delta_{LR}\,y \;+\; s\,S(f;\varphi,\vartheta)\quad\text{(dB)},
+\end{equation}
+a level difference $\Delta_{LR}$ (\ui{links/rechts}, default \SI{12}{dB}) plus spectral cues $S$ that are the same in both
+speakers, scaled by the strength $s$ (\ui{Deutlichkeit}, 0 = plain stereo, 1 = the design, 2 = exaggerated). In the default
+code \ui{Blauert}, $S$ holds:
+\begin{itemize}
+  \item Blauert's directional bands, exaggerated and linear in $x$: $+\SI{6}{dB}$ around \SI{350}{Hz} and \SI{3.8}{kHz} in
+        front, around \SI{1}{kHz} and \SI{11}{kHz} behind, with a front tilt of \SI{1.5}{dB} per four octaves
+        \cite{blauert1997};
+  \item a pinna-like notch, \SI{15}{dB} deep and half an octave wide, whose centre moves on a log scale from \SI{5}{kHz} at
+        $-45°$ to \SI{12}{kHz} at $+60°$ (\ui{Höhen-Spanne} scales the range);
+  \item an ``overhead'' band of \SI{6}{dB} at \SI{8}{kHz} that fades in between $35°$ and $55°$.
+\end{itemize}
+The code \ui{Kerbe} keeps only the elevation cues. \ui{Formant} uses two vowel-like formants, F1 from \SI{300}{Hz} to
+\SI{800}{Hz} with the elevation and F2 from \SI{900}{Hz} behind to \SI{2.6}{kHz} in front. \ui{Datei} reads a design from
+JSON: bands with a direction, weight and width, and a moving notch. Every code carries an id with a version, which the
+logs record.
+
+The design is sampled on a Fibonacci grid of 2000 directions. From the spectral part, a minimum-phase impulse response of
+256 taps is made by folding the real cepstrum, and each speaker takes it with its own gain. The two speakers therefore
+share the phase exactly. This set goes through the same MagLS builder as an HRTF set (\S\ref{sec:binaural}), without
+diffuse-field equalisation, so the whole Ambisonics field carries the code.
+
+Measured offline at third order, the decoded plane-wave response matches the design within \SI{0.49}{dB} RMS
+($1/3$ octave, \SIrange{250}{12000}{Hz}, ten directions). The worst bin is \SI{3.7}{dB}, at the notch. The level difference
+is within \SI{0.2}{dB}, and the cross-correlation lag between the speakers is 0 for every direction. At first order the
+notch is smeared (up to \SI{13}{dB}).
+
+A diffuse field through this decoder is strongly coherent between the speakers (0.75 between \SI{200}{Hz} and
+\SI{4}{kHz}). The late reverb, which carries the envelopment, is therefore decoded apart: the tails of the simulated
+rooms and the convolution with an impulse response go to a separate bus. Each speaker then convolves it with its own
+\SI{20}{ms} burst of exponentially decaying noise, with a fixed seed and unit energy. In the plugin the speakers' reverb
+then correlates at $-0.03$. Changes of the code or its strength rebuild the filters in the background and cross-fade
+them over \SI{50}{ms}.
+
+\paragraph{Hörschule.} A page trains and tests the code. A noise burst or an organ-like tone plays from a direction, dry,
+roved by $\pm\SI{6}{dB}$. The listener answers on a top view and an elevation strip. There are four modes:
+\begin{itemize}
+  \item \ui{Vorführen}: a tour of the directions, shown as they play;
+  \item \ui{Üben}: feedback after each answer, adaptive from four directions to eight to any; 8 of the last 10 right moves
+        up a level, fewer than 4 moves down;
+  \item \ui{Test}: 24 directions without feedback;
+  \item \ui{Vergleich}: the same test in Stereo, Transaural and Gelernter Raum, in random order.
+\end{itemize}
+Every trial is logged as a CSV line with the code's id and version, the output, the true and answered direction, the
+angle error, front/back confusions, the reaction time and the seat the listener types in.
+
+\paragraph{Depth (\ui{Tiefe}).} Three controls in the box \ui{Entfernung} strengthen the distance cues in every output:
+\begin{itemize}
+  \item \ui{Tiefe betonen} raises the distance exponent of the direct sound (up to $\times2.5$) and the air absorption
+        (up to $\times3$), and flattens the fall of the room send, so the direct-to-reverberant ratio falls faster with
+        distance;
+  \item \ui{Nahbass} adds a shelf of up to \SI{9}{dB} below \SI{250}{Hz} to pipes nearer than \SI{1.5}{m};
+  \item \ui{Nah trocken} removes up to \SI{90}{\percent} of the room from pipes nearer than \SI{1.2}{m} and spreads them.
+\end{itemize}
+At 0 all three leave the output bit-identical: all 103 reference renders were compared.
+
+\paragraph{The sweet spot, modelled.} \fn{scripts/sweetspot\_map.py} places two speakers at $\pm30°$, \SI{2}{m} away, and a
+listener anywhere around the middle, always facing forward, in free field. Each speaker reaches each ear through the
+FABIAN HRTF of its direction as seen from there, with its own delay and attenuation. From the ear spectra ($1/6$-octave
+bands) the script reads the notch frequency, the \SI{3.8}{kHz}/\SI{1}{kHz} band ratio and the level difference between the
+ears. It maps how far they drift from what the same method delivers in the middle (Figure~\ref{fig:sweetspot}).
+
+Within \SI{1}{m} of the middle the level difference of the learned code drifts by \SI{2.0}{dB} on average, against
+\SI{3.8}{dB} for binaural through crosstalk cancellation. The notch drifts by 0.12 and 0.17 octaves. The front/back band
+ratio, however, drifts as much as with transaural (\SI{3.6}{dB} against \SI{3.5}{dB}), because the comb filtering between
+the speakers reaches its bands. Treated as uncorrelated above \SI{2}{kHz} (the limit of a partial decorrelation of the two feeds), the band ratio drifts by only \SI{2.2}{dB}. The plugin does not yet decorrelate the direct sound. This is a model in free field, not a listening test.
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figs/sweetspot_map.png}
+\caption{Cue error against the middle for Gelernter Raum (top) and binaural through crosstalk cancellation (bottom):
+notch frequency, band ratio and level difference between the ears, averaged over 28 test directions. Speakers (squares)
+at $\pm30°$, \SI{2}{m}; white line: $1/3$ octave or \SI{3}{dB}.}
+\label{fig:sweetspot}
+\end{figure}
+
 \subsection{Loudspeaker decoding (AllRAD)}
 \label{sec:allrad}
 For a loudspeaker array the output format \ui{Lautsprecher} decodes the Ambisonics bus directly in the
@@ -3287,6 +3371,9 @@ run); the \ui{Verlauf} in hosts other than the standalone and the test tool.
         compared them with a measurement, and the reference tone's error curve (Fig.~\ref{fig:dsf}) is that of the formula, not of the finished audio.
   \item \textbf{Transaural.} The cancellation needs a listener in the middle between two symmetric loudspeakers; the reduction
         figures of \S\ref{sec:transaural} are those of the HRTF set itself, not measurements in a room.
+  \item \textbf{Gelernter Raum.} Nobody has learned the code yet: whether, and how fast, listeners learn it is open. The
+        Hörschule is there to find out. The sweet-spot figures come from a free-field model. The Hörschule's tone is
+        synthesised rather than taken from the samples, and answering on the organ photograph is not implemented.
   \item \textbf{MPE.} The pitch bend now passes the offline test (\S\ref{sec:verification}), but MPE has not been tried with hardware controllers.
   \item \textbf{Audio input and Lucier mode.} Both have been tested offline and in the standalone application, not yet in Ableton Live or with live microphones. The Lucier mode damps every pass (\S\ref{sec:lucier}) so that the resonances appear within seconds; it approximates the process rather than reproducing the time course of a real re-recording.
   \item \textbf{What the tests cover.} The runs of 15 and 18~November cover the engine and the interface offline, including everything added

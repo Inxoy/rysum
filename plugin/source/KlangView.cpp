@@ -158,6 +158,7 @@ KlangView::KlangView(RysumProcessor &p) : proc(p)
                        "und Kopfdrehung wie bei Binaural."));
     trOn.onClick = [this]
     {
+        showTwoSpeakerTab(false);
         if (auto *o = proc.apvts.getParameter("output"))
             o->setValueNotifyingHost(o->convertTo0to1(
                 proc.isTransaural() ? 0.0f : (float)RysumProcessor::kTransauralOutput));
@@ -181,6 +182,83 @@ KlangView::KlangView(RysumProcessor &p) : proc(p)
                            "ber langen Wellen). "
                            "Mehr = genauer, aber mehr Bass-Hub und Schwanken bei Kopfbewegung."));
     trEq = &toggle("trSideEq", rysum::tr("Seitenklang ausgleichen"));
+
+    // ... or "Gelernter Raum": the directions as a code of level and timbre, the same from every seat
+    lrOn.setClickingTogglesState(false);
+    lrOn.setTooltip(rysum::tr("Schaltet die Ausgabe auf \xe2\x80\x9eGelernter Raum (2 LS)\xe2\x80\x9c: links/rechts nur "
+                              "als Pegel, vorn/hinten und oben/unten als Klangfarbe (keine Laufzeiten, kein "
+                              "\xc3\x9c" "bersprechen-Ausl\xc3\xb6schen) \xe2\x80\x93 klingt von jedem Platz im Raum "
+                              "gleich. Der Nachhall wird getrennt und entkoppelt wiedergegeben."));
+    lrOn.onClick = [this]
+    {
+        if (auto *o = proc.apvts.getParameter("output"))
+            o->setValueNotifyingHost(
+                o->convertTo0to1(proc.isLearned() ? 0.0f : (float)RysumProcessor::kLearnedOutput));
+        showTwoSpeakerTab(true);
+    };
+    addAndMakeVisible(lrOn);
+    if (auto *choice = dynamic_cast<juce::AudioParameterChoice *>(proc.apvts.getParameter("cueDesign")))
+        for (int i = 0; i < choice->choices.size(); ++i)
+            cueDesign.addItem(rysum::tr(choice->choices[i]), i + 1);
+    cueDesignAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.apvts, "cueDesign",
+                                                                                           cueDesign);
+    cueDesign.setTooltip(rysum::tr("Der Code: Blauert = B\xc3\xa4nder f\xc3\xbcr vorn/hinten (nach Blauert) und eine "
+                                   "wandernde Kerbe f\xc3\xbcr die H\xc3\xb6he; Kerbe = nur die H\xc3\xb6he; "
+                                   "Formant = vokal\xc3\xa4hnliche Formanten je Richtung (st\xc3\xa4rker, gut "
+                                   "lernbar); Datei = eigener Code (JSON). Beim Lernen den Code nicht wechseln."));
+    addAndMakeVisible(cueDesign);
+    if (auto *choice = dynamic_cast<juce::AudioParameterChoice *>(proc.apvts.getParameter("cueOrder")))
+        cueOrder.addItemList(choice->choices, 1);
+    cueOrderAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.apvts, "cueOrder",
+                                                                                          cueOrder);
+    cueOrder.setTooltip(rysum::tr("Ambisonics-Ordnung vor dem Decoder: h\xc3\xb6her = sch\xc3\xa4rfer, "
+                                  "3 tr\xc3\xa4gt den Code auf etwa 0,5 dB genau"));
+    addAndMakeVisible(cueOrder);
+    cueStrength = &row("cueStrength", rysum::tr("Deutlichkeit"));
+    cueStrength->setTooltip(rysum::tr("Wie stark die Klangfarben-Hinweise sind: 0 % = schlichtes Stereo, "
+                                      "100 % = der Code, 200 % = \xc3\xbc" "berzeichnet. Automatisierbar."));
+    cueLR = &row("cueLR", rysum::tr("links/rechts"));
+    cueLR->setTooltip(rysum::tr("Pegelunterschied der Lautsprecher f\xc3\xbcr einen Klang ganz von der Seite"));
+    cueElev = &row("cueElevRange", rysum::tr("H\xc3\xb6hen-Spanne"));
+    cueElev->setTooltip(rysum::tr("Wie weit die Kerbe mit der H\xc3\xb6he wandert (100 % = 5 kHz unten bis "
+                                  "12 kHz oben)"));
+    cueFB = &row("cueFrontBack", rysum::tr("vorn/hinten"));
+    cueFB->setTooltip(rysum::tr("Wie stark sich vorn und hinten in der Klangfarbe unterscheiden"));
+    cueFileButton.setTooltip(rysum::tr("Einen eigenen Code laden (JSON: B\xc3\xa4nder mit Richtung und "
+                                       "Gewicht, eine wandernde Kerbe; siehe README) \xe2\x80\x93 f\xc3\xbcr den "
+                                       "Code \xe2\x80\x9e" "Datei\xe2\x80\x9c"));
+    cueFileButton.onClick = [this]
+    {
+        chooser = std::make_unique<juce::FileChooser>(rysum::tr("Code f\xc3\xbcr den Gelernten Raum (JSON)"),
+                                                      proc.getCueFile(), "*.json");
+        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                             [this](const juce::FileChooser &fc)
+                             {
+                                 if (!fc.getResult().existsAsFile())
+                                     return;
+                                 juce::String err;
+                                 if (!proc.setCueFile(fc.getResult(), err))
+                                     juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                                                                            rysum::tr("Code-Datei"), err);
+                                                          else if (auto *d = proc.apvts.getParameter("cueDesign"))
+                                     d->setValueNotifyingHost(d->convertTo0to1((float)rysum::CueParams::Datei));
+                             });
+    };
+    cueDesign.onChange = [this]
+    {
+        if (cueDesign.getSelectedId() - 1 == rysum::CueParams::Datei && proc.getCueFile() == juce::File())
+            cueFileButton.triggerClick();
+    };
+    addAndMakeVisible(cueFileButton);
+    hoerButton.setTooltip(rysum::tr("Die H\xc3\xb6rschule: Richtungen h\xc3\xb6ren lernen und testen (auch "
+                                    "im Vergleich mit Stereo und Transaural)"));
+    hoerButton.onClick = [this]
+    {
+        if (onOpenHoerschule)
+            onOpenHoerschule();
+    };
+    addAndMakeVisible(hoerButton);
+    showTwoSpeakerTab(proc.isLearned());
     trEq->setTooltip(rysum::tr("Nimmt auch die Klangf\xc3\xa4rbung der Lautsprecher-Richtung heraus (die "
                         "Ohrmuschel h\xc3\xb6rt sie von der Seite): "
                         "die Ohren bekommen den Kopfh\xc3\xb6rer-Klang, nicht "
@@ -209,6 +287,16 @@ KlangView::KlangView(RysumProcessor &p) : proc(p)
     dopSnap->setTooltip(rysum::tr("0 % = der Ton gleitet frei, 100 % = er springt von Stufe zu Stufe des Rasters "
                                   "(und gleitet kurz hin\xc3\xbc" "ber): eine Pfeife, die vorbeifliegt, spielt eine Tonleiter."));
     distAmount = &row("distAmount", rysum::tr("Entfernung \xe2\x86\x92 Lautst\xc3\xa4rke"));
+    depthEmph = &row("depthEmph", rysum::tr("Tiefe betonen"));
+    depthEmph->setTooltip(rysum::tr("\xc3\x9c" "bertreibt, was Entfernung h\xc3\xb6rbar macht: ferne Pfeifen "
+                                    "werden schneller leiser und dumpfer, und der Raum tritt gegen\xc3\xbc" "ber "
+                                    "dem direkten Klang hervor. 0 % = wie bisher."));
+    nearBass = &row("nearBass", rysum::tr("Nahbass"));
+    nearBass->setTooltip(rysum::tr("Pfeifen n\xc3\xa4her als etwa 1,5 m bekommen mehr Bass (bis +9 dB unter "
+                                   "250 Hz), wie eine Quelle dicht am Ohr"));
+    nearDry = &row("nearDry", rysum::tr("Nah trocken"));
+    nearDry->setTooltip(rysum::tr("Ganz nahe Pfeifen (unter 1,2 m) bekommen fast keinen Hall und werden "
+                                  "breit und weniger gleich in den Kan\xc3\xa4len \xe2\x80\x93 der Klang sitzt am Kopf"));
     air = &row("air", rysum::tr("Luft"));
     air->setTooltip(rysum::tr("Luft (H\xc3\xb6hen in der Ferne)"));
     airInvert = &row("airInvert", rysum::tr("Luft umkehren"));
@@ -397,12 +485,16 @@ void KlangView::resized()
         release->setBounds(line);
         // two loudspeakers (transaural) below
         trBox = freezeBox.withTrimmedTop(130);
-        auto t = body(trBox);
+        auto t = trBox.withTrimmedTop(34);
         auto top = t.removeFromTop(26);
-        trOn.setBounds(top.removeFromLeft(140));
+        const int half = (top.getWidth() - 8) / 2;
+        trOn.setBounds(top.removeFromLeft(half));
         top.removeFromLeft(8);
-        trEq->setBounds(top.removeFromLeft(200));
-        t.removeFromTop(6);
+        lrOn.setBounds(top);
+        t.removeFromTop(2);
+        auto lr = t; // (the other panel: Gelernter Raum)
+        trEq->setBounds(t.removeFromTop(26).withWidth(200));
+        t.removeFromTop(2);
         auto l1 = t.removeFromTop(38);
         trAngle->setBounds(l1.removeFromLeft(hw));
         l1.removeFromLeft(14);
@@ -411,6 +503,23 @@ void KlangView::resized()
         trBoost->setBounds(l2.removeFromLeft(hw));
         l2.removeFromLeft(14);
         trStatusArea = l2.reduced(0, 2);
+        auto r1 = lr.removeFromTop(26);
+        cueDesign.setBounds(r1.removeFromLeft(88));
+        r1.removeFromLeft(2);
+        cueFileButton.setBounds(r1.removeFromLeft(24));
+        r1.removeFromLeft(6);
+        cueOrder.setBounds(r1.removeFromLeft(80));
+        r1.removeFromLeft(6);
+        hoerButton.setBounds(r1);
+        lr.removeFromTop(2);
+        auto r2 = lr.removeFromTop(38);
+        cueStrength->setBounds(r2.removeFromLeft(hw));
+        r2.removeFromLeft(14);
+        cueLR->setBounds(r2);
+        auto r3 = lr.removeFromTop(38);
+        cueElev->setBounds(r3.removeFromLeft(hw));
+        r3.removeFromLeft(14);
+        cueFB->setBounds(r3);
         auto tone = body(dsfBox);
         auto controls = tone.removeFromTop(28);
         dsfOn->setBounds(controls.removeFromLeft(90));
@@ -443,10 +552,11 @@ void KlangView::resized()
         pair(*dopUp, *dopDown);
         pair(dopGrid, *dopSnap);
         dopGrid.setBounds(dopGrid.getBounds().withTrimmedTop(6).withHeight(26));
-        distAmount->setBounds(b.removeFromTop(38));
+        pair(*distAmount, *depthEmph);
         pair(*air, *airInvert);
-        b.removeFromTop(12);
-        speakersButton.setBounds(b.removeFromTop(28).withWidth(230));
+        pair(*nearBass, *nearDry);
+        b.removeFromTop(4);
+        speakersButton.setBounds(b.removeFromTop(24).withWidth(230));
     }
     {
         auto b = body(binBox);
@@ -542,6 +652,16 @@ void KlangView::refresh()
         trOn.setToggleState(trNow, juce::dontSendNotification);
         repaint(trBox);
     }
+    const bool lrNow = proc.isLearned();
+    if (lrOn.getToggleState() != lrNow)
+    {
+        lrOn.setToggleState(lrNow, juce::dontSendNotification);
+        if (lrNow && !showLearned)
+            showTwoSpeakerTab(true);
+        if (trNow && showLearned)
+            showTwoSpeakerTab(false);
+        repaint(trBox);
+    }
     const auto ts = proc.getTransauralStatus();
     if (ts != shownTrStatus)
     {
@@ -586,12 +706,12 @@ void KlangView::paint(juce::Graphics &g)
                      : proc.isTransaural() ? juce::String(rysum::tr("f\xc3\xbcr Transaural"))
                                            : rysum::tr("aus"));
     drawSectionTitle(g, trBox, rysum::tr("Zwei Lautsprecher"),
-                     proc.isTransaural() ? juce::String(rysum::tr("transaural \xc2\xb7 aktiv"))
-                                         : juce::String("transaural"));
+                     proc.isTransaural() || proc.isLearned() ? juce::String(rysum::tr("aktiv")) : juce::String());
     {
         g.setFont(A.monoFont(10.0f));
         g.setColour(proc.isTransaural() ? col::dim : col::mute);
-        const auto st = proc.isTransaural()
+        const auto st = showLearned ? juce::String()
+                        : proc.isTransaural()
                             ? rysum::trText(proc.getTransauralStatus())
                             : juce::String(rysum::tr("Lautsprecher links und rechts einander gegen\xc3\xbc"
                                               "ber, du dazwischen"));
@@ -632,7 +752,8 @@ void KlangView::paint(juce::Graphics &g)
         auto r = binStatusArea;
         g.setFont(A.monoFont(11.0f));
         g.setColour(proc.isBinaural() ? col::dim : col::mute);
-        const auto hrtf = proc.getSofaFile() == juce::File()
+        const auto hrtf = proc.isLearned() ? rysum::tr("Gelernter Raum (2 LS)")
+                          : proc.getSofaFile() == juce::File()
                               ? juce::String("HRTF: FABIAN (TU Berlin)")
                               : "HRTF: " + proc.getSofaFile().getFileName();
         g.drawFittedText(hrtf + "\n" + rysum::trText(proc.getBinauralStatus()), r.removeFromTop(34),
@@ -643,5 +764,16 @@ void KlangView::paint(juce::Graphics &g)
                             "FABIAN: Brinkmann et al., TU Berlin, CC BY 4.0."),
                          r, juce::Justification::bottomLeft, 3);
     }
+}
+void KlangView::showTwoSpeakerTab(bool learned)
+{
+    showLearned = learned;
+    for (juce::Component *c : std::initializer_list<juce::Component *>{trEq, trAngle, trAmount, trBoost})
+        c->setVisible(!learned);
+    for (juce::Component *c :
+         std::initializer_list<juce::Component *>{&cueDesign, &cueFileButton, cueStrength, cueLR, cueElev, cueFB, &cueOrder,
+                                                  &hoerButton})
+        c->setVisible(learned);
+    repaint(trBox);
 }
 } // namespace rysum::ui

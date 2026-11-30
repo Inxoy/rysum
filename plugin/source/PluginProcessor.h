@@ -5,6 +5,7 @@
 #include "Concert.h"
 #include "Binaural.h"
 #include "Convolver.h"
+#include "CueDesign.h"
 #include "DsfReferenceInstrument.h"
 #include "Lucier.h"
 #include "LucierPiece.h"
@@ -523,6 +524,7 @@ public:
     static constexpr int kTransauralOutput =
         8; // "Transaural": binaural over two loudspeakers, crosstalk cancelled
     static constexpr int kAmbiX6Output = 9; // "AmbiX 6", then "AmbiX 7" (added later, at the end)
+    static constexpr int kLearnedOutput = 11; // "Gelernter Raum (2 LS)": a learnable code on two speakers
     /** the AmbiX order of an output choice: 0 = stereo, 1..7, -1 = binaural, loudspeakers, transaural */
     static constexpr int ambixOrderOf(int choice) noexcept
     {
@@ -543,6 +545,23 @@ public:
     {
         return juce::roundToInt(output->load()) == kTransauralOutput;
     }
+    bool isLearned() const
+    {
+        return juce::roundToInt(output->load()) == kLearnedOutput;
+    }
+    // ---- "Gelernter Raum" (message thread)
+    rysum::CueParams cueParamsNow() const;
+    /** the code in use, with its version (for the Hoerschule's logs), e.g. "blauert-v1" */
+    juce::String learnedDesignId() const;
+    /** the design file for the code "Datei" (an empty File: none); false + error if unreadable */
+    bool setCueFile(const juce::File &f, juce::String &error);
+    juce::File getCueFile() const
+    {
+        return cueFilePath;
+    }
+    /** Hoerschule: a test sound from a direction (azimuth to the left, elevation, degrees), dry; kind 0 =
+     * noise burst, 1 = an organ-like tone of the MIDI key; level in dB (0 = as loud as a clap nearby) */
+    void hoerProbe(float az, float el, int kind, int midiKey, float gainDb);
     juce::String getTransauralStatus() const
     {
         const juce::ScopedLock sl(statusLock);
@@ -574,7 +593,7 @@ public:
     bool isBinaural() const
     {
         const int o = juce::roundToInt(output->load());
-        return o == kBinauralOutput || o == kTransauralOutput;
+        return o == kBinauralOutput || o == kTransauralOutput || o == kLearnedOutput;
     }
     bool isHeadphones() const
     {
@@ -598,7 +617,16 @@ public:
     }
     bool binauralReady() const
     {
-        return binUi != nullptr;
+        return binUi != nullptr && binUi->tag == (isLearned() ? 1 : 0);
+    }
+    /** the output's decoder is made for the settings now (the Hoerschule waits for it) */
+    bool outputReady() const
+    {
+        if (!isBinaural())
+            return true;
+        if (!binauralReady() || builtBinKey != binauralKey() || getBinauralStatus().startsWith("berechne"))
+            return false;
+        return !isTransaural() || trUi != nullptr;
     }
 
     // layouts (message thread)
@@ -912,6 +940,7 @@ private:
         std::array<std::array<int, 8>, rysum::kNumStops> pipeSnd{};
         std::array<std::array<int, 4>, rysum::kNumStops> stopFx{}; // Trem, Crack, Leak, Spread
         int airInvert = -1, clickRes = -1, clickResDecay = -1, clickResBright = -1;
+        int depthEmph = -1, nearBass = -1, nearDry = -1;
         std::array<int, 4> glitch{};
         std::array<int, 15> space2{};
         std::array<int, kNumLive> live{}; // (one per LiveIndex: never a fixed number)
@@ -1365,6 +1394,16 @@ private:
     std::atomic<float> *binOrderParam = nullptr, *binYawParam = nullptr, *binDfParam = nullptr;
     juce::String binauralKey() const;
     void rebuildBinaural();
+    void rebuildLearned();
+    // "Gelernter Raum": the design file, the cue order; the late reverb decoded apart and decorrelated;
+    // a decoder replaced by one of the same kind fades out (all audio thread but the file)
+    std::shared_ptr<const rysum::CueFileDesign> cueFile;
+    juce::File cueFilePath;
+    std::atomic<float> *cueOrderParam = nullptr;
+    juce::AudioBuffer<float> tailBuf, fadeIn, fadeOut;
+    rysum::TailDecorrelator tailDecor;
+    std::shared_ptr<rysum::BinauralDecoder> binFadeOut;
+    int binFadeLeft = 0, binFadeLen = 1;
     void setBinStatus(const juce::String &s)
     {
         const juce::ScopedLock sl(statusLock);

@@ -292,6 +292,10 @@ struct EngineParams
     DoubleExposureParams dex;
     LongExposureParams expo;
     float distAmount = 0.7f; // 0 = distance does not change the level, 1 = 1/r
+    // "Tiefe": the distance cues made stronger, in every output (all 0 = exactly as before)
+    float depthEmph = 0.0f; // 0..1: the distance laws exaggerated - level, air, direct against room
+    float nearBass = 0.0f;  // 0..1: pipes nearer than ~1.5 m get the bass boost of a near source
+    float nearDry = 0.0f;   // 0..1: pipes very near get almost no room and spread (less correlated: "at the head")
 
     // tuning
     bool correctSamplePitch = false;
@@ -562,6 +566,13 @@ public:
     {
         return ear == 0 ? nearL.data() : nearR.data();
     }
+    /** the late reverb (the rooms' convolution / FDN tails) into its own buffer instead of the
+        output (as many channels as the output, cleared by the caller): "Gelernter Raum" decodes it
+        apart and keeps it decorrelated between the speakers. nullptr = into the output (default). */
+    void setTailBus(float *const *channels) noexcept
+    {
+        tailBus = channels;
+    }
     std::atomic<int> sympNow{0}, netKeyNow{-1}; // pipes ringing along; the key the walker sounds
     std::atomic<float> pureNow{0.0f};           // largest correction right now (cents)
     // ---- "Begehen" (the 3D view): while it is open the camera is the listener. Offset from the
@@ -600,7 +611,9 @@ public:
         BowOn,   // the pipe (stop, key) sounds like a held key, for as long as the hand holds it
         BowOff,  // ... and is let go
         ShockAt, // a shockwave from the place v (a listener's hands, Konzert)
-        ClapAt   // a clap of someone else, at the place v (Konzert: key = who clapped, 0 = the player)
+        ClapAt,  // a clap of someone else, at the place v (Konzert: key = who clapped, 0 = the player)
+        Probe    // Hoerschule: a test sound from a direction, dry: v = (azimuth, elevation, distance), stop = 0 noise
+                 // burst / 1 an organ-like tone (key = its MIDI note), amount = linear gain
     };
     void playerAct(Act a, int stop = -1, int key = -1, Vec3f v = {}, float amount = 1.0f) noexcept;
     /** the same, always here (also while a listener's acts go to the player): the listener's own clap */
@@ -853,6 +866,7 @@ private:
         float windSm = -1.0f;            // smoothed stop wind (-1 = take target directly)
         float lp = 0.0f, lpA = 1.0f;     // tone filter for under-winded pipes
         float lpAir = 0.0f, airA = 1.0f; // air absorption by distance
+        float nbLp = 0.0f, nbA = 0.0f, nbG = 0.0f, nbGs = 0.0f, nbGlide = 0.0f; // Tiefe: the bass of a near pipe
         float hidLp = 0.0f, hidA = 1.0f,
               hidAc = 1.0f; // out of sight: the direct sound comes around a corner, duller (1 =
                             // open; target, now)
@@ -1317,6 +1331,7 @@ private:
     std::array<float, 8> echoLp{};
     double partRot = 0.0; // rotation of the upper partials (deg)
     float distAmountNow = 0.7f, chunkSeconds = 0.0f;
+    float *const *tailBus = nullptr; // see setTailBus
     bool roomFollowNow = true;
     float roomBaseAzNow = 0.0f;
     const std::vector<NoiseSample> noSounds;
@@ -1507,10 +1522,11 @@ private:
     struct Burst
     {
         bool on = false;
-        int type = 0, pos = 0, len = 0; // 0 = clap, 1 = shockwave
+        int type = 0, pos = 0, len = 0; // 0 = clap, 1 = shockwave, 2 = probe noise, 3 = probe tone
         float gain = 0, low = 0, band = 0, lp = 0;
         double phase = 0;
         bool placed = false;                       // someone else's clap: at its place, not at the ears
+        float hz = 0.0f;                           // (the probe tone)
         std::array<float, kMaxAmbiChannels> g{};   // (placed: the direction's gains, with the distance)
         float send = 0;
     };

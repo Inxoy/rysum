@@ -879,6 +879,20 @@ void OrganEngine::handleActs (const EngineParams& p) noexcept
                 lastClapDist = at.dist;
                 break;
             }
+            case Act::Probe:
+            {
+                // Hoerschule: from a direction, dry (no room: the code alone is heard), the level as given
+                const bool tone = c.stop == 1;
+                auto& b = startBurst (tone ? 3 : 2, 0.12f * juce::jlimit (0.0f, 4.0f, c.amount), tone ? 0.6f : 0.35f);
+                const Pos at { wrapAz (c.v.x), juce::jlimit (-90.0f, 90.0f, c.v.y), juce::jlimit (kMinDist, kMaxDist, c.v.z) };
+                float g[kMaxAmbiChannels];
+                gainsFor (at, g);
+                for (int ch = 0; ch < kMaxAmbiChannels; ++ch) b.g[(size_t) ch] = g[ch];
+                b.send = 0.0f;
+                b.placed = true;
+                b.hz = (float) (440.0 * std::exp2 ((juce::jlimit (24, 96, c.key < 0 ? 60 : c.key) - 69) / 12.0));
+                break;
+            }
             case Act::Shock:
             case Act::ShockAt:
             {
@@ -1079,6 +1093,39 @@ void OrganEngine::renderBursts (float* const* outs, int n) noexcept
                 const float high = x - b.low - q * b.band;
                 b.band += f * high; b.low += f * b.band;
                 y[i] = b.gain * (2.2f * b.band + 0.35f * high);
+            }
+        }
+        else if (b.type == 2)
+        {
+            // probe: a noise burst, a little darker than white (10 ms ramps)
+            const float a = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 900.0f / fsr);
+            const float ramp = 0.01f * fsr;
+            for (int i = 0; i < n; ++i)
+            {
+                const float k = (float) (b.pos + i);
+                const float env = juce::jmin (1.0f, juce::jmin (k / ramp, (float) (b.len - k) / ramp));
+                const float x = impactRng.bi();
+                b.lp += a * (x - b.lp);
+                y[i] = b.gain * juce::jmax (0.0f, env) * (0.55f * x + 1.4f * b.lp);
+            }
+        }
+        else if (b.type == 3)
+        {
+            // probe: an organ-like tone (eight harmonics falling 1/k, a short chiff), 15 ms in, 60 ms out
+            const float in = 0.015f * fsr, out = 0.06f * fsr;
+            const float a = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 3000.0f / fsr);
+            for (int i = 0; i < n; ++i)
+            {
+                const float k = (float) (b.pos + i);
+                const float env = juce::jmax (0.0f, juce::jmin (1.0f, juce::jmin (k / in, (float) (b.len - k) / out)));
+                b.phase += (double) b.hz / (double) fsr;
+                if (b.phase >= 1.0) b.phase -= 1.0;
+                float x = 0.0f;
+                for (int h = 1; h <= 8; ++h)
+                    if (b.hz * (float) h < 0.45f * fsr)
+                        x += std::sin ((float) (juce::MathConstants<double>::twoPi * b.phase * h)) / (float) h;
+                b.lp += a * (impactRng.bi() - b.lp);
+                y[i] = b.gain * env * (0.5f * x + 1.2f * b.lp * std::exp (-k / (0.03f * fsr)));
             }
         }
         else
