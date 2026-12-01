@@ -612,8 +612,9 @@ public:
         BowOff,  // ... and is let go
         ShockAt, // a shockwave from the place v (a listener's hands, Konzert)
         ClapAt,  // a clap of someone else, at the place v (Konzert: key = who clapped, 0 = the player)
-        Probe    // Hoerschule: a test sound from a direction, dry: v = (azimuth, elevation, distance), stop = 0 noise
-                 // burst / 1 an organ-like tone (key = its MIDI note), amount = linear gain
+        Probe    // Hoerschule: a test sound, dry, from where probeAz / probeEl say (they may move while it
+                 // sounds): v = (azimuth, elevation, seconds); stop = 0 a noise burst, 1 an organ-like tone (key =
+                 // its MIDI note), 2 a real pipe (key = stop * kNumKeys + key); amount = linear gain
     };
     void playerAct(Act a, int stop = -1, int key = -1, Vec3f v = {}, float amount = 1.0f) noexcept;
     /** the same, always here (also while a listener's acts go to the player): the listener's own clap */
@@ -636,6 +637,10 @@ public:
     std::atomic<float> playerFigX{0.0f}, playerFigY{0.0f}, playerFigZ{0.0f};
     /** tests: the claps heard here (own and others'), and where the last one of someone else came from */
     std::atomic<int> clapsHeard{0}, clapsPlaced{0};
+    /** Hoerschule: where the test sound is now (azimuth to the left, elevation; the message thread moves
+        it, each block glides there); raising probeStop fades out the sounds started before */
+    std::atomic<float> probeAz{0.0f}, probeEl{0.0f};
+    std::atomic<int> probeStop{0};
     std::atomic<float> lastClapAz{0.0f}, lastClapDist{0.0f};
     /** Konzert, the player: pipes carried by listeners' hands (stop -1 = none) */
     static constexpr int kGuestHands = 8;
@@ -1522,11 +1527,19 @@ private:
     struct Burst
     {
         bool on = false;
-        int type = 0, pos = 0, len = 0; // 0 = clap, 1 = shockwave, 2 = probe noise, 3 = probe tone
+        int type = 0, pos = 0, len = 0; // 0 = clap, 1 = shockwave, 2 = probe noise, 3 = probe tone, 4 = probe pipe
         float gain = 0, low = 0, band = 0, lp = 0;
         double phase = 0;
         bool placed = false;                       // someone else's clap: at its place, not at the ears
         float hz = 0.0f;                           // (the probe tone)
+        // the probe: it follows probeAz / probeEl (gains glide from gPrev), a real pipe's sample, the fade
+        // when it is stopped
+        bool follow = false;
+        std::array<float, kMaxAmbiChannels> gPrev{};
+        const float *pd = nullptr;
+        const SampleLibrary *plib = nullptr;
+        int plen = 0, loopS = -1, loopE = -1, stopSerial = 0, fadeLeft = -1;
+        double ppos = 0.0, prate = 1.0;
         std::array<float, kMaxAmbiChannels> g{};   // (placed: the direction's gains, with the distance)
         float send = 0;
     };

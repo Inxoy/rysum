@@ -186,21 +186,52 @@ Measured offline (`RYSUM_ONLY_LEARNED=1 RysumRenderTest`):
 - The lag between the speakers is 0 in every direction.
 - Order 1 smears the notch (13 dB off).
 
-**Hörschule** (*Hörschule …* in the box) is a page for learning and testing the code. A sound
-plays from a direction: a noise burst or an organ-like tone, ±6 dB at random so loudness is no
-cue. You click the direction on the top view and the height on the strip beside it, then press
-Space (*R* plays it again). The modes:
-- *Vorführen* plays the directions in turn and shows them.
-- *Üben* shows the answer after each try. It starts with four directions (front, back, up, down),
-  then eight, then any direction: 8 of the last 10 right moves up a level, under 4 moves down.
-- *Test*: 24 sounds from any direction, without feedback.
-- *Vergleich*: the same test in Stereo, Transaural and Gelernter Raum, in random order, 12 sounds
-  each. The output is switched for it and set back afterwards.
+**Hörschule** (*Hörschule …* in the box) is a page for learning and testing the code. At the top
+you type the *Person* and the *Sitzplatz*; both go into the log. The side has three tabs.
 
-Every answer is appended to `Documents/Rysum/Hörschule/<date>.csv` with these fields: time,
-session, mode, code id and version, output, true and answered direction, angle error, front/back
-confusion, reaction time, *Sitzplatz* (the seat you type in), level, stimulus and roving. The
-chart on the page shows the mean error per session over the days.
+*Training*: a sound plays from a direction, dry, ±6 dB at random so loudness is no cue. You click
+the direction on the top view and the height on the strip beside it, then press Space (*R* plays
+it again).
+- **Sounds**: *Orgelpfeifen* (the default) are the organ's own samples, a random stop and key each
+  time, from their onset and held on their loop. The alternatives are *Rauschen* (a noise burst),
+  *Ton* (an organ-like tone) or all in turn.
+- **bewegt**: the sounds travel. Each trial is an eased arc of 2.4 s, 60–150° around and to
+  another height. You answer where it *ended*, and afterwards the page draws the way it took.
+  Moving sounds are much easier to follow, and they teach how the code changes along the way.
+- **Modes**:
+  - *Vorführen* plays the directions in turn and shows them. With *bewegt*, one sound travels
+    slowly all round (every 12 s) and up and down (every 24 s), with the marker following it.
+  - *Erkunden* plays a pipe for as long as you like. Drag it around on the circle and the strip
+    and hear each direction. With *bewegt* it circles by itself when you let go, and *R* takes
+    another pipe. Nothing is logged.
+  - *Üben* shows the answer after each try. It starts with four directions (front, back, up, down),
+    then eight, then any direction: 8 of the last 10 right moves up a level, under 4 moves down.
+  - *Test*: 24 sounds from any direction, without feedback.
+  - *Vergleich*: the same test in Stereo, Transaural and Gelernter Raum, in random order, 12 sounds
+    each. The output is switched for it and set back afterwards.
+
+*Eigener Code*: each participant builds their own code, saved under their name.
+- Start from a template (*Blauert-ähnlich*, *nur Kerbe*, *leer*).
+- Set the level difference *links/rechts*.
+- Add up to six bands. Each band has a centre, a width in octaves, a strength in dB, the direction
+  where it is strongest (azimuth, height) and a shape: *lin* is strong in that direction and
+  inverted on the opposite side; *Kappe* acts only around that direction.
+- The height notch has its frequency at the lower and upper height, its depth and its width.
+
+Every change is heard at once: the output must be Gelernter Raum (*Mit diesem Code hören* sets it),
+and the code switches to *Datei*. *Speichern* writes `Documents/Rysum/Hörschule/Codes/<Person>.json`
+as the next version. Typing a person's name loads their saved code. The log records the code as
+`datei:<Person>-v<n>`, and a change not yet saved as `…-v<n+1>-entwurf`.
+
+*Ergebnisse*:
+- The mean error per session over the days, for the person above or for everyone.
+- A table by person, code and output, with practice (ü) apart from tests (t): mean error, share of
+  front/back confusions, number of answers.
+
+Every answer is appended to `Documents/Rysum/Hörschule/<date>.csv` with these fields: time, session,
+mode, code id and version, output, true and answered direction, angle error, front/back confusion,
+reaction time, seat, level, stimulus (0 noise, 1 tone, 2 pipe), roving, person, moving, and the
+start of a moving sound.
 
 **Sweet-spot map** (`scripts/sweetspot_map.py`, needs numpy and matplotlib): a free-field model
 with two speakers and a listener anywhere around the middle, using FABIAN HRTFs to each speaker

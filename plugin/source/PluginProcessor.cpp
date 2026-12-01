@@ -4280,10 +4280,38 @@ bool RysumProcessor::setCueFile(const juce::File &f, juce::String &error)
     return true;
 }
 
-void RysumProcessor::hoerProbe(float az, float el, int kind, int midiKey, float gainDb)
+void RysumProcessor::hoerProbe(float az, float el, int kind, int key, float gainDb, float seconds)
 {
-    engine.localAct(rysum::OrganEngine::Act::Probe, kind, midiKey, rysum::Vec3f{az, el, 2.5f},
+    hoerMove(az, el);
+    engine.localAct(rysum::OrganEngine::Act::Probe, kind, key, rysum::Vec3f{az, el, seconds},
                     juce::Decibels::decibelsToGain(gainDb));
+}
+
+void RysumProcessor::hoerMove(float az, float el)
+{
+    engine.probeAz.store(az);
+    engine.probeEl.store(el);
+}
+
+void RysumProcessor::hoerStop()
+{
+    engine.probeStop.fetch_add(1);
+}
+
+int RysumProcessor::randomPlayablePipe(juce::Random &rng) const
+{
+    auto lib = getLibrary();
+    if (lib == nullptr)
+        return -1;
+    std::vector<int> ok;
+    for (int s = 0; s < rysum::kNumStops; ++s)
+        for (int k = 0; k < rysum::kNumKeys; ++k)
+        {
+            const auto &p = lib->pipes[(size_t)s][(size_t)k];
+            if (p.valid && p.sample != nullptr && p.sample->size() > 4800)
+                ok.push_back(s * rysum::kNumKeys + k);
+        }
+    return ok.empty() ? -1 : ok[(size_t)rng.nextInt((int)ok.size())];
 }
 
 void RysumProcessor::rebuildLearned()

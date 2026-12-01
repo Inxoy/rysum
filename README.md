@@ -127,9 +127,11 @@ speakers as a code that arrives the same from any seat:
 - front/back as exaggerated directional bands (after Blauert);
 - up/down as a broad notch that moves with the height.
 
-You learn the code on the **Hörschule** page: show, practise (adaptive, four → eight → any
-direction), test, and compare against Stereo and Transaural. Every answer is logged to
-`Documents/Rysum/Hörschule`. The box *Entfernung* also has **Tiefe** (stronger distance cues for
+You learn the code on the **Hörschule** page with the organ's own pipes, standing or travelling:
+show, explore (drag a sounding pipe around), practise (adaptive, four → eight → any direction),
+test, and compare against Stereo and Transaural. Each participant can build their own code there.
+Every answer is logged to `Documents/Rysum/Hörschule` with the person, the code and its version, and
+the page shows results by person and code. The box *Entfernung* also has **Tiefe** (stronger distance cues for
 every output). Details, the design file format and a sweet-spot model
 (`scripts/sweetspot_map.py`) are in [plugin/README.md](plugin/README.md).
 

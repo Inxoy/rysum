@@ -881,16 +881,38 @@ void OrganEngine::handleActs (const EngineParams& p) noexcept
             }
             case Act::Probe:
             {
-                // Hoerschule: from a direction, dry (no room: the code alone is heard), the level as given
-                const bool tone = c.stop == 1;
-                auto& b = startBurst (tone ? 3 : 2, 0.12f * juce::jlimit (0.0f, 4.0f, c.amount), tone ? 0.6f : 0.35f);
-                const Pos at { wrapAz (c.v.x), juce::jlimit (-90.0f, 90.0f, c.v.y), juce::jlimit (kMinDist, kMaxDist, c.v.z) };
+                // Hoerschule: from a direction, dry (no room: the code alone is heard), the level as given; it
+                // follows probeAz / probeEl while it sounds (a moving source)
+                const int kind = juce::jlimit (0, 2, c.stop);
+                const Pipe* pipe = nullptr;
+                if (kind == 2 && library != nullptr && c.key >= 0 && c.key < kNumStops * kNumKeys)
+                {
+                    const auto& pp = library->pipes[(size_t) (c.key / kNumKeys)][(size_t) (c.key % kNumKeys)];
+                    if (pp.valid && pp.sample != nullptr && pp.sample->size() > 64) pipe = &pp;
+                }
+                if (kind == 2 && pipe == nullptr) break; // (no samples: nothing to play)
+                const float secs = juce::jlimit (0.1f, 3600.0f, c.v.z > 0.0f ? c.v.z : (kind == 1 ? 0.6f : 0.35f));
+                auto& b = startBurst (kind == 2 ? 4 : (kind == 1 ? 3 : 2),
+                                      (kind == 2 ? 1.0f : 0.12f) * juce::jlimit (0.0f, 4.0f, c.amount), secs);
+                const Pos at { wrapAz (c.v.x), juce::jlimit (-90.0f, 90.0f, c.v.y), 2.5f };
                 float g[kMaxAmbiChannels];
                 gainsFor (at, g);
-                for (int ch = 0; ch < kMaxAmbiChannels; ++ch) b.g[(size_t) ch] = g[ch];
+                for (int ch = 0; ch < kMaxAmbiChannels; ++ch) b.g[(size_t) ch] = b.gPrev[(size_t) ch] = g[ch];
                 b.send = 0.0f;
                 b.placed = true;
+                b.follow = true;
+                b.stopSerial = probeStop.load (std::memory_order_relaxed);
                 b.hz = (float) (440.0 * std::exp2 ((juce::jlimit (24, 96, c.key < 0 ? 60 : c.key) - 69) / 12.0));
+                if (pipe != nullptr)
+                {
+                    b.pd = pipe->sample->data.data();
+                    b.plen = pipe->sample->size();
+                    b.plib = library.get();
+                    b.loopS = pipe->hasLoop() ? pipe->loopStart : -1;
+                    b.loopE = pipe->hasLoop() ? pipe->loopEnd : -1;
+                    b.ppos = (double) juce::jmax (0, pipe->onset - (int) (0.005 * pipe->sample->sampleRate));
+                    b.prate = pipe->sample->sampleRate / sr * pipe->nativePitchRatio;
+                }
                 break;
             }
             case Act::Shock:
@@ -1128,6 +1150,27 @@ void OrganEngine::renderBursts (float* const* outs, int n) noexcept
                 y[i] = b.gain * env * (0.5f * x + 1.2f * b.lp * std::exp (-k / (0.03f * fsr)));
             }
         }
+        else if (b.type == 4)
+        {
+            // probe: a real pipe, from its onset, held on its loop; 10 ms in, 80 ms out
+            if (b.plib != library.get()) { b.on = false; continue; } // (the samples were changed meanwhile)
+            const float in = 0.01f * fsr, out = 0.08f * fsr;
+            for (int i = 0; i < n; ++i)
+            {
+                const float k = (float) (b.pos + i);
+                const float env = juce::jmax (0.0f, juce::jmin (1.0f, juce::jmin (k / in, (float) (b.len - k) / out)));
+                float x = 0.0f;
+                if (b.ppos < (double) (b.plen - 2))
+                {
+                    x = readSample (b.pd, b.plen, b.ppos);
+                    b.ppos += b.prate;
+                    if (b.loopE > b.loopS && b.loopS >= 0 && b.ppos >= (double) b.loopE)
+                        b.ppos -= (double) (b.loopE - b.loopS);
+                }
+                y[i] = b.gain * env * x;
+            }
+            if (b.loopE <= b.loopS && b.ppos >= (double) (b.plen - 2)) b.len = juce::jmin (b.len, b.pos + n);
+        }
         else
         {
             // the shockwave: a deep thump falling in pitch, and the air it moves
@@ -1145,6 +1188,35 @@ void OrganEngine::renderBursts (float* const* outs, int n) noexcept
         }
         b.pos += n;
         if (b.pos >= b.len) b.on = false;
+        if (b.follow)
+        {
+            // Hoerschule: stopped - fade out over 30 ms
+            if (b.fadeLeft < 0 && probeStop.load (std::memory_order_relaxed) != b.stopSerial)
+                b.fadeLeft = juce::jmax (1, (int) (0.03f * fsr));
+            if (b.fadeLeft >= 0)
+            {
+                const int total = juce::jmax (1, (int) (0.03f * fsr));
+                for (int i = 0; i < n; ++i)
+                    y[i] *= (float) juce::jmax (0, b.fadeLeft - i) / (float) total;
+                b.fadeLeft -= n;
+                if (b.fadeLeft <= 0) b.on = false;
+            }
+            // where it is now: the gains glide over the block from where it was
+            const Pos at { wrapAz (probeAz.load (std::memory_order_relaxed)),
+                           juce::jlimit (-90.0f, 90.0f, probeEl.load (std::memory_order_relaxed)), 2.5f };
+            float g[kMaxAmbiChannels];
+            gainsFor (at, g);
+            const float inv = 1.0f / (float) juce::jmax (1, n);
+            for (int c = 0; c < usedChannels; ++c)
+            {
+                const float g0 = b.gPrev[(size_t) c], dg = (g[c] - g0) * inv;
+                if (std::abs (g0) < 1.0e-7f && std::abs (g[c]) < 1.0e-7f) continue;
+                float* o = outs[c];
+                for (int i = 0; i < n; ++i) o[i] += y[i] * (g0 + dg * (float) (i + 1));
+            }
+            for (int c = 0; c < kMaxAmbiChannels; ++c) b.gPrev[(size_t) c] = g[c];
+            continue;
+        }
         if (b.placed)
         {
             // someone else's clap: where that one stands, and into the room from there

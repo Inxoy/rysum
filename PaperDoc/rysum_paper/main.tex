@@ -1548,17 +1548,31 @@ rooms and the convolution with an impulse response go to a separate bus. Each sp
 then correlates at $-0.03$. Changes of the code or its strength rebuild the filters in the background and cross-fade
 them over \SI{50}{ms}.
 
-\paragraph{Hörschule.} A page trains and tests the code. A noise burst or an organ-like tone plays from a direction, dry,
-roved by $\pm\SI{6}{dB}$. The listener answers on a top view and an elevation strip. There are four modes:
+\paragraph{Hörschule.} A page trains and tests the code. The sound plays from a direction, dry, roved by $\pm\SI{6}{dB}$.
+By default it is one of the organ's own pipes (a random stop and key, from its onset, held on its loop); noise
+bursts and an organ-like tone are alternatives. With \ui{bewegt} the sound travels during the trial, an eased arc of
+\SI{2.4}{s} that goes $60$--$150°$ around and to another height. The listener answers where it ended, and the page then
+draws the way it took. The probe follows its position block by block (the Ambisonics gains glide across each block).
+The listener answers on a top view and an elevation strip. There are five modes:
 \begin{itemize}
-  \item \ui{Vorführen}: a tour of the directions, shown as they play;
+  \item \ui{Vorführen}: a tour of the directions, shown as they play; moving, one sound circles and rises and falls;
+  \item \ui{Erkunden}: a pipe sounds on, and the listener drags it around;
   \item \ui{Üben}: feedback after each answer, adaptive from four directions to eight to any; 8 of the last 10 right moves
         up a level, fewer than 4 moves down;
   \item \ui{Test}: 24 directions without feedback;
   \item \ui{Vergleich}: the same test in Stereo, Transaural and Gelernter Raum, in random order.
 \end{itemize}
-Every trial is logged as a CSV line with the code's id and version, the output, the true and answered direction, the
-angle error, front/back confusions, the reaction time and the seat the listener types in.
+A tab \ui{Eigener Code} lets each participant build a code of their own: up to six bands (centre, width, strength,
+the direction where it is strongest, a linear or a cap-shaped weight), a moving notch and the level difference. Every
+change is heard at once. Saving writes the code under the participant's name as the next version, and an unsaved change
+is logged as a draft. Every trial is logged as a CSV line with:
+\begin{itemize}
+  \item the participant and the seat they typed in;
+  \item the code's id and version, and the output;
+  \item the true and answered direction (and the start of a moving sound), the angle error and front/back confusions;
+  \item the reaction time and the stimulus.
+\end{itemize}
+A tab \ui{Ergebnisse} shows the error per session and a table by participant, code and output.
 
 \paragraph{Depth (\ui{Tiefe}).} Three controls in the box \ui{Entfernung} strengthen the distance cues in every output:
 \begin{itemize}

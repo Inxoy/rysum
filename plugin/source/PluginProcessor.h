@@ -559,9 +559,25 @@ public:
     {
         return cueFilePath;
     }
+    /** a code made on the Hoerschule page, used at once (from: the file it is saved in, if any) */
+    void setCueDesign(std::shared_ptr<const rysum::CueFileDesign> d, const juce::File &from = {})
+    {
+        cueFile = std::move(d);
+        if (from != juce::File())
+            cueFilePath = from;
+    }
+    std::shared_ptr<const rysum::CueFileDesign> getCueDesign() const
+    {
+        return cueFile;
+    }
     /** Hoerschule: a test sound from a direction (azimuth to the left, elevation, degrees), dry; kind 0 =
-     * noise burst, 1 = an organ-like tone of the MIDI key; level in dB (0 = as loud as a clap nearby) */
-    void hoerProbe(float az, float el, int kind, int midiKey, float gainDb);
+        noise burst, 1 = an organ-like tone of the MIDI key, 2 = a real pipe (key = stop * kNumKeys + key);
+        level in dB; seconds 0 = the kind's own length. While it sounds hoerMove moves it, hoerStop ends it. */
+    void hoerProbe(float az, float el, int kind, int key, float gainDb, float seconds = 0.0f);
+    void hoerMove(float az, float el);
+    void hoerStop();
+    /** a pipe that can be played (samples loaded), for the Hoerschule: -1 = none */
+    int randomPlayablePipe(juce::Random &rng) const;
     juce::String getTransauralStatus() const
     {
         const juce::ScopedLock sl(statusLock);

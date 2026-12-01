@@ -4110,6 +4110,106 @@ public:
                 std::cout << "hoerschule: " << all.size() << " trials logged, level after ten right answers " << lvl
                           << ", design " << (all.empty() ? juce::String("-") : all.front().design)
                           << ((all.size() == 10 && lvl == 1 && design) ? "  ok" : "  FAIL") << std::endl;
+                const bool pipes = !all.empty() && all.front().stimulus == 2;
+                std::cout << "hoerschule: the sounds are the organ's pipes (stimulus " << (all.empty() ? -1 : all.front().stimulus)
+                          << ")" << (pipes ? "  ok" : "  FAIL") << std::endl;
+
+                // a real pipe from the left, then moved to the right while it sounds; then stopped
+                {
+                    juce::MidiBuffer none2;
+                    juce::AudioBuffer<float> io(2, 512);
+                    auto blocks = [&](int nb, double &l, double &r)
+                    {
+                        l = r = 0.0;
+                        for (int b = 0; b < nb; ++b)
+                        {
+                            io.clear();
+                            proc->processBlock(io, none2);
+                            for (int i = 0; i < 512; ++i)
+                            {
+                                l += (double)io.getSample(0, i) * io.getSample(0, i);
+                                r += (double)io.getSample(1, i) * io.getSample(1, i);
+                            }
+                        }
+                    };
+                    double l0, r0, l1, r1, l2, r2;
+                    blocks(20, l0, r0);
+                    juce::Random rr(7);
+                    const int pipe = proc->randomPlayablePipe(rr);
+                    proc->hoerProbe(90.0f, 0.0f, 2, pipe, 0.0f, 3.0f);
+                    blocks(40, l0, r0);
+                    proc->hoerMove(-90.0f, 0.0f);
+                    blocks(5, l1, r1);
+                    blocks(40, l1, r1);
+                    proc->hoerStop();
+                    blocks(10, l2, r2);
+                    blocks(20, l2, r2);
+                    const double left = 10 * std::log10((l0 + 1e-20) / (r0 + 1e-20)),
+                                 right = 10 * std::log10((l1 + 1e-20) / (r1 + 1e-20));
+                    std::cout << "hoerschule: a real pipe (" << pipe << ") from the left " << left << " dB, moved to the right "
+                              << right << " dB, energy " << l0 + r0 << ", after stopping " << l2 + r2
+                              << ((pipe >= 0 && left > 6.0 && right < -6.0 && l0 + r0 > 1e-4 && l2 + r2 < 1e-9 * (l0 + r0) + 1e-12)
+                                      ? "  ok"
+                                      : "  FAIL")
+                              << std::endl;
+                }
+
+                // a participant's own code: saved as version 1, changed (heard at once, logged as a draft),
+                // saved as version 2; moving trials logged with their start
+                {
+                    h.setParticipantForTest("Testperson");
+                    auto &ce = h.codeEditor();
+                    const bool saved1 = ce.save();
+                    const auto f = dir.getChildFile("Codes").getChildFile("Testperson.json");
+                    ce.addBandForTest(2500.0f, 8.0f, 0.0f, 45.0f);
+                    const auto draftId = ce.logId();
+                    const bool live = proc->getCueDesign() != nullptr && proc->getCueDesign()->bands.size() == 6 &&
+                                      juce::roundToInt(proc->apvts.getRawParameterValue("cueDesign")->load()) ==
+                                          rysum::CueParams::Datei;
+                    for (int t = 0; t < 100 && !proc->outputReady(); ++t)
+                        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+                    h.setMovingForTest(true);
+                    h.startForTest(rysum::hoer::Test);
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        juce::MessageManager::getInstance()->runDispatchLoopUntil(400);
+                        h.answerForTest(h.truthForTest());
+                        juce::MessageManager::getInstance()->runDispatchLoopUntil(900);
+                    }
+                    shoot(10, "ui_hoerschule_moving.png");
+                    h.stop();
+                    const bool saved2 = ce.save();
+                    const auto mine = rysum::hoer::readAll(dir);
+                    int movingLogged = 0, draftLogged = 0;
+                    for (const auto &t : mine)
+                    {
+                        movingLogged += t.moving && t.participant == "Testperson" &&
+                                                rysum::hoer::angleBetween(t.start, t.truth) > 30.0
+                                            ? 1
+                                            : 0;
+                        draftLogged += t.design == draftId ? 1 : 0;
+                    }
+                    juce::String err;
+                    auto back = rysum::CueFileDesign::parse(f.loadFileAsString(), err);
+                    std::cout << "hoerschule: own code saved v1 " << (int)saved1 << ", draft " << draftId << " heard at once "
+                              << (int)live << ", logged " << draftLogged << "x, " << movingLogged
+                              << " moving trials logged; saved v" << (back != nullptr ? back->version : 0) << " with "
+                              << (back != nullptr ? (int)back->bands.size() : 0) << " bands"
+                              << ((saved1 && saved2 && live && draftId == "datei:Testperson-v2-entwurf" && draftLogged == 3 &&
+                                   movingLogged == 3 && back != nullptr && back->version == 2 && back->bands.size() == 6)
+                                      ? "  ok"
+                                      : "  FAIL")
+                              << std::endl;
+                    h.setMovingForTest(false);
+                    h.showTabForTest(1);
+                    shoot(10, "ui_hoerschule_code.png");
+                    h.showTabForTest(2);
+                    shoot(10, "ui_hoerschule_results.png");
+                    h.showTabForTest(0);
+                    h.setParticipantForTest("");
+                    if (auto *cd = proc->apvts.getParameter("cueDesign"))
+                        cd->setValueNotifyingHost(cd->getDefaultValue());
+                }
                 dir.deleteRecursively();
             }
             shoot(3, "ui_klang_learned.png");
