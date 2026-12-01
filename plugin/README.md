@@ -928,6 +928,13 @@ scattering 0.5. The Saal's own values are kept: choosing another room, a file of
 *Modell entfernen* gives them back (unless they were changed meanwhile; within a session only –
 after reopening a project the lining stays); a patch that keeps the pavilion keeps its own Saal
 settings.
+Factory patch *198 Poème électronique – drei Klangwege im Pavillon* (set 21) loads the pavilion
+with the light off and its lining, and hangs the 41 pipes of three stops, lowest key to highest,
+in rows along three loudspeaker routes 0.4 m inside the shells – Gedackt round the walls,
+Trompete from the way in up to the highest peak (0.9 m to 19.7 m), Mixtur along the ridge and
+down to the way out. A scale walks the route, and each pipe glows as it sounds. Three stops for
+Varèse's three tracks, rows for the sound routes of the 350 loudspeakers; the real routes are not
+known in detail, so these are made up after the descriptions.
   - Sources: 5 cm prestressed concrete shells, nine hyperbolic paraboloids, 20 m high, a 17 m
     span, 560 m² of shell, sprayed concrete inside (Summum Engineering, *Philips Pavilion*);
     asbestos on the inner walls, "a dark and sound absorbing cavern" (TU Berlin, *Virtual

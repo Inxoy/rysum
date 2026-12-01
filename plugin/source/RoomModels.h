@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <juce_core/juce_core.h>
 
 namespace rysum
@@ -41,6 +42,15 @@ juce::File writeBuiltInRoom(int index, const juce::File &folder);
 
 /** the built-in room with this file name (-1 = none) */
 int builtInRoomIndex(const juce::String &fileName);
+
+/** The Philips Pavilion's loudspeaker routes, after the descriptions (rows of loudspeakers on the
+    shells along which the sounds of the Poeme electronique travelled; the real routes are not known
+    in detail): 0 = round the walls at about a quarter of their height, from the way in; 1 = from the
+    way in, low, up the left wall to the highest peak; 2 = from the second peak along the ridge to the
+    third and down to the way out. 'count' points evenly along the route, 'inset' metres inside the
+    shell, in the coordinates of the loaded model (its lowest corner at 0 / 0 / 0). */
+constexpr int kPavilionRoutes = 3;
+std::vector<std::array<float, 3>> pavilionRoute(int route, int count, float inset = 0.4f);
 
 /** room 'index' as triangles (9 floats each), moved so that its lowest corner is at 0 / 0 / 0 as a
     loaded model is; 'size' = its bounding box (m). For checks without the 3D view. */

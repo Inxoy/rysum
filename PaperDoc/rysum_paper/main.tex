@@ -745,7 +745,7 @@ only gain entries at the end, because projects and patches store indices. Patche
 with the extension \fn{.rysum} in \fn{Documents/Rysum/Patches}. A patch contains everything that makes
 the sound -- stops, all sliders, pipe layouts and positions, muted pipes, modulation routings, drawn
 paths, Scala files and the path of a loaded impulse response -- but not the output format, the headphone
-settings or the samples folder, which belong to the session. A factory set (version~20, 197 patches,
+settings or the samples folder, which belong to the session. A factory set (version~21, 198 patches,
 Appendix~\ref{app:patches}) is written on first start; deleted factory patches stay deleted until a
 newer set is shipped. The room model of the 3D view belongs to the project, not to patches, with one exception: a patch saved
 while one of the seven built-in rooms is loaded remembers that room and whether the light is off, and loading it loads the room
@@ -3330,7 +3330,7 @@ Part & Result (run of 15 November 2026) \\
 Walking & after \SI{0.1}{s} \SI{0.06}{m} (at once it would be 0.16), after \SI{1}{s} \SI{1.42}{m}, coasting \SI{0.24}{m}; a jump \SI{0.81}{m} high, landing after \SI{0.72}{s}; walked \SI{3.2}{m}, the engine's listener \SI{3.1999}{m} \\
 Materials & the cross finds the right wall; $T_{30}$ all stone \SI{12.99}{s}, one wall a curtain \SI{3.23}{s} (Eyring \SI{3.25}{s}), all walls curtains \SI{1.30}{s} \\
 Room models & each of the six built-in rooms loads (724--1466 triangles), the Saal takes its size and one can walk in it; the first flight of the stair tower is climbed to \SI{4.20}{m}; in the crypt no pipe enters a column or wall in \SI{6.4}{s} of flight and fall (six started inside one and passed out); walking into a pillar stops at \SI{2.70}{m} (the pillar begins at 3.0); a pipe behind it is \SI{6.3}{dB} quieter and low-passed at \SI{1275}{Hz}; $T_{30}$ through the model \SI{2.49}{s}, the bare Saal \SI{2.80}{s} \\
-Philips Pavilion & (run of 1 December 2026) 1479 triangles, $25.5\times40.2\times\SI{22.1}{m}$, closed (none of 2000 rays from the listening place gets out), the shell near its peaks at 21.8, 18.0 and \SI{13.2}{m}; inside \SI{6609}{m^3}; Eyring \SI{0.73}{s}, traced $T_{30}$ \SI{0.74}{s} (highs \SI{0.42}{s}), the shoebox alone \SI{1.37}{s}; through the engine a note dies away in \SI{0.82}{s}; in the plug-in the menu sets the lining, no pipe of the first stop is behind the shell, the engine's reverb is the traced \SI{0.74}{s}, and the next room gets the Saal's own absorption back \\
+Philips Pavilion & (run of 1 December 2026) 1479 triangles, $25.5\times40.2\times\SI{22.1}{m}$, closed (none of 2000 rays from the listening place gets out), the shell near its peaks at 21.8, 18.0 and \SI{13.2}{m}; inside \SI{6609}{m^3}; Eyring \SI{0.73}{s}, traced $T_{30}$ \SI{0.74}{s} (highs \SI{0.42}{s}), the shoebox alone \SI{1.37}{s}; through the engine a note dies away in \SI{0.82}{s}; in the plug-in the menu sets the lining, no pipe of the first stop is behind the shell, the engine's reverb is the traced \SI{0.74}{s}, and the next room gets the Saal's own absorption back; patch 198 puts all 123 pipes of its three stops on their routes, none behind the shell \\
 Light & mean brightness 0.319 with light, 0.134 dark with a chord, 0.054 dark and silent; a lantern 0.121 $\rightarrow$ 0.164 \\
 Hands & shockwave: \SI{4.99}{m} $\rightarrow$ \SI{6.49}{m}; held still \SI{6.488}{m} $\rightarrow$ \SI{6.488}{m}; called home \SI{4.98}{m}; a click on the pipe under the cross knocks once; carried \SI{3.00}{m} ahead, thrown \SI{2.46}{m}, then it stays (\SI{0.12}{m} in \SI{2}{s}); a clap \SI{-41.4}{dB}, over after half a second \\
 More hands & a pinned pipe moves \SI{0.000}{m} while a shockwave drives the others \SI{2.69}{m}; paused, nothing moves, afterwards \SI{4.25}{m}; slow motion \SI{0.37}{m} where otherwise \SI{1.33}{m}; a pipe held sounding adds a voice and lets it go; a whirlwind moves the pipes \SI{2.89}{m} on average \\
@@ -3649,6 +3649,15 @@ the spatial ones are heard best with an Ambisonics or binaural output (the omnid
 \caption{Factory patches of set 20 (190--197): the Atmosphäre of the 3D Saal, open Säle, the wind chests and the choreography.}
 \label{tab:patches6}
 \end{table}
+
+Set 21 adds one patch, \emph{198 Poème électronique -- drei Klangwege im Pavillon}: it loads the Philips Pavilion (\S\ref{sec:models})
+with the light off and its lining, and hangs the 41 pipes of three stops, from the lowest key to the highest, in rows along three
+loudspeaker routes on the shells, \SI{0.4}{m} inside them -- the Gedackt round the walls at about a quarter of their height from the
+way in, the Trompete from the way in up the left wall to the highest peak (from \SI{0.9}{m} to \SI{19.7}{m}), the Mixtur along
+the ridge between the second and third peak and down to the way out. A scale walks along a route and a chord sounds along it, and as
+a pipe glows when it sounds, the route lights up where the music is. The three stops stand for the three tracks of Varèse's tape and
+the rows for the ``sound routes'' of the 350 loudspeakers \cite{zouhar2005varese,tuberlinvep}; where the real routes ran is not
+known in detail, so these three are made up after the descriptions (\fn{RoomModels.cpp}, \fn{pavilionRoute}).
 
 \section{Building and installing}
 \begin{small}

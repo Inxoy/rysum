@@ -6027,7 +6027,7 @@ void RysumProcessor::writeFactoryPatches()
     // written once per factory-set version, so deleted patches stay deleted until a new set comes
     // each patch belongs to a set; only sets newer than the last one written are added
     // (deleted patches stay deleted, edited ones are not overwritten)
-    constexpr int kFactoryVersion = 20;
+    constexpr int kFactoryVersion = 21;
     const auto marker = folder.getChildFile(".factory_written");
     const int written = marker.existsAsFile() ? marker.loadFileAsString().trim().getIntValue() : 0;
     if (written >= kFactoryVersion)
@@ -6085,7 +6085,7 @@ void RysumProcessor::writeFactoryPatches()
     auto makeFull = [&](const juce::String &name, Values values, std::vector<Route> routesIn,
                         std::vector<Values> scenesIn, bool input,
                         std::vector<std::pair<int, int>> layoutsIn = {},
-                        const char *room = nullptr, int dark = -1)
+                        const char *room = nullptr, int dark = -1, std::vector<juce::ValueTree> stopsIn = {})
     {
         // room: a built-in model's file name for the 3D view (loaded, the Saal fitted to it);
         // dark: 1 = the light off, 0 = on, -1 = as it is
@@ -6162,6 +6162,9 @@ void RysumProcessor::writeFactoryPatches()
             st.setProperty("distance", L.distance, nullptr);
             extra.appendChild(st, nullptr);
         }
+        // stops with every pipe where it stands (a STOP node with "az", "el", "dist")
+        for (auto &st : stopsIn)
+            extra.appendChild(st, nullptr);
         if (!scenesIn.empty())
         {
             juce::ValueTree scs("SCENES");
@@ -9458,6 +9461,69 @@ void RysumProcessor::writeFactoryPatches()
              {{srcModWheel, "lvSelfPlay", 0.5f},
               {srcVelocity, pipe(tgtLevel), 0.3f},
               {srcPitchWheel, pipe(tgtPitch), bend2}});
+    }
+
+    currentSet = 21;
+    {
+        // the Poeme electronique: Varese's three tracks travelled through the Philips Pavilion along
+        // "sound routes", rows of loudspeakers on its shells. Here every track is a stop whose 41 pipes
+        // hang in a row along one route, from the lowest key to the highest: a scale walks the route,
+        // a chord sounds along it. Gedackt round the walls, Trompete from the way in up to the highest
+        // peak, Mixtur along the ridge and down to the way out. The light is off: a pipe glows as it
+        // sounds, so the route lights up where the music is.
+        const char *pav = "rysum_philips_pavillon.obj";
+        const int idx = rysum::builtInRoomIndex(pav);
+        std::vector<juce::ValueTree> stopsIn;
+        if (idx >= 0)
+        {
+            float size[3];
+            rysum::builtInRoomTriangles(idx, size);
+            const auto &room = rysum::builtInRooms()[(size_t)idx];
+            const float lx = room.listenX * size[0], ly = room.listenY * size[1], lz = rysum::RoomParams::kEarHeight;
+            const int stopOf[rysum::kPavilionRoutes]{1, 6, 5};
+            for (int r = 0; r < rysum::kPavilionRoutes; ++r)
+            {
+                const auto pts = rysum::pavilionRoute(r, kNumKeys);
+                const int ls = stopOf[r];
+                const auto L = defaultLayout(ls);
+                juce::ValueTree st("STOP");
+                st.setProperty("id", kStops[(size_t)ls].id, nullptr);
+                st.setProperty("layout", L.type, nullptr);
+                st.setProperty("width", L.width, nullptr);
+                st.setProperty("center", L.center, nullptr);
+                st.setProperty("elevation", L.elevation, nullptr);
+                st.setProperty("spread", L.spread, nullptr);
+                st.setProperty("distance", L.distance, nullptr);
+                juce::StringArray az, el, di, mu;
+                for (int k = 0; k < kNumKeys && k < (int)pts.size(); ++k)
+                {
+                    const float dx = pts[(size_t)k][0] - lx, dy = pts[(size_t)k][1] - ly, dz = pts[(size_t)k][2] - lz;
+                    const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+                    az.add(juce::String(juce::radiansToDegrees(std::atan2(-dx, dy)), 2));
+                    el.add(juce::String(juce::radiansToDegrees(std::asin(juce::jlimit(-1.0f, 1.0f, dz / juce::jmax(1.0e-3f, d)))), 2));
+                    di.add(juce::String(d, 3));
+                    mu.add("0");
+                }
+                st.setProperty("az", az.joinIntoString(","), nullptr);
+                st.setProperty("el", el.joinIntoString(","), nullptr);
+                st.setProperty("dist", di.joinIntoString(","), nullptr);
+                st.setProperty("mute", mu.joinIntoString(","), nullptr);
+                stopsIn.push_back(st);
+            }
+        }
+        makeFull(u8("198 Po\xc3\xa8me \xc3\xa9lectronique \xe2\x80\x93 drei Klangwege im Pavillon"),
+                 {{"stop1", 1},
+                  {"stop5", 1},
+                  {"stop6", 1},
+                  {"simOn", 1},
+                  // (the pavilion's lining: a patch keeps its own Saal)
+                  {"simAbs", 0.65f},
+                  {"simAbsFloor", 0.14f},
+                  {"simHigh", 0.6f},
+                  {"simScatter", 0.5f},
+                  {"master", -18.0f}},
+                 {{srcVelocity, pipeTargetId(tgtLevel), 0.3f}, {srcPitchWheel, pipeTargetId(tgtPitch), 1.0f / 6.0f}}, {},
+                 false, {}, pav, 1, stopsIn);
     }
 
     marker.replaceWithText(juce::String(kFactoryVersion));

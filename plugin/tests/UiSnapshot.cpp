@@ -2212,6 +2212,67 @@ public:
             proc->clearWalkModel();
             proc->applyBuiltInLining(-1);
         }
+        // ---- the factory patch "198 Poeme electronique": it brings the pavilion, and the pipes of its three stops
+        // hang along the loudspeaker routes on the shells, key by key (Gedackt round the walls, Trompete up to the
+        // highest peak, Mixtur along the ridge)
+        {
+            const auto f = RysumProcessor::getPatchFolder().getChildFile(
+                juce::String::fromUTF8("198 Po\xc3\xa8me \xc3\xa9lectronique \xe2\x80\x93 drei Klangwege im Pavillon") + ".rysum");
+            const bool loaded = f.existsAsFile() && proc->loadPatch(f);
+            run(10, {});
+            const auto ac = proc->getWalkAcoustics();
+            const bool inPavilion = builtInRoomIndex(proc->walkModelFile.getFileName()) ==
+                                    builtInRoomIndex("rysum_philips_pavillon.obj");
+            const auto home = listenerPos(roomOf());
+            const Vec3f L{home.x, home.y, RoomParams::kEarHeight};
+            const int stopOf[kPavilionRoutes]{1, 6, 5};
+            float worst = 0.0f, lowZ = 0.0f, highZ = 0.0f;
+            int behind = 0, on = 0;
+            for (int r = 0; r < kPavilionRoutes; ++r)
+            {
+                const auto want = pavilionRoute(r, kNumKeys);
+                on += proc->apvts.getRawParameterValue(RysumProcessor::stopParamId(stopOf[r]))->load() > 0.5f ? 1 : 0;
+                for (int key = 0; key < kNumKeys && key < (int)want.size(); ++key)
+                {
+                    const Pos q = proc->engine.displayPosition(stopOf[r], key, proc->readParams());
+                    const float ce = std::cos(juce::degreesToRadians(q.el)), az = juce::degreesToRadians(q.az);
+                    const Vec3f S{L.x - q.dist * ce * std::sin(az), L.y + q.dist * ce * std::cos(az),
+                                  L.z + q.dist * std::sin(juce::degreesToRadians(q.el))};
+                    const float ex = S.x - want[(size_t)key][0], ey = S.y - want[(size_t)key][1],
+                                ez = S.z - want[(size_t)key][2];
+                    worst = juce::jmax(worst, std::sqrt(ex * ex + ey * ey + ez * ez));
+                    if (ac != nullptr && ac->blocked(L, S))
+                    {
+                        ++behind;
+                        std::cout << "  (behind the shell: route " << r << " key " << key << " at " << S.x << " / " << S.y << " / " << S.z << ")" << std::endl;
+                    }
+                    if (r == 1 && key == 0)
+                        lowZ = S.z;
+                    if (r == 1 && key == kNumKeys - 1)
+                        highZ = S.z;
+                }
+            }
+            wv.setPoseForTest(0, 0, 0);
+            wv.setPitchForTest(20);
+            run(20, {36, 48, 60, 72});
+            shot("walk_poeme.png");
+            wv.setPitchForTest(0);
+            {
+                juce::MidiBuffer offs;
+                for (int n : {36, 48, 60, 72})
+                    offs.addEvent(juce::MidiMessage::noteOff(1, n), 0);
+                juce::AudioBuffer<float> sb(16, 512);
+                proc->processBlock(sb, offs);
+            }
+            say("patch Poeme electronique: loaded " + juce::String((int)loaded) + ", in the pavilion " +
+                    juce::String((int)inPavilion) + ", " + juce::String(on) + " stops on; every pipe within " +
+                    juce::String(worst, 2) + " m of its place on the route, " + juce::String(behind) +
+                    " behind the shell, walls absorb " + juce::String(roomOf().absWalls, 2) + "; the Trompete climbs from " + juce::String(lowZ, 1) + " to " + juce::String(highZ, 1) + " m",
+                loaded && inPavilion && on == 3 && worst < 0.3f && behind == 0 && highZ > lowZ + 15.0f &&
+                    std::abs(roomOf().absWalls - 0.65f) < 0.01f);
+            proc->clearWalkModel();
+            proc->applyBuiltInLining(-1);
+        }
     }
 
     void timerCallback() override

@@ -293,7 +293,9 @@ Iannis Xenakis at the Expo 58 in Brussels, where Varèse's *Poème électronique
 concrete shells over a stomach-shaped plan (about 25 × 40 m, the outline our own), peaks of 22,
 18 and 13 m. Choosing it also lines the Saal with what lined the shells (asbestos), so it is as dry
 as the published reconstruction says (0.7 s, simulated; traced here 0.74 s). Its size is an
-estimate: the published figures describe a somewhat smaller building. Details, sources and assumptions:
+estimate: the published figures describe a somewhat smaller building. Patch 198 *Poème
+électronique* hangs three stops' pipes along three loudspeaker routes on its shells. Details,
+sources and assumptions:
 [plugin/README.md](plugin/README.md).
 
 **Saal** – a simulated room instead of the impulse response, made to be played. *Saal an*
