@@ -45,10 +45,10 @@ int builtInRoomIndex(const juce::String &fileName);
 
 /** The Philips Pavilion's loudspeaker routes, after the descriptions (rows of loudspeakers on the
     shells along which the sounds of the Poeme electronique travelled; the real routes are not known
-    in detail): 0 = round the walls at about a quarter of their height, from the way in; 1 = from the
-    way in, low, up the left wall to the highest peak; 2 = from the second peak along the ridge to the
-    third and down to the way out. 'count' points evenly along the route, 'inset' metres inside the
-    shell, in the coordinates of the loaded model (its lowest corner at 0 / 0 / 0). */
+    in detail), as seen from the room's listening place: 0 = round the walls, 12 degrees up; 1 = from
+    low on the wall half way round up to the highest spike; 2 = from the second spike over to the
+    third and down from it. 'count' points evenly along the route, each 'inset' metres in front of
+    the shell (on the line from the listening place), in the coordinates of the loaded model. */
 constexpr int kPavilionRoutes = 3;
 std::vector<std::array<float, 3>> pavilionRoute(int route, int count, float inset = 0.4f);
 

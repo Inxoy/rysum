@@ -3062,14 +3062,29 @@ static void testPavilion(std::shared_ptr<const SampleLibrary> lib)
     auto v = builtInRoomTriangles(idx, size);
     const int nt = (int)(v.size() / 9);
     std::cout << "  " << nt << " triangles, " << size[0] << " x " << size[1] << " x " << size[2] << " m" << std::endl;
-    check(nt > 500 && nt < 2500 && size[0] > 24.5f && size[0] < 26.5f && size[1] > 39.5f && size[1] < 41.0f &&
-              size[2] > 21.9f && size[2] < 22.4f,
-          "pavilion: about 25 x 40 m, the highest peak 22 m");
+    // (the model of the real shells: about 38 x 29 m, its highest spike 19.9 m - published: 20 m)
+    check(nt > 5000 && nt < 25000 && size[0] > 37.0f && size[0] < 39.0f && size[1] > 28.5f && size[1] < 30.0f &&
+              size[2] > 19.5f && size[2] < 20.3f,
+          "pavilion: about 38 x 29 m, the highest spike 19.9 m");
     auto m = MeshAcoustics::build(v.data(), nt, {size[0], size[1], size[2]}, 1);
     check(m != nullptr, "pavilion: the rays' model builds");
     if (m == nullptr)
         return;
-    // closed all round: from the listening place every ray meets the shell, the place is free
+    // the three spike tips: straight down from just above each, the shell is met close under it
+    {
+        const float tips[3][3]{{3.48f, 0.81f, 19.91f}, {37.65f, 4.46f, 17.65f}, {11.46f, 29.09f, 13.13f}};
+        int ok = 0;
+        juce::String heights;
+        for (const auto &tp : tips)
+        {
+            float t = 0.0f;
+            const bool hit = m->cast({tp[0], tp[1], tp[2] + 1.0f}, {0.0f, 0.0f, -1.0f}, 3.0f, t) >= 0;
+            heights << juce::String(tp[2] + 1.0f - t, 1) << " ";
+            ok += hit && t < 1.3f ? 1 : 0;
+        }
+        check(ok == 3, "pavilion: its spikes reach " + heights + "m");
+    }
+    // closed (nearly) all round: from the listening place the rays meet the shell, the place is free
     const Vec3f L{room.listenX * size[0], room.listenY * size[1], 1.6f};
     int escaped = 0;
     XorShift rng(77);
@@ -3080,26 +3095,58 @@ static void testPavilion(std::shared_ptr<const SampleLibrary> lib)
         float t;
         escaped += m->cast(L, {s * std::cos(ph), s * std::sin(ph), z}, 200.0f, t) < 0 ? 1 : 0;
     }
-    check(escaped == 0 && !m->insideSolid(L),
-          "pavilion: closed (" + juce::String(escaped) + " of 2000 rays out), the listener stands free");
-    // the three peaks: straight up from the floor under each, the shell is met at its height
-    // (the skin and the shift of the model by its outer skin: within 0.4 m)
-    int peaksOk = 0;
-    juce::String heights;
-    const float peaks[3][3]{{6.5f, 24.0f, 22.0f}, {19.0f, 12.0f, 18.0f}, {19.5f, 32.0f, 13.0f}};
-    const float sx = 0.12f, sy = 0.12f; // (the model is moved by its outer skin)
-    for (const auto &pk : peaks)
+    check(escaped < 40 && !m->insideSolid(L),
+          "pavilion: closed (" + juce::String(escaped) + " of 2000 rays from the listening place get out), the listener stands free");
+    // the inside: from the listening place, cell by cell (0.5 m) wherever one sees the next cell at ear
+    // height; its floor, and its volume up to the shell above each cell
+    constexpr float kCell = 0.5f;
+    const int nx = (int)(size[0] / kCell), ny = (int)(size[1] / kCell);
+    std::vector<uint8_t> seen((size_t)(nx * ny), 0);
+    std::vector<int> todo{(int)(L.y / kCell) * nx + (int)(L.x / kCell)};
+    seen[(size_t)todo[0]] = 1;
+    int atEdge = 0;
+    double floorIn = 0.0, V = 0.0;
+    while (!todo.empty())
     {
-        // a little inwards of the peak (towards the middle), where the inside reaches up to it
-        const float mx = 15.0f, my = 22.67f;
-        const Vec3f p{pk[0] + 0.05f * (mx - pk[0]) + sx, pk[1] + 0.05f * (my - pk[1]) + sy, 1.0f};
-        float t = 0.0f;
-        const bool hit = m->cast(p, {0.0f, 0.0f, 1.0f}, 40.0f, t) >= 0;
-        const float h = 1.0f + t;
-        heights << juce::String(h, 1) << " ";
-        peaksOk += hit && h > pk[2] - 1.6f && h < pk[2] + 0.3f ? 1 : 0;
+        const int c = todo.back();
+        todo.pop_back();
+        const int ix = c % nx, iy = c / nx;
+        const Vec3f p{(ix + 0.5f) * kCell, (iy + 0.5f) * kCell, 1.6f};
+        float up = 0.0f;
+        if (m->cast({p.x, p.y, 0.05f}, {0.0f, 0.0f, 1.0f}, 30.0f, up) >= 0)
+        {
+            floorIn += kCell * kCell;
+            V += (up + 0.05f) * kCell * kCell;
+        }
+        if (ix == 0 || iy == 0 || ix == nx - 1 || iy == ny - 1)
+            ++atEdge;
+        for (auto [dx, dy] : {std::pair<int, int>{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
+        {
+            const int jx = ix + dx, jy = iy + dy;
+            if (jx < 0 || jy < 0 || jx >= nx || jy >= ny || seen[(size_t)(jy * nx + jx)] != 0)
+                continue;
+            const Vec3f q{(jx + 0.5f) * kCell, (jy + 0.5f) * kCell, 1.6f};
+            if (m->blocked(p, q))
+                continue;
+            seen[(size_t)(jy * nx + jx)] = 1;
+            todo.push_back(jy * nx + jx);
+        }
     }
-    check(peaksOk == 3, "pavilion: the shell near its peaks reaches " + heights + "m (22 / 18 / 13)");
+    // the surfaces: the shell is a thin solid (two sheets), so half of it faces the inside
+    double shellSteep = 0.0, shellLevel = 0.0;
+    for (const auto &tr : m->tris)
+    {
+        const double ar = 0.5 * std::sqrt((double)((tr.e1.y * tr.e2.z - tr.e1.z * tr.e2.y) * (tr.e1.y * tr.e2.z - tr.e1.z * tr.e2.y) +
+                                                   (tr.e1.z * tr.e2.x - tr.e1.x * tr.e2.z) * (tr.e1.z * tr.e2.x - tr.e1.x * tr.e2.z) +
+                                                   (tr.e1.x * tr.e2.y - tr.e1.y * tr.e2.x) * (tr.e1.x * tr.e2.y - tr.e1.y * tr.e2.x)));
+        if (tr.kind == MeshAcoustics::floor && tr.a.z < 0.01f && std::abs(tr.n.z) > 0.99f && ar > 100.0)
+            continue; // (the floor under all of it)
+        (tr.kind == MeshAcoustics::wall ? shellSteep : shellLevel) += 0.5 * ar;
+    }
+    std::cout << "  inside: " << juce::roundToInt(floorIn) << " m2 of floor (" << atEdge << " cells at the model's edge: "
+              << (atEdge > 0 ? "a way out" : "closed") << "), " << juce::roundToInt(V) << " m3; the shell facing it "
+              << juce::roundToInt(shellSteep) << " m2 steep, " << juce::roundToInt(shellLevel) << " m2 level" << std::endl;
+    check(floorIn > 300.0 && floorIn < 1000.0 && V > 2000.0 && V < 7000.0, "pavilion: an inside of a few thousand m3");
     // the reverb traced through the shells with the room's own lining, against Eyring for the same
     // surfaces and the 0.7 s of the reconstruction
     RoomParams r;
@@ -3115,51 +3162,14 @@ static void testPavilion(std::shared_ptr<const SampleLibrary> lib)
     r.scatter = room.scatter;
     const float air = 0.5f;
     const auto traced = traceMesh(*m, r, air, 1500, 1234u);
-    // volume and surfaces of the inside (the inner skin: the floor and the "hell" faces), for Eyring
-    double V = 0.0, S = 0.0, A = 0.0;
-    {
-        juce::StringArray lines;
-        lines.addLines(room.make());
-        std::vector<std::array<float, 3>> pts;
-        bool innerSkin = false, floorFaces = false;
-        for (const auto &line : lines)
-        {
-            juce::StringArray w;
-            w.addTokens(line, " ", {});
-            w.removeEmptyStrings();
-            if (w.size() >= 2 && w[0] == "usemtl")
-            {
-                innerSkin = w[1] == "hell";
-                floorFaces = w[1] == "boden";
-            }
-            else if (w.size() >= 4 && w[0] == "v")
-                pts.push_back({w[1].getFloatValue(), w[2].getFloatValue(), w[3].getFloatValue()});
-            else if (w.size() == 4 && w[0] == "f" && (innerSkin || floorFaces))
-            {
-                const auto &a = pts[(size_t)w[1].getIntValue() - 1], &b = pts[(size_t)w[2].getIntValue() - 1],
-                           &c = pts[(size_t)w[3].getIntValue() - 1];
-                const double ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0],
-                             wy = c[1] - a[1], wz = c[2] - a[2];
-                const double cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx;
-                const double area = 0.5 * std::sqrt(cx * cx + cy * cy + cz * cz);
-                // (signed volume under the closed inside: floor + inner skin)
-                V += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) +
-                      a[2] * (b[0] * c[1] - b[1] * c[0])) /
-                     6.0;
-                S += area;
-                const bool level = std::abs(cz) > 0.8 * 2.0 * area;
-                A += area * (floorFaces || level ? room.absFloor : room.absWalls);
-            }
-        }
-        V = std::abs(V);
-    }
+    const double S = floorIn + shellSteep + shellLevel;
+    const double A = room.absFloor * (floorIn + shellLevel) + room.absWalls * shellSteep;
     const double am = A / juce::jmax(1.0, S);
     const double eyr = 0.161 * V / (-S * std::log(1.0 - am) + 4.0 * airLow() * V);
-    std::cout << "  inside " << juce::roundToInt(V) << " m3, " << juce::roundToInt(S) << " m2, mean absorption " << am
-              << ": Eyring " << eyr << " s, traced " << traced.rtLow << " s (highs " << traced.rtHigh << " s)"
-              << std::endl;
-    check(V > 5000.0 && V < 8500.0 && traced.valid && traced.rtLow > 0.55f && traced.rtLow < 0.9f &&
-              traced.rtHigh < traced.rtLow && std::abs(traced.rtLow - eyr) < 0.35 * eyr,
+    std::cout << "  mean absorption " << am << ": Eyring " << eyr << " s, traced " << traced.rtLow << " s (highs "
+              << traced.rtHigh << " s)" << std::endl;
+    check(traced.valid && traced.rtLow > 0.55f && traced.rtLow < 0.9f && traced.rtHigh < traced.rtLow &&
+              std::abs(traced.rtLow - eyr) < 0.35 * eyr,
           "pavilion: reverberation time near the 0.7 s of the reconstruction, close to Eyring");
     // the same Saal without the model (the shoebox around it) rings far longer: the shells matter
     const auto bare = traceRoom(r, air, 1500, 1234u);

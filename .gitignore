@@ -11,6 +11,7 @@ plugin/**/*.user
 *.pdb
 *.ipch
 *.obj
+!plugin/resources/rysum_philips_pavillon.obj
 *.lib
 *.ilk
 

@@ -65,6 +65,7 @@ std::shared_ptr<RoomMesh> loadObjRoom (const juce::File& file, bool zUp, float s
     std::map<juce::String, juce::Colour> mtl;
     const juce::Colour stone (0xffbdb6a8);
     juce::Colour colour = stone;
+    bool wallOnly = false;
     std::vector<int> face;
     scale = juce::jlimit (1.0e-4f, 1.0e4f, scale);
 
@@ -100,7 +101,7 @@ std::shared_ptr<RoomMesh> loadObjRoom (const juce::File& file, bool zUp, float s
             for (size_t k = 2; k < face.size(); ++k)
             {
                 if ((int) mesh->tris.size() >= kMaxTris) { ++mesh->dropped; continue; }
-                mesh->tris.push_back ({ verts[(size_t) face[0]], verts[(size_t) face[k - 1]], verts[(size_t) face[k]], colour });
+                mesh->tris.push_back ({ verts[(size_t) face[0]], verts[(size_t) face[k - 1]], verts[(size_t) face[k]], colour, wallOnly });
             }
         }
         else if (lineEnd - q > 7 && std::strncmp (q, "mtllib", 6) == 0)
@@ -114,6 +115,7 @@ std::shared_ptr<RoomMesh> loadObjRoom (const juce::File& file, bool zUp, float s
             const auto name = juce::String (juce::CharPointer_UTF8 (q + 6), juce::CharPointer_UTF8 (lineEnd)).trim();
             const auto it = mtl.find (name);
             colour = it != mtl.end() ? it->second : stone;
+            wallOnly = name.startsWithIgnoreCase ("schale"); // (a shell: a wall however it lies, also where it is nearly level)
         }
         p = lineEnd + 1;
     }

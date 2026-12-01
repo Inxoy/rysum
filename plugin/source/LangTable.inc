@@ -826,7 +826,7 @@
 {"24 x 24 m: Umgang um einen Hof mit Brunnen", "24 x 24 m: walk around a courtyard with a fountain"},
 {"9 x 9 x 23 m: hundert Stufen nach oben", "9 x 9 x 23 m: a hundred steps up"},
 {"Philips-Pavillon", "Philips Pavilion"},
-{"25 x 40 x 22 m: Schalen von Xenakis, Expo 58, trocken", "25 x 40 x 22 m: Xenakis's shells, Expo 58, dry"},
+{"38 x 29 x 20 m: Schalen von Xenakis, Expo 58, trocken", "38 x 29 x 20 m: Xenakis's shells, Expo 58, dry"},
 {" m\xc2\xb3 \xc2\xb7 Nachhall ", " m\xc2\xb3 \xc2\xb7 reverb "},
 {" s hoch \xc2\xb7 Hallradius ", " s high \xc2\xb7 critical distance "},
 {" Kl\xc3\xa4nge mit eigenen Reflexionen", " sounds with their own reflections"},

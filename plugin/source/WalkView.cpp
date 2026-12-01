@@ -2876,7 +2876,8 @@ void WalkView::buildScene (float phys)
                 const auto& t = mesh->tris[i];
                 const V3 n = normalised (cross (t.b - t.a, t.c - t.a));
                 const float zc = (t.a.z + t.b.z + t.c.z) / 3.0f;
-                meshSlots[i] = (uint8_t) (std::abs (n.z) < 0.8f ? kSlotModel : (zc < 0.5f * mesh->size.z ? kSlotFloor : kSlotCeiling));
+                // (a face of a material named "schale..." is a shell: a wall however it lies)
+                meshSlots[i] = (uint8_t) (t.wall || std::abs (n.z) < 0.8f ? kSlotModel : (zc < 0.5f * mesh->size.z ? kSlotFloor : kSlotCeiling));
             }
         }
         for (size_t i = 0; i < mesh->tris.size(); ++i)

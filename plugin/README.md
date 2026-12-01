@@ -916,51 +916,56 @@ at a free place in it. They are closed (except the court), their walls have a th
 their steps are 18–20 cm, so everything meant to be climbed can be.
 *Philips-Pavillon*: the pavilion Le Corbusier and Iannis Xenakis built for Philips at the Expo 58
 in Brussels (pulled down in January 1959), where Varèse's *Poème électronique* sounded from some
-350 loudspeakers in its walls. The model follows its traits, not a survey or a drawing: a
-stomach-shaped floor (a smooth curve through 16 points of our own choosing, about 25 × 40 m, 680 m²) that narrows to the way in and
-the way out, three peaks at 22, 18 and 13 m, and ruled surfaces between them – every straight
-ruling runs from the ground line up to one of the three straight ridges between the peaks, so
-each strip is a hyperbolic paraboloid where the ground runs straight and close to a conoid where
-it curves; the roof between the ridges is flat. Two skins 12 cm apart, closed at the foot;
-1479 triangles, 6609 m³ inside. Choosing it from the menu also sets the Saal's lining: walls
-0.65, floor/ceiling 0.14 (bare floor, the lined roof between the ridges), high damping 0.6,
-scattering 0.5. The Saal's own values are kept: choosing another room, a file of one's own or
-*Modell entfernen* gives them back (unless they were changed meanwhile; within a session only –
-after reopening a project the lining stays); a patch that keeps the pavilion keeps its own Saal
+350 loudspeakers in its walls. The model is a 3D reconstruction of the shells found online
+(*Philips Pavilon12.obj*, an ArchiCAD export; author and licence not known), cleaned by
+`plugin/tools/pavilion/clean_pavilion.py` (pure Python; it reproduces the shipped file byte for
+byte from the download): millimetres to metres, the foundations below the ground and 34,000
+triangles of small joint spheres taken out, the shell – a thin solid, two sheets 1.4 cm apart –
+simplified from 64,000 to 16,000 triangles (quadric edge collapse, `qem.py`) and thickened to
+about 10 cm (so close, the two sheets flickered through each other), the edge tubes kept, a floor
+under all of it, the lowest corner at 0 / 0 / 0. It is about 37.9 × 29.3 m; its three spikes are
+19.9, 17.7 and 13.1 m high; the inside has about 660 m² of floor and 4,500 m³ (a flood fill at ear
+height from the listening place; it reaches the outside through the doorways). The shell's
+material is `schale`: the 3D view draws faces of a material named so as walls however they lie
+(otherwise a nearly level stretch of a curved shell would get the floor's or the ceiling's look,
+in a sawtooth along the slope where they meet). 17,837 triangles in all.
+Choosing it from the menu also sets the Saal's lining: walls 0.55, floor/ceiling 0.17 (the bare
+floor and the lined, nearly level stretches of the shell together), high damping 0.6, scattering
+0.5. The Saal's own values are kept: choosing another room, a file of one's own or *Modell
+entfernen* gives them back (unless they were changed meanwhile; within a session only – after
+reopening a project the lining stays); a patch that keeps the pavilion keeps its own Saal
 settings.
-Factory patch *198 Poème électronique – drei Klangwege im Pavillon* (set 21) loads the pavilion
-with the light off and its lining, and hangs the 41 pipes of three stops, lowest key to highest,
-in rows along three loudspeaker routes 0.4 m inside the shells – Gedackt round the walls,
-Trompete from the way in up to the highest peak (0.9 m to 19.7 m), Mixtur along the ridge and
-down to the way out. A scale walks the route, and each pipe glows as it sounds. Three stops for
+Factory patch *198 Poème électronique – drei Klangwege im Pavillon* (set 21, rewritten in set 22
+for this model where it was not changed) loads the pavilion with the light off and its lining,
+and hangs the 41 pipes of three stops, lowest key to highest, in rows along three loudspeaker
+routes on the shells, as seen from the listening place (each pipe 0.4 m in front of where its
+line meets the shell): Gedackt round the walls 12° up (five of its pipes hang in a doorway),
+Trompete from low on the wall half way round up towards the highest spike (2.0 m to 12.8 m: the
+spike's inside narrows long before its 19.9 m tip), Mixtur from the second spike over to the
+third and down. A scale walks the route, and each pipe glows as it sounds. Three stops for
 Varèse's three tracks, rows for the sound routes of the 350 loudspeakers; the real routes are not
 known in detail, so these are made up after the descriptions.
   - Sources: 5 cm prestressed concrete shells, nine hyperbolic paraboloids, 20 m high, a 17 m
-    span, 560 m² of shell, sprayed concrete inside (Summum Engineering, *Philips Pavilion*);
-    asbestos on the inner walls, "a dark and sound absorbing cavern" (TU Berlin, *Virtual
-    Electronic Poem – The Audio Reconstruction*; CIRMA Turin, *Virtual Electronic Poem: The
-    Pavilion*); 350 loudspeakers in 20 amplifier groups and the sound routes (Zouhar, Lorenz,
-    Musil, Zmölnig, Höldrich, *Hearing Varèse's Poème électronique inside a virtual Philips
-    Pavilion*, ICAD 2005).
-  - Set for this model, not confirmed by any source consulted: the peak heights 22 / 18 / 13 m
-    and the length of about 40 m; our own choices after the verbal descriptions (no plan with
-    dimensions was at hand): the width of about 25 m, the floor area, the outline and where the
-    peaks stand. The published figures describe a smaller building (20 m high; a closed tent of
-    560 m² covers only a few hundred m² of floor, the model's inner shell has about 1640 m²), so
-    the volume – and the reverberation time for a given lining – is uncertain by perhaps a
-    factor of two.
+    span, sprayed concrete inside (Summum Engineering, *Philips Pavilion*); asbestos on the inner
+    walls, "a dark and sound absorbing cavern" (TU Berlin, *Virtual Electronic Poem – The Audio
+    Reconstruction*; CIRMA Turin, *Virtual Electronic Poem: The Pavilion*); 350 loudspeakers in
+    20 amplifier groups and the sound routes (Zouhar, Lorenz, Musil, Zmölnig, Höldrich, *Hearing
+    Varèse's Poème électronique inside a virtual Philips Pavilion*, ICAD 2005). The model itself
+    is an unattributed reconstruction; its only check against a published figure is its height
+    (19.9 m against 20 m).
   - Acoustics: the TU Berlin EASE model, with asbestos absorption on the walls, gives 0.7 s
     (simulated, no frequencies or occupancy stated); Graz calls the original "very dry", Turin a
     sound-absorbing cavern (Wikipedia's "cavernous acoustic" points the other way). The lining
-    above is an assumption chosen to meet the 0.7 s, not a measured or cited coefficient:
-    Eyring for the model's surfaces 0.73 s, the rays traced through the shells 0.74 s (highs
-    0.42 s), a note through the engine dies away in 0.82 s; the shoebox around the model alone
-    would ring 1.37 s. As with every model, the early reflections come from the Saal's shoebox
-    fitted around it (25.5 × 40.2 × 22.1 m), not from the shells (the Graz reconstruction did
-    the same: a box, mirror sources to the 2nd order). Floor and ceiling share one absorption
-    (0.14), so the box's flat ceiling 22 m up gives a first reflection roughly 0.1 s late and 15–20 dB
-    down (estimated from the geometry, not measured) that the lined, sloping shells would not have; and the two bands cannot show that
-    the lining took little of the bass.
+    above is an assumption chosen to meet the 0.7 s, not a measured or cited coefficient: the
+    rays traced through the shells give 0.70 s (highs 0.37 s), Eyring for the measured inside
+    0.53 s (the doorways and seams let some rays out into the Saal's box, which the formula does
+    not know), a note through the engine dies away in about 0.8 s; the shoebox around the model
+    alone would ring 1.6 s. As with every model, the early reflections come from the Saal's
+    shoebox fitted around it (37.9 × 29.3 × 19.9 m), not from the shells (the Graz reconstruction
+    did the same: a box, mirror sources to the 2nd order). Floor and ceiling share one absorption
+    (0.17), so the box's flat ceiling 20 m up gives a first reflection roughly 0.1 s late and
+    15–20 dB down (estimated from the geometry, not measured) that the lined, sloping shells
+    would not have; and the two bands cannot show that the lining took little of the bass.
 The room is drawn in greys like an old print, with moving film grain, and its surfaces follow
 the Saal's acoustics: the wall absorption and high damping pick the nearest of the Saal page's
 materials (*Stein*: ashlar blocks, *Putz*: plaster, *Holz*: panelling, *Glas*: leaded panes,

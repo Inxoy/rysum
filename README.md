@@ -289,13 +289,12 @@ outside the circle = below the horizon). Select a stop on the right, then
 
 **Built-in rooms** of the 3D Saal (*Raummodell laden …*): *Kapelle*, *Hallenkirche*, *Krypta*,
 *Rotunde*, *Kreuzgang*, *Treppenturm* and the *Philips-Pavillon* – the pavilion of Le Corbusier and
-Iannis Xenakis at the Expo 58 in Brussels, where Varèse's *Poème électronique* was played: ruled
-concrete shells over a stomach-shaped plan (about 25 × 40 m, the outline our own), peaks of 22,
-18 and 13 m. Choosing it also lines the Saal with what lined the shells (asbestos), so it is as dry
-as the published reconstruction says (0.7 s, simulated; traced here 0.74 s). Its size is an
-estimate: the published figures describe a somewhat smaller building. Patch 198 *Poème
-électronique* hangs three stops' pipes along three loudspeaker routes on its shells. Details,
-sources and assumptions:
+Iannis Xenakis at the Expo 58 in Brussels, where Varèse's *Poème électronique* was played. Its
+model is a reconstruction of the shells found online (author and licence unknown), cleaned for
+Rysum: about 38 × 29 m, three spikes of 19.9, 17.7 and 13.1 m (published: 20 m high). Choosing it
+also lines the Saal with what lined the shells (asbestos), so it is about as dry as the published
+reconstruction says (0.7 s, simulated; traced here 0.70 s). Patch 198 *Poème électronique* hangs
+three stops' pipes along three loudspeaker routes on its shells. Details, sources and assumptions:
 [plugin/README.md](plugin/README.md).
 
 **Saal** – a simulated room instead of the impulse response, made to be played. *Saal an*

@@ -6027,7 +6027,7 @@ void RysumProcessor::writeFactoryPatches()
     // written once per factory-set version, so deleted patches stay deleted until a new set comes
     // each patch belongs to a set; only sets newer than the last one written are added
     // (deleted patches stay deleted, edited ones are not overwritten)
-    constexpr int kFactoryVersion = 21;
+    constexpr int kFactoryVersion = 22;
     const auto marker = folder.getChildFile(".factory_written");
     const int written = marker.existsAsFile() ? marker.loadFileAsString().trim().getIntValue() : 0;
     if (written >= kFactoryVersion)
@@ -6056,7 +6056,10 @@ void RysumProcessor::writeFactoryPatches()
     const std::vector<Revision> revisions{
         // v18: the Kalkant's bellows empties within one tread also for a triad (it used to last
         // nearly the whole cycle, a high triad never ran out)
-        {u8("148 Kalkant \xe2\x80\x93 Der Atem geht aus"), 18, {{"lvBellows", 0.8}, {"lvBellowsSize", 3.0}}}};
+        {u8("148 Kalkant \xe2\x80\x93 Der Atem geht aus"), 18, {{"lvBellows", 0.8}, {"lvBellowsSize", 3.0}}},
+        // v22: the Philips Pavilion is the cleaned model of the real shells (no longer a tent made in
+        // code): its pipes on the new routes, its lining for the new room
+        {u8("198 Po\xc3\xa8me \xc3\xa9lectronique \xe2\x80\x93 drei Klangwege im Pavillon"), 22, {{"simAbs", 0.65}, {"simAbsFloor", 0.14}}}};
     auto revisedSinceWritten = [&](const juce::String &name)
     {
         for (const auto &rv : revisions)
@@ -9517,8 +9520,8 @@ void RysumProcessor::writeFactoryPatches()
                   {"stop6", 1},
                   {"simOn", 1},
                   // (the pavilion's lining: a patch keeps its own Saal)
-                  {"simAbs", 0.65f},
-                  {"simAbsFloor", 0.14f},
+                  {"simAbs", 0.55f},
+                  {"simAbsFloor", 0.17f},
                   {"simHigh", 0.6f},
                   {"simScatter", 0.5f},
                   {"master", -18.0f}},

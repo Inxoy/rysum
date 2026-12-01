@@ -1119,7 +1119,7 @@ public:
                     say("built-in room Philips-Pavillon: walls absorb " + juce::String(r.absWalls, 2) + ", floor/roof " +
                             juce::String(r.absFloor, 2) + ", " + juce::String(behind) +
                             " pipes of the first stop behind the shell, listener free: " + juce::String((int)free),
-                        std::abs(r.absWalls - 0.65f) < 0.01f && std::abs(r.absFloor - 0.14f) < 0.01f && behind == 0 && free);
+                        std::abs(r.absWalls - 0.55f) < 0.01f && std::abs(r.absFloor - 0.17f) < 0.01f && behind == 0 && free);
                     wv.setPoseForTest(0, 0, 0);
                     wv.setPitchForTest(30);
                     run(4, {});
@@ -2226,7 +2226,8 @@ public:
             const auto home = listenerPos(roomOf());
             const Vec3f L{home.x, home.y, RoomParams::kEarHeight};
             const int stopOf[kPavilionRoutes]{1, 6, 5};
-            float worst = 0.0f, lowZ = 0.0f, highZ = 0.0f;
+            float worst = 0.0f, lowZ = 0.0f, highZ = 0.0f, offShell = 0.0f;
+            int inDoorway = 0;
             int behind = 0, on = 0;
             for (int r = 0; r < kPavilionRoutes; ++r)
             {
@@ -2245,6 +2246,25 @@ public:
                     {
                         ++behind;
                         std::cout << "  (behind the shell: route " << r << " key " << key << " at " << S.x << " / " << S.y << " / " << S.z << ")" << std::endl;
+                    }
+                    if (ac != nullptr)
+                    {
+                        // (on the line from the listener, the shell just behind the pipe)
+                        const float dl = std::sqrt((S.x - L.x) * (S.x - L.x) + (S.y - L.y) * (S.y - L.y) + (S.z - L.z) * (S.z - L.z));
+                        // (the nearest of five rays close together: one alone may slip through a seam)
+                        float nearest = 99.0f;
+                        const Vec3f d0{(S.x - L.x) / dl, (S.y - L.y) / dl, (S.z - L.z) / dl};
+                        for (const Vec3f j : {Vec3f{0, 0, 0}, Vec3f{0.009f, 0, 0}, Vec3f{-0.009f, 0, 0}, Vec3f{0, 0.009f, 0},
+                                              Vec3f{0, 0, 0.009f}})
+                        {
+                            float th = 0.0f;
+                            if (dl > 1.0e-3f && ac->cast(L, {d0.x + j.x, d0.y + j.y, d0.z + j.z}, dl + 5.0f, th) >= 0)
+                                nearest = juce::jmin(nearest, std::abs(th - dl));
+                        }
+                        if (nearest > 0.6f)
+                            ++inDoorway; // (no shell right behind it: a pipe hanging in a doorway)
+                        else
+                            offShell = juce::jmax(offShell, nearest);
                     }
                     if (r == 1 && key == 0)
                         lowZ = S.z;
@@ -2267,9 +2287,9 @@ public:
             say("patch Poeme electronique: loaded " + juce::String((int)loaded) + ", in the pavilion " +
                     juce::String((int)inPavilion) + ", " + juce::String(on) + " stops on; every pipe within " +
                     juce::String(worst, 2) + " m of its place on the route, " + juce::String(behind) +
-                    " behind the shell, walls absorb " + juce::String(roomOf().absWalls, 2) + "; the Trompete climbs from " + juce::String(lowZ, 1) + " to " + juce::String(highZ, 1) + " m",
-                loaded && inPavilion && on == 3 && worst < 0.3f && behind == 0 && highZ > lowZ + 15.0f &&
-                    std::abs(roomOf().absWalls - 0.65f) < 0.01f);
+                    " behind the shell, the shell at most " + juce::String(offShell, 2) + " m behind a pipe (" + juce::String(inDoorway) + " in doorways), walls absorb " + juce::String(roomOf().absWalls, 2) + "; the Trompete climbs from " + juce::String(lowZ, 1) + " to " + juce::String(highZ, 1) + " m",
+                loaded && inPavilion && on == 3 && worst < 0.3f && behind == 0 && highZ > lowZ + 8.0f &&
+                    std::abs(roomOf().absWalls - 0.55f) < 0.01f && inDoorway <= 6);
             proc->clearWalkModel();
             proc->applyBuiltInLining(-1);
         }

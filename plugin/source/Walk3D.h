@@ -21,7 +21,7 @@ inline V3 cross (V3 a, V3 b) noexcept { return { a.y * b.z - a.z * b.y, a.z * b.
 inline V3 normalised (V3 a) noexcept { const float l = std::sqrt (dot (a, a)); return l > 1.0e-12f ? a * (1.0f / l) : V3 { 0, 0, 1 }; }
 
 /** one triangle with its own colour (a loaded model) */
-struct Tri { V3 a, b, c; juce::Colour colour; };
+struct Tri { V3 a, b, c; juce::Colour colour; bool wall = false; }; // wall: a shell (material "schale..."), drawn as a wall however it lies
 
 /** a loaded room model (an OBJ file), already in room coordinates: its floor at z = 0, its corner at x = y = 0 */
 struct RoomMesh

@@ -1,4 +1,5 @@
 #include "RoomModels.h"
+#include "RysumBinaryData.h"
 #include <array>
 #include <cmath>
 #include <vector>
@@ -412,233 +413,15 @@ juce::String makeTreppenturm()
     return o.text();
 }
 
-using P2 = std::array<float, 2>;
-using P3 = std::array<float, 3>;
-
-/** the Philips Pavilion's shape: the ground line, the rulings, the two skins (see below) */
-struct PavGeom
-{
-    static constexpr int kRows = 6; // steps up every ruling
-    int n = 0;                      // rulings
-    P2 O{};                         // the middle (under the roof between the ridges)
-    std::vector<P2> g;              // the ground line, one point per ruling
-    std::vector<P3> in, out;        // the inner and outer skin: ruling i, step k at [i * (kRows + 1) + k]
-    P3 mid{}, midOut{};             // the middle of the roof, inside and out
-    P3 peak[3]{};                   // the three peaks
-};
-
-PavGeom pavilionGeom()
-{
-    // The Philips Pavilion (Le Corbusier / Iannis Xenakis, Expo 58, Brussels; pulled down in 1959):
-    // a tent of thin concrete shells over a "stomach" - a floor plan of about 25 x 40 m that narrows
-    // to the way in (front left) and the way out (back right). The shells are ruled surfaces: every
-    // one of them is made of straight lines. Here each straight line (a ruling) runs from the ground
-    // line up to one of three straight ridges between the three peaks (22, 18 and 13 m high); where
-    // the ground line runs straight, the strip between two rulings is a hyperbolic paraboloid, where it
-    // curves, it is close to a conoid. The roof between the ridges is flat. Two skins 12 cm apart (the
-    // 5 cm shell and the sprayed lining, a little thicker than it was, so the solid is easy to hit),
-    // closed at the ground. The real shells met in sharp ridges and their exact lines are only known
-    // from drawings and photos: this is the shape in its main lines, not a survey.
-    // the ground line through these points (counter-clockwise, x across, y along)
-    static const P2 ctl[]{{4.0f, 0.0f},   {8.5f, 2.0f},   {14.0f, 6.0f},  {21.0f, 8.0f},
-                          {25.0f, 13.0f}, {24.5f, 21.0f}, {22.0f, 29.0f}, {23.5f, 35.0f},
-                          {21.0f, 40.0f}, {17.0f, 36.5f}, {11.0f, 33.0f}, {4.5f, 31.0f},
-                          {1.0f, 24.0f},  {0.0f, 15.0f},  {1.5f, 7.0f},   {1.2f, 2.5f}};
-    constexpr int nc = (int)(sizeof(ctl) / sizeof(ctl[0]));
-    // the three peaks
-    static const P3 peak[3]{{6.5f, 24.0f, 22.0f}, {19.0f, 12.0f, 18.0f}, {19.5f, 32.0f, 13.0f}};
-    const P2 O{(peak[0][0] + peak[1][0] + peak[2][0]) / 3.0f, (peak[0][1] + peak[1][1] + peak[2][1]) / 3.0f};
-    // the ground line, smooth (Catmull-Rom through the points, three steps between two)
-    std::vector<P2> g;
-    for (int i = 0; i < nc; ++i)
-        for (int s = 0; s < 3; ++s)
-        {
-            const P2 &p0 = ctl[(i + nc - 1) % nc], &p1 = ctl[i], &p2 = ctl[(i + 1) % nc], &p3 = ctl[(i + 2) % nc];
-            const float t = (float)s / 3.0f, t2 = t * t, t3 = t2 * t;
-            P2 q;
-            for (int k = 0; k < 2; ++k)
-                q[(size_t)k] = 0.5f * (2.0f * p1[(size_t)k] + (p2[(size_t)k] - p0[(size_t)k]) * t +
-                                       (2.0f * p0[(size_t)k] - 5.0f * p1[(size_t)k] + 4.0f * p2[(size_t)k] - p3[(size_t)k]) * t2 +
-                                       (3.0f * p1[(size_t)k] - p0[(size_t)k] - 3.0f * p2[(size_t)k] + p3[(size_t)k]) * t3);
-            g.push_back(q);
-        }
-    auto angleOf = [&](float x, float y) { return std::atan2(y - O[1], x - O[0]); };
-    // a ruling through every peak: the ground point straight out from the middle through the peak
-    for (const auto &pk : peak)
-    {
-        const float a = angleOf(pk[0], pk[1]);
-        for (size_t i = 0; i < g.size(); ++i)
-        {
-            const P2 &p = g[i], &q = g[(i + 1) % g.size()];
-            const float da = std::remainder(angleOf(q[0], q[1]) - angleOf(p[0], p[1]), 2.0f * kPi),
-                        dp = std::remainder(a - angleOf(p[0], p[1]), 2.0f * kPi);
-            if (da > 0.0f && dp >= 0.0f && dp < da)
-            {
-                // where the ray from the middle meets the ground line between p and q
-                const float dx = std::cos(a), dy = std::sin(a), ex = q[0] - p[0], ey = q[1] - p[1];
-                const float den = dx * ey - dy * ex;
-                const float t = ((p[0] - O[0]) * ey - (p[1] - O[1]) * ex) / den;
-                g.insert(g.begin() + (std::ptrdiff_t)(i + 1), P2{O[0] + t * dx, O[1] + t * dy});
-                break;
-            }
-        }
-    }
-    const int n = (int)g.size();
-    // the top end of each ruling: where the line from the middle towards its ground point meets the
-    // ridges (the edges of the triangle of peaks)
-    std::vector<P3> top((size_t)n);
-    for (int i = 0; i < n; ++i)
-    {
-        const float dx = g[(size_t)i][0] - O[0], dy = g[(size_t)i][1] - O[1];
-        float best = 1.0e30f;
-        for (int e = 0; e < 3; ++e)
-        {
-            const P3 &a = peak[e], &b = peak[(e + 1) % 3];
-            const float ex = b[0] - a[0], ey = b[1] - a[1], den = dx * ey - dy * ex;
-            if (std::abs(den) < 1.0e-9f)
-                continue;
-            const float t = ((a[0] - O[0]) * ey - (a[1] - O[1]) * ex) / den,
-                        u = ((a[0] - O[0]) * dy - (a[1] - O[1]) * dx) / den;
-            if (t > 0.0f && t < best && u > -1.0e-4f && u < 1.0f + 1.0e-4f)
-            {
-                const float uu = juce::jlimit(0.0f, 1.0f, u);
-                best = t;
-                top[(size_t)i] = {a[0] + uu * ex, a[1] + uu * ey, a[2] + uu * (b[2] - a[2])};
-            }
-        }
-        for (const auto &pk : peak) // (the peaks themselves exactly)
-            if (std::abs(top[(size_t)i][0] - pk[0]) + std::abs(top[(size_t)i][1] - pk[1]) < 1.0e-2f)
-                top[(size_t)i] = pk;
-    }
-    // the flat roof between the ridges: its height above the middle
-    float zMid;
-    {
-        const P3 &a = peak[0], &b = peak[1], &c = peak[2];
-        const float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1],
-                    vz = c[2] - a[2];
-        const float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-        zMid = a[2] - (nx * (O[0] - a[0]) + ny * (O[1] - a[1])) / nz;
-    }
-    // the inner skin as a grid: ruling i, step k up it (0 = ground, kRows = the ridge)
-    constexpr int kRows = 6;
-    std::vector<P3> in((size_t)(n * (kRows + 1)));
-    auto at = [&](int i, int k) -> P3 & { return in[(size_t)(((i % n + n) % n) * (kRows + 1) + k)]; };
-    for (int i = 0; i < n; ++i)
-        for (int k = 0; k <= kRows; ++k)
-        {
-            const float v = (float)k / (float)kRows;
-            const P3 &t = top[(size_t)i];
-            at(i, k) = {g[(size_t)i][0] + v * (t[0] - g[(size_t)i][0]), g[(size_t)i][1] + v * (t[1] - g[(size_t)i][1]), v * t[2]};
-        }
-    const P3 mid{O[0], O[1], zMid};
-    // outwards at every point of the grid: the mean of the faces around it, away from the inside
-    auto sub = [](const P3 &a, const P3 &b) { return P3{a[0] - b[0], a[1] - b[1], a[2] - b[2]}; };
-    auto cross = [](const P3 &a, const P3 &b)
-    { return P3{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; };
-    const P3 inside{O[0], O[1], 3.0f};
-    std::vector<P3> nrm(in.size(), P3{0.0f, 0.0f, 0.0f});
-    auto addFace = [&](int i0, int k0, const P3 &fn)
-    {
-        auto &q = nrm[(size_t)(((i0 % n + n) % n) * (kRows + 1) + k0)];
-        q = {q[0] + fn[0], q[1] + fn[1], q[2] + fn[2]};
-    };
-    auto outward = [&](P3 fn, const P3 &p)
-    {
-        const P3 d = sub(p, inside);
-        if (fn[0] * d[0] + fn[1] * d[1] + fn[2] * d[2] < 0.0f)
-            fn = {-fn[0], -fn[1], -fn[2]};
-        const float l = std::sqrt(fn[0] * fn[0] + fn[1] * fn[1] + fn[2] * fn[2]);
-        return l > 1.0e-9f ? P3{fn[0] / l, fn[1] / l, fn[2] / l} : P3{0.0f, 0.0f, 0.0f};
-    };
-    for (int i = 0; i < n; ++i)
-        for (int k = 0; k < kRows; ++k)
-        {
-            const P3 fn = outward(cross(sub(at(i + 1, k), at(i, k)), sub(at(i, k + 1), at(i, k))), at(i, k));
-            for (auto [a, b] : {std::pair<int, int>{i, k}, {i + 1, k}, {i, k + 1}, {i + 1, k + 1}})
-                addFace(a, b, fn);
-        }
-    const P3 roofUp = outward(P3{0.0f, 0.0f, 1.0f}, mid);
-    for (int i = 0; i < n; ++i)
-    {
-        const P3 fn = outward(cross(sub(at(i + 1, kRows), at(i, kRows)), sub(mid, at(i, kRows))), mid);
-        addFace(i, kRows, fn);
-        addFace(i + 1, kRows, fn);
-    }
-    constexpr float kSkin = 0.12f;
-    std::vector<P3> out(in.size());
-    for (size_t j = 0; j < in.size(); ++j)
-    {
-        P3 d = outward(nrm[j], in[j]);
-        if (j % (size_t)(kRows + 1) == 0)
-        {
-            // on the ground: straight out, level
-            const float l = std::sqrt(d[0] * d[0] + d[1] * d[1]);
-            d = l > 1.0e-6f ? P3{d[0] / l, d[1] / l, 0.0f} : P3{0.0f, 0.0f, 0.0f};
-        }
-        out[j] = {in[j][0] + kSkin * d[0], in[j][1] + kSkin * d[1], in[j][2] + kSkin * d[2]};
-    }
-    const P3 midOut{mid[0] + kSkin * roofUp[0], mid[1] + kSkin * roofUp[1], mid[2] + kSkin * roofUp[2]};
-
-    PavGeom geo;
-    for (int k = 0; k < 3; ++k)
-        geo.peak[k] = peak[k];
-    geo.n = n;
-    geo.O = O;
-    geo.g = g;
-    geo.in = in;
-    geo.out = out;
-    geo.mid = mid;
-    geo.midOut = midOut;
-    return geo;
-}
-
 juce::String makePhilipsPavillon()
 {
-    const auto geo = pavilionGeom();
-    const int n = geo.n;
-    constexpr int kRows = PavGeom::kRows;
-    const auto &in = geo.in, &out = geo.out;
-    const P2 O = geo.O;
-    const P3 mid = geo.mid, midOut = geo.midOut;
-    auto at = [&](int i, int k) -> const P3 & { return in[(size_t)(((i % n + n) % n) * (kRows + 1) + k)]; };
-    auto outAt = [&](int i, int k) -> const P3 & { return out[(size_t)(((i % n + n) % n) * (kRows + 1) + k)]; };
-    Obj o("Philips-Pavillon (Expo 58)");
-    auto v = [&o](const P3 &p) { return o.v(p[0], p[1], p[2]); };
-    // the floor
-    o.mat("boden");
-    {
-        const int c = o.v(O[0], O[1], 0.0f);
-        std::vector<int> e;
-        for (int i = 0; i < n; ++i)
-            e.push_back(v(at(i, 0)));
-        for (int i = 0; i < n; ++i)
-            o.tri(c, e[(size_t)i], e[(size_t)((i + 1) % n)]);
-    }
-    // the two skins and the roof between the ridges
-    for (int skin = 0; skin < 2; ++skin)
-    {
-        o.mat(skin == 0 ? "hell" : "stein");
-        auto &grid = skin == 0 ? in : out;
-        std::vector<int> id(grid.size());
-        for (size_t j = 0; j < grid.size(); ++j)
-            id[j] = v(grid[j]);
-        auto idAt = [&](int i, int k) { return id[(size_t)(((i % n + n) % n) * (kRows + 1) + k)]; };
-        for (int i = 0; i < n; ++i)
-            for (int k = 0; k < kRows; ++k)
-            {
-                // (two triangles: the four corners of a strip of a ruled surface do not lie in a plane)
-                o.tri(idAt(i, k), idAt(i + 1, k), idAt(i + 1, k + 1));
-                o.tri(idAt(i, k), idAt(i + 1, k + 1), idAt(i, k + 1));
-            }
-        const int c = v(skin == 0 ? mid : midOut);
-        for (int i = 0; i < n; ++i)
-            o.tri(idAt(i, kRows), idAt(i + 1, kRows), c);
-    }
-    // the foot of the shell, where the two skins meet the ground
-    o.mat("stein");
-    for (int i = 0; i < n; ++i)
-        o.quad(v(at(i, 0)), v(at(i + 1, 0)), v(outAt(i + 1, 0)), v(outAt(i, 0)));
-    return o.text();
+    // The Philips Pavilion (Le Corbusier / Iannis Xenakis, Expo 58, Brussels; pulled down in 1959): a
+    // model found online (author and licence not known), cleaned for Rysum by
+    // plugin/tools/pavilion/clean_pavilion.py - millimetres to metres, the foundations below the
+    // ground and the small joint spheres taken out, the shell (a thin solid: two sheets 1.4 cm apart)
+    // simplified from 64,000 to 16,000 triangles, a floor under it, the lowest corner at 0 / 0 / 0.
+    // About 37.9 x 29.3 m, its three spikes 19.9, 17.7 and 13.1 m high.
+    return juce::String::fromUTF8(RysumData::rysum_philips_pavillon_obj, RysumData::rysum_philips_pavillon_objSize);
 }
 } // namespace
 
@@ -651,123 +434,116 @@ const std::vector<BuiltInRoom> &builtInRooms()
         {"rysum_rotunde.obj", "Rotunde", "18 m rund, 15 m hoch: S\xc3\xa4ulenring und Kuppel", 0.5f, 0.5f, makeRotunde},
         {"rysum_kreuzgang.obj", "Kreuzgang", "24 x 24 m: Umgang um einen Hof mit Brunnen", 0.5f, 0.5f, makeKreuzgang},
         {"rysum_treppenturm.obj", "Treppenturm", "9 x 9 x 23 m: hundert Stufen nach oben", 0.5f, 0.5f, makeTreppenturm},
-        // the pavilion's shells were lined with sprayed asbestos: it swallowed most of the sound (a
+        // the pavilion's shells were lined with asbestos: it swallowed most of the sound (a
         // reverberation time of about 0.7 s, as reconstructed; the floor bare concrete)
-        {"rysum_philips_pavillon.obj", "Philips-Pavillon", "25 x 40 x 22 m: Schalen von Xenakis, Expo 58, trocken", 0.53f,
-         0.5f, makePhilipsPavillon, 0.65f, 0.14f, 0.6f, 0.5f}};
+        {"rysum_philips_pavillon.obj", "Philips-Pavillon", "38 x 29 x 20 m: Schalen von Xenakis, Expo 58, trocken", 0.6f,
+         0.52f, makePhilipsPavillon, 0.55f, 0.17f, 0.6f, 0.5f}};
     return rooms;
 }
 
 std::vector<std::array<float, 3>> pavilionRoute(int route, int count, float inset)
 {
     std::vector<std::array<float, 3>> pts;
-    if (route < 0 || route >= kPavilionRoutes || count < 1)
+    const int idx = builtInRoomIndex("rysum_philips_pavillon.obj");
+    if (route < 0 || route >= kPavilionRoutes || count < 1 || idx < 0)
         return pts;
-    const auto geo = pavilionGeom();
-    const int n = geo.n;
-    constexpr int kRows = PavGeom::kRows;
-    auto at = [&](int i, int k) -> const P3 & { return geo.in[(size_t)(((i % n + n) % n) * (kRows + 1) + k)]; };
-    // where the loaded model has its corner (it is moved there by its lowest point)
-    float lo[3]{1.0e30f, 1.0e30f, 1.0e30f};
-    for (const auto *grid : {&geo.in, &geo.out})
-        for (const auto &q : *grid)
-            for (int c = 0; c < 3; ++c)
-                lo[c] = juce::jmin(lo[c], q[(size_t)c]);
-    // a point on the inner skin: 'a' = the direction from the middle (radians), 'v' = how far up the
-    // rulings there (0 ground .. 1 ridge)
-    std::vector<float> ang((size_t)n);
-    for (int i = 0; i < n; ++i)
-        ang[(size_t)i] = std::atan2(geo.g[(size_t)i][1] - geo.O[1], geo.g[(size_t)i][0] - geo.O[0]);
-    auto surf = [&](float a, float v) -> P3
+    float size[3];
+    const auto tris = builtInRoomTriangles(idx, size);
+    const auto &room = builtInRooms()[(size_t)idx];
+    const std::array<float, 3> L{room.listenX * size[0], room.listenY * size[1], 1.6f};
+    // the nearest surface along a direction from the listening place (its distance, or < 0)
+    auto cast = [&](const std::array<float, 3> &d)
     {
-        for (int i = 0; i < n; ++i)
+        float best = -1.0f;
+        for (size_t i = 0; i + 8 < tris.size(); i += 9)
         {
-            const float span = std::remainder(ang[(size_t)((i + 1) % n)] - ang[(size_t)i], 2.0f * kPi),
-                        off = std::remainder(a - ang[(size_t)i], 2.0f * kPi);
-            if (span > 0.0f && off >= 0.0f && off <= span)
-            {
-                const float f = off / span;
-                P3 r;
-                for (int c = 0; c < 3; ++c)
-                {
-                    const float p0 = at(i, 0)[(size_t)c] + v * (at(i, kRows)[(size_t)c] - at(i, 0)[(size_t)c]),
-                                p1 = at(i + 1, 0)[(size_t)c] + v * (at(i + 1, kRows)[(size_t)c] - at(i + 1, 0)[(size_t)c]);
-                    r[(size_t)c] = p0 + f * (p1 - p0);
-                }
-                return r;
-            }
-        }
-        return at(0, 0);
-    };
-    // ... moved 'inset' inwards (across the skin, towards the inside). Its direction is the mean of the
-    // surfaces on either side: on a peak's ruling two shells meet in a crease, and the one side's
-    // direction alone may lead behind the other
-    auto inside = [&](float a, float v) -> P3
-    {
-        const P3 p = surf(a, v), pv = surf(a, juce::jmin(1.0f, v + 0.01f));
-        const P3 dv{pv[0] - p[0], pv[1] - p[1], pv[2] - p[2]};
-        const P3 toIn{geo.O[0] - p[0], geo.O[1] - p[1], 3.0f - p[2]};
-        P3 sum{0.0f, 0.0f, 0.0f};
-        for (float side : {0.01f, -0.01f})
-        {
-            const P3 pa = surf(a + side, v);
-            const P3 da{pa[0] - p[0], pa[1] - p[1], pa[2] - p[2]};
-            const P3 nn{da[1] * dv[2] - da[2] * dv[1], da[2] * dv[0] - da[0] * dv[2], da[0] * dv[1] - da[1] * dv[0]};
-            const float l = std::sqrt(nn[0] * nn[0] + nn[1] * nn[1] + nn[2] * nn[2]);
-            if (l < 1.0e-9f)
+            const float *t = tris.data() + i;
+            const float e1[3]{t[3] - t[0], t[4] - t[1], t[5] - t[2]}, e2[3]{t[6] - t[0], t[7] - t[1], t[8] - t[2]};
+            const float q[3]{d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]};
+            const float det = e1[0] * q[0] + e1[1] * q[1] + e1[2] * q[2];
+            if (std::abs(det) < 1.0e-12f)
                 continue;
-            const float sgn = (nn[0] * toIn[0] + nn[1] * toIn[1] + nn[2] * toIn[2] < 0.0f ? -1.0f : 1.0f) / l;
-            sum = {sum[0] + sgn * nn[0], sum[1] + sgn * nn[1], sum[2] + sgn * nn[2]};
+            const float inv = 1.0f / det, sx = L[0] - t[0], sy = L[1] - t[1], sz = L[2] - t[2];
+            const float u = (sx * q[0] + sy * q[1] + sz * q[2]) * inv;
+            if (u < 0.0f || u > 1.0f)
+                continue;
+            const float r[3]{sy * e1[2] - sz * e1[1], sz * e1[0] - sx * e1[2], sx * e1[1] - sy * e1[0]};
+            const float v = (d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) * inv;
+            if (v < 0.0f || u + v > 1.0f)
+                continue;
+            const float tt = (e2[0] * r[0] + e2[1] * r[1] + e2[2] * r[2]) * inv;
+            if (tt > 1.0e-3f && (best < 0.0f || tt < best))
+                best = tt;
         }
-        const float l = std::sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
-        if (l < 1.0e-9f)
-            return p;
-        return {p[0] + inset * sum[0] / l, p[1] + inset * sum[1] / l, p[2] + inset * sum[2] / l};
+        return best;
     };
-    auto angleOf = [&](float x, float y) { return std::atan2(y - geo.O[1], x - geo.O[0]); };
-    const float in0 = angleOf(4.0f, 0.0f), out0 = angleOf(21.0f, 40.0f); // the way in, the way out
-    const float pA = angleOf(geo.peak[0][0], geo.peak[0][1]), pB = angleOf(geo.peak[1][0], geo.peak[1][1]),
-                pC = angleOf(geo.peak[2][0], geo.peak[2][1]);
-    auto unwrapAfter = [](float a, float from, bool up) // 'a' as the next angle going up (ccw) or down
+    // directions as the plug-in has them: azimuth counter-clockwise from straight ahead (+y), elevation up
+    auto dirOf = [](float az, float el)
     {
-        while (up && a < from)
-            a += 2.0f * kPi;
-        while (!up && a > from)
-            a -= 2.0f * kPi;
-        return a;
+        const float a = juce::degreesToRadians(az), e = juce::degreesToRadians(el);
+        return std::array<float, 3>{-std::sin(a) * std::cos(e), std::cos(a) * std::cos(e), std::sin(e)};
     };
-    // the route as corners (direction, height up the rulings), followed straight between them
+    auto towards = [&](float x, float y, float z, float &az, float &el)
+    {
+        const float dx = x - L[0], dy = y - L[1], dz = z - L[2];
+        az = juce::radiansToDegrees(std::atan2(-dx, dy));
+        el = juce::radiansToDegrees(std::atan2(dz, std::sqrt(dx * dx + dy * dy)));
+    };
+    // the three spike tips of the model (19.9, 17.7, 13.1 m)
+    float azA, elA, azB, elB, azC, elC;
+    towards(3.48f, 0.81f, 19.91f, azA, elA);
+    towards(37.65f, 4.46f, 17.65f, azB, elB);
+    towards(11.46f, 29.09f, 13.13f, azC, elC);
+    auto near = [](float a, float from) { return from + std::remainder(a - from, 360.0f); };
+    // the route as corners (azimuth, elevation), followed straight between them
     std::vector<std::array<float, 2>> c;
-    constexpr float top = 0.9f; // (below the ridges and peaks: the spikes are narrow up there)
     if (route == 0)
     {
-        // round the walls at about a quarter of their height, from the way in, counter-clockwise
+        // round the walls, 12 degrees up, starting below the highest spike
         for (int k = 0; k <= 8; ++k)
-            c.push_back({in0 + 2.0f * kPi * (float)k / 8.0f, 0.22f});
+            c.push_back({azA + 45.0f * (float)k, 12.0f});
     }
     else if (route == 1)
     {
-        // from the way in, low, up the left wall to the highest peak
-        c.push_back({in0, 0.06f});
-        c.push_back({unwrapAfter(pA, in0, false), top});
+        // low on the wall half way round (on the side without a doorway), up to the highest spike
+        c.push_back({azA - 160.0f, 3.0f});
+        c.push_back({azA, elA});
     }
     else
     {
-        // from the second peak along the ridge to the third, down to the way out
-        c.push_back({pB, top});
-        const float b = unwrapAfter(pC, pB, true);
-        c.push_back({b, top});
-        c.push_back({unwrapAfter(out0, b, true), 0.1f});
+        // from the second spike over to the third, and down from it
+        c.push_back({azB, elB});
+        const float c1 = near(azC, azB);
+        c.push_back({c1, elC});
+        c.push_back({c1 + (c1 > azB ? 40.0f : -40.0f), 3.0f});
     }
-    // densely along it, then 'count' points evenly by length
-    std::vector<P3> dense;
-    for (size_t k = 0; k + 1 < c.size(); ++k)
-        for (int j = 0; j < 200; ++j)
+    // densely along it: where the shell is, 'inset' in front of it; then 'count' points evenly by length
+    std::vector<std::array<float, 3>> dense;
+    float lastT = 8.0f;
+    auto at = [&](float az, float el)
+    {
+        const auto d = dirOf(az, el);
+        // (the nearest of five rays close together: one alone may slip through a seam between two shells)
+        float t = -1.0f;
+        for (auto [da, de] : {std::pair<float, float>{0.0f, 0.0f}, {0.5f, 0.0f}, {-0.5f, 0.0f}, {0.0f, 0.5f}, {0.0f, -0.5f}})
         {
-            const float f = (float)j / 200.0f;
-            dense.push_back(inside(c[k][0] + f * (c[k + 1][0] - c[k][0]), c[k][1] + f * (c[k + 1][1] - c[k][1])));
+            const float ti = cast(dirOf(az + da, el + de));
+            if (ti > 0.0f && (t < 0.0f || ti < t))
+                t = ti;
         }
-    dense.push_back(inside(c.back()[0], c.back()[1]));
+        if (t < 0.0f)
+            t = lastT; // (no shell that way: a doorway - the pipe hangs in it, as far as the shell beside)
+        lastT = t;
+        t = juce::jmax(0.5f, t - inset);
+        dense.push_back({L[0] + d[0] * t, L[1] + d[1] * t, L[2] + d[2] * t});
+    };
+    for (size_t k = 0; k + 1 < c.size(); ++k)
+        for (int j = 0; j < 60; ++j)
+        {
+            const float f = (float)j / 60.0f;
+            at(c[k][0] + f * (c[k + 1][0] - c[k][0]), c[k][1] + f * (c[k + 1][1] - c[k][1]));
+        }
+    at(c.back()[0], c.back()[1]);
     std::vector<float> len(dense.size(), 0.0f);
     for (size_t k = 1; k < dense.size(); ++k)
     {
@@ -784,9 +560,8 @@ std::vector<std::array<float, 3>> pavilionRoute(int route, int count, float inse
             ++j;
         const size_t j1 = juce::jmin(j + 1, len.size() - 1);
         const float f = len[j1] > len[j] ? juce::jlimit(0.0f, 1.0f, (want - len[j]) / (len[j1] - len[j])) : 0.0f;
-        pts.push_back({dense[j][0] + f * (dense[j1][0] - dense[j][0]) - lo[0],
-                       dense[j][1] + f * (dense[j1][1] - dense[j][1]) - lo[1],
-                       dense[j][2] + f * (dense[j1][2] - dense[j][2]) - lo[2]});
+        pts.push_back({dense[j][0] + f * (dense[j1][0] - dense[j][0]), dense[j][1] + f * (dense[j1][1] - dense[j][1]),
+                       dense[j][2] + f * (dense[j1][2] - dense[j][2])});
     }
     return pts;
 }
@@ -837,7 +612,9 @@ juce::String builtInRoomMaterials()
            "newmtl hell\nKd 0.80 0.78 0.74\n"
            "newmtl dunkel\nKd 0.34 0.33 0.31\n"
            "newmtl holz\nKd 0.42 0.36 0.28\n"
-           "newmtl boden\nKd 0.50 0.49 0.46\n";
+           "newmtl boden\nKd 0.50 0.49 0.46\n"
+           // a shell (the Philips Pavilion): the 3D view draws it as a wall however it lies
+           "newmtl schale\nKd 0.80 0.78 0.74\n";
 }
 
 int builtInRoomIndex(const juce::String &fileName)

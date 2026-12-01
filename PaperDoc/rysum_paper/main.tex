@@ -516,7 +516,7 @@ File & Responsibility \\
 \fn{Pano360.*}, \fn{PanoGpu.*} & the 360-degree recording: scenes, sound, drawing the frames (on the graphics card when it can), ffmpeg (\S\ref{sec:math-pano}) \\
 \fn{SpatialMeta.*}     & the 360-degree and spatial-audio boxes YouTube reads, written into the video (\S\ref{sec:math-pano}) \\
 \fn{WalkArrange.cpp}, \fn{WalkHands.cpp} & the player's hands in the 3D view: choosing and arranging pipes, layouts, undo, magnet, sweep; setting down, pinning, the bow, whirlwind, time, room size, lanterns, ears, the controls of the computer (\S\ref{sec:hands}) \\
-\fn{RoomModels.*}      & the seven built-in rooms (six churches, the Philips Pavilion), generated as OBJ (\S\ref{sec:models}) \\
+\fn{RoomModels.*}      & the seven built-in rooms: six churches generated as OBJ, the Philips Pavilion a cleaned model shipped as a resource (\S\ref{sec:models}) \\
 \fn{TimeDistance.h}    & \ui{Zeit als Entfernung}: a memory of up to \SI{20}{s} read further back the further forward one stands (\S\ref{sec:illusions}) \\
 \fn{Audience.*}, \fn{QrCode.h} & \ui{Publikum}: the phone page on the local network, its HTTP server and the QR code (\S\ref{sec:audience}) \\
 \fn{AudioWorkers.h}    & helper threads for the early reflections of the Saal (\S\ref{sec:perf}) \\
@@ -2030,8 +2030,8 @@ the pipe's axis, find the surface it would pass through. The pipe bounces off it
 of the model (a gallery, a step, a landing) and knocks where it hits (\S\ref{sec:roommotion}). A pipe that starts inside a solid passes through until
 it is out, so a model loaded around flying pipes does not trap them.
 
-\paragraph{Built-in rooms.} Seven rooms come with the plug-in, in the menu of \ui{Raummodell laden \dots}; they are made in code
-(\fn{RoomModels.cpp}) and written as ordinary OBJ files with a shared MTL into \fn{Documents/Rysum/Modelle} when chosen, so they can also be
+\paragraph{Built-in rooms.} Seven rooms come with the plug-in, in the menu of \ui{Raummodell laden \dots}; the churches are made in code
+(\fn{RoomModels.cpp}), the pavilion is a file shipped with the plug-in and written as ordinary OBJ files with a shared MTL into \fn{Documents/Rysum/Modelle} when chosen, so they can also be
 opened elsewhere:
 \begin{center}\small
 \begin{tabularx}{\linewidth}{@{}llX@{}}
@@ -2044,11 +2044,11 @@ Room & Size (m) & What is in it \\
 \ui{Rotunde}      & 18 round, 15 high    & a ring of eight columns under a dome \\
 \ui{Kreuzgang}    & $25\times25\times9$  & a covered walk around an open court with a well \\
 \ui{Treppenturm}  & $9\times9\times23$   & five flights of twenty steps up to a landing \SI{20}{m} above the floor \\
-\ui{Philips-Pavillon} & $25\times40\times22$ & ruled concrete shells over a ``stomach'' plan, three peaks; dry (below) \\
+\ui{Philips-Pavillon} & $38\times29\times20$ & a cleaned model of its concrete shells, three spikes; dry (below) \\
 \bottomrule
 \end{tabularx}
 \end{center}
-They have between 724 and 1479 triangles. They are closed (except the court), their walls have a thickness, and their steps are
+The six churches have between 724 and 1466 triangles, the pavilion 17{,}837. They are closed (except the court and the pavilion's doorways), their walls have a thickness, and their steps are
 \SIrange{18}{20}{cm}, so that everything meant to be climbed can be climbed. Choosing one loads it z-up in metres, gives the Saal its size and puts
 the listener at a free place in it. A patch saved in a built-in room keeps that room and the light (\S\ref{sec:architecture}); the factory set~17
 (Appendix~\ref{app:patches}) uses this for twelve of its sixteen patches.
@@ -2056,38 +2056,37 @@ the listener at a free place in it. A patch saved in a built-in room keeps that 
 \paragraph{The Philips Pavilion.} The seventh room is the pavilion that Le Corbusier and Iannis Xenakis built for Philips at the
 Expo~58 in Brussels, where Var\`ese's \emph{Po\`eme \'electronique} was played over some 350 loudspeakers set into its walls
 \cite{zouhar2005varese,tuberlinvep}; it was pulled down in January 1959. Its shells were thin prestressed concrete (\SI{5}{cm}) shaped as
-hyperbolic paraboloids and conoids, ruled surfaces made of straight lines, over a floor plan shaped like a stomach that narrows to the
-way in and the way out; the interior was coated with asbestos, ``a dark and sound absorbing cavern''
-\cite{tuberlinvep,cirmavep}. The model is built in code from these traits, not from a survey or a drawing: the ground line is a smooth
-curve through sixteen points of our own choosing (about $25\times40$\,m, \SI{680}{m^2} of floor) and three peaks stand at 22, 18 and
-\SI{13}{m}. Every ruling is a straight line from the ground line up to one of the three
-straight ridges between the peaks, aimed from the middle of the plan through its ground point, with one ruling through each peak; where
-the ground runs straight the strip between two rulings is a hyperbolic paraboloid (a bilinear patch), where it curves it is close to a
-conoid, and the roof between the ridges is flat. The shell has two skins \SI{12}{cm} apart, closed at the foot (1479 triangles; inside
-\SI{6609}{m^3} and \SI{2316}{m^2} of surface). Choosing it from the menu also sets the Saal's lining: walls (the steep shells)
-absorb 0.65, floor and roof 0.14 (bare concrete floor, the flat roof between the ridges lined), high damping 0.6 and scattering 0.5. The Saal's own values are kept: choosing another room, a file of one's own or \ui{Modell entfernen} gives them back (unless they were changed meanwhile; only within a session -- after a project is reopened the lining stays), and a patch that keeps the pavilion keeps its own Saal settings.
+hyperbolic paraboloids and conoids over a floor plan shaped like a stomach; the interior was coated with asbestos, ``a dark and sound
+absorbing cavern'' \cite{tuberlinvep,cirmavep}. Its model is a 3D reconstruction of the shells found online (an ArchiCAD export; author and
+licence not known), cleaned for Rysum by \fn{plugin/tools/pavilion/clean\_pavilion.py}, which reproduces the shipped file byte for byte
+from the download: millimetres to metres, the foundations below the ground and 34{,}000 triangles of small joint spheres taken out, the
+shell -- a thin solid, two sheets \SI{1.4}{cm} apart -- simplified from 64{,}000 to 16{,}000 triangles by quadric edge collapse
+\cite{garland1997qem} and thickened to about \SI{10}{cm}, because sheets that close flicker through each other in the picture; the edge tubes
+are kept, a floor lies under all of it. The model is \SI{37.9}{m} $\times$ \SI{29.3}{m}; its three spikes are 19.9, 17.7 and \SI{13.1}{m}
+high, against a published \SI{20}{m} \cite{summumpavilion} -- the only check of the reconstruction against a published figure. A flood fill
+at ear height from the listening place finds about \SI{660}{m^2} of floor and \SI{4500}{m^3} under the shell; it reaches the outside
+through the doorways. The shell's material is \texttt{schale}: the 3D view draws faces of a material of that name as walls however they lie,
+since a nearly level stretch of a curved shell would otherwise take the floor's or the ceiling's look, in a sawtooth along the slope where
+the two meet. Choosing the pavilion from the menu also sets the Saal's lining: walls 0.55, floor and ceiling 0.17 (the bare floor and the
+lined, nearly level stretches of the shell together), high damping 0.6 and scattering 0.5. The Saal's own values are kept: choosing another
+room, a file of one's own or \ui{Modell entfernen} gives them back (unless they were changed meanwhile; only within a session -- after a
+project is reopened the lining stays), and a patch that keeps the pavilion keeps its own Saal settings.
 
-Which numbers are taken from where: the 5\,cm prestressed shells, the nine hyperbolic paraboloids, a height of \SI{20}{m}, a span
-of \SI{17}{m} and a shell area of \SI{560}{m^2} are given in \cite{summumpavilion}, the asbestos lining in \cite{tuberlinvep,cirmavep}
-(\cite{summumpavilion} says sprayed concrete instead). The three peak heights (22, 18, \SI{13}{m}) and the length of about \SI{40}{m} were
-set for this model and are not confirmed by any source consulted; the width of about \SI{25}{m}, the floor area, the outline and where the
-peaks stand are our own choices after the verbal descriptions, as no plan with dimensions was at hand. The published figures describe a
-smaller building than the model: \SI{20}{m} against \SI{22}{m} high, and a closed tent of \SI{560}{m^2} could cover only a few hundred
-square metres of floor, while the model's inner shell has about \SI{1640}{m^2}. The volume, and with it the reverberation time for a
-given lining, is therefore uncertain by perhaps a factor of two.
+Sources: the \SI{5}{cm} prestressed shells, the nine hyperbolic paraboloids, the \SI{20}{m} height and a span of \SI{17}{m} are given in
+\cite{summumpavilion}, the asbestos lining in \cite{tuberlinvep,cirmavep} (\cite{summumpavilion} says sprayed concrete instead).
 The pavilion's acoustics are known only from reconstructions: the TU Berlin model in EASE, with the absorption of sprayed asbestos on
 the walls, gave a reverberation time of \SI{0.7}{s} \cite{tuberlinvep} (simulated, not measured; no frequencies or occupancy are given),
 the Graz reconstruction calls its acoustics very dry \cite{zouhar2005varese}, the Turin project a sound-absorbing cavern
-\cite{cirmavep} (Wikipedia's ``cavernous acoustic'' points the other way). The absorption above is an assumption chosen to meet the
+\cite{cirmavep} (Wikipedia's ``cavernous acoustic'' points the other way). The lining above is an assumption chosen to meet the
 \SI{0.7}{s}, not a measured or cited coefficient (sprayed fibrous linings typically absorb most of the mid and high frequencies and little
-of the bass): Eyring's formula for
-the model's surfaces gives \SI{0.73}{s}, the rays traced through the shells \SI{0.74}{s} (\SI{0.42}{s} in the highs), and the note heard
-through the engine dies away in \SI{0.82}{s}; the shoebox around the model alone would ring \SI{1.37}{s}. As for every model, the early
-reflections come from the Saal's shoebox fitted around it ($25.5\times40.2\times\SI{22.1}{m}$), not from the shells -- the Graz
+of the bass): the rays traced through the shells give \SI{0.70}{s} (\SI{0.37}{s} in the highs), Eyring's formula for the measured inside
+\SI{0.53}{s} -- the doorways and seams let some rays out into the Saal's box, which the formula does not know -- and the note heard through
+the engine dies away in about \SI{0.8}{s}; the shoebox around the model alone would ring \SI{1.6}{s}. As for every model, the early
+reflections come from the Saal's shoebox fitted around it ($37.9\times29.3\times\SI{19.9}{m}$), not from the shells -- the Graz
 reconstruction made the same simplification, a box with mirror sources to the second order \cite{zouhar2005varese}. Because floor and
-ceiling share one absorption (0.14), the box's flat ceiling \SI{22}{m} up sends a first-order reflection roughly \SI{0.1}{s} after the
-direct sound and 15--20\,dB below it (estimated from the geometry, not measured), which the lined, sloping shells would not have; and the engine's two bands cannot show that
-the lining absorbed little in the bass.
+ceiling share one absorption (0.17), the box's flat ceiling \SI{20}{m} up sends a first-order reflection roughly \SI{0.1}{s} after the
+direct sound and 15--20\,dB below it (estimated from the geometry, not measured), which the lined, sloping shells would not have; and the
+engine's two bands cannot show that the lining absorbed little in the bass.
 
 \subsection{The picture}
 \label{sec:walkgpu}
@@ -3330,7 +3329,7 @@ Part & Result (run of 15 November 2026) \\
 Walking & after \SI{0.1}{s} \SI{0.06}{m} (at once it would be 0.16), after \SI{1}{s} \SI{1.42}{m}, coasting \SI{0.24}{m}; a jump \SI{0.81}{m} high, landing after \SI{0.72}{s}; walked \SI{3.2}{m}, the engine's listener \SI{3.1999}{m} \\
 Materials & the cross finds the right wall; $T_{30}$ all stone \SI{12.99}{s}, one wall a curtain \SI{3.23}{s} (Eyring \SI{3.25}{s}), all walls curtains \SI{1.30}{s} \\
 Room models & each of the six built-in rooms loads (724--1466 triangles), the Saal takes its size and one can walk in it; the first flight of the stair tower is climbed to \SI{4.20}{m}; in the crypt no pipe enters a column or wall in \SI{6.4}{s} of flight and fall (six started inside one and passed out); walking into a pillar stops at \SI{2.70}{m} (the pillar begins at 3.0); a pipe behind it is \SI{6.3}{dB} quieter and low-passed at \SI{1275}{Hz}; $T_{30}$ through the model \SI{2.49}{s}, the bare Saal \SI{2.80}{s} \\
-Philips Pavilion & (run of 1 December 2026) 1479 triangles, $25.5\times40.2\times\SI{22.1}{m}$, closed (none of 2000 rays from the listening place gets out), the shell near its peaks at 21.8, 18.0 and \SI{13.2}{m}; inside \SI{6609}{m^3}; Eyring \SI{0.73}{s}, traced $T_{30}$ \SI{0.74}{s} (highs \SI{0.42}{s}), the shoebox alone \SI{1.37}{s}; through the engine a note dies away in \SI{0.82}{s}; in the plug-in the menu sets the lining, no pipe of the first stop is behind the shell, the engine's reverb is the traced \SI{0.74}{s}, and the next room gets the Saal's own absorption back; patch 198 puts all 123 pipes of its three stops on their routes, none behind the shell \\
+Philips Pavilion & (run of 1 December 2026) the cleaned model: 17{,}837 triangles, $37.9\times29.3\times\SI{19.9}{m}$, its spikes at 19.9, 17.6 and \SI{13.1}{m}; 18 of 2000 rays from the listening place get out (doorways, seams); inside \SI{658}{m^2}, \SI{4546}{m^3}; traced $T_{30}$ \SI{0.70}{s} (highs \SI{0.37}{s}), the shoebox alone \SI{1.6}{s}; in the plug-in the menu sets the lining, no pipe of the first stop is behind the shell, the engine's reverb is the traced one, and the next room gets the Saal's own absorption back; patch 198 puts all 123 pipes on their routes (five in a doorway), none behind the shell \\
 Light & mean brightness 0.319 with light, 0.134 dark with a chord, 0.054 dark and silent; a lantern 0.121 $\rightarrow$ 0.164 \\
 Hands & shockwave: \SI{4.99}{m} $\rightarrow$ \SI{6.49}{m}; held still \SI{6.488}{m} $\rightarrow$ \SI{6.488}{m}; called home \SI{4.98}{m}; a click on the pipe under the cross knocks once; carried \SI{3.00}{m} ahead, thrown \SI{2.46}{m}, then it stays (\SI{0.12}{m} in \SI{2}{s}); a clap \SI{-41.4}{dB}, over after half a second \\
 More hands & a pinned pipe moves \SI{0.000}{m} while a shockwave drives the others \SI{2.69}{m}; paused, nothing moves, afterwards \SI{4.25}{m}; slow motion \SI{0.37}{m} where otherwise \SI{1.33}{m}; a pipe held sounding adds a voice and lets it go; a whirlwind moves the pipes \SI{2.89}{m} on average \\
@@ -3650,14 +3649,15 @@ the spatial ones are heard best with an Ambisonics or binaural output (the omnid
 \label{tab:patches6}
 \end{table}
 
-Set 21 adds one patch, \emph{198 Poème électronique -- drei Klangwege im Pavillon}: it loads the Philips Pavilion (\S\ref{sec:models})
-with the light off and its lining, and hangs the 41 pipes of three stops, from the lowest key to the highest, in rows along three
-loudspeaker routes on the shells, \SI{0.4}{m} inside them -- the Gedackt round the walls at about a quarter of their height from the
-way in, the Trompete from the way in up the left wall to the highest peak (from \SI{0.9}{m} to \SI{19.7}{m}), the Mixtur along
-the ridge between the second and third peak and down to the way out. A scale walks along a route and a chord sounds along it, and as
-a pipe glows when it sounds, the route lights up where the music is. The three stops stand for the three tracks of Varèse's tape and
-the rows for the ``sound routes'' of the 350 loudspeakers \cite{zouhar2005varese,tuberlinvep}; where the real routes ran is not
-known in detail, so these three are made up after the descriptions (\fn{RoomModels.cpp}, \fn{pavilionRoute}).
+Set 21 adds one patch, \emph{198 Poème électronique -- drei Klangwege im Pavillon} (set 22 rewrites it for the cleaned model where
+it was not changed): it loads the Philips Pavilion (\S\ref{sec:models}) with the light off and its lining, and hangs the 41 pipes of three
+stops, from the lowest key to the highest, in rows along three loudspeaker routes on the shells as seen from the listening place, each pipe
+\SI{0.4}{m} in front of where its line meets the shell -- the Gedackt round the walls \SI{12}{\degree} up (five of its pipes hang in a
+doorway), the Trompete from low on the wall half way round up towards the highest spike (from \SI{2.0}{m} to \SI{12.8}{m}: the spike's
+inside narrows long before its tip), the Mixtur from the second spike over to the third and down. A scale walks along a route and a chord
+sounds along it, and as a pipe glows when it sounds, the route lights up where the music is. The three stops stand for the three tracks of
+Varèse's tape and the rows for the ``sound routes'' of the 350 loudspeakers \cite{zouhar2005varese,tuberlinvep}; where the real routes ran
+is not known in detail, so these three are made up after the descriptions (\fn{RoomModels.cpp}, \fn{pavilionRoute}).
 
 \section{Building and installing}
 \begin{small}

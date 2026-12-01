@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# the built-in pavilion model is embedded as it is: keep it byte for byte
+plugin/resources/rysum_philips_pavillon.obj -text
