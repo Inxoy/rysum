@@ -874,6 +874,10 @@ public:
     std::unique_ptr<rysum::AudienceHands> audience;
     /** the Saal (room 1) takes the loaded model's size, as a box; false = no model */
     bool fitSaalToWalkModel();
+    /** A built-in room that brings its own lining (the Philips Pavilion) sets the Saal's absorption, high damping
+        and scattering; the Saal's own values are kept and come back when another room (index < 0: none, or a
+        file of one's own) is chosen - unless they were changed in between. Message thread. */
+    void applyBuiltInLining(int index);
     /** a patch's room for the 3D view: one of the built-in models (by file name) and the light */
     void applyPatchRoom(const juce::ValueTree &saal3d);
     /** camera: offset from the listener's place (m), yaw (degrees, + = left), pitch (degrees, + =
@@ -1327,6 +1331,8 @@ private:
     uint32_t walkAcSerial = 0;
     unsigned walkAcKeepPos = 0;
     bool walkHear = true;
+    bool liningSaved = false; // (applyBuiltInLining: the Saal's values before, and the lining that was set)
+    std::array<float, 4> liningBefore{}, liningSet{};
     void sendPath(int stop);
     // free tuning
     rysum::ScalaTuning scala; // message thread

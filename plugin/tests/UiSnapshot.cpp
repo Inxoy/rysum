@@ -1056,6 +1056,7 @@ public:
         // listener stands free (not inside a wall or column); in the stair tower one climbs
         {
             const auto &rooms = builtInRooms();
+            const float absBefore = roomOf().absWalls, highBefore = roomOf().highDamp;
             for (int i = 0; i < (int)rooms.size(); ++i)
             {
                 wv.loadBuiltInRoomForTest(i);
@@ -1095,11 +1096,48 @@ public:
                             " m (its top 4 m)",
                         up > 3.0f);
                 }
+                if (juce::String(rooms[(size_t)i].file) == "rysum_philips_pavillon.obj" && m != nullptr)
+                {
+                    // the Philips Pavilion: the menu sets its lining (sprayed asbestos) on the Saal; from the
+                    // listening place no pipe of the first stop is behind the shell (its sound in the engine:
+                    // at the end of these checks, as it needs the background build of the reverb)
+                    const auto ac = proc->getWalkAcoustics();
+                    const auto home = listenerPos(r);
+                    int behind = 0;
+                    if (ac != nullptr)
+                        for (int key = 0; key < kNumKeys; ++key)
+                        {
+                            const Pos q = proc->engine.displayPosition(0, key, proc->readParams());
+                            const float ce = std::cos(juce::degreesToRadians(q.el));
+                            const float az = juce::degreesToRadians(q.az);
+                            const Vec3f L{home.x, home.y, 1.6f},
+                                S{L.x - q.dist * ce * std::sin(az), L.y + q.dist * ce * std::cos(az),
+                                  L.z + q.dist * std::sin(juce::degreesToRadians(q.el))};
+                            behind += ac->blocked(L, S) ? 1 : 0;
+                        }
+                    const bool free = ac != nullptr && !ac->insideSolid({home.x, home.y, 1.6f});
+                    say("built-in room Philips-Pavillon: walls absorb " + juce::String(r.absWalls, 2) + ", floor/roof " +
+                            juce::String(r.absFloor, 2) + ", " + juce::String(behind) +
+                            " pipes of the first stop behind the shell, listener free: " + juce::String((int)free),
+                        std::abs(r.absWalls - 0.65f) < 0.01f && std::abs(r.absFloor - 0.14f) < 0.01f && behind == 0 && free);
+                    wv.setPoseForTest(0, 0, 0);
+                    wv.setPitchForTest(30);
+                    run(4, {});
+                    shot("walk_room_pavillon_up.png");
+                    wv.setPitchForTest(0);
+                }
             }
             // ---- pipes flying in the crypt bounce off its columns and walls: none goes into a solid
             // (a pipe that started inside one may still be in it: only new ones count)
             {
                 wv.loadBuiltInRoomForTest(2);
+                {
+                    // (after the pavilion: its lining goes with it, the Saal's own absorption is back)
+                    const RoomParams back = roomOf();
+                    say("built-in rooms: after the Philips-Pavillon the crypt has the Saal's own walls again (" +
+                            juce::String(back.absWalls, 3) + ", before " + juce::String(absBefore, 3) + ")",
+                        std::abs(back.absWalls - absBefore) < 1.0e-3f && std::abs(back.highDamp - highBefore) < 1.0e-3f);
+                }
                 setReal(RysumProcessor::stopParamId(1), 1.0f);
                 setReal(RysumProcessor::motionParamId(0), (float)Motion::Flight);
                 setReal(RysumProcessor::motionParamId(1), (float)Motion::Fall);
@@ -2139,6 +2177,40 @@ public:
                 }
                 setReal("output", 0.0f);
             }
+        }
+        // ---- the Philips Pavilion heard (last: it lets the processor build its reverb in the background):
+        // a chord at the listening place, no pipe hidden, and the reverb the engine uses is the one traced
+        // through the shells, as dry as published (about 0.7 s)
+        {
+            const int pav = builtInRoomIndex("rysum_philips_pavillon.obj");
+            setReal("simOn", 1.0f); // (the checks before left the Saal off)
+            wv.loadBuiltInRoomForTest(pav);
+            wv.setPoseForTest(0, 0, 0);
+            const int chord[]{48, 55, 60, 64, 67, 72};
+            run(4, {48, 55, 60, 64, 67, 72});
+            for (int k = 0; k < 60; ++k)
+            {
+                run(4, {});
+                juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+            }
+            const float rt = proc->engine.heard[0].rtLow.load();
+            const int hidden = proc->engine.hiddenNow.load();
+            const auto ac = proc->getWalkAcoustics();
+            const auto traced =
+                ac != nullptr ? traceMesh(*ac, roomOf(), proc->engine.roomAir.load(), 1500, 1234u) : RayResult{};
+            say("Philips-Pavillon heard: the engine's reverb " + juce::String(rt, 2) + " s (traced through the shells " +
+                    juce::String(traced.rtLow, 2) + " s), " + juce::String(hidden) + " sounding pipes hidden",
+                pav >= 0 && traced.valid && rt > 0.5f && rt < 0.95f && std::abs(rt - traced.rtLow) < 0.1f * traced.rtLow &&
+                    hidden == 0);
+            {
+                juce::MidiBuffer offs;
+                for (int n : chord)
+                    offs.addEvent(juce::MidiMessage::noteOff(1, n), 0);
+                juce::AudioBuffer<float> sb(16, 512);
+                proc->processBlock(sb, offs);
+            }
+            proc->clearWalkModel();
+            proc->applyBuiltInLining(-1);
         }
     }
 

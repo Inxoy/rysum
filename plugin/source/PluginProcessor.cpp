@@ -5952,6 +5952,43 @@ bool RysumProcessor::fitSaalToWalkModel()
     return true;
 }
 
+void RysumProcessor::applyBuiltInLining(int index)
+{
+    static const char *const keys[4]{"Abs", "AbsFloor", "High", "Scatter"};
+    auto get = [this](const char *key) { return apvts.getRawParameterValue(roomParamId(0, key))->load(); };
+    auto set = [this](const char *key, float v)
+    {
+        if (auto *prm = apvts.getParameter(roomParamId(0, key)))
+            prm->setValueNotifyingHost(prm->convertTo0to1(v));
+    };
+    if (liningSaved)
+    {
+        // the lining of the room before: gone again, if nobody changed it meanwhile
+        bool untouched = true;
+        for (int k = 0; k < 4; ++k)
+            untouched = untouched && std::abs(get(keys[k]) - liningSet[(size_t)k]) < 1.0e-4f;
+        if (untouched)
+            for (int k = 0; k < 4; ++k)
+                set(keys[k], liningBefore[(size_t)k]);
+        liningSaved = false;
+    }
+    const auto &rooms = rysum::builtInRooms();
+    if (index < 0 || index >= (int)rooms.size())
+        return;
+    const auto &room = rooms[(size_t)index];
+    const float want[4]{room.absWalls, room.absFloor, room.highDamp, room.scatter};
+    if (want[0] < 0.0f && want[1] < 0.0f && want[2] < 0.0f && want[3] < 0.0f)
+        return;
+    for (int k = 0; k < 4; ++k)
+        liningBefore[(size_t)k] = get(keys[k]);
+    for (int k = 0; k < 4; ++k)
+        if (want[k] >= 0.0f)
+            set(keys[k], want[k]);
+    for (int k = 0; k < 4; ++k)
+        liningSet[(size_t)k] = get(keys[k]);
+    liningSaved = true;
+}
+
 void RysumProcessor::applyPatchRoom(const juce::ValueTree &s3)
 {
     if (s3.hasProperty("dark"))

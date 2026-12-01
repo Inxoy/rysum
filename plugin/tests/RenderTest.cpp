@@ -7,8 +7,10 @@
 #include "SampleArchive.h"
 #include "Lucier.h"
 #include "LucierPiece.h"
+#include "MeshAcoustics.h"
 #include "OrganEngine.h"
 #include "TimeDistance.h"
+#include "RoomModels.h"
 #include "RoomSim.h"
 #include "RoomTail.h"
 #include "Scala.h"
@@ -3045,6 +3047,175 @@ static void testDepth(std::shared_ptr<const SampleLibrary> lib)
     }
 }
 
+// ---------------------------------------------------------------------------
+// the Philips Pavilion (a built-in room model): closed, the right size, as dry as published
+// ---------------------------------------------------------------------------
+static void testPavilion(std::shared_ptr<const SampleLibrary> lib)
+{
+    std::cout << "Philips Pavilion" << std::endl;
+    const int idx = builtInRoomIndex("rysum_philips_pavillon.obj");
+    check(idx >= 0, "pavilion: among the built-in rooms");
+    if (idx < 0)
+        return;
+    const auto &room = builtInRooms()[(size_t)idx];
+    float size[3];
+    auto v = builtInRoomTriangles(idx, size);
+    const int nt = (int)(v.size() / 9);
+    std::cout << "  " << nt << " triangles, " << size[0] << " x " << size[1] << " x " << size[2] << " m" << std::endl;
+    check(nt > 500 && nt < 2500 && size[0] > 24.5f && size[0] < 26.5f && size[1] > 39.5f && size[1] < 41.0f &&
+              size[2] > 21.9f && size[2] < 22.4f,
+          "pavilion: about 25 x 40 m, the highest peak 22 m");
+    auto m = MeshAcoustics::build(v.data(), nt, {size[0], size[1], size[2]}, 1);
+    check(m != nullptr, "pavilion: the rays' model builds");
+    if (m == nullptr)
+        return;
+    // closed all round: from the listening place every ray meets the shell, the place is free
+    const Vec3f L{room.listenX * size[0], room.listenY * size[1], 1.6f};
+    int escaped = 0;
+    XorShift rng(77);
+    for (int k = 0; k < 2000; ++k)
+    {
+        const float z = rng.bi(), ph = juce::MathConstants<float>::twoPi * rng.uni(),
+                    s = std::sqrt(juce::jmax(0.0f, 1.0f - z * z));
+        float t;
+        escaped += m->cast(L, {s * std::cos(ph), s * std::sin(ph), z}, 200.0f, t) < 0 ? 1 : 0;
+    }
+    check(escaped == 0 && !m->insideSolid(L),
+          "pavilion: closed (" + juce::String(escaped) + " of 2000 rays out), the listener stands free");
+    // the three peaks: straight up from the floor under each, the shell is met at its height
+    // (the skin and the shift of the model by its outer skin: within 0.4 m)
+    int peaksOk = 0;
+    juce::String heights;
+    const float peaks[3][3]{{6.5f, 24.0f, 22.0f}, {19.0f, 12.0f, 18.0f}, {19.5f, 32.0f, 13.0f}};
+    const float sx = 0.12f, sy = 0.12f; // (the model is moved by its outer skin)
+    for (const auto &pk : peaks)
+    {
+        // a little inwards of the peak (towards the middle), where the inside reaches up to it
+        const float mx = 15.0f, my = 22.67f;
+        const Vec3f p{pk[0] + 0.05f * (mx - pk[0]) + sx, pk[1] + 0.05f * (my - pk[1]) + sy, 1.0f};
+        float t = 0.0f;
+        const bool hit = m->cast(p, {0.0f, 0.0f, 1.0f}, 40.0f, t) >= 0;
+        const float h = 1.0f + t;
+        heights << juce::String(h, 1) << " ";
+        peaksOk += hit && h > pk[2] - 1.6f && h < pk[2] + 0.3f ? 1 : 0;
+    }
+    check(peaksOk == 3, "pavilion: the shell near its peaks reaches " + heights + "m (22 / 18 / 13)");
+    // the reverb traced through the shells with the room's own lining, against Eyring for the same
+    // surfaces and the 0.7 s of the reconstruction
+    RoomParams r;
+    r.on = true;
+    r.width = size[0];
+    r.length = size[1];
+    r.height = size[2];
+    r.listenerX = room.listenX;
+    r.listenerY = room.listenY;
+    r.absWalls = room.absWalls;
+    r.absFloor = room.absFloor;
+    r.highDamp = room.highDamp;
+    r.scatter = room.scatter;
+    const float air = 0.5f;
+    const auto traced = traceMesh(*m, r, air, 1500, 1234u);
+    // volume and surfaces of the inside (the inner skin: the floor and the "hell" faces), for Eyring
+    double V = 0.0, S = 0.0, A = 0.0;
+    {
+        juce::StringArray lines;
+        lines.addLines(room.make());
+        std::vector<std::array<float, 3>> pts;
+        bool innerSkin = false, floorFaces = false;
+        for (const auto &line : lines)
+        {
+            juce::StringArray w;
+            w.addTokens(line, " ", {});
+            w.removeEmptyStrings();
+            if (w.size() >= 2 && w[0] == "usemtl")
+            {
+                innerSkin = w[1] == "hell";
+                floorFaces = w[1] == "boden";
+            }
+            else if (w.size() >= 4 && w[0] == "v")
+                pts.push_back({w[1].getFloatValue(), w[2].getFloatValue(), w[3].getFloatValue()});
+            else if (w.size() == 4 && w[0] == "f" && (innerSkin || floorFaces))
+            {
+                const auto &a = pts[(size_t)w[1].getIntValue() - 1], &b = pts[(size_t)w[2].getIntValue() - 1],
+                           &c = pts[(size_t)w[3].getIntValue() - 1];
+                const double ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0],
+                             wy = c[1] - a[1], wz = c[2] - a[2];
+                const double cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx;
+                const double area = 0.5 * std::sqrt(cx * cx + cy * cy + cz * cz);
+                // (signed volume under the closed inside: floor + inner skin)
+                V += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) +
+                      a[2] * (b[0] * c[1] - b[1] * c[0])) /
+                     6.0;
+                S += area;
+                const bool level = std::abs(cz) > 0.8 * 2.0 * area;
+                A += area * (floorFaces || level ? room.absFloor : room.absWalls);
+            }
+        }
+        V = std::abs(V);
+    }
+    const double am = A / juce::jmax(1.0, S);
+    const double eyr = 0.161 * V / (-S * std::log(1.0 - am) + 4.0 * airLow() * V);
+    std::cout << "  inside " << juce::roundToInt(V) << " m3, " << juce::roundToInt(S) << " m2, mean absorption " << am
+              << ": Eyring " << eyr << " s, traced " << traced.rtLow << " s (highs " << traced.rtHigh << " s)"
+              << std::endl;
+    check(V > 5000.0 && V < 8500.0 && traced.valid && traced.rtLow > 0.55f && traced.rtLow < 0.9f &&
+              traced.rtHigh < traced.rtLow && std::abs(traced.rtLow - eyr) < 0.35 * eyr,
+          "pavilion: reverberation time near the 0.7 s of the reconstruction, close to Eyring");
+    // the same Saal without the model (the shoebox around it) rings far longer: the shells matter
+    const auto bare = traceRoom(r, air, 1500, 1234u);
+    check(bare.rtLow > 1.2f * traced.rtLow, "pavilion: the shoebox around it alone rings longer (" +
+                                                juce::String(bare.rtLow, 2) + " s)");
+    // heard: a note through the engine with the model's response - the decay after the note follows it
+    const double sr = 48000.0;
+    const int B = 256;
+    auto ir = TailIR::build(r, air, 0, sr, 1, m.get(), 1.0f);
+    check(std::abs(ir->rtLow - traced.rtLow) < 0.05f * traced.rtLow, "pavilion: the late reverb is built from the model");
+    OrganEngine e;
+    e.prepare(sr, B);
+    e.setLibrary(lib);
+    EngineParams p;
+    p.stopOn = {};
+    p.stopOn[0] = true;
+    p.clickLevel = 0;
+    p.releaseClick = 0;
+    p.wind = 0;
+    p.stopPull = 0;
+    p.room = r;
+    p.air = air;
+    e.setMesh(m);
+    e.setTailIR(ir, 0);
+    juce::AudioBuffer<float> b(2, B);
+    std::vector<double> env;
+    const int offAt = (int)(1.5 * sr / B);
+    for (int k = 0; k < (int)(4.0 * sr / B); ++k)
+    {
+        juce::MidiBuffer mb;
+        if (k == 2)
+            mb.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100), 0);
+        if (k == offAt)
+            mb.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+        e.process(b, mb, p);
+        if (k >= offAt)
+            env.push_back(b.getRMSLevel(0, 0, B) * b.getRMSLevel(0, 0, B) + b.getRMSLevel(1, 0, B) * b.getRMSLevel(1, 0, B));
+    }
+    // backward integration from the note's end; the slope from -10 to -30 dB
+    std::vector<double> sch(env.size(), 0.0);
+    double acc = 0.0;
+    for (size_t i = env.size(); i-- > 0;)
+        sch[i] = (acc += env[i]);
+    auto when = [&](double db)
+    {
+        for (size_t i = 0; i < sch.size(); ++i)
+            if (10.0 * std::log10(sch[i] / sch[0] + 1e-30) < db)
+                return (double)i * B / sr;
+        return 1e9;
+    };
+    const double heardRt = 3.0 * (when(-30.0) - when(-10.0));
+    std::cout << "  after the note: the decay heard " << heardRt << " s (the response " << ir->rtLow << " s)"
+              << std::endl;
+    check(heardRt > 0.4 && heardRt < 1.3, "pavilion: heard through the engine, the sound dies away as dry as it was");
+}
+
 int main(int argc, char **argv)
 {
     if (std::getenv("RYSUM_ONLY_PITCH") != nullptr)
@@ -3226,6 +3397,13 @@ int main(int argc, char **argv)
         auto f = outDir.getChildFile("lucier_demo.wav");
         writeWav(f, all, 48000.0);
         std::cout << "wrote " << f.getFullPathName() << std::endl;
+        return failures;
+    }
+    if (std::getenv("RYSUM_ONLY_PAVILION") != nullptr)
+    {
+        testPavilion(lib);
+        std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures))
+                  << std::endl;
         return failures;
     }
     if (std::getenv("RYSUM_ONLY_PIPEMOD") != nullptr)
@@ -4244,6 +4422,7 @@ int main(int argc, char **argv)
         testKalkantPatch(lib, outDir);
         testPipeTargets(lib);
         testStopEffects(lib);
+        testPavilion(lib);
 
         // ---------------- motion: ellipse shape, drawn paths, hard jumps ----------------
         {

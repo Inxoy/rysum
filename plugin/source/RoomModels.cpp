@@ -1,5 +1,7 @@
 #include "RoomModels.h"
+#include <array>
 #include <cmath>
+#include <vector>
 
 namespace rysum
 {
@@ -409,6 +411,200 @@ juce::String makeTreppenturm()
     o.box(w, S - w, 20.0f, w + 0.08f, S, 21.0f);
     return o.text();
 }
+
+juce::String makePhilipsPavillon()
+{
+    // The Philips Pavilion (Le Corbusier / Iannis Xenakis, Expo 58, Brussels; pulled down in 1959):
+    // a tent of thin concrete shells over a "stomach" - a floor plan of about 25 x 40 m that narrows
+    // to the way in (front left) and the way out (back right). The shells are ruled surfaces: every
+    // one of them is made of straight lines. Here each straight line (a ruling) runs from the ground
+    // line up to one of three straight ridges between the three peaks (22, 18 and 13 m high); where
+    // the ground line runs straight, the strip between two rulings is a hyperbolic paraboloid, where it
+    // curves, it is close to a conoid. The roof between the ridges is flat. Two skins 12 cm apart (the
+    // 5 cm shell and the sprayed lining, a little thicker than it was, so the solid is easy to hit),
+    // closed at the ground. The real shells met in sharp ridges and their exact lines are only known
+    // from drawings and photos: this is the shape in its main lines, not a survey.
+    using P2 = std::array<float, 2>;
+    using P3 = std::array<float, 3>;
+    // the ground line through these points (counter-clockwise, x across, y along)
+    static const P2 ctl[]{{4.0f, 0.0f},   {8.5f, 2.0f},   {14.0f, 6.0f},  {21.0f, 8.0f},
+                          {25.0f, 13.0f}, {24.5f, 21.0f}, {22.0f, 29.0f}, {23.5f, 35.0f},
+                          {21.0f, 40.0f}, {17.0f, 36.5f}, {11.0f, 33.0f}, {4.5f, 31.0f},
+                          {1.0f, 24.0f},  {0.0f, 15.0f},  {1.5f, 7.0f},   {1.2f, 2.5f}};
+    constexpr int nc = (int)(sizeof(ctl) / sizeof(ctl[0]));
+    // the three peaks
+    static const P3 peak[3]{{6.5f, 24.0f, 22.0f}, {19.0f, 12.0f, 18.0f}, {19.5f, 32.0f, 13.0f}};
+    const P2 O{(peak[0][0] + peak[1][0] + peak[2][0]) / 3.0f, (peak[0][1] + peak[1][1] + peak[2][1]) / 3.0f};
+    // the ground line, smooth (Catmull-Rom through the points, three steps between two)
+    std::vector<P2> g;
+    for (int i = 0; i < nc; ++i)
+        for (int s = 0; s < 3; ++s)
+        {
+            const P2 &p0 = ctl[(i + nc - 1) % nc], &p1 = ctl[i], &p2 = ctl[(i + 1) % nc], &p3 = ctl[(i + 2) % nc];
+            const float t = (float)s / 3.0f, t2 = t * t, t3 = t2 * t;
+            P2 q;
+            for (int k = 0; k < 2; ++k)
+                q[(size_t)k] = 0.5f * (2.0f * p1[(size_t)k] + (p2[(size_t)k] - p0[(size_t)k]) * t +
+                                       (2.0f * p0[(size_t)k] - 5.0f * p1[(size_t)k] + 4.0f * p2[(size_t)k] - p3[(size_t)k]) * t2 +
+                                       (3.0f * p1[(size_t)k] - p0[(size_t)k] - 3.0f * p2[(size_t)k] + p3[(size_t)k]) * t3);
+            g.push_back(q);
+        }
+    auto angleOf = [&](float x, float y) { return std::atan2(y - O[1], x - O[0]); };
+    // a ruling through every peak: the ground point straight out from the middle through the peak
+    for (const auto &pk : peak)
+    {
+        const float a = angleOf(pk[0], pk[1]);
+        for (size_t i = 0; i < g.size(); ++i)
+        {
+            const P2 &p = g[i], &q = g[(i + 1) % g.size()];
+            const float da = std::remainder(angleOf(q[0], q[1]) - angleOf(p[0], p[1]), 2.0f * kPi),
+                        dp = std::remainder(a - angleOf(p[0], p[1]), 2.0f * kPi);
+            if (da > 0.0f && dp >= 0.0f && dp < da)
+            {
+                // where the ray from the middle meets the ground line between p and q
+                const float dx = std::cos(a), dy = std::sin(a), ex = q[0] - p[0], ey = q[1] - p[1];
+                const float den = dx * ey - dy * ex;
+                const float t = ((p[0] - O[0]) * ey - (p[1] - O[1]) * ex) / den;
+                g.insert(g.begin() + (std::ptrdiff_t)(i + 1), P2{O[0] + t * dx, O[1] + t * dy});
+                break;
+            }
+        }
+    }
+    const int n = (int)g.size();
+    // the top end of each ruling: where the line from the middle towards its ground point meets the
+    // ridges (the edges of the triangle of peaks)
+    std::vector<P3> top((size_t)n);
+    for (int i = 0; i < n; ++i)
+    {
+        const float dx = g[(size_t)i][0] - O[0], dy = g[(size_t)i][1] - O[1];
+        float best = 1.0e30f;
+        for (int e = 0; e < 3; ++e)
+        {
+            const P3 &a = peak[e], &b = peak[(e + 1) % 3];
+            const float ex = b[0] - a[0], ey = b[1] - a[1], den = dx * ey - dy * ex;
+            if (std::abs(den) < 1.0e-9f)
+                continue;
+            const float t = ((a[0] - O[0]) * ey - (a[1] - O[1]) * ex) / den,
+                        u = ((a[0] - O[0]) * dy - (a[1] - O[1]) * dx) / den;
+            if (t > 0.0f && t < best && u > -1.0e-4f && u < 1.0f + 1.0e-4f)
+            {
+                const float uu = juce::jlimit(0.0f, 1.0f, u);
+                best = t;
+                top[(size_t)i] = {a[0] + uu * ex, a[1] + uu * ey, a[2] + uu * (b[2] - a[2])};
+            }
+        }
+        for (const auto &pk : peak) // (the peaks themselves exactly)
+            if (std::abs(top[(size_t)i][0] - pk[0]) + std::abs(top[(size_t)i][1] - pk[1]) < 1.0e-2f)
+                top[(size_t)i] = pk;
+    }
+    // the flat roof between the ridges: its height above the middle
+    float zMid;
+    {
+        const P3 &a = peak[0], &b = peak[1], &c = peak[2];
+        const float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1],
+                    vz = c[2] - a[2];
+        const float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        zMid = a[2] - (nx * (O[0] - a[0]) + ny * (O[1] - a[1])) / nz;
+    }
+    // the inner skin as a grid: ruling i, step k up it (0 = ground, kRows = the ridge)
+    constexpr int kRows = 6;
+    std::vector<P3> in((size_t)(n * (kRows + 1)));
+    auto at = [&](int i, int k) -> P3 & { return in[(size_t)(((i % n + n) % n) * (kRows + 1) + k)]; };
+    for (int i = 0; i < n; ++i)
+        for (int k = 0; k <= kRows; ++k)
+        {
+            const float v = (float)k / (float)kRows;
+            const P3 &t = top[(size_t)i];
+            at(i, k) = {g[(size_t)i][0] + v * (t[0] - g[(size_t)i][0]), g[(size_t)i][1] + v * (t[1] - g[(size_t)i][1]), v * t[2]};
+        }
+    const P3 mid{O[0], O[1], zMid};
+    // outwards at every point of the grid: the mean of the faces around it, away from the inside
+    auto sub = [](const P3 &a, const P3 &b) { return P3{a[0] - b[0], a[1] - b[1], a[2] - b[2]}; };
+    auto cross = [](const P3 &a, const P3 &b)
+    { return P3{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; };
+    const P3 inside{O[0], O[1], 3.0f};
+    std::vector<P3> nrm(in.size(), P3{0.0f, 0.0f, 0.0f});
+    auto addFace = [&](int i0, int k0, const P3 &fn)
+    {
+        auto &q = nrm[(size_t)(((i0 % n + n) % n) * (kRows + 1) + k0)];
+        q = {q[0] + fn[0], q[1] + fn[1], q[2] + fn[2]};
+    };
+    auto outward = [&](P3 fn, const P3 &p)
+    {
+        const P3 d = sub(p, inside);
+        if (fn[0] * d[0] + fn[1] * d[1] + fn[2] * d[2] < 0.0f)
+            fn = {-fn[0], -fn[1], -fn[2]};
+        const float l = std::sqrt(fn[0] * fn[0] + fn[1] * fn[1] + fn[2] * fn[2]);
+        return l > 1.0e-9f ? P3{fn[0] / l, fn[1] / l, fn[2] / l} : P3{0.0f, 0.0f, 0.0f};
+    };
+    for (int i = 0; i < n; ++i)
+        for (int k = 0; k < kRows; ++k)
+        {
+            const P3 fn = outward(cross(sub(at(i + 1, k), at(i, k)), sub(at(i, k + 1), at(i, k))), at(i, k));
+            for (auto [a, b] : {std::pair<int, int>{i, k}, {i + 1, k}, {i, k + 1}, {i + 1, k + 1}})
+                addFace(a, b, fn);
+        }
+    const P3 roofUp = outward(P3{0.0f, 0.0f, 1.0f}, mid);
+    for (int i = 0; i < n; ++i)
+    {
+        const P3 fn = outward(cross(sub(at(i + 1, kRows), at(i, kRows)), sub(mid, at(i, kRows))), mid);
+        addFace(i, kRows, fn);
+        addFace(i + 1, kRows, fn);
+    }
+    constexpr float kSkin = 0.12f;
+    std::vector<P3> out(in.size());
+    for (size_t j = 0; j < in.size(); ++j)
+    {
+        P3 d = outward(nrm[j], in[j]);
+        if (j % (size_t)(kRows + 1) == 0)
+        {
+            // on the ground: straight out, level
+            const float l = std::sqrt(d[0] * d[0] + d[1] * d[1]);
+            d = l > 1.0e-6f ? P3{d[0] / l, d[1] / l, 0.0f} : P3{0.0f, 0.0f, 0.0f};
+        }
+        out[j] = {in[j][0] + kSkin * d[0], in[j][1] + kSkin * d[1], in[j][2] + kSkin * d[2]};
+    }
+    auto outAt = [&](int i, int k) -> P3 & { return out[(size_t)(((i % n + n) % n) * (kRows + 1) + k)]; };
+    const P3 midOut{mid[0] + kSkin * roofUp[0], mid[1] + kSkin * roofUp[1], mid[2] + kSkin * roofUp[2]};
+
+    Obj o("Philips-Pavillon (Expo 58)");
+    auto v = [&o](const P3 &p) { return o.v(p[0], p[1], p[2]); };
+    // the floor
+    o.mat("boden");
+    {
+        const int c = o.v(O[0], O[1], 0.0f);
+        std::vector<int> e;
+        for (int i = 0; i < n; ++i)
+            e.push_back(v(at(i, 0)));
+        for (int i = 0; i < n; ++i)
+            o.tri(c, e[(size_t)i], e[(size_t)((i + 1) % n)]);
+    }
+    // the two skins and the roof between the ridges
+    for (int skin = 0; skin < 2; ++skin)
+    {
+        o.mat(skin == 0 ? "hell" : "stein");
+        auto &grid = skin == 0 ? in : out;
+        std::vector<int> id(grid.size());
+        for (size_t j = 0; j < grid.size(); ++j)
+            id[j] = v(grid[j]);
+        auto idAt = [&](int i, int k) { return id[(size_t)(((i % n + n) % n) * (kRows + 1) + k)]; };
+        for (int i = 0; i < n; ++i)
+            for (int k = 0; k < kRows; ++k)
+            {
+                // (two triangles: the four corners of a strip of a ruled surface do not lie in a plane)
+                o.tri(idAt(i, k), idAt(i + 1, k), idAt(i + 1, k + 1));
+                o.tri(idAt(i, k), idAt(i + 1, k + 1), idAt(i, k + 1));
+            }
+        const int c = v(skin == 0 ? mid : midOut);
+        for (int i = 0; i < n; ++i)
+            o.tri(idAt(i, kRows), idAt(i + 1, kRows), c);
+    }
+    // the foot of the shell, where the two skins meet the ground
+    o.mat("stein");
+    for (int i = 0; i < n; ++i)
+        o.quad(v(at(i, 0)), v(at(i + 1, 0)), v(outAt(i + 1, 0)), v(outAt(i, 0)));
+    return o.text();
+}
 } // namespace
 
 const std::vector<BuiltInRoom> &builtInRooms()
@@ -419,8 +615,51 @@ const std::vector<BuiltInRoom> &builtInRooms()
         {"rysum_krypta.obj", "Krypta", "13 x 17 x 4 m: niedrig, sechzehn S\xc3\xa4ulen", 0.5f, 0.31f, makeKrypta},
         {"rysum_rotunde.obj", "Rotunde", "18 m rund, 15 m hoch: S\xc3\xa4ulenring und Kuppel", 0.5f, 0.5f, makeRotunde},
         {"rysum_kreuzgang.obj", "Kreuzgang", "24 x 24 m: Umgang um einen Hof mit Brunnen", 0.5f, 0.5f, makeKreuzgang},
-        {"rysum_treppenturm.obj", "Treppenturm", "9 x 9 x 23 m: hundert Stufen nach oben", 0.5f, 0.5f, makeTreppenturm}};
+        {"rysum_treppenturm.obj", "Treppenturm", "9 x 9 x 23 m: hundert Stufen nach oben", 0.5f, 0.5f, makeTreppenturm},
+        // the pavilion's shells were lined with sprayed asbestos: it swallowed most of the sound (a
+        // reverberation time of about 0.7 s, as reconstructed; the floor bare concrete)
+        {"rysum_philips_pavillon.obj", "Philips-Pavillon", "25 x 40 x 22 m: Schalen von Xenakis, Expo 58, trocken", 0.53f,
+         0.5f, makePhilipsPavillon, 0.65f, 0.14f, 0.6f, 0.5f}};
     return rooms;
+}
+
+std::vector<float> builtInRoomTriangles(int index, float size[3])
+{
+    size[0] = size[1] = size[2] = 0.0f;
+    const auto &rooms = builtInRooms();
+    if (index < 0 || index >= (int)rooms.size())
+        return {};
+    std::vector<std::array<float, 3>> pts;
+    std::vector<float> tris;
+    juce::StringArray lines;
+    lines.addLines(rooms[(size_t)index].make());
+    for (const auto &line : lines)
+    {
+        juce::StringArray w;
+        w.addTokens(line, " ", {});
+        w.removeEmptyStrings();
+        if (w.size() >= 4 && w[0] == "v")
+            pts.push_back({w[1].getFloatValue(), w[2].getFloatValue(), w[3].getFloatValue()});
+        else if (w.size() >= 4 && w[0] == "f")
+        {
+            // a polygon as a fan
+            auto corner = [&](int k) -> const std::array<float, 3> & { return pts[(size_t)(w[k].getIntValue() - 1)]; };
+            for (int k = 2; k + 1 < w.size(); ++k)
+                for (const auto *p : {&corner(1), &corner(k), &corner(k + 1)})
+                    tris.insert(tris.end(), p->begin(), p->end());
+        }
+    }
+    float lo[3]{1.0e30f, 1.0e30f, 1.0e30f}, hi[3]{-1.0e30f, -1.0e30f, -1.0e30f};
+    for (size_t i = 0; i < tris.size(); ++i)
+    {
+        lo[i % 3] = juce::jmin(lo[i % 3], tris[i]);
+        hi[i % 3] = juce::jmax(hi[i % 3], tris[i]);
+    }
+    for (size_t i = 0; i < tris.size(); ++i)
+        tris[i] -= lo[i % 3];
+    for (int k = 0; k < 3 && !tris.empty(); ++k)
+        size[k] = hi[k] - lo[k];
+    return tris;
 }
 
 juce::String builtInRoomMaterials()

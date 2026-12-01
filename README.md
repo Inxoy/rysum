@@ -287,6 +287,14 @@ outside the circle = below the horizon). Select a stop on the right, then
 
 ![The 3D Saal (Begehen)](PaperDoc/rysum_paper/screens/ui_begehen.jpg)
 
+**Built-in rooms** of the 3D Saal (*Raummodell laden …*): *Kapelle*, *Hallenkirche*, *Krypta*,
+*Rotunde*, *Kreuzgang*, *Treppenturm* and the *Philips-Pavillon* – the pavilion of Le Corbusier and
+Iannis Xenakis at the Expo 58 in Brussels, where Varèse's *Poème électronique* was played: ruled
+concrete shells over a stomach-shaped plan (about 25 × 40 m), peaks of 22, 18 and 13 m. Choosing
+it also lines the Saal with what lined the shells (sprayed asbestos), so it is as dry as the
+published reconstruction says (0.7 s; traced here 0.74 s). Details, sources and assumptions:
+[plugin/README.md](plugin/README.md).
+
 **Saal** – a simulated room instead of the impulse response, made to be played. *Saal an*
 switches it on (the IR on the Raum page pauses meanwhile and comes back when it is off).
 - How it works:
@@ -616,7 +624,7 @@ stops, all sliders, pipe layouts and positions, muted pipes, modulation routings
 loaded impulse response (by file path). It does **not** change the output format
 (stereo / AmbiX order belongs to the track) or the samples folder.
 
-The 3D view's room model belongs to the project, with one exception: when one of the six
+The 3D view's room model belongs to the project, with one exception: when one of the seven
 built-in rooms is loaded, a saved patch remembers that room and whether the light is off.
 Loading such a patch loads the room again, fits the Saal to it and puts you at its listening
 place. Patches without a room leave the model and the light as they are.
@@ -686,7 +694,7 @@ renders the organ itself, from wherever they stand and walk in the 3D Saal, with
 - While someone listens, saving (the standalone on quit, a host's project) keeps their own setup,
   not the player's piece.
 - Not mirrored yet (the Tonnetz-Wanderer and *Selbstspiel* stay off at listeners): the
-  Tonnetz-Wanderer, *Selbstspiel*, *Publikum* and loaded room models other than the six built-in
+  Tonnetz-Wanderer, *Selbstspiel*, *Publikum* and loaded room models other than the seven built-in
   ones. MIDI Tuning SysEx is not forwarded (Scala files are).
 - **Password**: type one into *Passwort* before *Spielen*; listeners type the same. It never
   travels itself: the player sends every listener a random challenge and the listener answers with

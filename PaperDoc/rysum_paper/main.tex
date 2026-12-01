@@ -113,8 +113,8 @@ edge tones audible. A degradation section (grain, bit depth, sample rate, wind w
 borrows its vocabulary from grainy black-and-white photography. The organ can be retuned to
 historical temperaments, to exotic and microtonal tunings, to any Scala file or to a live
 MTS-ESP master. Later additions include a Lucier mode that lets the room sing, snapshot scenes that morph between four settings, MPE support for expressive controllers, a live audio input that is placed among the pipes, Lucier's piece performed as a recording that re-enters the room generation after generation, and decoding to any loudspeaker layout. The newest part is a
-walkable 3D view of the room, in which the pipes are bodies that the player knocks, carries, throws, arranges and lets fly, in one of six built-in
-church rooms or in an imported model, alone or with an audience playing along on their phones. Since then the instrument has gained a page for
+walkable 3D view of the room, in which the pipes are bodies that the player knocks, carries, throws, arranges and lets fly, in one of seven built-in
+rooms (six churches and the Philips Pavilion of 1958) or in an imported model, alone or with an audience playing along on their phones. Since then the instrument has gained a page for
 automation over time (\emph{Verlauf}) on which lanes, loops, markers and a tempo lane turn it into something that performs by itself, a way to play for
 listeners on other computers who each render the organ themselves (\emph{Konzert}), a mixing stage with an equaliser and a compressor on the
 output (\emph{Summe}), and a ninth stop that is not made of samples at all: the \emph{Vox humana}, a neural network trained on the plug-in's own
@@ -516,7 +516,7 @@ File & Responsibility \\
 \fn{Pano360.*}, \fn{PanoGpu.*} & the 360-degree recording: scenes, sound, drawing the frames (on the graphics card when it can), ffmpeg (\S\ref{sec:math-pano}) \\
 \fn{SpatialMeta.*}     & the 360-degree and spatial-audio boxes YouTube reads, written into the video (\S\ref{sec:math-pano}) \\
 \fn{WalkArrange.cpp}, \fn{WalkHands.cpp} & the player's hands in the 3D view: choosing and arranging pipes, layouts, undo, magnet, sweep; setting down, pinning, the bow, whirlwind, time, room size, lanterns, ears, the controls of the computer (\S\ref{sec:hands}) \\
-\fn{RoomModels.*}      & the six built-in church rooms, generated as OBJ (\S\ref{sec:models}) \\
+\fn{RoomModels.*}      & the seven built-in rooms (six churches, the Philips Pavilion), generated as OBJ (\S\ref{sec:models}) \\
 \fn{TimeDistance.h}    & \ui{Zeit als Entfernung}: a memory of up to \SI{20}{s} read further back the further forward one stands (\S\ref{sec:illusions}) \\
 \fn{Audience.*}, \fn{QrCode.h} & \ui{Publikum}: the phone page on the local network, its HTTP server and the QR code (\S\ref{sec:audience}) \\
 \fn{AudioWorkers.h}    & helper threads for the early reflections of the Saal (\S\ref{sec:perf}) \\
@@ -748,7 +748,7 @@ paths, Scala files and the path of a loaded impulse response -- but not the outp
 settings or the samples folder, which belong to the session. A factory set (version~20, 197 patches,
 Appendix~\ref{app:patches}) is written on first start; deleted factory patches stay deleted until a
 newer set is shipped. The room model of the 3D view belongs to the project, not to patches, with one exception: a patch saved
-while one of the six built-in rooms is loaded remembers that room and whether the light is off, and loading it loads the room
+while one of the seven built-in rooms is loaded remembers that room and whether the light is off, and loading it loads the room
 again, fits the Saal to it and puts the listener at its listening place (\S\ref{sec:models}). The lanes of the \ui{Verlauf} also belong to the project,
 not to patches, so that loading a patch in the middle of a piece keeps the piece going; a piece can be kept as a file of its own
 (\fn{Documents/Rysum/Stücke/*.rysumstueck}, \S\ref{sec:verlauf}). Parameters that were added later (the \ui{Summe}, the effects per stop, the
@@ -2030,7 +2030,7 @@ the pipe's axis, find the surface it would pass through. The pipe bounces off it
 of the model (a gallery, a step, a landing) and knocks where it hits (\S\ref{sec:roommotion}). A pipe that starts inside a solid passes through until
 it is out, so a model loaded around flying pipes does not trap them.
 
-\paragraph{Built-in rooms.} Six rooms come with the plug-in, in the menu of \ui{Raummodell laden \dots}; they are made in code
+\paragraph{Built-in rooms.} Seven rooms come with the plug-in, in the menu of \ui{Raummodell laden \dots}; they are made in code
 (\fn{RoomModels.cpp}) and written as ordinary OBJ files with a shared MTL into \fn{Documents/Rysum/Modelle} when chosen, so they can also be
 opened elsewhere:
 \begin{center}\small
@@ -2044,13 +2044,41 @@ Room & Size (m) & What is in it \\
 \ui{Rotunde}      & 18 round, 15 high    & a ring of eight columns under a dome \\
 \ui{Kreuzgang}    & $25\times25\times9$  & a covered walk around an open court with a well \\
 \ui{Treppenturm}  & $9\times9\times23$   & five flights of twenty steps up to a landing \SI{20}{m} above the floor \\
+\ui{Philips-Pavillon} & $25\times40\times22$ & ruled concrete shells over a ``stomach'' plan, three peaks; dry (below) \\
 \bottomrule
 \end{tabularx}
 \end{center}
-They have between 724 and 1466 triangles. They are closed (except the court), their walls have a thickness, and their steps are
+They have between 724 and 1479 triangles. They are closed (except the court), their walls have a thickness, and their steps are
 \SIrange{18}{20}{cm}, so that everything meant to be climbed can be climbed. Choosing one loads it z-up in metres, gives the Saal its size and puts
 the listener at a free place in it. A patch saved in a built-in room keeps that room and the light (\S\ref{sec:architecture}); the factory set~17
 (Appendix~\ref{app:patches}) uses this for twelve of its sixteen patches.
+
+\paragraph{The Philips Pavilion.} The seventh room is the pavilion that Le Corbusier and Iannis Xenakis built for Philips at the
+Expo~58 in Brussels, where Var\`ese's \emph{Po\`eme \'electronique} was played over some 350 loudspeakers set into its walls
+\cite{zouhar2005varese,tuberlinvep}; it was pulled down in January 1959. Its shells were thin prestressed concrete (\SI{5}{cm}) shaped as
+hyperbolic paraboloids and conoids, ruled surfaces made of straight lines, over a floor plan shaped like a stomach that narrows to the
+way in and the way out; the interior was lined with sprayed asbestos \cite{tuberlinvep,summumpavilion}. The model is built in code
+from these traits, not from a survey: the ground line is a smooth curve through sixteen points (about $25\times40$\,m, \SI{680}{m^2} of
+floor) and three peaks stand at 22, 18 and \SI{13}{m}. Every ruling is a straight line from the ground line up to one of the three
+straight ridges between the peaks, aimed from the middle of the plan through its ground point, with one ruling through each peak; where
+the ground runs straight the strip between two rulings is a hyperbolic paraboloid (a bilinear patch), where it curves it is close to a
+conoid, and the roof between the ridges is flat. The shell has two skins \SI{12}{cm} apart, closed at the foot (1479 triangles; inside
+\SI{6609}{m^3} and \SI{2316}{m^2} of surface). Choosing it from the menu also sets the Saal's lining: walls (the steep shells)
+absorb 0.65, floor and roof 0.14 (bare concrete floor, the flat roof between the ridges lined), high damping 0.6 and scattering 0.5. The Saal's own values are kept: choosing another room, a file of one's own or \ui{Modell entfernen} gives them back (unless they were changed meanwhile), and a patch that keeps the pavilion keeps its own Saal settings.
+
+Which numbers are taken from where: the 5\,cm shells, the nine hyperbolic paraboloids, the sprayed lining and the \SI{20}{m} height are
+published \cite{summumpavilion,tuberlinvep}; the three peak heights (22, 18, \SI{13}{m}) and the length of about \SI{40}{m} are the commonly
+quoted round figures and could not be checked against a primary drawing here; the plan's outline and the place of the peaks are drawn
+after published plans and photographs and are approximate to a few metres. The shell area of \SI{560}{m^2} given in
+\cite{summumpavilion} does not fit any closed tent over a floor of this size; the model's inner shell has about \SI{1640}{m^2}.
+The pavilion's acoustics are known only from reconstructions: the TU Berlin model in EASE, with the absorption of sprayed asbestos on
+the walls, gave a reverberation time of \SI{0.7}{s} \cite{tuberlinvep} (simulated, not measured; no frequencies or occupancy are given),
+and the Graz reconstruction describes the room as very dry \cite{zouhar2005varese}. The absorption above is an assumption chosen to meet
+that value with handbook figures for sprayed asbestos (about 0.6--0.8 at mid frequencies, more at high, less at low): Eyring's formula for
+the model's surfaces gives \SI{0.73}{s}, the rays traced through the shells \SI{0.74}{s} (\SI{0.42}{s} in the highs), and the note heard
+through the engine dies away in \SI{0.82}{s}; the shoebox around the model alone would ring \SI{1.37}{s}. As for every model, the early
+reflections come from the Saal's shoebox fitted around it ($25.5\times40.2\times\SI{22.1}{m}$), not from the shells, and the
+engine's two bands cannot show that the lining absorbed little in the bass.
 
 \subsection{The picture}
 \label{sec:walkgpu}
@@ -3064,7 +3092,7 @@ stays in charge, and its result reaches everyone; a pipe in the listener's own h
 input is on, it travels as 16-bit audio on the player's clock (about \SI{1.5}{Mbit/s} per listener), and every listener places and processes it
 themselves, in time with the notes; a small adaptive resampler absorbs other sample rates and clock drift, and the Lucier mode may run at the listener on
 that input. The Tonnetz walker and \ui{Selbstspiel} stay off at listeners, since they would play notes of their own; MIDI Tuning SysEx, the phone
-audience and imported room models other than the six built-in ones are not mirrored.
+audience and imported room models other than the seven built-in ones are not mirrored.
 
 \paragraph{The listener's program.} Listeners need neither the organ's controls nor MIDI: \emph{Rysum Konzert} (\fn{ListenerApp.cpp}) is a program of its
 own that is only the 3D Saal and a line to join a player -- address, \ui{Zuhören}/\ui{Verlassen}, delay, output, volume and the audio device --, shipped as a
@@ -3293,6 +3321,7 @@ Part & Result (run of 15 November 2026) \\
 Walking & after \SI{0.1}{s} \SI{0.06}{m} (at once it would be 0.16), after \SI{1}{s} \SI{1.42}{m}, coasting \SI{0.24}{m}; a jump \SI{0.81}{m} high, landing after \SI{0.72}{s}; walked \SI{3.2}{m}, the engine's listener \SI{3.1999}{m} \\
 Materials & the cross finds the right wall; $T_{30}$ all stone \SI{12.99}{s}, one wall a curtain \SI{3.23}{s} (Eyring \SI{3.25}{s}), all walls curtains \SI{1.30}{s} \\
 Room models & each of the six built-in rooms loads (724--1466 triangles), the Saal takes its size and one can walk in it; the first flight of the stair tower is climbed to \SI{4.20}{m}; in the crypt no pipe enters a column or wall in \SI{6.4}{s} of flight and fall (six started inside one and passed out); walking into a pillar stops at \SI{2.70}{m} (the pillar begins at 3.0); a pipe behind it is \SI{6.3}{dB} quieter and low-passed at \SI{1275}{Hz}; $T_{30}$ through the model \SI{2.49}{s}, the bare Saal \SI{2.80}{s} \\
+Philips Pavilion & (run of 1 December 2026) 1479 triangles, $25.5\times40.2\times\SI{22.1}{m}$, closed (none of 2000 rays from the listening place gets out), the shell near its peaks at 21.8, 18.0 and \SI{13.2}{m}; inside \SI{6609}{m^3}; Eyring \SI{0.73}{s}, traced $T_{30}$ \SI{0.74}{s} (highs \SI{0.42}{s}), the shoebox alone \SI{1.37}{s}; through the engine a note dies away in \SI{0.82}{s}; in the plug-in the menu sets the lining, no pipe of the first stop is behind the shell, the engine's reverb is the traced \SI{0.74}{s}, and the next room gets the Saal's own absorption back \\
 Light & mean brightness 0.319 with light, 0.134 dark with a chord, 0.054 dark and silent; a lantern 0.121 $\rightarrow$ 0.164 \\
 Hands & shockwave: \SI{4.99}{m} $\rightarrow$ \SI{6.49}{m}; held still \SI{6.488}{m} $\rightarrow$ \SI{6.488}{m}; called home \SI{4.98}{m}; a click on the pipe under the cross knocks once; carried \SI{3.00}{m} ahead, thrown \SI{2.46}{m}, then it stays (\SI{0.12}{m} in \SI{2}{s}); a clap \SI{-41.4}{dB}, over after half a second \\
 More hands & a pinned pipe moves \SI{0.000}{m} while a shockwave drives the others \SI{2.69}{m}; paused, nothing moves, afterwards \SI{4.25}{m}; slow motion \SI{0.37}{m} where otherwise \SI{1.33}{m}; a pipe held sounding adds a voice and lets it go; a whirlwind moves the pipes \SI{2.89}{m} on average \\

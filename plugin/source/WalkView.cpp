@@ -187,7 +187,7 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
         });
     };
     load.setTooltip (rysum::tr("Ein 3D-Modell (OBJ, mit MTL-Farben) als Raum: zu sehen, zu begehen (seine W\xc3\xa4nde halten dich auf) und \xe2\x80\x93 mit \xe2\x80\x9eModell h\xc3\xb6rbar\xe2\x80\x9c \xe2\x80\x93 zu h\xc3\xb6ren. Der Quader des Saals liegt darunter."));
-    clear.onClick = [this] { proc.clearWalkModel(); status = rysum::tr("Modell entfernt"); statusUntil = juce::Time::getMillisecondCounterHiRes() + 2500; updateButtons(); repaint(); };
+    clear.onClick = [this] { proc.clearWalkModel(); proc.applyBuiltInLining (-1); status = rysum::tr("Modell entfernt"); statusUntil = juce::Time::getMillisecondCounterHiRes() + 2500; updateButtons(); repaint(); };
     fit.setTooltip (rysum::tr("Der Saal bekommt die Ma\xc3\x9f" "e des Modells (rechteckig, Breite \xc3\x97 L\xc3\xa4nge \xc3\x97 H\xc3\xb6he)"));
     fit.onClick = [this]
     {
@@ -1477,6 +1477,9 @@ void WalkView::loadBuiltInRoom (int index)
     };
     set ("Lx", rooms[(size_t) index].listenX);
     set ("Ly", rooms[(size_t) index].listenY);
+    // what its surfaces are made of, if it says (a patch that keeps the room keeps its own Saal); a lining
+    // the room before brought goes again
+    proc.applyBuiltInLining (index);
     status = keep.upToFirstOccurrenceOf (U ("  \xc2\xb7  "), false, false);
     statusUntil = juce::Time::getMillisecondCounterHiRes() + 5000;
     if (home.onClick) home.onClick();
@@ -1488,7 +1491,7 @@ void WalkView::chooseModel()
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& fc)
     {
         const auto f = fc.getResult();
-        if (f.existsAsFile()) loadModel (f);
+        if (f.existsAsFile()) { proc.applyBuiltInLining (-1); loadModel (f); }
         grabKeyboardFocus();
     });
 }

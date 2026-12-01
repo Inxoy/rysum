@@ -20,6 +20,9 @@ struct BuiltInRoom
     const char *about; // one line: what it is
     float listenX, listenY; // a good place to listen from (0 .. 1 across / along the model)
     juce::String (*make)();
+    /** what the room's surfaces are made of, set on the Saal when the room is chosen from the menu
+        (absorption walls, floor + ceiling, high damping, scattering); < 0 = leave the Saal's own */
+    float absWalls = -1.0f, absFloor = -1.0f, highDamp = -1.0f, scatter = -1.0f;
 };
 
 /** all of them, in the order of the menu */
@@ -38,4 +41,8 @@ juce::File writeBuiltInRoom(int index, const juce::File &folder);
 
 /** the built-in room with this file name (-1 = none) */
 int builtInRoomIndex(const juce::String &fileName);
+
+/** room 'index' as triangles (9 floats each), moved so that its lowest corner is at 0 / 0 / 0 as a
+    loaded model is; 'size' = its bounding box (m). For checks without the 3D view. */
+std::vector<float> builtInRoomTriangles(int index, float size[3]);
 } // namespace rysum

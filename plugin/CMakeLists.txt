@@ -385,6 +385,7 @@ if(RYSUM_BUILD_TESTS)
         source/Convolver.cpp
         source/Binaural.cpp source/CueDesign.cpp
         source/RoomTail.cpp
+        source/RoomModels.cpp
         source/Lucier.cpp
         source/LucierPiece.cpp
         source/Speakers.cpp

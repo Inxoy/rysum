@@ -904,15 +904,45 @@ beyond the model, so a model without a floor or a roof never shows a black void.
 *Maße übernehmen* gives the Saal the model's width, length and height (as a rectangle).
 *Zum Platz* goes back to the listener's place. The model's file and where you stand are saved
 with the project (not with patches); a missing file is kept by name.
-Six rooms come with the plugin, in the menu of *Raummodell laden …*: *Kapelle* (12 × 24 × 9 m,
+Seven rooms come with the plugin, in the menu of *Raummodell laden …*: *Kapelle* (12 × 24 × 9 m,
 columns, pews, altar steps), *Hallenkirche* (21 × 40 × 15 m, three aisles, a west gallery
 reached by a stair), *Krypta* (13 × 17 × 4 m, sixteen short columns under ribs), *Rotunde*
 (18 m round, a ring of eight columns under a dome), *Kreuzgang* (a covered walk around an open
-court with a well) and *Treppenturm* (9 × 9 × 23 m, five flights of twenty steps up to a landing
-20 m above the floor). Choosing one writes it as an ordinary OBJ (with `rysum_modelle.mtl`) into
+court with a well), *Treppenturm* (9 × 9 × 23 m, five flights of twenty steps up to a landing
+20 m above the floor) and *Philips-Pavillon* (below). Choosing one writes it as an ordinary
+OBJ (with `rysum_modelle.mtl`) into
 `Documents/Rysum/Modelle`, loads it z up in metres, gives the Saal its size and puts the listener
 at a free place in it. They are closed (except the court), their walls have a thickness, and
 their steps are 18–20 cm, so everything meant to be climbed can be.
+*Philips-Pavillon*: the pavilion Le Corbusier and Iannis Xenakis built for Philips at the Expo 58
+in Brussels (pulled down in January 1959), where Varèse's *Poème électronique* sounded from some
+350 loudspeakers in its walls. The model follows its traits, not a survey: a stomach-shaped
+floor (a smooth curve through 16 points, about 25 × 40 m, 680 m²) that narrows to the way in and
+the way out, three peaks at 22, 18 and 13 m, and ruled surfaces between them – every straight
+ruling runs from the ground line up to one of the three straight ridges between the peaks, so
+each strip is a hyperbolic paraboloid where the ground runs straight and close to a conoid where
+it curves; the roof between the ridges is flat. Two skins 12 cm apart, closed at the foot;
+1479 triangles, 6609 m³ inside. Choosing it from the menu also sets the Saal's lining: walls
+0.65, floor/ceiling 0.14 (bare floor, the lined roof between the ridges), high damping 0.6,
+scattering 0.5. The Saal's own values are kept: choosing another room, a file of one's own or
+*Modell entfernen* gives them back (unless they were changed meanwhile); a patch that keeps the
+pavilion keeps its own Saal settings.
+  - Sources: 5 cm prestressed concrete shells, nine hyperbolic paraboloids, 20 m high, sprayed
+    concrete/asbestos inside (Summum Engineering, *Philips Pavilion*; TU Berlin, *Virtual
+    Electronic Poem – The Audio Reconstruction*); 350 loudspeakers in 20 amplifier groups and the
+    sound routes (Zouhar, Lorenz, Musil, Zmölnig, Höldrich, *Hearing Varèse's Poème électronique
+    inside a virtual Philips Pavilion*, ICAD 2005). The peak heights 22 / 18 / 13 m and the length
+    of about 40 m are the usual round figures and were not checked against a primary drawing;
+    the outline and where the peaks stand are approximate to a few metres. Summum's 560 m² of
+    shell does not fit a closed tent over this floor (the model's inner shell is about 1640 m²).
+  - Acoustics: the TU Berlin EASE model, with sprayed asbestos on the walls, gives 0.7 s
+    (simulated, no frequencies or occupancy stated); Graz calls the room very dry. The lining
+    above is an assumption chosen with handbook values for sprayed asbestos (about 0.6–0.8 at
+    mid frequencies) to meet that: Eyring for the model's surfaces 0.73 s, the rays traced
+    through the shells 0.74 s (highs 0.42 s), a note through the engine dies away in 0.82 s;
+    the shoebox around the model alone would ring 1.37 s. As with every model, the early
+    reflections come from the Saal's shoebox fitted around it (25.5 × 40.2 × 22.1 m), not from
+    the shells, and the two bands cannot show that the lining took little of the bass.
 The room is drawn in greys like an old print, with moving film grain, and its surfaces follow
 the Saal's acoustics: the wall absorption and high damping pick the nearest of the Saal page's
 materials (*Stein*: ashlar blocks, *Putz*: plaster, *Holz*: panelling, *Glas*: leaded panes,
