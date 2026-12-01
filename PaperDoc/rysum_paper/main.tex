@@ -2057,28 +2057,37 @@ the listener at a free place in it. A patch saved in a built-in room keeps that 
 Expo~58 in Brussels, where Var\`ese's \emph{Po\`eme \'electronique} was played over some 350 loudspeakers set into its walls
 \cite{zouhar2005varese,tuberlinvep}; it was pulled down in January 1959. Its shells were thin prestressed concrete (\SI{5}{cm}) shaped as
 hyperbolic paraboloids and conoids, ruled surfaces made of straight lines, over a floor plan shaped like a stomach that narrows to the
-way in and the way out; the interior was lined with sprayed asbestos \cite{tuberlinvep,summumpavilion}. The model is built in code
-from these traits, not from a survey: the ground line is a smooth curve through sixteen points (about $25\times40$\,m, \SI{680}{m^2} of
-floor) and three peaks stand at 22, 18 and \SI{13}{m}. Every ruling is a straight line from the ground line up to one of the three
+way in and the way out; the interior was coated with asbestos, ``a dark and sound absorbing cavern''
+\cite{tuberlinvep,cirmavep}. The model is built in code from these traits, not from a survey or a drawing: the ground line is a smooth
+curve through sixteen points of our own choosing (about $25\times40$\,m, \SI{680}{m^2} of floor) and three peaks stand at 22, 18 and
+\SI{13}{m}. Every ruling is a straight line from the ground line up to one of the three
 straight ridges between the peaks, aimed from the middle of the plan through its ground point, with one ruling through each peak; where
 the ground runs straight the strip between two rulings is a hyperbolic paraboloid (a bilinear patch), where it curves it is close to a
 conoid, and the roof between the ridges is flat. The shell has two skins \SI{12}{cm} apart, closed at the foot (1479 triangles; inside
 \SI{6609}{m^3} and \SI{2316}{m^2} of surface). Choosing it from the menu also sets the Saal's lining: walls (the steep shells)
-absorb 0.65, floor and roof 0.14 (bare concrete floor, the flat roof between the ridges lined), high damping 0.6 and scattering 0.5. The Saal's own values are kept: choosing another room, a file of one's own or \ui{Modell entfernen} gives them back (unless they were changed meanwhile), and a patch that keeps the pavilion keeps its own Saal settings.
+absorb 0.65, floor and roof 0.14 (bare concrete floor, the flat roof between the ridges lined), high damping 0.6 and scattering 0.5. The Saal's own values are kept: choosing another room, a file of one's own or \ui{Modell entfernen} gives them back (unless they were changed meanwhile; only within a session -- after a project is reopened the lining stays), and a patch that keeps the pavilion keeps its own Saal settings.
 
-Which numbers are taken from where: the 5\,cm shells, the nine hyperbolic paraboloids, the sprayed lining and the \SI{20}{m} height are
-published \cite{summumpavilion,tuberlinvep}; the three peak heights (22, 18, \SI{13}{m}) and the length of about \SI{40}{m} are the commonly
-quoted round figures and could not be checked against a primary drawing here; the plan's outline and the place of the peaks are drawn
-after published plans and photographs and are approximate to a few metres. The shell area of \SI{560}{m^2} given in
-\cite{summumpavilion} does not fit any closed tent over a floor of this size; the model's inner shell has about \SI{1640}{m^2}.
+Which numbers are taken from where: the 5\,cm prestressed shells, the nine hyperbolic paraboloids, a height of \SI{20}{m}, a span
+of \SI{17}{m} and a shell area of \SI{560}{m^2} are given in \cite{summumpavilion}, the asbestos lining in \cite{tuberlinvep,cirmavep}
+(\cite{summumpavilion} says sprayed concrete instead). The three peak heights (22, 18, \SI{13}{m}) and the length of about \SI{40}{m} were
+set for this model and are not confirmed by any source consulted; the width of about \SI{25}{m}, the floor area, the outline and where the
+peaks stand are our own choices after the verbal descriptions, as no plan with dimensions was at hand. The published figures describe a
+smaller building than the model: \SI{20}{m} against \SI{22}{m} high, and a closed tent of \SI{560}{m^2} could cover only a few hundred
+square metres of floor, while the model's inner shell has about \SI{1640}{m^2}. The volume, and with it the reverberation time for a
+given lining, is therefore uncertain by perhaps a factor of two.
 The pavilion's acoustics are known only from reconstructions: the TU Berlin model in EASE, with the absorption of sprayed asbestos on
 the walls, gave a reverberation time of \SI{0.7}{s} \cite{tuberlinvep} (simulated, not measured; no frequencies or occupancy are given),
-and the Graz reconstruction describes the room as very dry \cite{zouhar2005varese}. The absorption above is an assumption chosen to meet
-that value with handbook figures for sprayed asbestos (about 0.6--0.8 at mid frequencies, more at high, less at low): Eyring's formula for
+the Graz reconstruction calls its acoustics very dry \cite{zouhar2005varese}, the Turin project a sound-absorbing cavern
+\cite{cirmavep} (Wikipedia's ``cavernous acoustic'' points the other way). The absorption above is an assumption chosen to meet the
+\SI{0.7}{s}, not a measured or cited coefficient (sprayed fibrous linings typically absorb most of the mid and high frequencies and little
+of the bass): Eyring's formula for
 the model's surfaces gives \SI{0.73}{s}, the rays traced through the shells \SI{0.74}{s} (\SI{0.42}{s} in the highs), and the note heard
 through the engine dies away in \SI{0.82}{s}; the shoebox around the model alone would ring \SI{1.37}{s}. As for every model, the early
-reflections come from the Saal's shoebox fitted around it ($25.5\times40.2\times\SI{22.1}{m}$), not from the shells, and the
-engine's two bands cannot show that the lining absorbed little in the bass.
+reflections come from the Saal's shoebox fitted around it ($25.5\times40.2\times\SI{22.1}{m}$), not from the shells -- the Graz
+reconstruction made the same simplification, a box with mirror sources to the second order \cite{zouhar2005varese}. Because floor and
+ceiling share one absorption (0.14), the box's flat ceiling \SI{22}{m} up sends a first-order reflection roughly \SI{0.1}{s} after the
+direct sound and 15--20\,dB below it (estimated from the geometry, not measured), which the lined, sloping shells would not have; and the engine's two bands cannot show that
+the lining absorbed little in the bass.
 
 \subsection{The picture}
 \label{sec:walkgpu}
