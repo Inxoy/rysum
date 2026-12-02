@@ -751,7 +751,22 @@ layout maths and the Lumatone key positions are ported from it).
   for 19-EDO, as in Hexatone – with the centre on C4 (twelve-note tunings) or a′ (step tunings).
 - Colours per scale degree: by default from the pitch (light and dark keys of the nearest
   twelve-tone note, greenish above it, violet below, the degree 0 pink); click a swatch to give a
-  degree its own colour. Labels: note name, degree, cents within the period, Hz, or none. Hexes
+  degree its own colour. *Farbgrundton* draws the colours from another note: with *C* the pattern of
+  white and black keys starts on C and the degree nearest to C is pink (in 31-EDO, whose degree 0 is
+  a′, this gives c+10 pink); with *D* it is D's major pattern, and so on.
+- **Hexatone tunings** (*Hexatone …* next to the tuning list): the tunings of Hexatone's library
+  that Rysum does not have yet – 74 of its 85, in Hexatone's categories (Marc Sabat's NYKY ensemble
+  tunings such as Partch's 43 and Tenney's 55, just intonation, extended meantone, equal divisions,
+  harmonic and subharmonic series, odd-partial sets, Arabic, Persian and Indian systems, scordatura).
+  One loads as a Scala scale (degree 0 on MIDI 60, Hexatone's fundamental on its reference degree,
+  saved in the project and in patches like any Scala file) together with Hexatone's layout, colours
+  and note names. Left out: the 8 that sound exactly like a built-in tuning (12edo, ¼-comma meantone,
+  5-limit just intonation on C, two 19-EDO and three 31-EDO spellings – checked degree by degree,
+  within 0.1 ct) and 3 scordatura templates without a period (a piano or harp retuned key by key),
+  which a Scala scale cannot hold. The note names are in Helmholtz–Ellis notation (HEJI), drawn with
+  *Rysum HEJI*, a 41-glyph subset of Steinberg's Bravura Text (SIL OFL). Nine signs of Hexatone's own
+  font are not in SMuFL and appear as text: ° and u for harmonic / subharmonic partials, dots for
+  Vicentino's dieses, ↑ ↓ for two arrows. Labels: note name, degree, cents within the period, Hz, or none. Hexes
   the organ does not play in this tuning are dimmed; held notes (from here, MIDI or the computer
   keyboard) light up.
 - Click or touch to play (several fingers at once; dragging glides from hex to hex). The notes go
@@ -1539,6 +1554,7 @@ plugin/
     Hexboard.h          Hex-Tastatur: layout maths, Lumatone SysEx, LinnStrument CCs (pure functions)
     HexLink.*           Hex-Tastatur: the controller's MIDI port, the paced / acknowledged sending
     ProcessorHex.cpp    Hex-Tastatur: the tuning per MIDI note, LinnStrument cells -> notes, state
+    HexTunings.h        Hexatone's tuning library (Resources/hexatone_tunings.json, tools/hexatone/)
     WindChaos.h         wind model "instabil": resonances, intermittent speech, hiss of starving pipes
     PluginEditor.*, ConsoleView.*, SpaceView.*, SaalView.*, KlangView.*, EffectsView.*, ModView.*,
     MidiMapView.*, HexView.*, Theme.h   interface

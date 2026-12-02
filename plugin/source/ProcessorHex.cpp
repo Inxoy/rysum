@@ -138,16 +138,80 @@ RysumProcessor::HexNotes RysumProcessor::hexNotes() const
         }
         else
             o.cents = cAbs;
+    }
+    // the colours: own ones per degree, else drawn from the pitch - from C with degree 0 marked, or (with a
+    // chosen colour base note) as if the base note were C: the white / black pattern starts on it and the
+    // degree nearest to it is marked
+    const int base = st.colourBase;
+    auto fromBase = [base](const HexNote &o)
+    {
+        const double c = o.aboveA + 900.0 - 100.0 * base;
+        return c - 1200.0 * std::round(c / 1200.0);
+    };
+    int baseDegree = -1;
+    if (base >= 0 && !sc.twelve && sc.period > 0)
+    {
+        double best = 1e9;
+        for (const auto &o : out)
+            if (o.hz > 0.0 && o.degree >= 0 && std::abs(fromBase(o)) < best)
+            {
+                best = std::abs(fromBase(o));
+                baseDegree = o.degree;
+            }
+    }
+    for (int n = 0; n < 128; ++n)
+    {
+        auto &o = out[(size_t)n];
         if (ownColours && o.degree >= 0)
             o.colour = Rgb::fromHex(st.colours[(size_t)o.degree]);
-        else
+        else if (base < 0)
         {
             // the twelve-note tunings are coloured by the key (a meantone G# is still a black key)
-            const double aboveC = sc.twelve ? (double)(n % 12) * 100.0 : cAbs + 900.0;
+            const double aboveC = sc.twelve ? (double)(n % 12) * 100.0 : o.aboveA + 900.0;
             o.colour = rysum::hex::autoColour(aboveC, o.degree == 0);
+        }
+        else if (sc.twelve)
+            o.colour = rysum::hex::autoColour((double)(((n - base) % 12 + 12) % 12) * 100.0, n % 12 == base);
+        else
+        {
+            const bool tonic =
+                sc.period > 0 ? o.degree >= 0 && o.degree == baseDegree : std::abs(fromBase(o)) < 0.5 * sc.stepCents;
+            o.colour = rysum::hex::autoColour(o.aboveA + 900.0 - 100.0 * base, tonic);
         }
     }
     return out;
+}
+
+bool RysumProcessor::hexPresetActive() const
+{
+    const int t = juce::roundToInt(apvts.getRawParameterValue("temperament")->load());
+    return hexSettings.presetName.isNotEmpty() && t == kScalaTuning && scalaReady.load() &&
+           scala.description == hexSettings.presetName.replaceCharacters("\r\n", "  ").trim();
+}
+
+bool RysumProcessor::loadHexPreset(const rysum::hex::Preset &p)
+{
+    const auto file = p.file.fromLastOccurrenceOf("/", false, false).upToLastOccurrenceOf(".", false, false);
+    if (!setScala(p.scl(), file + ".scl", p.kbm(), file + ".kbm"))
+        return false;
+    if (auto *t = apvts.getParameter("temperament"))
+        t->setValueNotifyingHost(t->convertTo0to1((float)kScalaTuning));
+    auto &s = hexSettings;
+    s.rSteps = p.rSteps != 0 ? p.rSteps : 1;
+    s.drSteps = p.drSteps != 0 ? p.drSteps : 1;
+    // the centre degree on the hex in the middle (degree 0 is MIDI 60)
+    int root = 60 + p.center;
+    while (root > 127)
+        root -= p.size();
+    while (root < 0)
+        root += p.size();
+    s.root = juce::jlimit(0, 127, root);
+    s.colourPeriod = p.size();
+    s.colours = p.colours;
+    s.names = p.names;
+    s.presetName = p.name;
+    s.labels = 0;
+    return true;
 }
 
 rysum::hex::Layout RysumProcessor::hexLayout() const
@@ -161,7 +225,7 @@ rysum::hex::Layout RysumProcessor::hexLayout() const
     return l;
 }
 
-juce::String RysumProcessor::hexLabel(const HexNotes &notes, const HexScale &sc, int note, int mode)
+juce::String RysumProcessor::hexLabel(const HexNotes &notes, const HexScale &sc, int note, int mode) const
 {
     if (note < 0 || note > 127 || mode >= 4)
         return {};
@@ -177,6 +241,10 @@ juce::String RysumProcessor::hexLabel(const HexNotes &notes, const HexScale &sc,
     default:
         break;
     }
+    // a Hexatone tuning's own names (HEJI accidentals: drawn with the music font)
+    // (only while that tuning is the Scala scale in use)
+    if (o.degree >= 0 && hexSettings.names.size() == sc.period && hexPresetActive())
+        return hexSettings.names[o.degree];
     if (sc.twelve)
         return rysum::helmholtzName(note);
     if (o.hz <= 0.0)
@@ -285,6 +353,9 @@ juce::ValueTree RysumProcessor::hexState() const
     for (auto c : s.colours)
         cols.add(Rgb::fromHex(c).toHex());
     t.setProperty("colours", cols.joinIntoString(" "), nullptr);
+    t.setProperty("names", s.names.joinIntoString("\n"), nullptr);
+    t.setProperty("preset", s.presetName, nullptr);
+    t.setProperty("colourBase", s.colourBase, nullptr);
     t.setProperty("device", s.device, nullptr);
     t.setProperty("port", s.port, nullptr);
     t.setProperty("autoSend", s.autoSend, nullptr);
@@ -309,6 +380,11 @@ void RysumProcessor::setHexState(const juce::ValueTree &t)
         s.device = juce::jlimit(0, 4, (int)t.getProperty("device", 0));
         s.port = t.getProperty("port").toString();
         s.autoSend = (bool)t.getProperty("autoSend", true);
+        const auto names = t.getProperty("names").toString();
+        if (names.isNotEmpty())
+            s.names = juce::StringArray::fromLines(names);
+        s.presetName = t.getProperty("preset").toString();
+        s.colourBase = juce::jlimit(-1, 11, (int)t.getProperty("colourBase", -1));
     }
     const bool sameLink = s.device == hexSettings.device && s.port == hexSettings.port;
     hexSettings = s;

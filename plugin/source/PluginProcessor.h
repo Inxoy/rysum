@@ -12,6 +12,7 @@
 #include "MasterBus.h"
 #include "OrganEngine.h"
 #include "Hexboard.h"
+#include "HexTunings.h"
 #include "Scala.h"
 #include "Speakers.h"
 #include "TimeDistance.h"
@@ -389,7 +390,12 @@ public:
     HexScale hexScale() const;       // message thread
     HexNotes hexNotes() const;       // message thread: every MIDI note in the tuning now
     rysum::hex::Layout hexLayout() const;
-    static juce::String hexLabel(const HexNotes &, const HexScale &, int note, int mode);
+    juce::String hexLabel(const HexNotes &, const HexScale &, int note, int mode) const;
+    /** a tuning of Hexatone's library (HexTunings.h): loaded as a Scala scale (degree 0 on MIDI 60), with
+        its layout, colours and note names on the Hex-Tastatur */
+    bool loadHexPreset(const rysum::hex::Preset &);
+    /** the Hexatone tuning loaded last is the tuning in use (its note names apply) */
+    bool hexPresetActive() const;
     rysum::HexLink &hexLink();
     /** the next SysEx answer of a Lumatone seen in the MIDI input (message thread) */
     bool popHexAnswer(std::array<uint8_t, 8> &bytes);

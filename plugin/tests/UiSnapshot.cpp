@@ -3548,7 +3548,9 @@ public:
                       << ((xml.contains("swind0") && saved.contains("tremOn")) ? "  ok" : "  FAIL")
                       << std::endl;
             {
-                RysumProcessor fresh;
+                // (on the heap: a processor is close to a megabyte, more than this function's stack can spare)
+                const auto freshOwner = std::make_unique<RysumProcessor>();
+                auto &fresh = *freshOwner;
                 const bool inherits =
                     fresh.getMidiMap(knob).cc == 21 &&
                     fresh.getMidiMap(button).param == fresh.getParamIndex("tremOn");
@@ -6303,6 +6305,46 @@ public:
                 hexOk(startOk && offOk,
                       "LinnStrument: User Firmware Mode on + 128 cells sent, the remap on; off again when it goes");
                 link.detachForTest();
+            }
+            // the colour base note: 12edo drawn from D (D pink, its D-major pattern), 31edo drawn from C
+            {
+                tp->setValueNotifyingHost(tp->convertTo0to1(6.0f));
+                proc->hexSettings.colourBase = 2;
+                const auto n = proc->hexNotes();
+                const bool fromD = n[62].colour == hx::Rgb::fromHex(hx::kTonic) && n[74].colour == hx::Rgb::fromHex(hx::kTonic) &&
+                                   n[63].colour == hx::Rgb::fromHex(hx::kBlackKey) && n[66].colour == hx::Rgb::fromHex(hx::kWhiteKey) &&
+                                   n[65].colour == hx::Rgb::fromHex(hx::kBlackKey) && n[60].colour != hx::Rgb::fromHex(hx::kTonic);
+                tp->setValueNotifyingHost(tp->convertTo0to1(14.0f));
+                proc->hexSettings.colourBase = 0;
+                const auto m = proc->hexNotes();
+                // C nearest in 31edo from a' (69): 23 steps down = 890.3 ct below a', 9.7 ct from c'
+                const bool fromC = m[46].colour == hx::Rgb::fromHex(hx::kTonic) && m[77].colour == hx::Rgb::fromHex(hx::kTonic) &&
+                                   m[69].colour != hx::Rgb::fromHex(hx::kTonic);
+                hexOk(fromD && fromC, "colour base note: 12edo from D (D pink, D# and F black, F# white), 31edo from C");
+                c->hexKeyboard().refreshForTest();
+                shoot(11, "ui_hex_31edo_from_c.png");
+                proc->hexSettings.colourBase = -1;
+            }
+            // a tuning of Hexatone's library: Partch's 43 as a Scala scale, with Hexatone's layout, colours and
+            // HEJI names
+            {
+                const rysum::hex::Preset *partch = nullptr;
+                for (const auto *pr : rysum::hex::libraryPresets())
+                    if (pr->file.endsWith("harry-partch-43-tone-just-intonation-scale.json"))
+                        partch = pr;
+                const bool loaded = partch != nullptr && proc->loadHexPreset(*partch);
+                c->hexKeyboard().refreshForTest();
+                const auto l = proc->hexLayout();
+                const auto n = proc->hexNotes();
+                const auto sc = proc->hexScale();
+                const bool ok = loaded && juce::roundToInt(tp->convertFrom0to1(tp->getValue())) == RysumProcessor::kScalaTuning &&
+                                proc->hexPresetActive() && sc.period == 43 && l.rSteps == partch->rSteps &&
+                                l.drSteps == partch->drSteps && l.root == 60 + partch->center && n[60].degree == 0 &&
+                                n[61].colour == hx::Rgb::fromHex(partch->colours[1]) &&
+                                proc->hexLabel(n, sc, 61, 0) == partch->names[1] &&
+                                std::abs(1200.0 * std::log2(n[61].hz / n[60].hz) - 1200.0 * std::log2(81.0 / 80.0)) < 1e-3;
+                hexOk(ok, "Hexatone library: Partch's 43 loads as Scala with Hexatone's layout, colours and names");
+                shoot(11, "ui_hex_hexatone_partch43.png");
             }
             for (auto &m : proc->hexLinnMap)
                 m.store(-1);

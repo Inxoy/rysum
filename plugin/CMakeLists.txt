@@ -91,7 +91,9 @@ juce_add_binary_data(RysumData
         resources/grain.png
         resources/fabian_hrir.bin
         resources/vox_humana.nrv2
-        resources/rysum_philips_pavillon.obj)
+        resources/rysum_philips_pavillon.obj
+        resources/hexatone_tunings.json
+        resources/RysumHEJI.otf)
 
 # libmysofa (BSD-3): reads SOFA files (HRTFs) for the binaural mode. Its one zlib call goes to JUCE's zlib
 # (hdf/gunzip_rysum.c -> source/SofaGunzip.cpp), so nothing else is needed.

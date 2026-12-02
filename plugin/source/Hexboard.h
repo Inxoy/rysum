@@ -170,6 +170,9 @@ struct Settings
     int labels = 0;              // 0 name, 1 degree, 2 cents, 3 Hz, 4 none
     int colourPeriod = 0;        // own colours per degree, for a scale of this many degrees
     std::vector<uint32_t> colours; // (rrggbb)
+    juce::StringArray names;     // own note names per degree (a Hexatone tuning's), for colourPeriod degrees
+    juce::String presetName;     // the Hexatone tuning loaded last ("" = none)
+    int colourBase = -1;         // automatic colours drawn from this pitch class (0 = C .. 11 = B), -1 = degree 0
     int device = 0;              // 0 automatic (by port name), 1 none, 2 Lumatone, 3 LinnStrument 128, 4 ... 200
     juce::String port;           // the MIDI output's name ("" = automatic)
     bool autoSend = true;        // send again when the layout or tuning changes

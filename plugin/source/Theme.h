@@ -55,6 +55,7 @@ inline juce::Image toneImage(juce::Image img, float amount = 0.55f)
 struct Assets
 {
     juce::Typeface::Ptr sans, sansBold, mono, fraktur, fell, fellItalic;
+    juce::Typeface::Ptr heji; // Rysum HEJI: the music accidentals of the Hex-Tastatur's note names (Bravura Text subset)
     juce::Image grainTile, wall, keys, knobBare, orgPipes, jambLeft, jambRight;
     std::array<juce::Image, kNumStops> knobs;
 
@@ -98,6 +99,10 @@ struct Assets
     {
         return juce::Font(juce::FontOptions(fraktur).withHeight(h));
     }
+    juce::Font hejiFont(float h) const
+    {
+        return juce::Font(juce::FontOptions(heji).withHeight(h));
+    }
 
     ~Assets()
     {
@@ -119,6 +124,7 @@ struct Assets
         fell = juce::Typeface::createSystemTypefaceFor(RysumFellRoman_ttf, RysumFellRoman_ttfSize);
         fellItalic =
             juce::Typeface::createSystemTypefaceFor(RysumFellItalic_ttf, RysumFellItalic_ttfSize);
+        heji = juce::Typeface::createSystemTypefaceFor(RysumHEJI_otf, RysumHEJI_otfSize);
         auto img = [](const void *d, int n) { return juce::ImageCache::getFromMemory(d, n); };
         grainTile = juce::ImageCache::getFromMemory(grain_png, grain_pngSize);
         wall = img(wall_jpg, wall_jpgSize);

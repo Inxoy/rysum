@@ -2216,3 +2216,8 @@
 {"Belegung und Farben gesendet", "layout and colours sent"},
 {"Keine Antwort der Lumatone (ihr MIDI-Eingang ist im Plugin nicht aktiv?) \xe2\x80\x93 sende langsam ohne Best\xc3\xa4tigung", "No answer from the Lumatone (its MIDI input not enabled in the plugin?) \xe2\x80\x93 sending slowly without acknowledgement"},
 {" Stufen je Oktave", " steps per octave"},
+{"Stimmungen aus Marc Sabats Hexatone (PLAINSOUND), die Rysum nicht schon hat: geladen als Scala-Skala, mit Hexatones Anordnung, Farben und Notennamen (HEJI)", "Tunings from Marc Sabat's Hexatone (PLAINSOUND) that Rysum does not have yet: loaded as a Scala scale, with Hexatone's layout, colours and note names (HEJI)"},
+{"Stimmungen aus Hexatone (Marc Sabat, PLAINSOUND)", "Tunings from Hexatone (Marc Sabat, PLAINSOUND)"},
+{"Farbgrundton: Stufe 0", "Colour base: degree 0"},
+{"Farbgrundton: ", "Colour base: "},
+{"Von welchem Ton aus die Farben gezeichnet werden: wie die wei\xc3\x9f" "en und schwarzen Tasten ab diesem Ton, der Ton selbst rosa. Stufe 0: von C aus, Stufe 0 der Stimmung rosa. (Eigene Farben je Stufe gehen vor.)", "The note the colours are drawn from: like the white and black keys starting on it, the note itself pink. Degree 0: from C, with degree 0 of the tuning pink. (Own colours per degree come first.)"},

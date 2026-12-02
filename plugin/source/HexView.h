@@ -68,7 +68,11 @@ private:
     std::unique_ptr<juce::ParameterAttachment> temperamentAtt;
     juce::Slider rSlider, drSlider, rootSlider, sizeSlider, rotSlider;
     juce::TextButton standard{"Standard"}, autoColours{"Farben automatisch"};
-    juce::ComboBox labels, device, port;
+    juce::ComboBox labels, device, port, colourBase;
+    juce::TextButton presets{juce::String::fromUTF8("Hexatone \xe2\x80\xa6")};
+    void showPresetMenu();
+    /** a label: the HEJI accidentals (private use area, sharp / flat / natural) in the music font */
+    static void drawLabel(juce::Graphics &, const juce::String &, juce::Rectangle<float>, float height);
     juce::TextButton sendButton{"Senden"}, autoSend{"nachsenden"};
     juce::Rectangle<int> canvas, titleArea, layoutArea, colourTitle, swatchArea, ctlTitle, statusArea, infoArea;
     std::vector<std::pair<int, juce::Rectangle<int>>> swatches; // degree, place

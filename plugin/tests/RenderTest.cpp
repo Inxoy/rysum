@@ -4,6 +4,7 @@
 #include "Binaural.h"
 #include "Convolver.h"
 #include "Hexboard.h"
+#include "HexTunings.h"
 #include "CueDesign.h"
 #include "SampleArchive.h"
 #include "Lucier.h"
@@ -3332,6 +3333,65 @@ static void testHexboard()
     check(autoColour(0.0, true) == Rgb::fromHex(kTonic) && autoColour(100.0, false) == Rgb::fromHex(kBlackKey) &&
               autoColour(200.0, false) == Rgb::fromHex(kWhiteKey) && autoColour(240.0, false) != Rgb::fromHex(kWhiteKey),
           "screen colours: 1/1 pink, C# black key, D white key, D + 40 cents tinted");
+
+    // ---- Hexatone's tuning library
+    {
+        const auto &all = allPresets();
+        bool parsed = all.size() == 85;
+        int noPeriod = 0;
+        for (const auto &p : all)
+        {
+            const auto tu = p.tuning();
+            if (tu.size() != p.size())
+            {
+                // (the scordatura templates: no period, the last step is 0.0 or 1/1)
+                ++noPeriod;
+                const auto last = p.scale[p.size() - 1];
+                parsed = parsed && p.category == "Scordatura" && (last == "1/1" || !(last.getDoubleValue() > 0.0));
+            }
+            parsed = parsed && p.names.size() == p.size() && (int)p.colours.size() == p.size();
+        }
+        check(parsed && noPeriod == 3,
+              "Hexatone library: 85 tunings, all scales parse but the 3 scordatura templates without a period, "
+              "a name and a colour per degree");
+        juce::StringArray same;
+        const Preset *edo12 = nullptr, *edo31 = nullptr, *partch = nullptr;
+        for (const auto &p : all)
+        {
+            const int b = sameAsBuiltIn(p);
+            if (b >= 0)
+                same.add(p.name + " = " + temperamentNames()[b]);
+            if (p.file.endsWith("12edo-12-tone-equal-temperament.json"))
+                edo12 = &p;
+            if (p.file.endsWith("31edo-quartertone-notation.json"))
+                edo31 = &p;
+            if (p.file.endsWith("harry-partch-43-tone-just-intonation-scale.json"))
+                partch = &p;
+        }
+        std::cout << "  already built in (left out of the menu):" << std::endl;
+        for (const auto &s : same)
+            std::cout << "    " << s << std::endl;
+        check(edo12 != nullptr && sameAsBuiltIn(*edo12) == 6 && edo31 != nullptr && sameAsBuiltIn(*edo31) == 14 &&
+                  partch != nullptr && sameAsBuiltIn(*partch) < 0 &&
+                  libraryPresets().size() + (size_t)same.size() + (size_t)noPeriod == all.size(),
+              "Hexatone library: 12edo and 31edo are Rysum's own, Partch's 43 is new (" +
+                  juce::String((int)libraryPresets().size()) + " offered)");
+        if (partch != nullptr)
+        {
+            // Partch's 43: degree 0 on MIDI 60, Hexatone's fundamental at the reference degree
+            auto tu = partch->tuning();
+            juce::String err;
+            const bool kbmOk = ScalaTuning::parseKbm(partch->kbm(), tu, err);
+            const auto f = tu.frequencies();
+            const double refHz = f[(size_t)juce::jlimit(0, 127, 60 + partch->ref)];
+            const double d1 = 1200.0 * std::log2(f[61] / f[60]);
+            std::cout << "  Partch 43: " << partch->size() << " degrees, fundamental " << partch->fundamental
+                      << " Hz at degree " << partch->ref << " -> " << refHz << " Hz, first step " << d1 << " ct" << std::endl;
+            check(kbmOk && partch->size() == 43 && std::abs(refHz - partch->fundamental) < 1e-6 &&
+                      std::abs(d1 - 1200.0 * std::log2(81.0 / 80.0)) < 1e-6,
+                  "Hexatone library: Partch's 43 loads with its fundamental, the first step 81/80");
+        }
+    }
 }
 
 int main(int argc, char **argv)

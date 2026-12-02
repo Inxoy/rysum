@@ -67,6 +67,27 @@ HexView::HexView(RysumProcessor &p) : proc(p)
     temperament.setTooltip(rysum::tr("Die Stimmung der Orgel (wie auf der Seite Klang). Jedes Sechseck spielt "
                                      "eine MIDI-Note und klingt genau so, wie die Stimmung diese Note stimmt."));
     addAndMakeVisible(temperament);
+    presets.setTooltip(rysum::tr("Stimmungen aus Marc Sabats Hexatone (PLAINSOUND), die Rysum nicht schon hat: "
+                                 "geladen als Scala-Skala, mit Hexatones Anordnung, Farben und Notennamen (HEJI)"));
+    presets.onClick = [this] { showPresetMenu(); };
+    addAndMakeVisible(presets);
+    colourBase.addItem(rysum::tr("Farbgrundton: Stufe 0"), 1);
+    {
+        const char *pcs[]{"C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"};
+        for (int i = 0; i < 12; ++i)
+            colourBase.addItem(rysum::tr("Farbgrundton: ") + pcs[i], i + 2);
+    }
+    colourBase.setTooltip(rysum::tr("Von welchem Ton aus die Farben gezeichnet werden: wie die wei\xc3\x9f" "en und "
+                                    "schwarzen Tasten ab diesem Ton, der Ton selbst rosa. Stufe 0: von C aus, "
+                                    "Stufe 0 der Stimmung rosa. (Eigene Farben je Stufe gehen vor.)"));
+    colourBase.onChange = [this]
+    {
+        if (updating)
+            return;
+        proc.hexSettings.colourBase = colourBase.getSelectedId() - 2;
+        settingsChanged();
+    };
+    addAndMakeVisible(colourBase);
 
     bar(rSlider, -60, 60, 1);
     bar(drSlider, -60, 60, 1);
@@ -259,6 +280,17 @@ void HexView::refresh(bool force)
     labels.setSelectedId(s.labels + 1, juce::dontSendNotification);
     device.setSelectedId(s.device + 1, juce::dontSendNotification);
     autoSend.setToggleState(s.autoSend, juce::dontSendNotification);
+    colourBase.setSelectedId(s.colourBase + 2, juce::dontSendNotification);
+    {
+        // the Hexatone tuning in use: its description on the button
+        juce::String tip = rysum::tr("Stimmungen aus Marc Sabats Hexatone (PLAINSOUND), die Rysum nicht schon hat: "
+                                     "geladen als Scala-Skala, mit Hexatones Anordnung, Farben und Notennamen (HEJI)");
+        if (proc.hexPresetActive())
+            for (const auto &pr : hex::allPresets())
+                if (pr.name == s.presetName)
+                    tip = pr.name + "\n" + pr.description;
+        presets.setTooltip(tip);
+    }
     resized(); // (the swatches depend on the period)
     repaint();
 }
@@ -442,6 +474,74 @@ void HexView::editColour(int degree, juce::Rectangle<int> where)
     juce::CallOutBox::launchAsynchronously(std::move(picker), localAreaToGlobal(where), nullptr);
 }
 
+void HexView::drawLabel(juce::Graphics &g, const juce::String &text, juce::Rectangle<float> r, float h)
+{
+    auto &A = Assets::get();
+    auto music = [](juce::juce_wchar c) { return (c >= 0xE000 && c <= 0xF8FF) || (c >= 0x266D && c <= 0x266F); };
+    // runs of text and of music symbols, measured, then set side by side around the centre
+    struct Run
+    {
+        juce::String s;
+        bool m;
+        float w;
+    };
+    std::vector<Run> runs;
+    for (auto p = text.getCharPointer(); !p.isEmpty();)
+    {
+        const bool m = music(*p);
+        juce::String run;
+        while (!p.isEmpty() && music(*p) == m)
+            run += juce::String::charToString(p.getAndAdvance());
+        runs.push_back({run, m, 0.0f});
+    }
+    const auto textFont = A.monoFont(h), musicFont = A.hejiFont(h * 1.7f);
+    float total = 0.0f;
+    for (auto &run : runs)
+    {
+        run.w = juce::GlyphArrangement::getStringWidth(run.m ? musicFont : textFont, run.s);
+        total += run.w;
+    }
+    // (too wide: everything smaller)
+    const float k = total > r.getWidth() * 0.86f ? r.getWidth() * 0.86f / total : 1.0f;
+    float x = r.getCentreX() - 0.5f * total * k;
+    for (const auto &run : runs)
+    {
+        g.setFont(run.m ? A.hejiFont(h * 1.7f * k) : A.monoFont(h * k));
+        g.drawText(run.s, juce::Rectangle<float>(x, r.getY(), run.w * k + 2.0f, r.getHeight()),
+                   juce::Justification::centredLeft, false);
+        x += run.w * k;
+    }
+}
+
+void HexView::showPresetMenu()
+{
+    // Hexatone's categories, each a submenu
+    juce::PopupMenu menu;
+    juce::StringArray cats;
+    const auto &lib = hex::libraryPresets();
+    for (const auto *p : lib)
+        cats.addIfNotAlreadyThere(p->category);
+    menu.addSectionHeader(rysum::tr("Stimmungen aus Hexatone (Marc Sabat, PLAINSOUND)"));
+    for (const auto &c : cats)
+    {
+        juce::PopupMenu sub;
+        for (size_t i = 0; i < lib.size(); ++i)
+            if (lib[i]->category == c)
+                sub.addItem((int)i + 1, lib[i]->name, true, proc.hexPresetActive() && proc.hexSettings.presetName == lib[i]->name);
+        menu.addSubMenu(c, sub);
+    }
+    juce::Component::SafePointer<HexView> safe(this);
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&presets),
+                       [safe](int r)
+                       {
+                           if (safe == nullptr || r <= 0)
+                               return;
+                           const auto &l = hex::libraryPresets();
+                           if (r - 1 < (int)l.size() && safe->proc.loadHexPreset(*l[(size_t)(r - 1)]))
+                               safe->settingsChanged();
+                       });
+}
+
 void HexView::resized()
 {
     auto r = getLocalBounds().reduced(28, 18);
@@ -456,7 +556,12 @@ void HexView::resized()
 
     auto s = side;
     layoutArea = s.removeFromTop(30);
-    temperament.setBounds(s.removeFromTop(28).withTrimmedTop(2));
+    {
+        auto row = s.removeFromTop(28).withTrimmedTop(2);
+        presets.setBounds(row.removeFromRight(96));
+        row.removeFromRight(6);
+        temperament.setBounds(row);
+    }
     s.removeFromTop(12);
     auto layoutTitle = s.removeFromTop(30);
     juce::ignoreUnused(layoutTitle);
@@ -486,7 +591,12 @@ void HexView::resized()
             swatches.push_back({d, juce::Rectangle<int>(swatchArea.getX() + (d % perRow) * w,
                                                         swatchArea.getY() + (d / perRow) * (h + 4), w - 2, h)});
     }
-    autoColours.setBounds(s.removeFromTop(26).withWidth(170));
+    {
+        auto row = s.removeFromTop(26);
+        autoColours.setBounds(row.removeFromLeft(150));
+        row.removeFromLeft(6);
+        colourBase.setBounds(row);
+    }
     s.removeFromTop(12);
     ctlTitle = s.removeFromTop(30);
     row = s.removeFromTop(26);
@@ -509,6 +619,13 @@ void HexView::paint(juce::Graphics &g)
     g.setColour(col::ink);
     g.setFont(A.frakturFont(30.0f));
     g.drawText(rysum::tr("Hex-Tastatur"), titleArea.translated(0, -2), juce::Justification::centredLeft);
+    if (proc.hexPresetActive())
+    {
+        g.setFont(A.monoFont(12.0f));
+        g.setColour(col::dim);
+        g.drawText("Hexatone: " + proc.hexSettings.presetName, titleArea.withTrimmedLeft(200),
+                   juce::Justification::centredLeft, true);
+    }
 
     // ---- the grid
     {
@@ -565,10 +682,11 @@ void HexView::paint(juce::Graphics &g)
                 }
                 if (mode < 4 && n.hz > 0.0 && size >= 16.0)
                 {
-                    const auto text = RysumProcessor::hexLabel(notes, scale, note, mode);
+                    const auto text = proc.hexLabel(notes, scale, note, mode);
                     g.setColour(lit[(size_t)note] ? col::white : juce::Colour(0xff1d1c1a));
-                    g.drawText(text, juce::Rectangle<float>(c.x - (float)size, c.y - fontH * 0.6f, 2.0f * (float)size, fontH * 1.2f),
-                               juce::Justification::centred, false);
+                    drawLabel(g, text,
+                              juce::Rectangle<float>(c.x - (float)size, c.y - fontH * 0.6f, 2.0f * (float)size, fontH * 1.2f),
+                              fontH);
                 }
             }
     }

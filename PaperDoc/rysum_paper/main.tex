@@ -1162,6 +1162,18 @@ pitch (green above and violet below the nearest twelve-tone note).}
 \label{fig:hex}
 \end{figure}
 
+\paragraph{Hexatone's tunings and the colour base.} Rysum carries Hexatone's tuning library \citep{hexatone}: 85 tunings
+(Sabat's NYKY ensemble tunings, just intonation, extended meantone, equal divisions, harmonic and subharmonic series, Arabic,
+Persian and Indian systems, scordatura), converted by a script into one resource. Every degree of each is compared with Rysum's
+built-in tunings (within \SI{0.1}{ct}); the 8 that agree are left out, as are 3 scordatura templates without a period, and the
+other 74 are offered by category. One loads as a Scala scale with a linear mapping -- degree 0 on MIDI 60, at
+$f_0 = f_\text{ref}\,2^{-c(k)/1200}$ for Hexatone's fundamental $f_\text{ref}$ on reference degree $k$ with $c(k)$ its cents -- and
+brings Hexatone's step counts, centre degree, colours and note names. The names are in Helmholtz--Ellis notation (HEJI),
+SMuFL symbols drawn with a 41-glyph subset of Bravura Text \citep{bravura}; nine signs of Hexatone's own font that are not in
+SMuFL are written as text. Independently of the library, the automatic colours can be drawn from a chosen note $b$: a note
+$c$ cents above $a'$ is coloured as the twelve-tone key $c + 900 - 100\,b$ cents above C, and the scale degree nearest to $b$
+is marked.
+
 \paragraph{Isomorphic controllers.} The same map programs a Lumatone or a LinnStrument found at a MIDI output (by its port name,
 or chosen by hand) once \ui{Senden} is pressed; nothing is sent to a controller unasked. The Lumatone's 280 keys (five boards of 56) have fixed axial positions (ported from Hexatone): within a board
 the keys of rows $0\dots10$, the next board shifted by $(5,2)$, key~26 of board~3 at the centre. Each key gets the note of its

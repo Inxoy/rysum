@@ -440,7 +440,22 @@ layout maths and the Lumatone key positions are ported from it).
   for 19-EDO, as in Hexatone – with the centre on C4 (twelve-note tunings) or a′ (step tunings).
 - Colours per scale degree: by default from the pitch (light and dark keys of the nearest
   twelve-tone note, greenish above it, violet below, the degree 0 pink); click a swatch to give a
-  degree its own colour. Labels: note name, degree, cents within the period, Hz, or none. Hexes
+  degree its own colour. *Farbgrundton* draws the colours from another note: with *C* the pattern of
+  white and black keys starts on C and the degree nearest to C is pink (in 31-EDO, whose degree 0 is
+  a′, this gives c+10 pink); with *D* it is D's major pattern, and so on.
+- **Hexatone tunings** (*Hexatone …* next to the tuning list): the tunings of Hexatone's library
+  that Rysum does not have yet – 74 of its 85, in Hexatone's categories (Marc Sabat's NYKY ensemble
+  tunings such as Partch's 43 and Tenney's 55, just intonation, extended meantone, equal divisions,
+  harmonic and subharmonic series, odd-partial sets, Arabic, Persian and Indian systems, scordatura).
+  One loads as a Scala scale (degree 0 on MIDI 60, Hexatone's fundamental on its reference degree,
+  saved in the project and in patches like any Scala file) together with Hexatone's layout, colours
+  and note names. Left out: the 8 that sound exactly like a built-in tuning (12edo, ¼-comma meantone,
+  5-limit just intonation on C, two 19-EDO and three 31-EDO spellings – checked degree by degree,
+  within 0.1 ct) and 3 scordatura templates without a period (a piano or harp retuned key by key),
+  which a Scala scale cannot hold. The note names are in Helmholtz–Ellis notation (HEJI), drawn with
+  *Rysum HEJI*, a 41-glyph subset of Steinberg's Bravura Text (SIL OFL). Nine signs of Hexatone's own
+  font are not in SMuFL and appear as text: ° and u for harmonic / subharmonic partials, dots for
+  Vicentino's dieses, ↑ ↓ for two arrows. Labels: note name, degree, cents within the period, Hz, or none. Hexes
   the organ does not play in this tuning are dimmed; held notes (from here, MIDI or the computer
   keyboard) light up.
 - Click or touch to play (several fingers at once; dragging glides from hex to hex). The notes go
@@ -907,6 +922,7 @@ plugin/
     RoomTail.*          late reverb of the simulated room: synthesised responses, partitioned convolution
     Scala.h             Scala files (.scl scales, .kbm keyboard mappings)
     Hexboard.h, HexLink.*, ProcessorHex.cpp, HexView.*   Hex-Tastatur (layout, Lumatone / LinnStrument, page)
+    HexTunings.h        Hexatone's tuning library (resources/hexatone_tunings.json, tools/hexatone/)
     WindChaos.h         wind model "instabil": resonances, intermittent speech, hiss of starving pipes
     PluginEditor.*, ConsoleView.*, SpaceView.*, SaalView.*, KlangView.*, EffectsView.*, ModView.*,
     MidiMapView.*, Theme.h   interface
@@ -919,6 +935,12 @@ plugin/
 Optional tests (not needed for normal use):
 `cmake -B build -DRYSUM_BUILD_TESTS=ON` builds `RysumRenderTest` (renders MIDI scenes
 to WAV and checks the encoder maths) and `RysumUiSnapshot`.
+
+Hexatone's tunings (`plugin/resources/hexatone_tunings.json`, made by
+`plugin/tools/hexatone/convert_presets.py`): Marc Sabat / PLAINSOUND, from Hexatone, GPL-3.0.
+"Rysum HEJI" (`plugin/resources/RysumHEJI.otf`, made by `plugin/tools/hexatone/make_heji_font.py`) is a
+subset of Bravura Text by Steinberg Media Technologies, SIL Open Font License, renamed as the licence
+asks of a modified version (`plugin/resources/OFL_RysumHEJI.txt`).
 
 Fonts: "Rysum Fell" = IM FELL DW Pica by Igino Marini with a few symbols (arrows, primes, ♯ …)
 added from DejaVu Serif and renamed as the OFL requires (built by `scripts/make_fell.py`);
