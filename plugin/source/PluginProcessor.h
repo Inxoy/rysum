@@ -405,6 +405,13 @@ public:
     std::atomic<bool> hexLinnUf{false}, hexListen{false};
     std::array<std::atomic<int16_t>, rysum::hex::kLinnRows * kHexLinnCols>
         hexLinnMap; // (channel - 1) << 7 | note, -1 = silent
+    std::array<std::atomic<float>, rysum::hex::kLinnRows * kHexLinnCols>
+        hexLinnCents; // each cell's pitch in cents above 440 Hz (NaN = silent): the glide between cells
+    /** (the snapshot tool) the LinnStrument translation on its own */
+    void hexMidiInForTest(juce::MidiBuffer &midi)
+    {
+        hexMidiIn(midi);
+    }
 
     // ---- patches (message thread)
     static juce::File getPatchFolder();
@@ -990,7 +997,7 @@ private:
             motionSync = 0, master = 0, output = 0, click = 0, clickBlend = 0, releaseClick = 0,
             stopPull = 0, wind = 0, degAmount = 0, degGrain = 0, degBits = 0, degRate = 0,
             degWobble = 0, degDropouts = 0, degMode = 0, irDry = 0, irWet = 0, binYaw = 0,
-            windModel = 0, mtsCont = 0, mpe = 0, mpeBend = 0, lucOn = 0, lucMix = 0, lucMode = 0;
+            windModel = 0, mtsCont = 0, mpe = 0, mpeBend = 0, mpeGlide = 0, lucOn = 0, lucMix = 0, lucMode = 0;
         std::array<int, rysum::kNumLfos> lfoShape{}, lfoRate{}, lfoSync{}, lfoDiv{}, lfoSpread{},
             lfoSpreadMode{};
         std::array<int, rysum::kNumEnvs> envMode{}, envDelay{}, envAttack{}, envDecay{},
@@ -1187,7 +1194,18 @@ private:
     std::unique_ptr<rysum::HexLink> hexLinkPtr;
     juce::AbstractFifo hexFifo{32};
     std::array<std::array<uint8_t, 8>, 32> hexFifoData{};
-    std::array<int16_t, rysum::hex::kLinnRows * kHexLinnCols> hexLinnHeld{}; // what a held cell plays
+    // the LinnStrument's touches (audio thread): each an MPE note on its own channel, bent while it slides
+    struct HexTouch
+    {
+        int8_t channel = -1; // 2..16, -1 = no touch
+        int16_t note = 0;
+        float startCents = 0.0f; // the pitch it started on (cents, as hexLinnCents)
+    };
+    std::array<HexTouch, rysum::hex::kLinnRows * kHexLinnCols> hexTouch{};
+    std::array<uint8_t, rysum::hex::kLinnRows * kHexLinnCols> hexXMsb{};
+    std::array<int8_t, rysum::hex::kLinnRows> hexSibling{-1, -1, -1, -1, -1, -1, -1, -1};
+    std::array<bool, 17> hexChanBusy{};
+    int hexNextChan = 0;
     juce::MidiBuffer hexScratch;
     void hexMidiIn(juce::MidiBuffer &midi); // audio thread
     std::atomic<bool> hexLinkWanted{false};  // the settings were loaded: (re)open the controller link

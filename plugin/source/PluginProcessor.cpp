@@ -1510,6 +1510,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         l.add(std::make_unique<AudioParameterFloat>(ParameterID{"consForce", 1}, "Harmonie zieht an",
                                                     NormalisableRange<float>(0, 1), 0.0f, pc));
     }
+    // MPE: a bent note blends from pipe to pipe and travels with its pitch (appended: patches keep indices)
+    l.add(std::make_unique<AudioParameterBool>(ParameterID{"mpeGlide", 1}, String::fromUTF8("Gleiten \xc3\xbc" "ber Pfeifen"), false));
     return l;
 }
 
@@ -1651,7 +1653,8 @@ RysumProcessor::RysumProcessor()
     hexScratch.ensureSize(4096);
     for (auto &m : hexLinnMap)
         m.store(-1);
-    hexLinnHeld.fill(-1);
+    for (auto &c : hexLinnCents)
+        c.store(std::numeric_limits<float>::quiet_NaN());
 
     // ---- parameter table (modulation works on indices into it)
     for (auto *prm : getParameters())
@@ -1759,6 +1762,7 @@ RysumProcessor::RysumProcessor()
     ix.mtsCont = I("mtsContinuous");
     ix.mpe = I("mpe");
     ix.mpeBend = I("mpeBend");
+    ix.mpeGlide = I("mpeGlide");
     ix.lucOn = I("lucOn");
     ix.lucMix = I("lucMix");
     ix.lucMode = I("lucMode");
@@ -2056,8 +2060,10 @@ EngineParams RysumProcessor::readParams(const float *vals) const
                           : effectiveStimmtonCents(V(ix.pitch));
         p.detune = t == 0 ? 0.0f : V(ix.detune);
         p.notesContinuous = V(ix.mtsCont) > 0.5f;
-        p.mpe = V(ix.mpe) > 0.5f;
+        // (a LinnStrument set up on the Hex-Tastatur: its touches are MPE notes, each bent on its own channel)
+        p.mpe = V(ix.mpe) > 0.5f || hexLinnUf.load(std::memory_order_relaxed);
         p.mpeBendRange = V(ix.mpeBend);
+        p.mpeGlide = V(ix.mpeGlide) > 0.5f;
         p.lucierOn = V(ix.lucOn) > 0.5f &&
                      V(ix.lucMode) > 0.5f; // the piece is played by the processor (lucPiece)
         p.lucierMix = V(ix.lucMix);
@@ -5046,7 +5052,7 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
     // kept when a patch loads: headphone settings and the controller setup (MPE) belong to the
     // player, not the sound
     static const char *const keepIds[]{
-        "binOrder",    "binYaw",      "binDfEq",   "mpe",          "mpeBend",     "inpOn",
+        "binOrder",    "binYaw",      "binDfEq",   "mpe",          "mpeBend",     "mpeGlide",    "inpOn",
         "spkOrder",    "spkDistComp", "dsfOn",     "dsfFrequency", "dsfSpectrum", "dsfLevel",
         "dsfMethod",   "dsfMidi",     "dsfOffset", "dsfPartials",  "dsfFootage",  "dsfMixtur",
         "dsfRegister", "trAngle",     "trAmount",  "trBoost",      "trSideEq",

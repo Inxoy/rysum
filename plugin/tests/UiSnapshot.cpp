@@ -6203,15 +6203,24 @@ public:
             // the LinnStrument: User Firmware Mode, 128 cells; a cell played comes in as its hex's note
             const auto lk = HexLink::planKeys(hx::Device::linn128, l31, n31);
             const auto lm = HexLink::messagesFor(hx::Device::linn128, {}, lk);
-            hexOk(lk.size() == 128 && lm.size() == 6 + 128 * 3 && lm[0].isController() &&
-                      lm[0].getControllerNumber() == 99,
-                  "LinnStrument: NRPN 245 = 1, then 128 cells x CC 20 / 21 / 22");
+            bool slideX = lm.size() == 6 + 16 + 128 * 3;
+            for (int r = 0; r < 8 && slideX; ++r)
+                slideX = lm[(size_t)(6 + 2 * r)].getChannel() == r + 1 && lm[(size_t)(6 + 2 * r)].getControllerNumber() == 9 &&
+                         lm[(size_t)(7 + 2 * r)].getControllerNumber() == 10 && lm[(size_t)(7 + 2 * r)].getControllerValue() == 1;
+            hexOk(lk.size() == 128 && slideX && lm[0].isController() && lm[0].getControllerNumber() == 99,
+                  "LinnStrument: NRPN 245 = 1, slide mode + X per row (CC 9 / 10), then 128 cells x CC 20 / 21 / 22");
             for (auto &m : proc->hexLinnMap)
                 m.store(-1);
             for (const auto &k : lk)
                 if (k.note >= 0)
                     proc->hexLinnMap[(size_t)(k.b * RysumProcessor::kHexLinnCols + k.a)].store(
                         (int16_t)(((k.channel - 1) << 7) | k.note));
+            for (auto &c : proc->hexLinnCents)
+                c.store(std::numeric_limits<float>::quiet_NaN());
+            for (const auto &k : lk)
+                if (k.note >= 0 && n31[(size_t)k.note].hz > 0.0)
+                    proc->hexLinnCents[(size_t)(k.b * RysumProcessor::kHexLinnCols + k.a)].store(
+                        (float)(1200.0 * std::log2(n31[(size_t)k.note].hz / 440.0)));
             proc->hexLinnUf = true;
             {
                 juce::AudioBuffer<float> audio(juce::jmax(2, proc->getTotalNumOutputChannels()), 256);
@@ -6223,13 +6232,55 @@ public:
                     proc->processBlock(audio, mb);
                 };
                 block(juce::MidiMessage::noteOn(4, 9, (juce::uint8)100)); // column 9 of the fourth row: the centre
-                const bool centreOn = proc->keyboardState.isNoteOn(1, 69) && !proc->keyboardState.isNoteOn(4, 9);
+                // (each touch on a channel of its own, 2..16)
+                const bool centreOn = proc->keyboardState.isNoteOnForChannels(0xfffe, 69) && !proc->keyboardState.isNoteOn(4, 9);
                 block(juce::MidiMessage::noteOn(4, 10, (juce::uint8)100)); // one to the right: 5 steps up
-                const bool rightOn = proc->keyboardState.isNoteOn(1, 74);
+                const bool rightOn = proc->keyboardState.isNoteOnForChannels(0xfffe, 74);
                 block(juce::MidiMessage::noteOff(4, 9));
                 block(juce::MidiMessage::noteOff(4, 10));
-                const bool off = !proc->keyboardState.isNoteOn(1, 69) && !proc->keyboardState.isNoteOn(1, 74);
+                const bool off = !proc->keyboardState.isNoteOnForChannels(0xffff, 69) &&
+                                 !proc->keyboardState.isNoteOnForChannels(0xffff, 74);
                 hexOk(centreOn && rightOn && off, "LinnStrument cells (row 4, columns 9 / 10) play a' and 5 steps up, and stop");
+                // a slide: the finger moves from column 9 to the middle of column 10 (X data), then over into it
+                // (CC 119, the new cell's note-on, the old cell's note-off): one note, bent, no second attack
+                {
+                    juce::MidiBuffer in;
+                    auto run = [&](std::initializer_list<juce::MidiMessage> ms)
+                    {
+                        in.clear();
+                        for (const auto &m : ms)
+                            in.addEvent(m, 0);
+                        proc->hexMidiInForTest(in);
+                        std::vector<juce::MidiMessage> out;
+                        for (const auto meta : in)
+                            out.push_back(meta.getMessage());
+                        return out;
+                    };
+                    const auto o1 = run({juce::MidiMessage::noteOn(4, 9, (juce::uint8)90)});
+                    const int ch = o1.size() == 2 && o1[1].isNoteOn() ? o1[1].getChannel() : -1;
+                    const bool start = ch >= 2 && o1[0].isPitchWheel() && o1[0].getPitchWheelValue() == 8192 &&
+                                       o1[1].getNoteNumber() == 69;
+                    const int x = juce::roundToInt(170.625 * 9.5); // the middle of column 10 (0 = left edge of column 1)
+                    const auto o2 = run({juce::MidiMessage::controllerEvent(4, 9, x >> 7),
+                                         juce::MidiMessage::controllerEvent(4, 9 + 32, x & 127)});
+                    const float range = proc->apvts.getRawParameterValue("mpeBend")->load() * 100.0f;
+                    const double fifthSteps = 1200.0 * std::log2(n31[74].hz / n31[69].hz);
+                    const int want = 8192 + juce::roundToInt(fifthSteps / range * 8191.0);
+                    const bool bent = o2.size() == 1 && o2[0].isPitchWheel() && o2[0].getChannel() == ch &&
+                                      std::abs(o2[0].getPitchWheelValue() - want) <= 1;
+                    const auto o3 = run({juce::MidiMessage::controllerEvent(4, 119, 9),
+                                         juce::MidiMessage::noteOn(4, 10, (juce::uint8)90), juce::MidiMessage::noteOff(4, 9)});
+                    bool noAttack = true;
+                    for (const auto &m : o3)
+                        noAttack = noAttack && !m.isNoteOnOrOff();
+                    const auto o4 = run({juce::MidiMessage::noteOff(4, 10)});
+                    const bool end = o4.size() == 1 && o4[0].isNoteOff() && o4[0].getChannel() == ch && o4[0].getNoteNumber() == 69;
+                    std::cout << "hex: slide channel " << ch << ", bend " << (o2.empty() ? -1 : o2[0].getPitchWheelValue())
+                              << " (want " << want << ")" << std::endl;
+                    hexOk(start && bent && noAttack && end,
+                          "LinnStrument slide: one MPE note, bent to the pitch under the finger, carried into the next "
+                          "cell without a new attack, released there");
+                }
                 proc->hexLinnUf = false;
                 block(juce::MidiMessage::noteOn(4, 9, (juce::uint8)100));
                 const bool plain = proc->keyboardState.isNoteOn(4, 9);
@@ -6293,7 +6344,7 @@ public:
                 for (int i = 0; i < 6; ++i)
                     link.pumpForTest(t += 10);
                 const auto ufOn = hx::linnUserFirmware(true);
-                bool startOk = got.size() == 6 + 128 * 3 && proc->hexLinnUf.load();
+                bool startOk = got.size() == 6 + 16 + 128 * 3 && proc->hexLinnUf.load();
                 for (size_t i = 0; i < 6 && startOk; ++i)
                     startOk = got[i].getRawData()[1] == ufOn[i][1] && got[i].getRawData()[2] == ufOn[i][2];
                 got.clear();

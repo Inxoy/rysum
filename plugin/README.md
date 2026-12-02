@@ -652,6 +652,10 @@ switches it on (the IR on the Raum page pauses meanwhile and comes back when it 
   quarter tones (50 ct), Bohlen–Pierce (13 steps per twelfth, 146.3 ct, no octaves at all) and
   Wendy Carlos's Alpha (78 ct). For those every key takes the recorded pipe closest to its new
   pitch, so the pipes hardly need to be shifted (31-EDO: at most 40 ct). a′ stays where it is.
+  The step tunings use all 128 MIDI notes: beyond the organ's compass the outermost pipes play,
+  up to two octaves away (as in free tuning), so 31-EDO spans about A1 to f‴ (4.1 octaves) and the
+  whole Hex-Tastatur sounds. (The twelve-note tunings keep the compass, or MIDI 24–108 with
+  *Erweiterter Tonumfang*.)
 - **Free tuning – Scala and MTS-ESP** (the last two entries of the list). Here every MIDI note,
   on every MIDI channel and over the whole range 0–127, gets its own pitch. The recorded pipe
   nearest to that pitch plays, shifted by the rest. Its sound comes from that pipe's place.
@@ -782,11 +786,16 @@ layout maths and the Lumatone key positions are ported from it).
     pitches through the normal MIDI input (no MPE needed). If its answers do not reach Rysum (its
     MIDI input not enabled), Rysum sends slowly without them (about 35 s). The Lumatone keeps the
     layout until a preset is chosen on it.
-  - *LinnStrument*: Rysum switches it to *User Firmware Mode* (NRPN 245) and colours every cell
-    (CC 20/21/22). In that mode each cell sends its column and row; Rysum turns that into the note
-    of its hex. This happens only while a LinnStrument is set up, and then for every input: notes 0–31
-    on channels 1–8 are taken as LinnStrument cells, so another keyboard playing low notes on those
-    channels at the same time would be remapped too. Its LEDs
+  - *LinnStrument*: Rysum switches it to *User Firmware Mode* (NRPN 245), turns on slide mode and
+    the finger's X position for every row (CC 9 / 10) and colours every cell (CC 20/21/22). In that
+    mode each cell sends its column and row; Rysum turns each touch into one MPE note of its hex on a
+    channel of its own (2–16; per-note bends are on while a LinnStrument is set up, with the *MPE-Beugung*
+    range). Sliding along a row **glides**: the note is bent to the pitch under the finger (between two
+    hexes: in between), and a slide into the next cell carries the same note on – no new attack.
+    With *Gleiten über Pfeifen* (Klang page) the glide also blends from pipe to pipe and travels
+    with them (see MIDI → MPE). This happens only while a LinnStrument is set up, and then for every
+    input: notes 0–31 and controllers 0–63 on channels 1–8 are taken as LinnStrument cells, so
+    another keyboard on those channels at the same time would be remapped too. Its LEDs
     have eleven colours: dark degrees stay unlit, pale ones are white, others take the nearest of
     the nine hues (so the black keys are blue). It returns to its own layout when Rysum closes or
     *Controller: keiner* is chosen.
@@ -1424,7 +1433,14 @@ bent, pressed and slid on its own:
 - Channel 1 is the whole instrument: its pitch wheel is the *Tonhöhenrad* modulation source.
 - With a free tuning (Scala, MTS-ESP) the tuning of channel 1 applies to all channels (MPE uses the
   channels for the notes, not for different tunings).
-- MPE and its bend range belong to your controller, not to the sound: patches do not change them.
+- *Gleiten über Pfeifen* (next to *MIDI-CC an*, off by default): a bent note no longer only retunes
+  its pipe. Once bent, it sounds on the two pipes around its pitch, crossfaded (equal power) by where
+  it lies between them, so a long slide passes from pipe to pipe and travels to their places in the
+  room (the pipes stand alternately left and right, so it also crosses from side to side). A pipe
+  that joins in starts inside its sustained sound, in phase with the pipe already sounding, so
+  there is no new attack and no cancellation; within the first semitone of bend the note still
+  leans on its own pipe. Off: as before.
+- MPE, its bend range and *Gleiten über Pfeifen* belong to your controller, not to the sound: patches do not change them.
 - A Lumatone or LinnStrument does not need MPE to play a tuning: the *Hex-Tastatur* page (Klang →
   Stimmung) sets its keys to the notes of a hexagonal layout of the tuning and colours them.
 

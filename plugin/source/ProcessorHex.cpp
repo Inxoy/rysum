@@ -5,6 +5,7 @@
 #include "PluginProcessor.h"
 #include "libMTSClient.h"
 #include <cstring>
+#include <limits>
 
 using rysum::hex::Rgb;
 
@@ -97,13 +98,26 @@ RysumProcessor::HexNotes RysumProcessor::hexNotes() const
         // the notes that sound: the organ's keys in the original tuning; the whole range between its
         // lowest and highest key when retuned (MIDI 24..108 with "Erweiterter Tonumfang")
         const bool extended = t != 0 && extendedRange.load();
-        const int first = extended ? rysum::kExtendedLowestMidiNote : rysum::kPhysKeys.front();
-        const int last = extended ? rysum::kExtendedHighestMidiNote : rysum::kPhysKeys.back();
+        // (the step tunings: all 128 notes, as far as two octaves beyond the outermost pipes - the engine's rule)
+        const bool stepped = t != 0 && rysum::steppedTuningCents(t, 69).has_value();
+        const int first = stepped ? 0 : extended ? rysum::kExtendedLowestMidiNote : rysum::kPhysKeys.front();
+        const int last = stepped ? 127 : extended ? rysum::kExtendedHighestMidiNote : rysum::kPhysKeys.back();
+        double lo = 1e9, hi = 0.0;
+        for (const int k : rysum::kPhysKeys)
+        {
+            lo = juce::jmin(lo, rysum::meantoneHz(k));
+            hi = juce::jmax(hi, rysum::meantoneHz(k));
+        }
         for (int n = 0; n < 128; ++n)
         {
             const bool sounds = n >= first && n <= last && (t != 0 || rysum::keyIndexForMidi(n) >= 0);
-            if (sounds)
-                hz[(size_t)n] = rysum::keyboardTuningHz(kt, n) * shift;
+            if (!sounds)
+                continue;
+            const double f = rysum::keyboardTuningHz(kt, n);
+            const bool inReach = !stepped || (f >= lo / 4.0 && f <= hi * 4.0) ||
+                                 (extended && n >= rysum::kExtendedLowestMidiNote && n <= rysum::kExtendedHighestMidiNote);
+            if (inReach)
+                hz[(size_t)n] = f * shift;
         }
     }
     // a' of the tuning (for the colours and names: how far a note is from the twelve-tone note)
@@ -300,38 +314,125 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
         }
     if (!linn)
         return;
-    // User Firmware Mode: a cell sends note = column (1..25) on channel = row + 1 (1..8); a sliding touch
-    // sends the new cell's note-on, then the old cell's note-off; CC 119 tells the column it came from
+    // User Firmware Mode (HexLink also switches on slide mode, CC 9, and the X position, CC 10, per row):
+    // - a cell sends note = column (1..25) on channel = row + 1 (1..8);
+    // - a touch sliding into the next cell sends CC 119 = the column it comes from, the new cell's note-on,
+    //   then the old cell's note-off;
+    // - the finger's X position comes as a 14-bit CC: column (MSB) and column + 32 (LSB), 0 at the left
+    //   edge of column 1, 170.625 per cell (linnstrument-firmware: ls_handleTouches.ino, FXD_CALX_FULL_UNIT).
+    // Each touch becomes one MPE note on a channel of its own (2..16): it starts on its hex's note and is
+    // bent to the pitch under the finger, between two hexes in between - a slide glides, no new attack.
+    const float bendRange = juce::jmax(1.0f, apvts.getRawParameterValue("mpeBend")->load()) * 100.0f; // cents
+    auto centsAt = [this](int row, double colF)
+    {
+        const int c0 = juce::jlimit(1, kHexLinnCols - 2, (int)std::floor(colF));
+        const double f = juce::jlimit(0.0, 1.0, colF - c0);
+        const float a = hexLinnCents[(size_t)(row * kHexLinnCols + c0)].load(std::memory_order_relaxed);
+        const float b = hexLinnCents[(size_t)(row * kHexLinnCols + c0 + 1)].load(std::memory_order_relaxed);
+        if (std::isnan(a))
+            return std::isnan(b) ? std::numeric_limits<double>::quiet_NaN() : (double)b;
+        if (std::isnan(b))
+            return (double)a;
+        return a + f * (b - a);
+    };
+    auto bendTo = [&](const HexTouch &t, double cents, int pos)
+    {
+        if (t.channel < 2 || std::isnan(cents) || std::isnan(t.startCents))
+            return;
+        const int v = juce::jlimit(0, 16383, 8192 + juce::roundToInt((cents - t.startCents) / bendRange * 8191.0));
+        hexScratch.addEvent(juce::MidiMessage::pitchWheel(t.channel, v), pos);
+    };
     hexScratch.clear();
     for (const auto meta : midi)
     {
         const auto m = meta.getMessage();
         const int ch = m.getChannel();
-        if (ch >= 1 && ch <= rysum::hex::kLinnRows && m.isController() && m.getControllerNumber() == 119)
-            continue;
-        if (ch >= 1 && ch <= rysum::hex::kLinnRows && m.isNoteOnOrOff() && m.getNoteNumber() < kHexLinnCols)
+        if (ch < 1 || ch > rysum::hex::kLinnRows)
         {
-            const size_t cell = (size_t)((ch - 1) * kHexLinnCols + m.getNoteNumber());
-            int16_t to = m.isNoteOn() ? hexLinnMap[cell].load(std::memory_order_relaxed) : hexLinnHeld[cell];
-            if (m.isNoteOn())
-            {
-                if (hexLinnHeld[cell] >= 0) // (struck again without a release)
-                    hexScratch.addEvent(juce::MidiMessage::noteOff((hexLinnHeld[cell] >> 7) + 1, hexLinnHeld[cell] & 127),
-                                        meta.samplePosition);
-                hexLinnHeld[cell] = to;
-            }
-            else
-                hexLinnHeld[cell] = -1;
-            if (to < 0)
-                continue;
-            if (m.isNoteOn())
-                hexScratch.addEvent(juce::MidiMessage::noteOn((to >> 7) + 1, to & 127, m.getVelocity()),
-                                    meta.samplePosition);
-            else
-                hexScratch.addEvent(juce::MidiMessage::noteOff((to >> 7) + 1, to & 127, m.getVelocity()),
-                                    meta.samplePosition);
+            hexScratch.addEvent(meta.data, meta.numBytes, meta.samplePosition);
             continue;
         }
+        const int row = ch - 1;
+        if (m.isController())
+        {
+            const int cc = m.getControllerNumber(), val = m.getControllerValue();
+            if (cc == 119)
+                hexSibling[(size_t)row] = (int8_t)val;
+            else if (cc < kHexLinnCols)
+                hexXMsb[(size_t)(row * kHexLinnCols + cc)] = (uint8_t)val;
+            else if (cc >= 32 && cc < 32 + kHexLinnCols)
+            {
+                // the X position of the touch in this cell
+                const int col = cc - 32;
+                const auto &t = hexTouch[(size_t)(row * kHexLinnCols + col)];
+                if (t.channel >= 2)
+                {
+                    const int x = (hexXMsb[(size_t)(row * kHexLinnCols + col)] << 7) | val;
+                    bendTo(t, centsAt(row, x / 170.625 + 0.5), meta.samplePosition);
+                }
+            }
+            // (Y data, CC 64..89, and the rest of the LinnStrument's own: not for the organ)
+            continue;
+        }
+        if (m.isNoteOnOrOff() && m.getNoteNumber() < kHexLinnCols)
+        {
+            const size_t cell = (size_t)(row * kHexLinnCols + m.getNoteNumber());
+            auto &t = hexTouch[cell];
+            if (m.isNoteOn())
+            {
+                const int from = hexSibling[(size_t)row];
+                hexSibling[(size_t)row] = -1;
+                if (from >= 0 && from < kHexLinnCols && hexTouch[(size_t)(row * kHexLinnCols + from)].channel >= 2)
+                {
+                    // the touch slid in from the cell beside: it keeps sounding, now bent to this cell
+                    auto &old = hexTouch[(size_t)(row * kHexLinnCols + from)];
+                    if (t.channel >= 2)
+                    {
+                        hexScratch.addEvent(juce::MidiMessage::noteOff(t.channel, t.note), meta.samplePosition);
+                        hexChanBusy[(size_t)t.channel] = false;
+                    }
+                    t = old;
+                    old = HexTouch{};
+                    bendTo(t, (double)hexLinnCents[cell].load(std::memory_order_relaxed), meta.samplePosition);
+                    continue;
+                }
+                if (t.channel >= 2) // (struck again without a release)
+                {
+                    hexScratch.addEvent(juce::MidiMessage::noteOff(t.channel, t.note), meta.samplePosition);
+                    hexChanBusy[(size_t)t.channel] = false;
+                    t = HexTouch{};
+                }
+                const int16_t to = hexLinnMap[cell].load(std::memory_order_relaxed);
+                if (to < 0)
+                    continue;
+                // a free channel for this touch (the oldest is taken over when all 15 are in use)
+                int chOut = -1;
+                for (int i = 0; i < 15 && chOut < 0; ++i)
+                {
+                    const int c = 2 + (hexNextChan + i) % 15;
+                    if (!hexChanBusy[(size_t)c])
+                        chOut = c;
+                }
+                if (chOut < 0)
+                    chOut = 2 + hexNextChan % 15;
+                hexNextChan = (chOut - 2 + 1) % 15;
+                hexChanBusy[(size_t)chOut] = true;
+                t.channel = (int8_t)chOut;
+                t.note = (int16_t)(to & 127);
+                t.startCents = hexLinnCents[cell].load(std::memory_order_relaxed);
+                hexScratch.addEvent(juce::MidiMessage::pitchWheel(chOut, 8192), meta.samplePosition);
+                hexScratch.addEvent(juce::MidiMessage::noteOn(chOut, t.note, m.getVelocity()), meta.samplePosition);
+            }
+            else if (t.channel >= 2)
+            {
+                hexScratch.addEvent(juce::MidiMessage::noteOff(t.channel, t.note, m.getVelocity()), meta.samplePosition);
+                hexChanBusy[(size_t)t.channel] = false;
+                t = HexTouch{};
+            }
+            continue;
+        }
+        if (m.isAftertouch() || m.isChannelPressure() || m.isPitchWheel())
+            continue; // (Z data of the cells: not used)
         hexScratch.addEvent(meta.data, meta.numBytes, meta.samplePosition);
     }
     midi.clear();

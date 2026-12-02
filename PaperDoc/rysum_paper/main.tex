@@ -1082,7 +1082,22 @@ $s$: 31-EDO (\SI{38.7}{ct}), 19-EDO (\SI{63.2}{ct}), quarter tones (\SI{50}{ct})
 $(n_k-69)\,s$ cents from $a'$. Instead of shifting the pipe of key $k$ by possibly many semitones, the
 engine plays the \emph{recorded pipe whose pitch is closest to the target} and shifts it by the
 remainder. Each pipe therefore keeps its timbre and its place in space, and no pipe is shifted by more
-than about half a recorded step (31-EDO: at most \SI{40}{ct}).
+than about half a recorded step (31-EDO: at most \SI{40}{ct}). They use all 128 MIDI notes: beyond the compass the
+outermost pipes play, up to two octaves away as in free tuning, so 31-EDO spans about A1 to f$^{\prime\prime\prime}$ (4.1 octaves).
+
+\paragraph{Gliding over the pipes.} With per-note bends (MPE) a bent pipe is normally only resampled. With \ui{Gleiten über
+Pfeifen} a bent note is spread over the pipes instead. Let $\pi(f)$ be the fractional place of frequency $f$ in the pipes
+ordered by pitch (linear in $\log f$ between neighbours), $f_n$ the note's frequency, $b$ its bend in cents and $k_0$ the rank of
+its own pipe. The note sits at
+\begin{equation}
+  u = \pi\bigl(f_n 2^{b/1200}\bigr) + a\,\bigl(k_0 - \pi(f_n)\bigr), \qquad a = \max\bigl(0,\, 1 - |b|/100\bigr),
+\end{equation}
+so it starts on its own pipe and, bent further than a semitone, lies among the pipes around its pitch. It sounds on the pipes
+$\lfloor u\rfloor$ and $\lfloor u\rfloor+1$ with gains $\cos\frac{\pi}{2}\varphi$ and $\sin\frac{\pi}{2}\varphi$,
+$\varphi = u - \lfloor u\rfloor$ (equal power; ramped over about \SI{15}{ms}), each pipe resampled to the same pitch and placed where
+it stands, so the sound travels with the pitch. A pipe that joins starts inside its loop, at the phase that best matches the pipe
+sounding now (normalised correlation over two periods, 48 trial starts in one period), so there is no new attack and no
+cancellation between the two copies of the same pitch.
 
 \paragraph{Free tuning: Scala and MTS-ESP.} The last two entries of the tuning list give every MIDI note
 $0\dots127$ on every channel its own frequency, held in a $16\times128$ table:
@@ -1187,7 +1202,9 @@ The LinnStrument is put into User Firmware Mode (NRPN 245) and every cell is col
 step up-right. In that mode a cell sends note $=c$ on channel $w+1$; while a LinnStrument is set up the processor replaces these by
 the notes of their hexagons before anything else reads the MIDI (a note-off uses what its note-on played, so a layout change
 cannot leave a note hanging). The host merges all MIDI inputs, so during that time notes 0--31 on channels 1--8 from any other
-keyboard are taken as cells too. Its LEDs have eleven colours: each degree's colour is first turned into an LED colour (more saturated,
+keyboard are taken as cells too. Slide mode and the finger's X position (14-bit, 170.625 units per cell) are switched on as well;
+each touch becomes an MPE note on its own channel, bent to the pitch interpolated between the hexagons under the finger, and a
+slide into the next cell carries the note on instead of striking a new one. Its LEDs have eleven colours: each degree's colour is first turned into an LED colour (more saturated,
 darker for dark keys), then dark ones stay unlit, pale ones become white and the rest the nearest of the nine hues. After the first
 transfer only keys whose note or colour changed are sent again. A plug-in has no MIDI output to the host here, so the page opens
 the controller's port itself; this works in the standalone application and fails when a host already holds the port (common on

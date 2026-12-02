@@ -424,6 +424,19 @@ inline std::vector<Msg3> linnUserFirmware(bool on)
 {
     return linnNrpn(245, on ? 1 : 0);
 }
+/** in User Firmware Mode, per row (channel = row + 1): CC 9 = 1 slide mode (a touch moving into the next
+    cell is carried over: CC 119, the new note-on, the old note-off), CC 10 = 1 the finger's X position
+    (ls_midi.ino) - what the Hex-Tastatur glides with */
+inline std::vector<Msg3> linnSlideAndX()
+{
+    std::vector<Msg3> m;
+    for (int row = 0; row < kLinnRows; ++row)
+    {
+        m.push_back({(uint8_t)(0xB0 | row), 9, 1});
+        m.push_back({(uint8_t)(0xB0 | row), 10, 1});
+    }
+    return m;
+}
 /** a cell's LED: CC 20 = column (1..25; 0 is the switch column), CC 21 = row (0 = bottom), CC 22 = colour */
 inline std::vector<Msg3> linnCellColour(int col, int row, int colour)
 {

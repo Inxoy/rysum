@@ -50,6 +50,7 @@ private:
     juce::TextButton *tremOn = nullptr, *freezeOn = nullptr, *midiOn = nullptr, *syncOn = nullptr,
                      *mpeOn = nullptr;
     ParamRow *mpeBend = nullptr;
+    juce::TextButton *mpeGlide = nullptr;
     ParamRow *dsfFrequency = nullptr, *dsfSpectrum = nullptr, *dsfLevel = nullptr,
              *dsfOffset = nullptr, *dsfPartials = nullptr, *dsfFootage = nullptr,
              *dsfMixtur = nullptr;

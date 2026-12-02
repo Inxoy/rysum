@@ -19,6 +19,7 @@
 #include "Speakers.h"
 #include "Transaural.h"
 #include <chrono>
+#include <functional>
 #include <complex>
 #include <set>
 #include <iostream>
@@ -2940,6 +2941,177 @@ static void testHeldPipeTuning()
     }
 }
 
+/** The step tunings over all 128 MIDI notes, and "Gleiten ueber Pfeifen": a bent MPE note blends from pipe to
+    pipe (two at a time, faded by its place between them), without a gap and ending on the pipe of its pitch */
+static void testGlideAndRange()
+{
+    std::cout << "glide over the pipes, step tunings over all notes" << std::endl;
+    constexpr double sampleRate = 48000.0;
+    constexpr double measuredHz = 240.0;
+    auto library = std::make_shared<SampleLibrary>();
+    auto sample = std::make_shared<Sample>();
+    sample->sampleRate = sampleRate;
+    sample->data.resize(96000);
+    for (std::size_t i = 0; i < sample->data.size(); ++i)
+        sample->data[i] = static_cast<float>(0.5 * std::sin(2.0 * std::acos(-1.0) * measuredHz *
+                                                            static_cast<double>(i) / sampleRate));
+    for (int k = 0; k < kNumKeys; ++k)
+    {
+        auto &pipe = library->pipes[0][static_cast<std::size_t>(k)];
+        pipe.valid = true;
+        pipe.sample = sample;
+        pipe.midi = kPhysKeys[static_cast<std::size_t>(k)];
+        pipe.nominalHz = meantoneHz(pipe.midi);
+        pipe.calibrationRatio = pipe.nominalHz / measuredHz;
+        pipe.release = 72000;
+        pipe.loopStart = 4800;
+        pipe.loopEnd = 48000;
+    }
+    OrganEngine engine;
+    engine.prepare(sampleRate, 512);
+    engine.setLibrary(library);
+    EngineParams params;
+    params.stopOn[0] = true;
+    params.correctSamplePitch = true;
+    params.doppler = 0.0f;
+    params.pitchCents = effectiveStimmtonCents(kStimmton440Detent);
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midiEvents;
+    auto pitchOf = [&](int blocks, double *rmsMin = nullptr, std::function<void(int)> each = nullptr)
+    {
+        double first = 0.0, last = 0.0, lowest = 1e9;
+        int crossings = 0;
+        float previous = 0.0f;
+        for (int block = 0; block < blocks; ++block)
+        {
+            if (each)
+                each(block);
+            engine.process(audio, midiEvents, params);
+            midiEvents.clear();
+            double e = 0.0;
+            for (int i = 0; i < audio.getNumSamples(); ++i)
+            {
+                const float current = audio.getSample(0, i);
+                // (the level of both channels: the pipes stand alternately left and right, so a glide
+                // travels from side to side)
+                e += (double)current * current + (double)audio.getSample(1, i) * audio.getSample(1, i);
+                if (block >= blocks - 30 && previous < 0.0f && current >= 0.0f)
+                {
+                    last = static_cast<double>(block * 512 + i - 1) - previous / static_cast<double>(current - previous);
+                    if (crossings++ == 0)
+                        first = last;
+                }
+                previous = current;
+            }
+            if (block >= 8)
+                lowest = juce::jmin(lowest, std::sqrt(e / audio.getNumSamples()));
+        }
+        if (rmsMin != nullptr)
+            *rmsMin = lowest;
+        return crossings > 1 ? sampleRate * (crossings - 1) / (last - first) : 0.0;
+    };
+    auto silence = [&]
+    {
+        midiEvents.addEvent(juce::MidiMessage::allSoundOff(1), 0);
+        midiEvents.addEvent(juce::MidiMessage::allSoundOff(2), 0);
+        for (int i = 0; i < 40; ++i)
+        {
+            engine.process(audio, midiEvents, params);
+            midiEvents.clear();
+        }
+    };
+
+    // ---- 31-EDO (every key a step): the whole MIDI range sounds, beyond the compass from the outermost pipes
+    params.tuning = makeKeyTuning(14);
+    bool all = true;
+    juce::String got;
+    for (const int note : {0, 10, 24, 108, 120, 127})
+    {
+        midiEvents.addEvent(juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)), 0);
+        const double target = keyboardTuningHz(params.tuning, note) * std::exp2(params.pitchCents / 1200.0);
+        const double hz = pitchOf(80);
+        got << note << ": " << juce::String(hz, 2) << " / " << juce::String(target, 2) << "  ";
+        all = all && std::abs(hz - target) < 0.05 * target / 100.0 + 0.05;
+        silence();
+    }
+    std::cout << "  31-EDO " << got << std::endl;
+    check(all, "31-EDO: MIDI 0, 10, 24, 108, 120 and 127 sound at their step pitches (A1 .. f''')");
+    params.tuning = makeKeyTuning(6);
+    midiEvents.addEvent(juce::MidiMessage::noteOn(1, 24, static_cast<juce::uint8>(100)), 0);
+    check(pitchOf(60) <= 0.0, "12-EDO (a twelve-note tuning) keeps its compass: MIDI 24 silent");
+    silence();
+
+    // ---- a note bent by MPE from c' up a fifth (to g'), slowly
+    params.mpe = true;
+    params.mpeBendRange = 48.0f;
+    const int id = 1 * 128 + 60; // channel 2, note 60
+    const int keyC = keyIndexForMidi(60), keyG = keyIndexForMidi(67);
+    for (const bool glide : {true, false})
+    {
+        params.mpeGlide = glide;
+        midiEvents.addEvent(juce::MidiMessage::pitchWheel(2, 8192), 0);
+        midiEvents.addEvent(juce::MidiMessage::noteOn(2, 60, static_cast<juce::uint8>(100)), 0);
+        double steadyRms = 0.0;
+        pitchOf(30, &steadyRms);
+        int most = 0, keysSeen = 0;
+        bool twoMidway = false;
+        std::array<bool, kNumKeys> seen{};
+        double glideRms = 0.0;
+        pitchOf(
+            70, &glideRms,
+            [&](int block)
+            {
+                const int steps = juce::jmin(60, block);
+                const int v = 8192 + juce::roundToInt(8191.0 * 7.0 / 48.0 * steps / 60.0);
+                midiEvents.addEvent(juce::MidiMessage::pitchWheel(2, v), 0);
+                int keys[8]{};
+                const int n = engine.heldVoicesOfNote(id, keys, 8);
+                most = juce::jmax(most, n);
+                twoMidway = twoMidway || n == 2;
+                for (int i = 0; i < juce::jmin(n, 8); ++i)
+                    seen[(size_t)keys[i]] = true;
+            });
+        for (auto b : seen)
+            keysSeen += b ? 1 : 0;
+        const double hz = pitchOf(60);
+        int keys[8]{};
+        const int n = engine.heldVoicesOfNote(id, keys, 8);
+        // (the 14-bit wheel lands a little above the fifth: 1195 / 8191 of 48 semitones)
+        const double target = 440.0 * std::exp2((-9.0 + 48.0 * juce::roundToInt(8191.0 * 7.0 / 48.0) / 8191.0) / 12.0);
+        // the two pipes around that pitch (the organ's pipes are in meantone at a' = 444.5 Hz)
+        int below = -1, above = -1;
+        for (int k = 0; k < kNumKeys; ++k)
+        {
+            const double h = meantoneHz(kPhysKeys[(size_t)k]);
+            if (h <= target && (below < 0 || h > meantoneHz(kPhysKeys[(size_t)below])))
+                below = k;
+            if (h > target && (above < 0 || h < meantoneHz(kPhysKeys[(size_t)above])))
+                above = k;
+        }
+        const bool endsAround = n >= 1 && n <= 2 && (keys[0] == below || keys[0] == above) &&
+                                (n < 2 || keys[1] == below || keys[1] == above);
+        std::cout << "  glide " << (glide ? "on" : "off") << ": " << juce::String(hz, 2) << " Hz (" << target
+                  << "), pipes passed " << keysSeen << ", at most " << most << " at once, at the end " << n
+                  << " on key " << keys[0] << " (g' = " << keyG << "), quietest block " << glideRms << " of "
+                  << steadyRms << std::endl;
+        if (glide)
+        {
+            check(std::abs(hz - target) < 0.05 && endsAround && most <= 2 && twoMidway && keysSeen >= 5,
+                  "glide over the pipes: c' bent a fifth up passes the pipes in between two at a time and ends on "
+                  "the pipes around g' (" + juce::String(below) + ", " + juce::String(above) + "), at g'");
+            check(glideRms > 0.6 * steadyRms, "glide over the pipes: no gap while the pipes take over");
+        }
+        else
+            check(std::abs(hz - target) < 0.05 && n == 1 && keys[0] == keyC && keysSeen == 1,
+                  "glide off: the c' pipe is bent to g' and stays the only one (as before)");
+        midiEvents.addEvent(juce::MidiMessage::noteOff(2, 60), 0);
+        pitchOf(20);
+        check(engine.heldVoicesOfNote(id) == 0, juce::String("the note lets go of all its pipes (glide ") +
+                                                    (glide ? "on)" : "off)"));
+        silence();
+    }
+}
+
 /** "Tiefe": the distance cues made stronger (Tiefe betonen, Nahbass, Nah trocken) */
 static void testDepth(std::shared_ptr<const SampleLibrary> lib)
 {
@@ -3396,6 +3568,12 @@ static void testHexboard()
 
 int main(int argc, char **argv)
 {
+    if (std::getenv("RYSUM_ONLY_GLIDE") != nullptr)
+    {
+        testGlideAndRange();
+        std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures)) << std::endl;
+        return failures;
+    }
     if (std::getenv("RYSUM_ONLY_HEX") != nullptr)
     {
         testHexboard();
@@ -3408,6 +3586,7 @@ int main(int argc, char **argv)
         return failures;
     }
     testHeldPipeTuning();
+    testGlideAndRange();
     testHexboard();
     const bool onlyRoom =
         std::getenv("RYSUM_ONLY_ROOM") != nullptr; // quick run: just the room tests

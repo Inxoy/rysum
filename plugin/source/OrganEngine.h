@@ -314,6 +314,10 @@ struct EngineParams
     // pressed and slid on its own
     bool mpe = false;
     float mpeBendRange = 48.0f; // semitones for a full bend on a note channel
+    // "Gleiten ueber Pfeifen": a bent note (MPE) blends from pipe to pipe as its pitch moves - it sounds
+    // on the two pipes around its pitch, faded by where it lies between them, so it travels between their
+    // places; a pipe joining in starts inside its loop (no new attack)
+    bool mpeGlide = false;
     double pitchCents = 0.0;    // whole organ
     float detune = 0.0f;        // max random detune per pipe (cents)
 
@@ -909,6 +913,9 @@ private:
         float keyPos = 0.0f, randMod = 0.0f, velMod = 0.0f;
         int noteId = -1;     // free tuning: channel * 128 + MIDI note (-1 = key mode)
         float bendSm = 0.0f; // MPE: this note's own pitch bend in cents (smoothed)
+        // Gleiten ueber Pfeifen: this voice is one of the pipes a bent note blends over (gain now, target)
+        bool glideOn = false;
+        float glideGain = 1.0f, glideTarget = 1.0f;
         // hard jumps: gains switched sample-accurately at every jump (no ramp)
         bool hard = false;
         float pmAz = 0.0f, pmEl = 0.0f, pmDist = 1.0f, gainLin = 1.0f;
@@ -1138,6 +1145,36 @@ private:
     } // MPE: one tuning for all channels
     float voicePressure(const Voice &v) const noexcept;
     float voiceSlide(const Voice &v) const noexcept;
+    /** Gleiten ueber Pfeifen: the pipes a bent note sounds on, and their weights (per block) */
+    void updateGlides(const EngineParams &p);
+    /** where a pipe joining a glide starts reading: in phase with the pipe sounding now */
+    double alignedStart(const Voice &ref, const Voice &v, double from) const noexcept;
+    std::array<int, kNumKeys> pitchOrder{}; // the pipe slots from low to high
+    std::array<int, kNumKeys> pitchRank{};  // ... and each slot's place in that order
+
+public:
+    /** (tests) the held voices of a free note: how many, on which pipes */
+    double posOfVoiceForTest(int noteId, int key) const noexcept
+    {
+        for (const auto &v : voices)
+            if (v.active && v.held && v.noteId == noteId && v.key == key)
+                return v.pos;
+        return -1.0;
+    }
+    int heldVoicesOfNote(int noteId, int *keys = nullptr, int maxKeys = 0) const noexcept
+    {
+        int n = 0;
+        for (const auto &v : voices)
+            if (v.active && v.held && !v.killing && v.noteId == noteId && (!v.glideOn || v.glideTarget > 0.0f))
+            {
+                if (keys != nullptr && n < maxKeys)
+                    keys[n] = v.key;
+                ++n;
+            }
+        return n;
+    }
+
+private:
     float voiceBendTarget(const Voice &v) const noexcept
     {
         return mpeNow && v.noteId >= 128 ? chBend[(size_t)(v.noteId >> 7)] * mpeBendCents

@@ -421,6 +421,12 @@ KlangView::KlangView(RysumProcessor &p) : proc(p)
                          "Kanal 1 gilt f\xc3\xbcr alle (Tonh\xc3\xb6henrad als Modulationsquelle). "
                          "Bleibt beim Patch-Wechsel erhalten."));
     mpeBend = &row("mpeBend", rysum::tr("MPE-Beugung (ganzer Ausschlag)"));
+    mpeGlide = &toggle("mpeGlide", juce::String::fromUTF8("Gleiten \xc3\xbc" "ber Pfeifen"));
+    mpeGlide->setTooltip(rysum::tr("Ein gebeugter Ton (MPE, LinnStrument auf der Hex-Tastatur) gleitet von Pfeife zu "
+                                   "Pfeife: er klingt auf den beiden Pfeifen um seine Tonh\xc3\xb6he, nach seiner Lage "
+                                   "zwischen ihnen \xc3\xbc" "berblendet, und wandert so zu ihren Pl\xc3\xa4tzen; eine "
+                                   "Pfeife, die dazukommt, setzt ohne neuen Anschlag ein. Aus: die Pfeife wird nur "
+                                   "umgestimmt."));
     syncOn = &toggle("motionSync", rysum::tr("Bewegung im Tempo"));
     syncOn->setTooltip(rysum::tr("Geschwindigkeiten gelten bei 120 BPM, laufen mit dem Projekttempo und "
                           "rasten auf die Taktposition ein."));
@@ -594,6 +600,8 @@ void KlangView::resized()
         auto b = body(midiBox);
         auto t = b.removeFromTop(28);
         midiOn->setBounds(t.removeFromLeft(130));
+        t.removeFromLeft(8);
+        mpeGlide->setBounds(t);
         b.removeFromTop(6);
         syncOn->setBounds(b.removeFromTop(26));
         b.removeFromTop(8);

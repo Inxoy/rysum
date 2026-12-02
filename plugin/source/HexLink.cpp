@@ -225,8 +225,12 @@ std::vector<juce::MidiMessage> HexLink::messagesFor(hex::Device d, const std::ve
     else if (d == hex::Device::linn128 || d == hex::Device::linn200)
     {
         if (all)
+        {
             for (const auto &x : hex::linnUserFirmware(true))
                 m.push_back(toMidi(x));
+            for (const auto &x : hex::linnSlideAndX())
+                m.push_back(toMidi(x));
+        }
         for (size_t i = 0; i < now.size(); ++i)
         {
             const auto &k = now[i];
@@ -273,10 +277,18 @@ void HexLink::plan(bool everything)
         // the LinnStrument's cells -> the notes of their hexes (from now on: User Firmware Mode)
         for (auto &m : proc.hexLinnMap)
             m.store(-1);
+        for (auto &c : proc.hexLinnCents)
+            c.store(std::numeric_limits<float>::quiet_NaN());
+        const auto notes = proc.hexNotes();
         for (const auto &k : keys)
             if (k.note >= 0 && k.a < RysumProcessor::kHexLinnCols)
-                proc.hexLinnMap[(size_t)(k.b * RysumProcessor::kHexLinnCols + k.a)].store(
-                    (int16_t)(((k.channel - 1) << 7) | k.note));
+            {
+                const size_t cell = (size_t)(k.b * RysumProcessor::kHexLinnCols + k.a);
+                proc.hexLinnMap[cell].store((int16_t)(((k.channel - 1) << 7) | k.note));
+                const double hz = notes[(size_t)k.note].hz;
+                proc.hexLinnCents[cell].store(hz > 0.0 ? (float)(1200.0 * std::log2(hz / 440.0))
+                                                       : std::numeric_limits<float>::quiet_NaN());
+            }
         linnUf = true;
         proc.hexLinnUf.store(true);
     }

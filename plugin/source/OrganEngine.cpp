@@ -115,6 +115,9 @@ OrganEngine::OrganEngine()
         keySource[(size_t)k] = k;
         slotHz[(size_t)k] = (float)meantoneHz(kPhysKeys[(size_t)k]);
     }
+    pitchOrder = keysByPitch();
+    for (int i = 0; i < kNumKeys; ++i)
+        pitchRank[(size_t)pitchOrder[(size_t)i]] = i;
     for (int s = 0; s < kNumStops; ++s)
     {
         std::array<Pos, kNumKeys> pos{};
@@ -1560,6 +1563,8 @@ void OrganEngine::startVoice(int stop, int key, int previewSamples, int noteId)
     v->killing = false;
     v->killGain = 1.0f;
     v->killStep = (float)(1.0 / (0.005 * sr));
+    v->glideOn = false;
+    v->glideGain = v->glideTarget = 1.0f;
     v->previewRemain = previewSamples;
     v->near = {};
     v->lenCents = -1200.0f * std::log2(juce::jlimit(0.2f, 4.0f, pipeLen[(size_t)stop][(size_t)key].load()));
@@ -1721,6 +1726,164 @@ float OrganEngine::centsFor(int noteId, int key) const noexcept
     if (!(hz > 1.0f))
         return 0.0f;
     return 1200.0f * std::log2(hz / slotHz[(size_t)key]);
+}
+
+double OrganEngine::alignedStart(const Voice &ref, const Voice &v, double from) const noexcept
+{
+    // one period of each recording (in its own samples), from the frequency it was recorded at
+    auto period = [](const Pipe &pp)
+    {
+        const double rec = pp.calibrationRatio > 0.0 && pp.nominalHz > 0.0 ? pp.nominalHz / pp.calibrationRatio
+                           : pp.measuredHz > 0.0                          ? pp.measuredHz
+                                                                          : pp.nominalHz;
+        return rec > 1.0 && pp.sample != nullptr ? pp.sample->sampleRate / rec : 0.0;
+    };
+    const double pa = period(*ref.pipe), pb = period(*v.pipe);
+    if (!(pa > 2.0) || !(pb > 2.0) || ref.data == nullptr || v.data == nullptr)
+        return from;
+    auto at = [](const float *d, int len, double x)
+    {
+        const int i = juce::jlimit(0, len - 2, (int)x);
+        const float t = (float)juce::jlimit(0.0, 1.0, x - i);
+        return d[i] + t * (d[i + 1] - d[i]);
+    };
+    // the two waves compared over two periods, 32 points each; the newcomer's start tried at 48 places
+    // within one of its periods
+    constexpr int n = 64, tries = 48;
+    std::array<float, n> a{};
+    double ea = 0.0;
+    for (int k = 0; k < n; ++k)
+    {
+        a[(size_t)k] = at(ref.data, ref.length, ref.pos + pa * k / 32.0);
+        ea += (double)a[(size_t)k] * a[(size_t)k];
+    }
+    double best = from, bestScore = -2.0;
+    for (int t = 0; t < tries; ++t)
+    {
+        const double c = from + pb * t / tries;
+        double ab = 0.0, eb = 0.0;
+        for (int k = 0; k < n; ++k)
+        {
+            const float b = at(v.data, v.length, c + pb * k / 32.0);
+            ab += (double)a[(size_t)k] * b;
+            eb += (double)b * b;
+        }
+        const double score = ab / std::sqrt(juce::jmax(1.0e-12, ea * eb));
+        if (score > bestScore)
+        {
+            bestScore = score;
+            best = c;
+        }
+    }
+    return best;
+}
+
+void OrganEngine::updateGlides(const EngineParams &p)
+{
+    // where a pitch lies among the pipes, as a fractional place in their order from low to high
+    auto place = [this](double hz)
+    {
+        const auto at = [this](int i) { return (double)slotHz[(size_t)pitchOrder[(size_t)i]]; };
+        if (hz <= at(0))
+            return 0.0;
+        if (hz >= at(kNumKeys - 1))
+            return (double)(kNumKeys - 1);
+        int i = 0;
+        while (i < kNumKeys - 2 && hz > at(i + 1))
+            ++i;
+        return i + std::log(hz / at(i)) / std::log(at(i + 1) / at(i));
+    };
+    for (int id = 128; id < NoteTable::kSize; ++id) // (MPE: the note channels 2..16 bend)
+    {
+        const auto &fn = freeNotes[(size_t)id];
+        if (!fn.held)
+            continue;
+        const float hzNote = notesNow->hz[(size_t)tableIndex(id)];
+        if (!(hzNote > 1.0f))
+            continue;
+        const double bend = (double)chBend[(size_t)(id >> 7)] * mpeBendCents;
+        bool any = false, gliding = false;
+        std::array<bool, kNumStops> stops{};
+        for (const auto &v : voices)
+            if (v.active && v.held && !v.killing && v.noteId == id && !v.frozen)
+            {
+                stops[(size_t)v.stop] = true;
+                any = true;
+                gliding = gliding || v.glideOn;
+            }
+        if (!any || (!gliding && std::abs(bend) < 1.0))
+            continue; // (not bent: the note keeps its own pipe)
+        // the note starts on its own pipe; bent further than a semitone it is among the pipes around its
+        // pitch (in between: the anchor on its own pipe fades)
+        const double anchor = juce::jlimit(0.0, 1.0, 1.0 - std::abs(bend) / 100.0);
+        const double u = juce::jlimit(0.0, (double)(kNumKeys - 1),
+                                      place(hzNote * std::exp2(bend / 1200.0)) +
+                                          anchor * ((double)pitchRank[(size_t)fn.key] - place(hzNote)));
+        int lo = juce::jlimit(0, kNumKeys - 1, (int)std::floor(u));
+        double f = u - lo;
+        if (f > 0.99) // (at a pipe's pitch: that pipe alone)
+        {
+            lo = juce::jmin(kNumKeys - 1, lo + 1);
+            f = 0.0;
+        }
+        else if (f < 0.01)
+            f = 0.0;
+        const int hi = juce::jmin(kNumKeys - 1, lo + 1);
+        const int keyLo = pitchOrder[(size_t)lo], keyHi = pitchOrder[(size_t)hi];
+        const float wLo = (float)std::cos(f * juce::MathConstants<double>::halfPi);
+        const float wHi = hi == lo ? 0.0f : (float)std::sin(f * juce::MathConstants<double>::halfPi);
+        for (int s = 0; s < kNumStops; ++s)
+        {
+            if (!stops[(size_t)s])
+                continue;
+            bool haveLo = false, haveHi = false;
+            for (auto &v : voices)
+                if (v.active && v.held && !v.killing && v.noteId == id && v.stop == s)
+                {
+                    if (!v.glideOn)
+                    {
+                        v.glideOn = true;
+                        v.glideGain = 1.0f;
+                    }
+                    v.glideTarget = v.key == keyLo ? wLo : v.key == keyHi ? wHi : 0.0f;
+                    haveLo = haveLo || v.key == keyLo;
+                    haveHi = haveHi || v.key == keyHi;
+                    if (v.glideTarget <= 0.0f && v.glideGain < 0.002f)
+                    {
+                        v.killing = true; // (faded out: gone)
+                        v.killStep = 1.0f;
+                    }
+                }
+            // a pipe joins in: inside its sound already (past the attack), faded in from silence
+            for (const auto &[key, w, have] : {std::tuple<int, float, bool>{keyLo, wLo, haveLo},
+                                               std::tuple<int, float, bool>{keyHi, wHi, haveHi}})
+            {
+                if (have || w < 0.01f)
+                    continue;
+                // the pipe that sounds loudest now: the newcomer starts in phase with it (two pipes at the same
+                // pitch would otherwise cancel each other where their waves are opposite)
+                const Voice *ref = nullptr;
+                for (const auto &v : voices)
+                    if (v.active && v.held && !v.killing && v.noteId == id && v.stop == s &&
+                        (ref == nullptr || v.glideGain > ref->glideGain))
+                        ref = &v;
+                const int refIndex = ref != nullptr ? (int)(ref - voices.data()) : -1;
+                startVoice(s, key, -1, id);
+                for (auto &v : voices)
+                    if (v.active && v.held && v.noteId == id && v.stop == s && v.key == key && !v.glideOn)
+                    {
+                        const Pipe &pipe = *v.pipe;
+                        const double from = v.looping ? (double)pipe.loopStart : (double)juce::jmin(v.length - 1, pipe.attackEnd);
+                        v.pos = refIndex >= 0 && &voices[(size_t)refIndex] != &v ? alignedStart(voices[(size_t)refIndex], v, from) : from;
+                        v.chLeft = 0;
+                        v.glideOn = true;
+                        v.glideGain = 0.0f;
+                        v.glideTarget = w;
+                    }
+            }
+        }
+    }
+    juce::ignoreUnused(p);
 }
 
 int OrganEngine::pipeForFreeNote(int id, const EngineParams &p) const noexcept
@@ -2160,7 +2323,7 @@ void OrganEngine::keyUp(int key, const EngineParams &p, int noteId)
     if (p.fx.custLevel > 0.0001f && rng.uni() < p.fx.custUp)
         customSounds(key, 0.8f * keyVelocity[(size_t)key], p);
     for (auto &v : voices)
-        if (v.active && v.held && v.key == key && v.previewRemain < 0 &&
+        if (v.active && v.held && (v.key == key || (v.glideOn && noteId >= 0)) && v.previewRemain < 0 &&
             (noteId < 0 || v.noteId == noteId))
         {
             if (p.freeze)
@@ -2277,6 +2440,7 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
     const double dt = 1.0 / sr;
     const float twoPiOverSr = (float)(juce::MathConstants<double>::twoPi / sr);
     const float freezeStep = (float)(1.0 / (0.15 * sr));
+    const float glideCoef = (float)(1.0 - std::exp(-1.0 / (0.015 * sr)));
     // (the tremulant: the global one, plus each stop's own amount on top - "Pfeife" tab)
     const float tremGlobal = p.tremOn ? p.tremDepth : 0.0f;
     bool anyStopTrem = false;
@@ -2653,6 +2817,12 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
                     x = 0.0f;
                 }
                 x *= juce::jmax(0.0f, v.killGain);
+            }
+            if (v.glideOn)
+            {
+                // Gleiten ueber Pfeifen: fade towards this pipe's share (about 15 ms)
+                v.glideGain += glideCoef * (v.glideTarget - v.glideGain);
+                x *= v.glideGain;
             }
 
             v.lp += v.lpA * (x - v.lp);
@@ -6403,9 +6573,13 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
         if (table == nullptr && (mpeNow || fillChromaticGaps))
         {
             const bool extended = fillChromaticGaps && p.extendedRange;
-            const int first = extended ? kExtendedLowestMidiNote : kPhysKeys.front();
-            const int last = extended ? kExtendedHighestMidiNote : kPhysKeys.back();
-            for (int n = kExtendedLowestMidiNote; n <= kExtendedHighestMidiNote; ++n)
+            // the step tunings (every MIDI note one step: 31-EDO, quarter tones, Bohlen-Pierce ...) use
+            // all 128 notes, so a scale of many steps gets its whole range; beyond the compass the
+            // outermost pipes play, up to two octaves away (pipeForFreeNote), as in free tuning
+            const bool allNotes = fillChromaticGaps && steppedTuningCents(p.tuning.temperament, 69).has_value();
+            const int first = allNotes ? 0 : extended ? kExtendedLowestMidiNote : kPhysKeys.front();
+            const int last = allNotes ? 127 : extended ? kExtendedHighestMidiNote : kPhysKeys.back();
+            for (int n = allNotes ? 0 : kExtendedLowestMidiNote; n <= (allNotes ? 127 : kExtendedHighestMidiNote); ++n)
             {
                 const auto index = static_cast<std::size_t>(n);
                 const bool mapped =
@@ -6636,6 +6810,8 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
     }
     updateLive(p, blockSeconds);
     stepWalker(p, numSamples);
+    if (p.mpeGlide && mpeNow && notesNow != nullptr)
+        updateGlides(p);
     // ---- spatial data for this block (end-of-block targets, ramped from the previous ones)
     const double profSpatial = profOn ? juce::Time::getMillisecondCounterHiRes() : 0.0;
     for (auto &v : voices)
