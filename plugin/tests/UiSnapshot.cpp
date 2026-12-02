@@ -6498,6 +6498,13 @@ public:
                             std::cout << "hex: vicentino row " << row << ":" << line << std::endl;
                         }
                         hexOk(redOnlyC, "LinnStrument LEDs for Vicentino's 31: red exactly on the cells that play degree 0 (C)");
+                        // the page with a LinnStrument chosen: drawn in its eleven colours
+                        const int devBefore = proc->hexSettings.device;
+                        proc->hexSettings.device = 3;
+                        c->hexKeyboard().refreshForTest();
+                        shoot(11, "ui_hex_linnstrument.png");
+                        proc->hexSettings.device = devBefore;
+                        c->hexKeyboard().refreshForTest();
                     }
                 shoot(11, "ui_hex_hexatone_partch43.png");
             }

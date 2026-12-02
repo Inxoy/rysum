@@ -3469,10 +3469,20 @@ static void testHexboard()
         const auto c0 = linnCoords(9, 3, 16), c1 = linnCoords(10, 3, 16), c2 = linnCoords(9, 4, 16);
         check(c0[0] == 0 && c0[1] == 0 && c1[0] == 1 && c1[1] == 0 && c2[0] == 1 && c2[1] == -1,
               "LinnStrument: column 9 row 3 is the centre, a column right / a row up = the hex right / up-right");
-        check(linnPalette(Rgb::fromHex(kWhiteKey)) == linnWhite && linnPalette(Rgb{0, 0, 0}) == linnOff &&
-                  linnPalette(Rgb::fromHex(kBlackKey)) == linnBlue && linnPalette(Rgb{255, 0, 0}) == linnPink &&
-                  linnPalette(Rgb::fromHex(0xffcfcf)) != linnRed,
-              "LinnStrument palette: white key white, black key blue, black off, red kept for the tonic (red -> pink)");
+        {
+            // Hexatone's table (white keys white, black keys unlit, Vicentino's cream flats lime, its "diesis down"
+            // orange), the nearest entry otherwise, dark unlit, and red for nothing but the tonic
+            bool neverRed = true;
+            for (int r = 0; r < 256; r += 17)
+                for (int g = 0; g < 256; g += 17)
+                    for (int b = 0; b < 256; b += 17)
+                        neverRed = neverRed && linnPalette(Rgb{(uint8_t)r, (uint8_t)g, (uint8_t)b}) != linnRed;
+            check(linnPalette(Rgb::fromHex(kWhiteKey)) == linnWhite && linnPalette(Rgb{0, 0, 0}) == linnOff &&
+                      linnPalette(Rgb::fromHex(kBlackKey)) == linnOff && linnPalette(Rgb::fromHex(0xe2dfcf)) == linnLime &&
+                      linnPalette(Rgb::fromHex(0xdddae2)) == linnOrange && linnPalette(Rgb::fromHex(0xffe0dc)) == linnPink &&
+                      neverRed,
+                  "LinnStrument palette: Hexatone's table, the nearest entry otherwise, dark unlit, red kept for the tonic");
+        }
     }
     // ---- layout
     {

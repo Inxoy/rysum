@@ -1208,8 +1208,9 @@ slide into the next cell carries the note on instead of striking a new one (swit
 is struck as a note of its own). With \ui{Stufen} the bend rests on the note of the tuning nearest the interpolated pitch and
 moves to the next only when the finger is nearer to it by a fifth of the step (hysteresis), so a slide is a glissando through the
 tuning's exact steps, still one note. The LEDs are sent at four cells per \SI{10}{ms}, every colour twice (the device confirms nothing, and one lost column or
-row message would light the neighbouring cell), and red is reserved for the tonic. Its LEDs have eleven colours: each degree's colour is first turned into an LED colour (more saturated,
-darker for dark keys), then dark ones stay unlit, pale ones become white and the rest the nearest of the nine hues. After the first
+row message would light the neighbouring cell), and red is reserved for the tonic. Its LEDs have eleven colours: the tonic is red, every other degree's colour takes the LED colour of Hexatone's hand-made
+table of its screen colours (or of the nearest entry in okLab), dark ones stay unlit; with a LinnStrument as the controller the page
+draws the hexagons in these colours, so screen and device agree. After the first
 transfer only keys whose note or colour changed are sent again. A plug-in has no MIDI output to the host here, so the page opens
 the controller's port itself; this works in the standalone application and fails when a host already holds the port (common on
 Windows). The message bytes are checked against the vendors' sources in the tests, and the sending queue (answers, busy, timeouts) is

@@ -71,6 +71,9 @@ private:
     juce::ComboBox labels, device, port, colourBase;
     juce::TextButton presets{juce::String::fromUTF8("Hexatone \xe2\x80\xa6")};
     void showPresetMenu();
+    /** a LinnStrument is the controller: the colours are drawn as its LEDs show them */
+    bool linnLook() const;
+    hex::Rgb shown(const RysumProcessor::HexNote &) const;
     /** a label: the HEJI accidentals (private use area, sharp / flat / natural) in the music font */
     static void drawLabel(juce::Graphics &, const juce::String &, juce::Rectangle<float>, float height);
     juce::TextButton sendButton{"Senden"}, autoSend{"nachsenden"}, linnGlide{"Gleiten"}, linnSnap{"Stufen"};

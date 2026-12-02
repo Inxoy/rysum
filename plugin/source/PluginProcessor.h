@@ -398,6 +398,10 @@ public:
     /** the Hexatone tuning loaded last is the tuning in use (its note names apply) */
     bool hexPresetActive() const;
     rysum::HexLink &hexLink();
+    const rysum::HexLink *hexLinkIfAny() const
+    {
+        return hexLinkPtr.get();
+    }
     /** the next SysEx answer of a Lumatone seen in the MIDI input (message thread) */
     bool popHexAnswer(std::array<uint8_t, 8> &bytes);
     // (audio thread reads, message thread writes) a LinnStrument in User Firmware Mode sends column /

@@ -445,31 +445,153 @@ inline std::vector<Msg3> linnCellColour(int col, int row, int colour)
     return {{0xB0, 20, (uint8_t)(col & 0x7F)}, {0xB0, 21, (uint8_t)(row & 0x7F)}, {0xB0, 22, (uint8_t)(colour & 0x7F)}};
 }
 
-/** The LinnStrument has eleven LED colours. A screen colour is first turned into its LED colour
-    (ledColour); a dark one lights nothing, an unsaturated one is white, any other the nearest of the
-    nine hues. */
-inline int linnPalette(Rgb screen) noexcept
+/** okLab (Bjoern Ottosson) of an sRGB colour: distances in it follow what the eye sees */
+inline std::array<double, 3> oklab(Rgb c) noexcept
 {
-    const auto h = toHsv(ledColour(screen));
-    if (h.v < 0.35)
-        return linnOff;
-    if (h.s < 0.22)
-        return linnWhite;
-    // (red is the tonic's, as in Hexatone: a reddish colour of another degree becomes pink or orange)
-    static constexpr struct
+    auto lin = [](double v)
     {
-        double hue;
-        int colour;
-    } hues[]{{0, linnPink},  {30, linnOrange}, {60, linnYellow}, {90, linnLime},  {120, linnGreen},
-             {180, linnCyan}, {235, linnBlue},  {295, linnMagenta}, {335, linnPink}, {360, linnPink}};
-    int best = linnWhite;
+        v /= 255.0;
+        return v > 0.04045 ? std::pow((v + 0.055) / 1.055, 2.4) : v / 12.92;
+    };
+    const double r = lin(c.r), g = lin(c.g), b = lin(c.b);
+    const double l = std::cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const double m = std::cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const double s = std::cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return {0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s};
+}
+
+/** Hexatone's table of screen colours and the LinnStrument colour each is shown as (linnstrument-config.js,
+    LINNS_COLOR_PAIRS, Marc Sabat / PLAINSOUND, GPL-3.0): chosen by hand for its tunings' colours. Red is in none
+    of them - it is the tonic's. */
+inline const std::vector<std::pair<uint32_t, int>> &linnColourPairs()
+{
+    static const std::vector<std::pair<uint32_t, int>> pairs{
+        {0xffffff, 8},
+        {0xededed, 8},
+        {0xcfcfcf, 7},
+        {0xadadad, 7},
+        {0xededf7, 8},
+        {0xc3c3d5, 7},
+        {0xffdfdb, 11},
+        {0xf9f7eb, 8},
+        {0xeee9d3, 2},
+        {0xe2dfcf, 10},
+        {0xeff4e7, 3},
+        {0xdddae2, 9},
+        {0xd0d0d7, 7},
+        {0xfffae5, 2},
+        {0xfef5be, 2},
+        {0xffef8a, 9},
+        {0xfceec5, 8},
+        {0xffe070, 9},
+        {0xfafa82, 2},
+        {0xfbf6e0, 2},
+        {0xdee2da, 10},
+        {0xd3dab9, 3},
+        {0xffe5e5, 11},
+        {0xffcba8, 9},
+        {0xffd270, 9},
+        {0xf8c9c9, 6},
+        {0xffa8a8, 6},
+        {0xe2caca, 6},
+        {0xece6df, 9},
+        {0xecc9a2, 9},
+        {0xd0d6e1, 11},
+        {0xffb8da, 6},
+        {0xf79cc5, 6},
+        {0xdfffd6, 3},
+        {0xddfe95, 10},
+        {0xe9ecc1, 10},
+        {0xc3ffad, 3},
+        {0xcee3e2, 4},
+        {0xbae5f7, 4},
+        {0xe4fbe6, 3},
+        {0xe1d0e1, 10},
+        {0xe2eecd, 10},
+        {0xf5ffe0, 10},
+        {0xddfde3, 3},
+        {0xe6d7fe, 5},
+        {0xe9d7d3, 6},
+        {0xebd0e0, 4},
+        {0x90f9cd, 4},
+        {0xdbb3ff, 5},
+        {0xcba9fe, 5},
+        {0xe4f6fb, 4},
+        {0xe4fbf1, 3},
+        {0xe5adff, 5},
+        {0xeceae4, 7},
+        {0xded4d5, 7},
+        {0xccdbce, 7},
+        {0xc3b4d5, 7},
+        {0xbab4c0, 7},
+        {0xb5a5ca, 7},
+        {0xada5c0, 7},
+        {0xd6f7ff, 4},
+        {0xd8f7fd, 4},
+        {0xbedce4, 4},
+        {0xe5fff9, 4},
+        {0xf4e6f2, 4},
+        {0xcaf7e3, 4},
+        {0xdbe6ff, 4},
+        {0x95c69b, 3},
+        {0x90d597, 3},
+        {0x91b195, 3},
+        {0x69ec79, 3},
+        {0xb6ecd0, 5},
+        {0x8aafff, 5},
+        {0xb4cbfe, 5},
+        {0xb0a9fe, 5},
+        {0xd1c2c2, 4},
+        {0x68f3ec, 4},
+        {0x0afff3, 4},
+        {0x0fd2c8, 4}};
+    return pairs;
+}
+
+/** The LinnStrument has eleven LED colours. A screen colour found in Hexatone's table takes its colour there;
+    any other the colour of the nearest table entry (in okLab), a dark one (okLab L < 0.4) none (as Hexatone). */
+inline int linnPalette(Rgb screen)
+{
+    const uint32_t hex = screen.argb() & 0xffffffu;
+    for (const auto &p : linnColourPairs())
+        if (p.first == hex)
+            return p.second;
+    const auto q = oklab(screen);
+    if (q[0] < 0.4)
+        return linnOff;
+    int best = linnOff;
     double bd = 1e9;
-    for (const auto &e : hues)
-        if (std::abs(e.hue - h.h) < bd)
+    for (const auto &p : linnColourPairs())
+    {
+        const auto o = oklab(Rgb::fromHex(p.first));
+        const double d = (q[0] - o[0]) * (q[0] - o[0]) + (q[1] - o[1]) * (q[1] - o[1]) + (q[2] - o[2]) * (q[2] - o[2]);
+        if (d < bd)
         {
-            bd = std::abs(e.hue - h.h);
-            best = e.colour;
+            bd = d;
+            best = p.second;
         }
+    }
     return best;
+}
+
+/** roughly how a LinnStrument LED colour looks (the Hex page draws its hexes so when a LinnStrument is the
+    controller: the screen shows what the device can show) */
+inline Rgb linnLedRgb(int colour) noexcept
+{
+    switch (colour)
+    {
+    case linnRed: return {0xf0, 0x30, 0x2a};
+    case linnYellow: return {0xf2, 0xe0, 0x3a};
+    case linnGreen: return {0x3c, 0xc8, 0x4a};
+    case linnCyan: return {0x3c, 0xd2, 0xe0};
+    case linnBlue: return {0x40, 0x62, 0xf0};
+    case linnMagenta: return {0xd0, 0x40, 0xd8};
+    case linnWhite: return {0xee, 0xee, 0xe8};
+    case linnOrange: return {0xf5, 0x8c, 0x28};
+    case linnLime: return {0xae, 0xe8, 0x3c};
+    case linnPink: return {0xf5, 0x82, 0xb4};
+    default: return {0x2c, 0x2c, 0x2a}; // (unlit)
+    }
 }
 } // namespace rysum::hex

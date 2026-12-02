@@ -491,9 +491,12 @@ layout maths and the Lumatone key positions are ported from it).
     with them (see MIDI → MPE). This happens only while a LinnStrument is set up, and then for every
     input: notes 0–31 and controllers 0–63 on channels 1–8 are taken as LinnStrument cells, so
     another keyboard on those channels at the same time would be remapped too. Its LEDs
-    have eleven colours: the tonic (degree 0, or the colour base note's degree) is red and nothing
-    else is; dark degrees stay unlit, pale ones are white, others take the nearest of the remaining
-    hues (so the black keys are blue). The LEDs are sent four cells per 10 ms and every colour
+    have eleven colours (red, yellow, green, cyan, blue, magenta, white, orange, lime, pink, unlit):
+    the tonic (degree 0, or the colour base note's degree) is red and nothing else is; every other
+    colour takes the LinnStrument colour Hexatone's hand-made table gives it (white keys white, black
+    keys unlit, Vicentino's flats lime, its "diesis down" orange …), a colour not in the table that
+    of the nearest entry, and dark colours stay unlit. With a LinnStrument as the controller the Hex
+    page draws its hexes and swatches in these colours, so the screen shows what the device shows. The LEDs are sent four cells per 10 ms and every colour
     twice: the LinnStrument does not confirm anything, and a single lost message would light the
     cell beside (seen as a red cell next to a C). It returns to its own layout when Rysum closes or
     *Controller: keiner* is chosen.

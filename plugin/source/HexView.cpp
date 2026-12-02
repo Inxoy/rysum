@@ -497,6 +497,22 @@ void HexView::editColour(int degree, juce::Rectangle<int> where)
     juce::CallOutBox::launchAsynchronously(std::move(picker), localAreaToGlobal(where), nullptr);
 }
 
+bool HexView::linnLook() const
+{
+    const int d = proc.hexSettings.device;
+    const auto *link = proc.hexLinkIfAny();
+    const auto dev = link != nullptr ? link->device() : hex::Device::none;
+    return d == 3 || d == 4 || (d == 0 && (dev == hex::Device::linn128 || dev == hex::Device::linn200));
+}
+
+hex::Rgb HexView::shown(const RysumProcessor::HexNote &n) const
+{
+    // with a LinnStrument: the colour its LED takes (the tonic red), so the screen shows what the device can
+    if (!linnLook())
+        return n.colour;
+    return hex::linnLedRgb(n.hz <= 0.0 ? (int)hex::linnOff : n.tonic ? (int)hex::linnRed : hex::linnPalette(n.colour));
+}
+
 void HexView::drawLabel(juce::Graphics &g, const juce::String &text, juce::Rectangle<float> r, float h)
 {
     auto &A = Assets::get();
@@ -695,7 +711,7 @@ void HexView::paint(juce::Graphics &g)
                     continue;
                 }
                 const auto &n = notes[(size_t)note];
-                auto fill = toColour(n.colour);
+                auto fill = toColour(shown(n));
                 if (n.hz <= 0.0)
                     fill = fill.interpolatedWith(col::panel, 0.82f); // silent in this tuning
                 if (lit[(size_t)note])
@@ -710,7 +726,8 @@ void HexView::paint(juce::Graphics &g)
                 if (mode < 4 && n.hz > 0.0 && size >= 16.0)
                 {
                     const auto text = proc.hexLabel(notes, scale, note, mode);
-                    g.setColour(lit[(size_t)note] ? col::white : juce::Colour(0xff1d1c1a));
+                    g.setColour(lit[(size_t)note] || fill.getPerceivedBrightness() < 0.45f ? col::white
+                                                                                             : juce::Colour(0xff1d1c1a));
                     drawLabel(g, text,
                               juce::Rectangle<float>(c.x - (float)size, c.y - fontH * 0.6f, 2.0f * (float)size, fontH * 1.2f),
                               fontH);
@@ -749,7 +766,9 @@ void HexView::paint(juce::Graphics &g)
         g.drawText(rysum::tr(kRowNames[i]), rowLabels[(size_t)i], juce::Justification::centredLeft);
 
     drawSectionTitle(g, colourTitle, "Farben je Stufe",
-                     proc.hexSettings.colourPeriod == scale.period && scale.period > 0 ? "eigene" : "automatisch");
+                     linnLook() ? "LinnStrument-Palette"
+                     : proc.hexSettings.colourPeriod == scale.period && scale.period > 0 ? "eigene"
+                                                                                         : "automatisch");
     if (scale.period > 0)
     {
         for (const auto &sw : swatches)
@@ -762,7 +781,7 @@ void HexView::paint(juce::Graphics &g)
                     (best < 0 || std::abs(n - scale.degreeRef) < std::abs(best - scale.degreeRef)))
                     best = n;
             if (best >= 0)
-                c = notes[(size_t)best].colour;
+                c = shown(notes[(size_t)best]);
             g.setColour(toColour(c));
             g.fillRect(sw.second);
             g.setColour(col::border);
