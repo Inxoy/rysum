@@ -202,6 +202,16 @@ HexView::HexView(RysumProcessor &p) : proc(p)
                                   "die ge\xc3\xa4nderten Tasten von selbst"));
     autoSend.onClick = [this] { proc.hexSettings.autoSend = autoSend.getToggleState(); };
     addAndMakeVisible(autoSend);
+    linnGlide.setClickingTogglesState(true);
+    linnGlide.setTooltip(rysum::tr("LinnStrument: an = ein Ton gleitet mit dem Finger (zwischen zwei Sechsecken dazwischen) "
+                                   "und l\xc3\xa4uft ohne neuen Anschlag in die n\xc3\xa4" "chste Zelle; aus = jede Zelle "
+                                   "ein neuer Ton, die Fingerbewegung bleibt unbeachtet."));
+    linnGlide.onClick = [this]
+    {
+        proc.hexSettings.linnGlide = linnGlide.getToggleState();
+        proc.hexLinnGlide.store(proc.hexSettings.linnGlide);
+    };
+    addAndMakeVisible(linnGlide);
 
     fillPorts();
     refresh(true);
@@ -280,6 +290,7 @@ void HexView::refresh(bool force)
     labels.setSelectedId(s.labels + 1, juce::dontSendNotification);
     device.setSelectedId(s.device + 1, juce::dontSendNotification);
     autoSend.setToggleState(s.autoSend, juce::dontSendNotification);
+    linnGlide.setToggleState(s.linnGlide, juce::dontSendNotification);
     colourBase.setSelectedId(s.colourBase + 2, juce::dontSendNotification);
     {
         // the Hexatone tuning in use: its description on the button
@@ -608,6 +619,8 @@ void HexView::resized()
     sendButton.setBounds(row.removeFromLeft(96));
     row.removeFromLeft(6);
     autoSend.setBounds(row.removeFromLeft(110));
+    row.removeFromLeft(6);
+    linnGlide.setBounds(row.removeFromLeft(90));
     s.removeFromTop(6);
     statusArea = s;
 }

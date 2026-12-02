@@ -73,7 +73,7 @@ private:
     void showPresetMenu();
     /** a label: the HEJI accidentals (private use area, sharp / flat / natural) in the music font */
     static void drawLabel(juce::Graphics &, const juce::String &, juce::Rectangle<float>, float height);
-    juce::TextButton sendButton{"Senden"}, autoSend{"nachsenden"};
+    juce::TextButton sendButton{"Senden"}, autoSend{"nachsenden"}, linnGlide{"Gleiten"};
     juce::Rectangle<int> canvas, titleArea, layoutArea, colourTitle, swatchArea, ctlTitle, statusArea, infoArea;
     std::vector<std::pair<int, juce::Rectangle<int>>> swatches; // degree, place
     std::array<juce::Rectangle<int>, 5> rowLabels;

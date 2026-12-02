@@ -1204,7 +1204,8 @@ the notes of their hexagons before anything else reads the MIDI (a note-off uses
 cannot leave a note hanging). The host merges all MIDI inputs, so during that time notes 0--31 on channels 1--8 from any other
 keyboard are taken as cells too. Slide mode and the finger's X position (14-bit, 170.625 units per cell) are switched on as well;
 each touch becomes an MPE note on its own channel, bent to the pitch interpolated between the hexagons under the finger, and a
-slide into the next cell carries the note on instead of striking a new one. Its LEDs have eleven colours: each degree's colour is first turned into an LED colour (more saturated,
+slide into the next cell carries the note on instead of striking a new one (switch \ui{Gleiten} on the page; off, every cell
+is struck as a note of its own). Its LEDs have eleven colours: each degree's colour is first turned into an LED colour (more saturated,
 darker for dark keys), then dark ones stay unlit, pale ones become white and the rest the nearest of the nine hues. After the first
 transfer only keys whose note or colour changed are sent again. A plug-in has no MIDI output to the host here, so the page opens
 the controller's port itself; this works in the standalone application and fails when a host already holds the port (common on

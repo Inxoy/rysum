@@ -481,6 +481,8 @@ layout maths and the Lumatone key positions are ported from it).
     channel of its own (2–16; per-note bends are on while a LinnStrument is set up, with the *MPE-Beugung*
     range). Sliding along a row **glides**: the note is bent to the pitch under the finger (between two
     hexes: in between), and a slide into the next cell carries the same note on – no new attack.
+    *Gleiten* (Hex page, next to *nachsenden*, on by default, saved with the project) switches this
+    off: then the finger's movement is ignored and every cell is struck as a note of its own.
     With *Gleiten über Pfeifen* (Klang page) the glide also blends from pipe to pipe and travels
     with them (see MIDI → MPE). This happens only while a LinnStrument is set up, and then for every
     input: notes 0–31 and controllers 0–63 on channels 1–8 are taken as LinnStrument cells, so

@@ -323,6 +323,8 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
     // Each touch becomes one MPE note on a channel of its own (2..16): it starts on its hex's note and is
     // bent to the pitch under the finger, between two hexes in between - a slide glides, no new attack.
     const float bendRange = juce::jmax(1.0f, apvts.getRawParameterValue("mpeBend")->load()) * 100.0f; // cents
+    // (glide off: the X position is ignored and a slide into the next cell strikes it as a new note)
+    const bool glide = hexLinnGlide.load(std::memory_order_relaxed);
     auto centsAt = [this](int row, double colF)
     {
         const int c0 = juce::jlimit(1, kHexLinnCols - 2, (int)std::floor(colF));
@@ -365,7 +367,7 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
                 // the X position of the touch in this cell
                 const int col = cc - 32;
                 const auto &t = hexTouch[(size_t)(row * kHexLinnCols + col)];
-                if (t.channel >= 2)
+                if (t.channel >= 2 && glide)
                 {
                     const int x = (hexXMsb[(size_t)(row * kHexLinnCols + col)] << 7) | val;
                     bendTo(t, centsAt(row, x / 170.625 + 0.5), meta.samplePosition);
@@ -382,7 +384,7 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
             {
                 const int from = hexSibling[(size_t)row];
                 hexSibling[(size_t)row] = -1;
-                if (from >= 0 && from < kHexLinnCols && hexTouch[(size_t)(row * kHexLinnCols + from)].channel >= 2)
+                if (glide && from >= 0 && from < kHexLinnCols && hexTouch[(size_t)(row * kHexLinnCols + from)].channel >= 2)
                 {
                     // the touch slid in from the cell beside: it keeps sounding, now bent to this cell
                     auto &old = hexTouch[(size_t)(row * kHexLinnCols + from)];
@@ -460,6 +462,7 @@ juce::ValueTree RysumProcessor::hexState() const
     t.setProperty("device", s.device, nullptr);
     t.setProperty("port", s.port, nullptr);
     t.setProperty("autoSend", s.autoSend, nullptr);
+    t.setProperty("linnGlide", s.linnGlide, nullptr);
     return t;
 }
 
@@ -481,6 +484,7 @@ void RysumProcessor::setHexState(const juce::ValueTree &t)
         s.device = juce::jlimit(0, 4, (int)t.getProperty("device", 0));
         s.port = t.getProperty("port").toString();
         s.autoSend = (bool)t.getProperty("autoSend", true);
+        s.linnGlide = (bool)t.getProperty("linnGlide", true);
         const auto names = t.getProperty("names").toString();
         if (names.isNotEmpty())
             s.names = juce::StringArray::fromLines(names);
@@ -489,6 +493,7 @@ void RysumProcessor::setHexState(const juce::ValueTree &t)
     }
     const bool sameLink = s.device == hexSettings.device && s.port == hexSettings.port;
     hexSettings = s;
+    hexLinnGlide.store(s.linnGlide);
     // (the processor's timer opens the controller's port again on the message thread: a project with a
     // controller set up gets it back without the page being opened; with "nachsenden" the link sends
     // what changed by itself)

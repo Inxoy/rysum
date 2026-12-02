@@ -6280,6 +6280,26 @@ public:
                     hexOk(start && bent && noAttack && end,
                           "LinnStrument slide: one MPE note, bent to the pitch under the finger, carried into the next "
                           "cell without a new attack, released there");
+                    // glide off (the Hex page's "Gleiten"): the X position is ignored, the next cell is a new note
+                    proc->hexLinnGlide = false;
+                    const auto p1 = run({juce::MidiMessage::noteOn(4, 9, (juce::uint8)90)});
+                    const auto p2 = run({juce::MidiMessage::controllerEvent(4, 9, x >> 7),
+                                         juce::MidiMessage::controllerEvent(4, 9 + 32, x & 127)});
+                    const auto p3 = run({juce::MidiMessage::controllerEvent(4, 119, 9),
+                                         juce::MidiMessage::noteOn(4, 10, (juce::uint8)90), juce::MidiMessage::noteOff(4, 9)});
+                    const auto p4 = run({juce::MidiMessage::noteOff(4, 10)});
+                    int ons = 0, offs = 0, newNote = -1;
+                    for (const auto &m : p3)
+                    {
+                        ons += m.isNoteOn() ? 1 : 0;
+                        offs += m.isNoteOff() ? 1 : 0;
+                        if (m.isNoteOn())
+                            newNote = m.getNoteNumber();
+                    }
+                    const bool offOk = p1.size() == 2 && p2.empty() && ons == 1 && offs == 1 && newNote == 74 &&
+                                       p4.size() == 1 && p4[0].isNoteOff() && p4[0].getNoteNumber() == 74;
+                    hexOk(offOk, "LinnStrument glide off: the finger's X is ignored, the next cell is struck as a new note");
+                    proc->hexLinnGlide = true;
                 }
                 proc->hexLinnUf = false;
                 block(juce::MidiMessage::noteOn(4, 9, (juce::uint8)100));

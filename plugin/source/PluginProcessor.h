@@ -403,6 +403,7 @@ public:
     // row; the map turns a cell into the note of its hex. Off unless a LinnStrument is set up.
     static constexpr int kHexLinnCols = 32;
     std::atomic<bool> hexLinnUf{false}, hexListen{false};
+    std::atomic<bool> hexLinnGlide{true}; // (hexSettings.linnGlide for the audio thread)
     std::array<std::atomic<int16_t>, rysum::hex::kLinnRows * kHexLinnCols>
         hexLinnMap; // (channel - 1) << 7 | note, -1 = silent
     std::array<std::atomic<float>, rysum::hex::kLinnRows * kHexLinnCols>

@@ -176,6 +176,7 @@ struct Settings
     int device = 0;              // 0 automatic (by port name), 1 none, 2 Lumatone, 3 LinnStrument 128, 4 ... 200
     juce::String port;           // the MIDI output's name ("" = automatic)
     bool autoSend = true;        // send again when the layout or tuning changes
+    bool linnGlide = true;       // LinnStrument: a slide bends the note (off: each cell a new note)
 };
 
 // ---------------------------------------------------------------------------------------------
