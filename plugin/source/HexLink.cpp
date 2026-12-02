@@ -244,6 +244,11 @@ std::vector<juce::MidiMessage> HexLink::messagesFor(hex::Device d, const std::ve
                 for (const auto &x : hex::linnCellColour(k.a, k.b, colour))
                     m.push_back(toMidi(x));
         }
+        // a second pass: the LinnStrument does not answer, and one lost CC 20 / 21 puts a colour on the cell
+        // beside (seen: a red cell next to a C); sent again, a single lost message is put right
+        const size_t first = all ? 6 + hex::linnSlideAndX().size() : 0, end = m.size();
+        for (size_t i = first; i < end; ++i)
+            m.push_back(m[i]);
     }
     return m;
 }

@@ -1207,7 +1207,8 @@ each touch becomes an MPE note on its own channel, bent to the pitch interpolate
 slide into the next cell carries the note on instead of striking a new one (switch \ui{Gleiten} on the page; off, every cell
 is struck as a note of its own). With \ui{Stufen} the bend rests on the note of the tuning nearest the interpolated pitch and
 moves to the next only when the finger is nearer to it by a fifth of the step (hysteresis), so a slide is a glissando through the
-tuning's exact steps, still one note. The LEDs are sent at four cells per \SI{10}{ms}, and red is reserved for the tonic. Its LEDs have eleven colours: each degree's colour is first turned into an LED colour (more saturated,
+tuning's exact steps, still one note. The LEDs are sent at four cells per \SI{10}{ms}, every colour twice (the device confirms nothing, and one lost column or
+row message would light the neighbouring cell), and red is reserved for the tonic. Its LEDs have eleven colours: each degree's colour is first turned into an LED colour (more saturated,
 darker for dark keys), then dark ones stay unlit, pale ones become white and the rest the nearest of the nine hues. After the first
 transfer only keys whose note or colour changed are sent again. A plug-in has no MIDI output to the host here, so the page opens
 the controller's port itself; this works in the standalone application and fails when a host already holds the port (common on

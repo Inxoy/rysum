@@ -6203,7 +6203,7 @@ public:
             // the LinnStrument: User Firmware Mode, 128 cells; a cell played comes in as its hex's note
             const auto lk = HexLink::planKeys(hx::Device::linn128, l31, n31);
             const auto lm = HexLink::messagesFor(hx::Device::linn128, {}, lk);
-            bool slideX = lm.size() == 6 + 16 + 128 * 3;
+            bool slideX = lm.size() == 6 + 16 + 2 * 128 * 3; // (the colours twice)
             for (int r = 0; r < 8 && slideX; ++r)
                 slideX = lm[(size_t)(6 + 2 * r)].getChannel() == r + 1 && lm[(size_t)(6 + 2 * r)].getControllerNumber() == 9 &&
                          lm[(size_t)(7 + 2 * r)].getControllerNumber() == 10 && lm[(size_t)(7 + 2 * r)].getControllerValue() == 1;
@@ -6338,7 +6338,7 @@ public:
                         bool onlyTonic = true;
                         for (const auto &k : lk)
                             tonics += k.note >= 0 && k.sounds && k.tonic ? 1 : 0;
-                        for (size_t i = 6 + 16; i + 2 < lm.size(); i += 3)
+                        for (size_t i = 6 + 16; i + 2 < 6 + 16 + 128 * 3; i += 3)
                             if (lm[i + 2].getControllerValue() == hx::linnRed)
                             {
                                 ++reds;
@@ -6413,10 +6413,10 @@ public:
                 link.attachForTest(hx::Device::linn128, collect);
                 link.pumpForTest(t += 10);
                 const bool paced = got.size() == 12; // (four cells' worth per 10 ms)
-                for (int i = 0; i < 40; ++i)
+                for (int i = 0; i < 80; ++i)
                     link.pumpForTest(t += 10);
                 const auto ufOn = hx::linnUserFirmware(true);
-                bool startOk = got.size() == 6 + 16 + 128 * 3 && proc->hexLinnUf.load();
+                bool startOk = got.size() == 6 + 16 + 2 * 128 * 3 && proc->hexLinnUf.load();
                 for (size_t i = 0; i < 6 && startOk; ++i)
                     startOk = got[i].getRawData()[1] == ufOn[i][1] && got[i].getRawData()[2] == ufOn[i][2];
                 got.clear();
@@ -6468,6 +6468,37 @@ public:
                                 proc->hexLabel(n, sc, 61, 0) == partch->names[1] &&
                                 std::abs(1200.0 * std::log2(n[61].hz / n[60].hz) - 1200.0 * std::log2(81.0 / 80.0)) < 1e-3;
                 hexOk(ok, "Hexatone library: Partch's 43 loads as Scala with Hexatone's layout, colours and names");
+                // Vicentino's 31 on a LinnStrument 128: the LED colour Rysum sends to every cell (red = 1 only where
+                // the cell plays degree 0)
+                for (const auto *pr : rysum::hex::libraryPresets())
+                    if (pr->file.contains("vicentino-i-1555"))
+                    {
+                        proc->loadHexPreset(*pr);
+                        const auto vk = HexLink::planKeys(hx::Device::linn128, proc->hexLayout(), proc->hexNotes());
+                        const auto vm = HexLink::messagesFor(hx::Device::linn128, {}, vk);
+                        std::map<std::pair<int, int>, int> led;
+                        for (size_t i = 6 + 16; i + 2 < vm.size(); i += 3)
+                            led[{vm[i].getControllerValue(), vm[i + 1].getControllerValue()}] = vm[i + 2].getControllerValue();
+                        const auto vn = proc->hexNotes();
+                        bool redOnlyC = true;
+                        for (int row = 7; row >= 0; --row)
+                        {
+                            juce::String line;
+                            for (int col = 1; col <= 16; ++col)
+                            {
+                                int note = -1;
+                                for (const auto &k : vk)
+                                    if (k.a == col && k.b == row)
+                                        note = k.note;
+                                const int c = led[{col, row}];
+                                const bool deg0 = note >= 0 && vn[(size_t)note].degree == 0;
+                                redOnlyC = redOnlyC && ((c == hx::linnRed) == deg0);
+                                line << juce::String(note).paddedLeft(' ', 4) << (c == hx::linnRed ? "R" : juce::String(c)).paddedRight(' ', 3);
+                            }
+                            std::cout << "hex: vicentino row " << row << ":" << line << std::endl;
+                        }
+                        hexOk(redOnlyC, "LinnStrument LEDs for Vicentino's 31: red exactly on the cells that play degree 0 (C)");
+                    }
                 shoot(11, "ui_hex_hexatone_partch43.png");
             }
             for (auto &m : proc->hexLinnMap)

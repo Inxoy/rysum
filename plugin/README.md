@@ -804,8 +804,9 @@ layout maths and the Lumatone key positions are ported from it).
     another keyboard on those channels at the same time would be remapped too. Its LEDs
     have eleven colours: the tonic (degree 0, or the colour base note's degree) is red and nothing
     else is; dark degrees stay unlit, pale ones are white, others take the nearest of the remaining
-    hues (so the black keys are blue). The LEDs are sent four cells per 10 ms (sent faster, the
-    LinnStrument could lose a message and light the cell beside). It returns to its own layout when Rysum closes or
+    hues (so the black keys are blue). The LEDs are sent four cells per 10 ms and every colour
+    twice: the LinnStrument does not confirm anything, and a single lost message would light the
+    cell beside (seen as a red cell next to a C). It returns to its own layout when Rysum closes or
     *Controller: keiner* is chosen.
   - **Limits.** The plugin has no MIDI output to the host, so Rysum opens the controller's port
     itself. That works in the standalone app; in a DAW the port is often already open (always so
