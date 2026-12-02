@@ -3055,6 +3055,7 @@ static void testGlideAndRange()
         pitchOf(30, &steadyRms);
         int most = 0, keysSeen = 0;
         bool twoMidway = false;
+        bool noAttack = true; // (every pipe the note passes is read inside its sustain: none starts from its attack)
         std::array<bool, kNumKeys> seen{};
         double glideRms = 0.0;
         pitchOf(
@@ -3069,7 +3070,10 @@ static void testGlideAndRange()
                 most = juce::jmax(most, n);
                 twoMidway = twoMidway || n == 2;
                 for (int i = 0; i < juce::jmin(n, 8); ++i)
+                {
                     seen[(size_t)keys[i]] = true;
+                    noAttack = noAttack && engine.posOfVoiceForTest(id, keys[i]) >= 4800.0; // (loopStart)
+                }
             });
         for (auto b : seen)
             keysSeen += b ? 1 : 0;
@@ -3100,6 +3104,8 @@ static void testGlideAndRange()
                   "glide over the pipes: c' bent a fifth up passes the pipes in between two at a time and ends on "
                   "the pipes around g' (" + juce::String(below) + ", " + juce::String(above) + "), at g'");
             check(glideRms > 0.6 * steadyRms, "glide over the pipes: no gap while the pipes take over");
+            check(noAttack, "glide over the pipes: crossing the organ's keys strikes no pipe anew (all read inside "
+                            "their sustain)");
         }
         else
             check(std::abs(hz - target) < 0.05 && n == 1 && keys[0] == keyC && keysSeen == 1,
@@ -3464,8 +3470,9 @@ static void testHexboard()
         check(c0[0] == 0 && c0[1] == 0 && c1[0] == 1 && c1[1] == 0 && c2[0] == 1 && c2[1] == -1,
               "LinnStrument: column 9 row 3 is the centre, a column right / a row up = the hex right / up-right");
         check(linnPalette(Rgb::fromHex(kWhiteKey)) == linnWhite && linnPalette(Rgb{0, 0, 0}) == linnOff &&
-                  linnPalette(Rgb::fromHex(kBlackKey)) == linnBlue && linnPalette(Rgb{255, 0, 0}) == linnRed,
-              "LinnStrument palette: white key white, black key blue, black off, red red");
+                  linnPalette(Rgb::fromHex(kBlackKey)) == linnBlue && linnPalette(Rgb{255, 0, 0}) == linnPink &&
+                  linnPalette(Rgb::fromHex(0xffcfcf)) != linnRed,
+              "LinnStrument palette: white key white, black key blue, black off, red kept for the tonic (red -> pink)");
     }
     // ---- layout
     {

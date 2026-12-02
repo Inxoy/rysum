@@ -384,6 +384,7 @@ public:
         int degree = -1;    // scale degree 0..period-1 (-1 = unmapped / no period)
         double cents = 0.0; // above degree 0 within the period (above a' without one)
         double aboveA = 0.0; // cents above the tuning's a' (440 Hz for Scala / MTS-ESP)
+        bool tonic = false;  // the degree the colours mark (degree 0, or the one at the colour base note)
         rysum::hex::Rgb colour;
     };
     using HexNotes = std::array<HexNote, 128>;
@@ -404,6 +405,8 @@ public:
     static constexpr int kHexLinnCols = 32;
     std::atomic<bool> hexLinnUf{false}, hexListen{false};
     std::atomic<bool> hexLinnGlide{true}; // (hexSettings.linnGlide for the audio thread)
+    std::atomic<bool> hexLinnSnap{false}; // (hexSettings.linnSnap)
+    std::array<std::atomic<float>, 128> hexNoteCents; // every MIDI note's pitch (cents above 440 Hz, NaN = silent)
     std::array<std::atomic<int16_t>, rysum::hex::kLinnRows * kHexLinnCols>
         hexLinnMap; // (channel - 1) << 7 | note, -1 = silent
     std::array<std::atomic<float>, rysum::hex::kLinnRows * kHexLinnCols>
@@ -1201,6 +1204,7 @@ private:
         int8_t channel = -1; // 2..16, -1 = no touch
         int16_t note = 0;
         float startCents = 0.0f; // the pitch it started on (cents, as hexLinnCents)
+        int snapNote = -1;       // in steps: the note the bend rests on now
     };
     std::array<HexTouch, rysum::hex::kLinnRows * kHexLinnCols> hexTouch{};
     std::array<uint8_t, rysum::hex::kLinnRows * kHexLinnCols> hexXMsb{};

@@ -177,20 +177,26 @@ RysumProcessor::HexNotes RysumProcessor::hexNotes() const
     {
         auto &o = out[(size_t)n];
         if (ownColours && o.degree >= 0)
+        {
             o.colour = Rgb::fromHex(st.colours[(size_t)o.degree]);
+            o.tonic = o.degree == 0;
+        }
         else if (base < 0)
         {
             // the twelve-note tunings are coloured by the key (a meantone G# is still a black key)
             const double aboveC = sc.twelve ? (double)(n % 12) * 100.0 : o.aboveA + 900.0;
-            o.colour = rysum::hex::autoColour(aboveC, o.degree == 0);
+            o.tonic = o.degree == 0;
+            o.colour = rysum::hex::autoColour(aboveC, o.tonic);
         }
         else if (sc.twelve)
-            o.colour = rysum::hex::autoColour((double)(((n - base) % 12 + 12) % 12) * 100.0, n % 12 == base);
+        {
+            o.tonic = n % 12 == base;
+            o.colour = rysum::hex::autoColour((double)(((n - base) % 12 + 12) % 12) * 100.0, o.tonic);
+        }
         else
         {
-            const bool tonic =
-                sc.period > 0 ? o.degree >= 0 && o.degree == baseDegree : std::abs(fromBase(o)) < 0.5 * sc.stepCents;
-            o.colour = rysum::hex::autoColour(o.aboveA + 900.0 - 100.0 * base, tonic);
+            o.tonic = sc.period > 0 ? o.degree >= 0 && o.degree == baseDegree : std::abs(fromBase(o)) < 0.5 * sc.stepCents;
+            o.colour = rysum::hex::autoColour(o.aboveA + 900.0 - 100.0 * base, o.tonic);
         }
     }
     return out;
@@ -325,6 +331,36 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
     const float bendRange = juce::jmax(1.0f, apvts.getRawParameterValue("mpeBend")->load()) * 100.0f; // cents
     // (glide off: the X position is ignored and a slide into the next cell strikes it as a new note)
     const bool glide = hexLinnGlide.load(std::memory_order_relaxed);
+    // "Stufen": the bend moves in the tuning's own steps - it rests on the note nearest the finger, and
+    // changes to the next only when the finger is clearly nearer to it (no flicker on the border)
+    const bool snap = hexLinnSnap.load(std::memory_order_relaxed);
+    auto snapped = [this](HexTouch &t, double cents)
+    {
+        if (std::isnan(cents))
+            return cents;
+        int best = -1;
+        double bd = 1e9;
+        for (int n = 0; n < 128; ++n)
+        {
+            const float c = hexNoteCents[(size_t)n].load(std::memory_order_relaxed);
+            if (!std::isnan(c) && std::abs(c - cents) < bd)
+            {
+                bd = std::abs(c - cents);
+                best = n;
+            }
+        }
+        if (best < 0)
+            return cents;
+        if (t.snapNote >= 0 && t.snapNote != best)
+        {
+            const float cur = hexNoteCents[(size_t)t.snapNote].load(std::memory_order_relaxed);
+            const float nxt = hexNoteCents[(size_t)best].load(std::memory_order_relaxed);
+            if (!std::isnan(cur) && std::abs(cents - cur) < bd + 0.2 * std::abs(nxt - cur))
+                best = t.snapNote; // (not clearly past the middle yet)
+        }
+        t.snapNote = best;
+        return (double)hexNoteCents[(size_t)best].load(std::memory_order_relaxed);
+    };
     auto centsAt = [this](int row, double colF)
     {
         const int c0 = juce::jlimit(1, kHexLinnCols - 2, (int)std::floor(colF));
@@ -366,11 +402,15 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
             {
                 // the X position of the touch in this cell
                 const int col = cc - 32;
-                const auto &t = hexTouch[(size_t)(row * kHexLinnCols + col)];
+                auto &t = hexTouch[(size_t)(row * kHexLinnCols + col)];
                 if (t.channel >= 2 && glide)
                 {
                     const int x = (hexXMsb[(size_t)(row * kHexLinnCols + col)] << 7) | val;
-                    bendTo(t, centsAt(row, x / 170.625 + 0.5), meta.samplePosition);
+                    const double c = centsAt(row, x / 170.625 + 0.5);
+                    const int was = t.snapNote;
+                    const double to = snap ? snapped(t, c) : c;
+                    if (!snap || t.snapNote != was)
+                        bendTo(t, to, meta.samplePosition);
                 }
             }
             // (Y data, CC 64..89, and the rest of the LinnStrument's own: not for the organ)
@@ -395,7 +435,9 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
                     }
                     t = old;
                     old = HexTouch{};
-                    bendTo(t, (double)hexLinnCents[cell].load(std::memory_order_relaxed), meta.samplePosition);
+                    t.snapNote = -1;
+                    const double c = (double)hexLinnCents[cell].load(std::memory_order_relaxed);
+                    bendTo(t, snap ? snapped(t, c) : c, meta.samplePosition);
                     continue;
                 }
                 if (t.channel >= 2) // (struck again without a release)
@@ -463,6 +505,7 @@ juce::ValueTree RysumProcessor::hexState() const
     t.setProperty("port", s.port, nullptr);
     t.setProperty("autoSend", s.autoSend, nullptr);
     t.setProperty("linnGlide", s.linnGlide, nullptr);
+    t.setProperty("linnSnap", s.linnSnap, nullptr);
     return t;
 }
 
@@ -485,6 +528,7 @@ void RysumProcessor::setHexState(const juce::ValueTree &t)
         s.port = t.getProperty("port").toString();
         s.autoSend = (bool)t.getProperty("autoSend", true);
         s.linnGlide = (bool)t.getProperty("linnGlide", true);
+        s.linnSnap = (bool)t.getProperty("linnSnap", false);
         const auto names = t.getProperty("names").toString();
         if (names.isNotEmpty())
             s.names = juce::StringArray::fromLines(names);
@@ -494,6 +538,7 @@ void RysumProcessor::setHexState(const juce::ValueTree &t)
     const bool sameLink = s.device == hexSettings.device && s.port == hexSettings.port;
     hexSettings = s;
     hexLinnGlide.store(s.linnGlide);
+    hexLinnSnap.store(s.linnSnap);
     // (the processor's timer opens the controller's port again on the message thread: a project with a
     // controller set up gets it back without the page being opened; with "nachsenden" the link sends
     // what changed by itself)

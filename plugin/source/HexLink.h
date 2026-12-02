@@ -57,6 +57,7 @@ public:
         int note = -1;       // -1 = outside the MIDI range (the key does nothing)
         int channel = 1;     // 1..16 (keys with the same note on different channels)
         bool sounds = false; // the organ plays this note in the tuning now
+        bool tonic = false;  // the marked degree (red on the LinnStrument)
         hex::Rgb screen;     // the colour on the page
     };
     /** (the snapshot tool) a controller without a port: what would be sent goes to the sink; pump() runs

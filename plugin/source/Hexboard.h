@@ -177,6 +177,7 @@ struct Settings
     juce::String port;           // the MIDI output's name ("" = automatic)
     bool autoSend = true;        // send again when the layout or tuning changes
     bool linnGlide = true;       // LinnStrument: a slide bends the note (off: each cell a new note)
+    bool linnSnap = false;       // ... and the bend moves in the tuning's own steps (a glissando, not a portamento)
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -454,12 +455,13 @@ inline int linnPalette(Rgb screen) noexcept
         return linnOff;
     if (h.s < 0.22)
         return linnWhite;
+    // (red is the tonic's, as in Hexatone: a reddish colour of another degree becomes pink or orange)
     static constexpr struct
     {
         double hue;
         int colour;
-    } hues[]{{0, linnRed},   {30, linnOrange}, {60, linnYellow}, {90, linnLime},  {120, linnGreen},
-             {180, linnCyan}, {235, linnBlue},  {295, linnMagenta}, {335, linnPink}, {360, linnRed}};
+    } hues[]{{0, linnPink},  {30, linnOrange}, {60, linnYellow}, {90, linnLime},  {120, linnGreen},
+             {180, linnCyan}, {235, linnBlue},  {295, linnMagenta}, {335, linnPink}, {360, linnPink}};
     int best = linnWhite;
     double bd = 1e9;
     for (const auto &e : hues)

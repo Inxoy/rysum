@@ -212,6 +212,17 @@ HexView::HexView(RysumProcessor &p) : proc(p)
         proc.hexLinnGlide.store(proc.hexSettings.linnGlide);
     };
     addAndMakeVisible(linnGlide);
+    linnSnap.setClickingTogglesState(true);
+    linnSnap.setTooltip(rysum::tr("LinnStrument: das Gleiten in den Stufen der Stimmung \xe2\x80\x93 ein Glissando, das "
+                                  "jeden Ton der Stimmung genau trifft (31-EDO: 38,7 ct je Stufe, Scala- und "
+                                  "Hexatone-Stimmungen in ihren eigenen Stufen), als ein gehaltener Ton ohne neuen "
+                                  "Anschlag. Aus: stufenlos."));
+    linnSnap.onClick = [this]
+    {
+        proc.hexSettings.linnSnap = linnSnap.getToggleState();
+        proc.hexLinnSnap.store(proc.hexSettings.linnSnap);
+    };
+    addAndMakeVisible(linnSnap);
 
     fillPorts();
     refresh(true);
@@ -291,6 +302,7 @@ void HexView::refresh(bool force)
     device.setSelectedId(s.device + 1, juce::dontSendNotification);
     autoSend.setToggleState(s.autoSend, juce::dontSendNotification);
     linnGlide.setToggleState(s.linnGlide, juce::dontSendNotification);
+    linnSnap.setToggleState(s.linnSnap, juce::dontSendNotification);
     colourBase.setSelectedId(s.colourBase + 2, juce::dontSendNotification);
     {
         // the Hexatone tuning in use: its description on the button
@@ -616,11 +628,13 @@ void HexView::resized()
     port.setBounds(row);
     s.removeFromTop(6);
     row = s.removeFromTop(26);
-    sendButton.setBounds(row.removeFromLeft(96));
-    row.removeFromLeft(6);
-    autoSend.setBounds(row.removeFromLeft(110));
-    row.removeFromLeft(6);
-    linnGlide.setBounds(row.removeFromLeft(90));
+    sendButton.setBounds(row.removeFromLeft(78));
+    row.removeFromLeft(5);
+    autoSend.setBounds(row.removeFromLeft(98));
+    row.removeFromLeft(5);
+    linnGlide.setBounds(row.removeFromLeft(84));
+    row.removeFromLeft(5);
+    linnSnap.setBounds(row);
     s.removeFromTop(6);
     statusArea = s;
 }

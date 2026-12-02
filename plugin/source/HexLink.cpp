@@ -188,6 +188,7 @@ std::vector<HexLink::Key> HexLink::planKeys(hex::Device d, const hex::Layout &l,
             const auto &n = notes[(size_t)k.note];
             k.sounds = n.hz > 0.0;
             k.screen = n.colour;
+            k.tonic = n.tonic;
         }
     }
     return keys;
@@ -234,9 +235,11 @@ std::vector<juce::MidiMessage> HexLink::messagesFor(hex::Device d, const std::ve
         for (size_t i = 0; i < now.size(); ++i)
         {
             const auto &k = now[i];
-            const int colour = k.note < 0 || !k.sounds ? (int)hex::linnOff : hex::linnPalette(k.screen);
-            const int was = all ? -1 : (before[i].note < 0 || !before[i].sounds ? (int)hex::linnOff
-                                                                               : hex::linnPalette(before[i].screen));
+            // (the tonic red, as in Hexatone; red for nothing else)
+            auto colourOf = [](const Key &c)
+            { return c.note < 0 || !c.sounds ? (int)hex::linnOff : c.tonic ? (int)hex::linnRed : hex::linnPalette(c.screen); };
+            const int colour = colourOf(k);
+            const int was = all ? -1 : colourOf(before[i]);
             if (colour != was)
                 for (const auto &x : hex::linnCellColour(k.a, k.b, colour))
                     m.push_back(toMidi(x));
@@ -280,6 +283,10 @@ void HexLink::plan(bool everything)
         for (auto &c : proc.hexLinnCents)
             c.store(std::numeric_limits<float>::quiet_NaN());
         const auto notes = proc.hexNotes();
+        for (int n = 0; n < 128; ++n)
+            proc.hexNoteCents[(size_t)n].store(notes[(size_t)n].hz > 0.0
+                                                   ? (float)(1200.0 * std::log2(notes[(size_t)n].hz / 440.0))
+                                                   : std::numeric_limits<float>::quiet_NaN());
         for (const auto &k : keys)
             if (k.note >= 0 && k.a < RysumProcessor::kHexLinnCols)
             {
@@ -330,7 +337,9 @@ void HexLink::pump(double now)
     }
     if (!portOpen())
         return;
-    int budget = dev == hex::Device::lumatone ? 1 : 96;
+    // (the LinnStrument: 12 messages - four cells - per 10 ms; sent faster, a lost CC 20 / 21 put a colour on the
+    // cell beside)
+    int budget = dev == hex::Device::lumatone ? 1 : 12;
     while (!waiting && !queue.empty() && now >= nextSend && budget-- > 0)
     {
         const bool ack = queue.front().ack;

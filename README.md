@@ -483,12 +483,18 @@ layout maths and the Lumatone key positions are ported from it).
     hexes: in between), and a slide into the next cell carries the same note on – no new attack.
     *Gleiten* (Hex page, next to *nachsenden*, on by default, saved with the project) switches this
     off: then the finger's movement is ignored and every cell is struck as a note of its own.
+    *Stufen* (next to it, off by default) makes the glide a **glissando in the tuning's own steps**:
+    the bend rests on the note of the tuning nearest the finger and moves on to the next only once
+    the finger is clearly nearer to it – every step exact (38.7 ct in 31-EDO, the uneven steps of a
+    Scala or Hexatone scale), still one held note, no new attack.
     With *Gleiten über Pfeifen* (Klang page) the glide also blends from pipe to pipe and travels
     with them (see MIDI → MPE). This happens only while a LinnStrument is set up, and then for every
     input: notes 0–31 and controllers 0–63 on channels 1–8 are taken as LinnStrument cells, so
     another keyboard on those channels at the same time would be remapped too. Its LEDs
-    have eleven colours: dark degrees stay unlit, pale ones are white, others take the nearest of
-    the nine hues (so the black keys are blue). It returns to its own layout when Rysum closes or
+    have eleven colours: the tonic (degree 0, or the colour base note's degree) is red and nothing
+    else is; dark degrees stay unlit, pale ones are white, others take the nearest of the remaining
+    hues (so the black keys are blue). The LEDs are sent four cells per 10 ms (sent faster, the
+    LinnStrument could lose a message and light the cell beside). It returns to its own layout when Rysum closes or
     *Controller: keiner* is chosen.
   - **Limits.** The plugin has no MIDI output to the host, so Rysum opens the controller's port
     itself. That works in the standalone app; in a DAW the port is often already open (always so

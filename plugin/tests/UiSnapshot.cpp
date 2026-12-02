@@ -6300,6 +6300,56 @@ public:
                                        p4.size() == 1 && p4[0].isNoteOff() && p4[0].getNoteNumber() == 74;
                     hexOk(offOk, "LinnStrument glide off: the finger's X is ignored, the next cell is struck as a new note");
                     proc->hexLinnGlide = true;
+                    // "Stufen": the bend rests on the tuning's steps. 40 % of the way from column 9 to 10 (a' and
+                    // 5 steps up) is 2 steps up; the wheel says exactly 2 steps of 31-EDO; a little further no
+                    // change (it stays on the step), past the middle to the next step: 3 steps
+                    for (int n = 0; n < 128; ++n)
+                        proc->hexNoteCents[(size_t)n].store(n31[(size_t)n].hz > 0.0
+                                                                ? (float)(1200.0 * std::log2(n31[(size_t)n].hz / 440.0))
+                                                                : std::numeric_limits<float>::quiet_NaN());
+                    proc->hexLinnSnap = true;
+                    const auto s1 = run({juce::MidiMessage::noteOn(4, 9, (juce::uint8)90)});
+                    auto xAt = [&](double colF)
+                    {
+                        const int xx = juce::roundToInt(170.625 * (colF - 0.5));
+                        return run({juce::MidiMessage::controllerEvent(4, 9, xx >> 7),
+                                    juce::MidiMessage::controllerEvent(4, 9 + 32, xx & 127)});
+                    };
+                    auto wheelFor = [&](int steps)
+                    {
+                        const double c = 1200.0 * std::log2(n31[(size_t)(69 + steps)].hz / n31[69].hz);
+                        return 8192 + juce::roundToInt(c / range * 8191.0);
+                    };
+                    const auto s2 = xAt(9.4);  // 2.0 steps
+                    const auto s3 = xAt(9.48); // 2.4 steps: stays on 2
+                    const auto s4 = xAt(9.62); // 3.1 steps: 3
+                    run({juce::MidiMessage::noteOff(4, 9)});
+                    proc->hexLinnSnap = false;
+                    const bool snapOk = s1.size() == 2 && s2.size() == 1 && s2[0].isPitchWheel() &&
+                                        s2[0].getPitchWheelValue() == wheelFor(2) && s3.empty() && s4.size() == 1 &&
+                                        s4[0].getPitchWheelValue() == wheelFor(3);
+                    std::cout << "hex: Stufen wheel " << (s2.empty() ? -1 : s2[0].getPitchWheelValue()) << " / "
+                              << wheelFor(2) << ", then " << s3.size() << " messages, then "
+                              << (s4.empty() ? -1 : s4[0].getPitchWheelValue()) << " / " << wheelFor(3) << std::endl;
+                    hexOk(snapOk, "LinnStrument Stufen: the glide rests exactly on the tuning's steps (no flicker in between)");
+                    // red only for the tonic
+                    {
+                        int reds = 0, tonics = 0;
+                        bool onlyTonic = true;
+                        for (const auto &k : lk)
+                            tonics += k.note >= 0 && k.sounds && k.tonic ? 1 : 0;
+                        for (size_t i = 6 + 16; i + 2 < lm.size(); i += 3)
+                            if (lm[i + 2].getControllerValue() == hx::linnRed)
+                            {
+                                ++reds;
+                                const int col = lm[i].getControllerValue(), rowL = lm[i + 1].getControllerValue();
+                                for (const auto &k : lk)
+                                    if (k.a == col && k.b == rowL)
+                                        onlyTonic = onlyTonic && k.tonic;
+                            }
+                        hexOk(reds == tonics && reds > 0 && onlyTonic,
+                              "LinnStrument colours: red only on the tonic's cells (" + juce::String(reds) + ")");
+                    }
                 }
                 proc->hexLinnUf = false;
                 block(juce::MidiMessage::noteOn(4, 9, (juce::uint8)100));
@@ -6361,7 +6411,9 @@ public:
                 link.detachForTest();
                 got.clear();
                 link.attachForTest(hx::Device::linn128, collect);
-                for (int i = 0; i < 6; ++i)
+                link.pumpForTest(t += 10);
+                const bool paced = got.size() == 12; // (four cells' worth per 10 ms)
+                for (int i = 0; i < 40; ++i)
                     link.pumpForTest(t += 10);
                 const auto ufOn = hx::linnUserFirmware(true);
                 bool startOk = got.size() == 6 + 16 + 128 * 3 && proc->hexLinnUf.load();
@@ -6373,8 +6425,9 @@ public:
                 bool offOk = got.size() == 6 && !proc->hexLinnUf.load();
                 for (size_t i = 0; i < got.size() && offOk; ++i)
                     offOk = got[i].getRawData()[1] == ufOff[i][1] && got[i].getRawData()[2] == ufOff[i][2];
-                hexOk(startOk && offOk,
-                      "LinnStrument: User Firmware Mode on + 128 cells sent, the remap on; off again when it goes");
+                hexOk(startOk && offOk && paced,
+                      "LinnStrument: User Firmware Mode on + 128 cells sent (12 messages per 10 ms), the remap on; off "
+                      "again when it goes");
                 link.detachForTest();
             }
             // the colour base note: 12edo drawn from D (D pink, its D-major pattern), 31edo drawn from C

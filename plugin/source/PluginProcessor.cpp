@@ -1655,6 +1655,8 @@ RysumProcessor::RysumProcessor()
         m.store(-1);
     for (auto &c : hexLinnCents)
         c.store(std::numeric_limits<float>::quiet_NaN());
+    for (auto &c : hexNoteCents)
+        c.store(std::numeric_limits<float>::quiet_NaN());
 
     // ---- parameter table (modulation works on indices into it)
     for (auto *prm : getParameters())
