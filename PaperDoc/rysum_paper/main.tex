@@ -1163,7 +1163,7 @@ pitch (green above and violet below the nearest twelve-tone note).}
 \end{figure}
 
 \paragraph{Isomorphic controllers.} The same map programs a Lumatone or a LinnStrument found at a MIDI output (by its port name,
-or chosen by hand). The Lumatone's 280 keys (five boards of 56) have fixed axial positions (ported from Hexatone): within a board
+or chosen by hand) once \ui{Senden} is pressed; nothing is sent to a controller unasked. The Lumatone's 280 keys (five boards of 56) have fixed axial positions (ported from Hexatone): within a board
 the keys of rows $0\dots10$, the next board shifted by $(5,2)$, key~26 of board~3 at the centre. Each key gets the note of its
 hexagon and a channel that separates keys with the same note (SysEx command 00h: \code{F0 00 21 50} $b$ \code{00} $k$ $n$
 $c{-}1$ \code{01 F7}) and its LED colour as 4-bit halves of 8-bit values (command 01h, firmware 1.0.11 and later)
@@ -1174,12 +1174,14 @@ The LinnStrument is put into User Firmware Mode (NRPN 245) and every cell is col
 \citep{linnstrumentfw}; column $c$, row $w$ (from the bottom) maps to $(c-9+w-3,\ 3-w)$, so a column is a step right and a row a
 step up-right. In that mode a cell sends note $=c$ on channel $w+1$; while a LinnStrument is set up the processor replaces these by
 the notes of their hexagons before anything else reads the MIDI (a note-off uses what its note-on played, so a layout change
-cannot leave a note hanging). Its LEDs have eleven colours: each degree's colour is first turned into an LED colour (more saturated,
+cannot leave a note hanging). The host merges all MIDI inputs, so during that time notes 0--31 on channels 1--8 from any other
+keyboard are taken as cells too. Its LEDs have eleven colours: each degree's colour is first turned into an LED colour (more saturated,
 darker for dark keys), then dark ones stay unlit, pale ones become white and the rest the nearest of the nine hues. After the first
 transfer only keys whose note or colour changed are sent again. A plug-in has no MIDI output to the host here, so the page opens
 the controller's port itself; this works in the standalone application and fails when a host already holds the port (common on
-Windows). The message bytes are checked against the vendors' sources in the tests, but the code has not been run against the
-hardware.
+Windows). The message bytes are checked against the vendors' sources in the tests, and the sending queue (answers, busy, timeouts) is
+run with simulated answers. It has not been tried on a Lumatone; on a LinnStrument it ran once without errors, but its LEDs and
+played cells were not observed.
 
 \subsection{A reference tone for the ear (\ui{Testton})}
 \label{sec:testton}

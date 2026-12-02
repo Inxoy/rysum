@@ -71,6 +71,24 @@ RysumProcessor::HexNotes RysumProcessor::hexNotes() const
                                 ? 0.0
                                 : MTS_NoteToFrequency(mts, (char)n, (signed char)0);
     }
+    if (t == kScalaTuning || t == kMtsTuning)
+    {
+        // as the engine (pipeForFreeNote): silent when the nearest pipe is more than two octaves away,
+        // unless "Erweiterter Tonumfang" covers the note
+        double lo = 1e9, hi = 0.0;
+        for (const int k : rysum::kPhysKeys)
+        {
+            lo = juce::jmin(lo, rysum::meantoneHz(k));
+            hi = juce::jmax(hi, rysum::meantoneHz(k));
+        }
+        for (int n = 0; n < 128; ++n)
+        {
+            const bool extended =
+                extendedRange.load() && n >= rysum::kExtendedLowestMidiNote && n <= rysum::kExtendedHighestMidiNote;
+            if (!extended && (hz[(size_t)n] < lo / 4.0 || hz[(size_t)n] > hi * 4.0))
+                hz[(size_t)n] = 0.0;
+        }
+    }
     else
     {
         const auto &kt = tunings[(size_t)juce::jlimit(0, (int)tunings.size() - 1, t)];
@@ -292,10 +310,12 @@ void RysumProcessor::setHexState(const juce::ValueTree &t)
         s.port = t.getProperty("port").toString();
         s.autoSend = (bool)t.getProperty("autoSend", true);
     }
+    const bool sameLink = s.device == hexSettings.device && s.port == hexSettings.port;
     hexSettings = s;
     // (the processor's timer opens the controller's port again on the message thread: a project with a
-    // controller set up gets it back without the page being opened)
-    if (hexLinkPtr != nullptr || s.device >= 2 || s.port.isNotEmpty())
+    // controller set up gets it back without the page being opened; with "nachsenden" the link sends
+    // what changed by itself)
+    if ((hexLinkPtr != nullptr && !sameLink) || (hexLinkPtr == nullptr && (s.device >= 2 || s.port.isNotEmpty())))
         hexLinkWanted.store(true);
 }
 

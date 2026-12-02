@@ -40,7 +40,7 @@ public:
     }
     bool portOpen() const
     {
-        return out != nullptr;
+        return out != nullptr || sink != nullptr;
     }
     /** a line for the page (translated) */
     juce::String status() const;
@@ -59,6 +59,33 @@ public:
         bool sounds = false; // the organ plays this note in the tuning now
         hex::Rgb screen;     // the colour on the page
     };
+    /** (the snapshot tool) a controller without a port: what would be sent goes to the sink; pump() runs
+        the queue at a given time (ms) instead of the timer */
+    void attachForTest(hex::Device d, std::function<void(const juce::MidiMessage &)> s)
+    {
+        stopTimer();
+        closePort();
+        dev = d;
+        sink = std::move(s);
+        openName = "test";
+        proc.hexListen.store(d == hex::Device::lumatone);
+        plan(true);
+    }
+    void detachForTest()
+    {
+        closePort();
+        sink = nullptr;
+        dev = hex::Device::none;
+        startTimer(10);
+    }
+    void pumpForTest(double nowMs)
+    {
+        pump(nowMs);
+    }
+    bool blindForTest() const
+    {
+        return blind;
+    }
     /** (pure, for the tests) the keys of a controller for a layout and the tuning's notes */
     static std::vector<Key> planKeys(hex::Device, const hex::Layout &, const RysumProcessor::HexNotes &);
     /** the LED colour of a key (silent keys dim) */
@@ -72,7 +99,9 @@ private:
     void openPort();
     void closePort();
     void plan(bool everything);
-    void pump();
+    void pump(double now);
+    void send(const juce::MidiMessage &);
+    std::function<void(const juce::MidiMessage &)> sink; // (tests: instead of the port)
 
     RysumProcessor &proc;
     hex::Device dev = hex::Device::none;

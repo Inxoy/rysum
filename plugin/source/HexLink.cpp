@@ -43,12 +43,20 @@ juce::StringArray HexLink::outputNames()
     return n;
 }
 
+void HexLink::send(const juce::MidiMessage &m)
+{
+    if (sink != nullptr)
+        sink(m);
+    else if (out != nullptr)
+        out->sendMessageNow(m);
+}
+
 void HexLink::closePort()
 {
     // a LinnStrument goes back to its own layout
-    if (out != nullptr && linnUf)
+    if (portOpen() && linnUf)
         for (const auto &m : hex::linnUserFirmware(false))
-            out->sendMessageNow(toMidi(m));
+            send(toMidi(m));
     linnUf = false;
     proc.hexLinnUf.store(false);
     proc.hexListen.store(false);
@@ -58,6 +66,7 @@ void HexLink::closePort()
     sent.clear();
     waiting = blind = false;
     answers = timeouts = total = done = 0;
+    nextSend = 0.0;
 }
 
 void HexLink::openPort()
@@ -113,8 +122,8 @@ void HexLink::openPort()
         return;
     }
     proc.hexListen.store(dev == hex::Device::lumatone);
-    if (proc.hexSettings.autoSend)
-        plan(true);
+    // (nothing is sent before "Senden": a controller found at a port is not reprogrammed unasked; after
+    // that "nachsenden" keeps it up to date)
 }
 
 void HexLink::settingsChanged()
@@ -125,9 +134,9 @@ void HexLink::settingsChanged()
 
 void HexLink::sendNow()
 {
-    if (out == nullptr)
+    if (!portOpen())
         openPort();
-    if (out != nullptr)
+    if (portOpen())
         plan(true);
 }
 
@@ -234,7 +243,7 @@ std::vector<juce::MidiMessage> HexLink::messagesFor(hex::Device d, const std::ve
 
 void HexLink::plan(bool everything)
 {
-    if (out == nullptr || dev == hex::Device::none)
+    if (!portOpen() || dev == hex::Device::none)
         return;
     const auto keys = planKeys(dev, proc.hexLayout(), proc.hexNotes());
     if (everything)
@@ -273,9 +282,8 @@ void HexLink::plan(bool everything)
     }
 }
 
-void HexLink::pump()
+void HexLink::pump(double now)
 {
-    const double now = nowMs();
     // the Lumatone's answers
     std::array<uint8_t, 8> a{};
     while (proc.popHexAnswer(a))
@@ -308,14 +316,14 @@ void HexLink::pump()
         if (answers == 0 && ++timeouts >= 3)
             blind = true; // no answers: the Lumatone's MIDI input does not reach the plugin
     }
-    if (out == nullptr)
+    if (!portOpen())
         return;
     int budget = dev == hex::Device::lumatone ? 1 : 96;
     while (!waiting && !queue.empty() && now >= nextSend && budget-- > 0)
     {
-        auto &it = queue.front();
-        out->sendMessageNow(it.msg);
-        if (it.ack && !blind)
+        const bool ack = queue.front().ack;
+        send(queue.front().msg);
+        if (ack && !blind)
         {
             waiting = true;
             waitStart = now;
@@ -324,7 +332,7 @@ void HexLink::pump()
         {
             queue.pop_front();
             ++done;
-            if (it.ack)
+            if (ack)
                 nextSend = now + kBlindGapMs;
         }
     }
@@ -334,7 +342,7 @@ void HexLink::timerCallback()
 {
     const double now = nowMs();
     // a controller plugged in later
-    if (out == nullptr && proc.hexSettings.device != 1 && now > nextScan)
+    if (!portOpen() && proc.hexSettings.device != 1 && now > nextScan)
     {
         nextScan = now + 2000.0;
         const auto names = outputNames();
@@ -346,12 +354,12 @@ void HexLink::timerCallback()
             openPort();
     }
     // the layout or the tuning changed: send what is different
-    if (out != nullptr && proc.hexSettings.autoSend && now > nextPlan && !sent.empty())
+    if (portOpen() && proc.hexSettings.autoSend && now > nextPlan && !sent.empty())
     {
         nextPlan = now + 250.0;
         plan(false);
     }
-    pump();
+    pump(now);
 }
 
 juce::String HexLink::status() const
@@ -369,7 +377,7 @@ juce::String HexLink::status() const
         return rysum::tr("MIDI-Ausgang l\xc3\xa4sst sich nicht \xc3\xb6"
                          "ffnen (von einem anderen Programm belegt?): ") +
                openName;
-    if (out == nullptr)
+    if (!portOpen())
         return {};
     juce::String t = (dev == hex::Device::lumatone ? juce::String("Lumatone")
                       : dev == hex::Device::linn200 ? juce::String("LinnStrument 200")

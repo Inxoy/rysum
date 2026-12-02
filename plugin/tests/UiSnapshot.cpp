@@ -6234,6 +6234,76 @@ public:
                 block(juce::MidiMessage::noteOff(4, 9));
                 hexOk(plain, "without a LinnStrument set up, notes come in unchanged");
             }
+            // the link's queue without a port (a sink instead), the Lumatone's answers coming in through
+            // processBlock: wait for the answer, BUSY = again after 40 ms, ACK = the next one; no answers at
+            // all = after three timeouts without waiting, 60 ms apart; the LinnStrument in and out of User
+            // Firmware Mode
+            {
+                auto &link = proc->hexLink();
+                std::vector<juce::MidiMessage> got;
+                auto collect = [&got](const juce::MidiMessage &m) { got.push_back(m); };
+                juce::AudioBuffer<float> audio(juce::jmax(2, proc->getTotalNumOutputChannels()), 256);
+                auto answer = [&](const juce::MidiMessage &to, int status)
+                {
+                    const auto *d = to.getSysExData();
+                    const juce::uint8 a[]{0x00, 0x21, 0x50, d[3], d[4], (juce::uint8)status};
+                    juce::MidiBuffer mb;
+                    mb.addEvent(juce::MidiMessage::createSysExMessage(a, 6), 0);
+                    audio.clear();
+                    proc->processBlock(audio, mb);
+                };
+                auto same = [](const juce::MidiMessage &a, const juce::MidiMessage &b)
+                {
+                    return a.getRawDataSize() == b.getRawDataSize() &&
+                           std::memcmp(a.getRawData(), b.getRawData(), (size_t)a.getRawDataSize()) == 0;
+                };
+                link.attachForTest(hx::Device::lumatone, collect);
+                const int total = link.pending();
+                double t = 1.0e7;
+                link.pumpForTest(t);
+                link.pumpForTest(t += 10);
+                const bool waits = got.size() == 1 && total == 560;
+                answer(got.back(), hx::kLumaBusy);
+                link.pumpForTest(t += 10);
+                const bool notYet = got.size() == 1;
+                link.pumpForTest(t += 50);
+                const bool resent = got.size() == 2 && same(got[0], got[1]);
+                answer(got.back(), hx::kLumaAck);
+                link.pumpForTest(t += 10);
+                const bool next = got.size() == 3 && link.pending() == total - 1 && !same(got[1], got[2]);
+                hexOk(waits && notYet && resent && next,
+                      "Lumatone queue: waits for the answer, BUSY sends again after 40 ms, ACK sends the next");
+                link.detachForTest();
+                got.clear();
+                link.attachForTest(hx::Device::lumatone, collect);
+                link.pumpForTest(t += 1000);
+                for (int i = 0; i < 3; ++i)
+                    link.pumpForTest(t += 310);
+                const bool blind = link.blindForTest() && got.size() == 4;
+                link.pumpForTest(t += 30);
+                const bool gap = got.size() == 4;
+                link.pumpForTest(t += 40);
+                hexOk(blind && gap && got.size() == 5,
+                      "Lumatone queue: no answers - after three timeouts it sends without waiting, 60 ms apart");
+                link.detachForTest();
+                got.clear();
+                link.attachForTest(hx::Device::linn128, collect);
+                for (int i = 0; i < 6; ++i)
+                    link.pumpForTest(t += 10);
+                const auto ufOn = hx::linnUserFirmware(true);
+                bool startOk = got.size() == 6 + 128 * 3 && proc->hexLinnUf.load();
+                for (size_t i = 0; i < 6 && startOk; ++i)
+                    startOk = got[i].getRawData()[1] == ufOn[i][1] && got[i].getRawData()[2] == ufOn[i][2];
+                got.clear();
+                link.detachForTest();
+                const auto ufOff = hx::linnUserFirmware(false);
+                bool offOk = got.size() == 6 && !proc->hexLinnUf.load();
+                for (size_t i = 0; i < got.size() && offOk; ++i)
+                    offOk = got[i].getRawData()[1] == ufOff[i][1] && got[i].getRawData()[2] == ufOff[i][2];
+                hexOk(startOk && offOk,
+                      "LinnStrument: User Firmware Mode on + 128 cells sent, the remap on; off again when it goes");
+                link.detachForTest();
+            }
             for (auto &m : proc->hexLinnMap)
                 m.store(-1);
             proc->hexSettings = settingsBefore;

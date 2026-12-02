@@ -757,9 +757,10 @@ layout maths and the Lumatone key positions are ported from it).
 - Click or touch to play (several fingers at once; dragging glides from hex to hex). The notes go
   in like the computer keyboard's; two fingers on the same note use two MIDI channels.
 - **Controllers.** Rysum looks for a MIDI output named *Lumatone* (or *MIDI Function*) or
-  *LinnStrument*, or you choose one (LinnStrument 200 always by hand), and sends it the page's
-  layout and colours; with *nachsenden* again whenever the layout or the tuning changes (only the
-  keys that changed).
+  *LinnStrument*, or you choose one (LinnStrument 200 always by hand). Nothing is sent until you
+  press *Senden*: then it gets the page's layout and colours, and with *nachsenden* again whenever
+  the layout or the tuning changes (only the keys that changed). Press *Senden* again after loading
+  a project or switching the controller on.
   - *Lumatone*: every key gets the note of its hex (SysEx 00h; keys with the same note get
     different channels) and its LED colour (SysEx 01h, firmware 1.0.11 or later), one message at a
     time after the Lumatone's answer – 560 messages, roughly 10–20 s. Its keys then play the right
@@ -768,7 +769,9 @@ layout maths and the Lumatone key positions are ported from it).
     layout until a preset is chosen on it.
   - *LinnStrument*: Rysum switches it to *User Firmware Mode* (NRPN 245) and colours every cell
     (CC 20/21/22). In that mode each cell sends its column and row; Rysum turns that into the note
-    of its hex (only while a LinnStrument is set up, so other keyboards are not affected). Its LEDs
+    of its hex. This happens only while a LinnStrument is set up, and then for every input: notes 0–31
+    on channels 1–8 are taken as LinnStrument cells, so another keyboard playing low notes on those
+    channels at the same time would be remapped too. Its LEDs
     have eleven colours: dark degrees stay unlit, pale ones are white, others take the nearest of
     the nine hues (so the black keys are blue). It returns to its own layout when Rysum closes or
     *Controller: keiner* is chosen.
@@ -777,8 +780,10 @@ layout maths and the Lumatone key positions are ported from it).
     on Windows when the DAW uses that device) – then the page says so and you set the controller up
     from the standalone app. Notes still come in through the host's or the app's MIDI input, which
     must include the controller. The controller code was written from the protocols' sources
-    (Lumatone Editor, LinnStrument firmware, Hexatone) and checked byte for byte in the tests, but
-    **has not been tried on a real Lumatone or LinnStrument.**
+    (Lumatone Editor, LinnStrument firmware, Hexatone) and checked byte for byte in the tests. It
+    has **not been tried on a Lumatone**. A LinnStrument 128 was connected once while testing: Rysum
+    opened its port, sent User Firmware Mode and the colours and later switched it back, without
+    errors, but nobody looked at its LEDs or played its cells, so that part is still unconfirmed.
 
 **Effekte** – sounds that are easy to locate (short, bright, full of transients) and that
 follow the pipes. Everything is off in older patches.
