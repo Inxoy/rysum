@@ -88,6 +88,15 @@ KlangView::KlangView(RysumProcessor &p) : proc(p)
     extendedRange.setTooltip(rysum::tr("MIDI 24 bis 108 in umgestimmten Modi."));
     extendedRange.onClick = [this] { proc.extendedRange.store(extendedRange.getToggleState()); };
     addAndMakeVisible(extendedRange);
+    hexButton.setTooltip(rysum::tr("Die Stimmung auf einer sechseckigen Tastatur (nach Marc Sabats Hexatone): "
+                                   "spielen mit Maus oder Fingern, Lumatone und LinnStrument mit derselben "
+                                   "Belegung und denselben Farben"));
+    hexButton.onClick = [this]
+    {
+        if (onOpenHex)
+            onOpenHex();
+    };
+    addAndMakeVisible(hexButton);
 
     pitch = &row("pitch", rysum::tr("Stimmton"));
     pitch->slider.setDoubleClickReturnValue(true, kStimmton440Detent);
@@ -455,7 +464,12 @@ void KlangView::resized()
         b.removeFromTop(6);
         loadPresetTuning.setBounds(b.removeFromTop(24));
         b.removeFromTop(6);
-        extendedRange.setBounds(b.removeFromTop(24));
+        {
+            auto row = b.removeFromTop(24);
+            extendedRange.setBounds(row.removeFromLeft(juce::jmin(168, row.getWidth() / 2 + 20)));
+            row.removeFromLeft(6);
+            hexButton.setBounds(row);
+        }
         b.removeFromTop(6);
         tuningStatusArea = b;
     }

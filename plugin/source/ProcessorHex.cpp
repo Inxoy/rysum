@@ -1,0 +1,310 @@
+// Hex-Tastatur: the tuning as the hexagonal keyboard sees it, a LinnStrument's cells turned into notes,
+// the page's settings in the project. (The layout maths and controller messages: Hexboard.h.)
+
+#include "HexLink.h"
+#include "PluginProcessor.h"
+#include "libMTSClient.h"
+#include <cstring>
+
+using rysum::hex::Rgb;
+
+RysumProcessor::HexScale RysumProcessor::hexScale() const
+{
+    HexScale s;
+    const int t = juce::roundToInt(apvts.getRawParameterValue("temperament")->load());
+    if (t == kScalaTuning && scalaReady.load() && scala.size() > 0)
+    {
+        s.twelve = false;
+        s.period = scala.size();
+        s.periodCents = scala.cents.back();
+        const int notesPerPeriod = scala.hasKbm && scala.mapSize > 0 ? scala.mapSize : scala.size();
+        s.stepCents = s.periodCents / juce::jmax(1, notesPerPeriod);
+        s.degreeRef = scala.middleNote;
+        s.defaultRoot = scala.middleNote;
+        return s;
+    }
+    if (t == rysum::kJustBohlenPierce || rysum::tuningStepCents(t) > 0.0)
+    {
+        // the step tunings: every MIDI note one step, a' (69) stays put
+        s.twelve = false;
+        s.degreeRef = s.defaultRoot = 69;
+        if (t == rysum::kJustBohlenPierce || t == 17)
+        {
+            s.period = 13;
+            s.periodCents = 1200.0 * std::log2(3.0);
+        }
+        else if (t == 14 || t == 15 || t == 16)
+        {
+            s.period = t == 14 ? 31 : (t == 15 ? 19 : 24);
+            s.periodCents = 1200.0;
+        }
+        else
+        {
+            s.period = 0; // Carlos Alpha: no period
+            s.periodCents = 0.0;
+        }
+        s.stepCents = t == rysum::kJustBohlenPierce ? 1200.0 * std::log2(3.0) / 13.0 : rysum::tuningStepCents(t);
+        return s;
+    }
+    return s; // the twelve-note temperaments, MTS-ESP, an empty Scala selection
+}
+
+RysumProcessor::HexNotes RysumProcessor::hexNotes() const
+{
+    HexNotes out{};
+    const int t = juce::roundToInt(apvts.getRawParameterValue("temperament")->load());
+    const auto sc = hexScale();
+    // the frequency of every note, as the engine plays it
+    std::array<double, 128> hz{};
+    if (t == kScalaTuning)
+    {
+        if (scalaReady.load())
+            hz = scala.frequencies();
+        else
+            for (int n = 0; n < 128; ++n)
+                hz[(size_t)n] = 440.0 * std::exp2((n - 69) / 12.0);
+    }
+    else if (t == kMtsTuning)
+    {
+        for (int n = 0; n < 128; ++n)
+            hz[(size_t)n] = MTS_ShouldFilterNote(mts, (char)n, (signed char)0)
+                                ? 0.0
+                                : MTS_NoteToFrequency(mts, (char)n, (signed char)0);
+    }
+    else
+    {
+        const auto &kt = tunings[(size_t)juce::jlimit(0, (int)tunings.size() - 1, t)];
+        const double shift =
+            t == 0 ? 1.0 : std::exp2(rysum::effectiveStimmtonCents(apvts.getRawParameterValue("pitch")->load()) / 1200.0);
+        // the notes that sound: the organ's keys in the original tuning; the whole range between its
+        // lowest and highest key when retuned (MIDI 24..108 with "Erweiterter Tonumfang")
+        const bool extended = t != 0 && extendedRange.load();
+        const int first = extended ? rysum::kExtendedLowestMidiNote : rysum::kPhysKeys.front();
+        const int last = extended ? rysum::kExtendedHighestMidiNote : rysum::kPhysKeys.back();
+        for (int n = 0; n < 128; ++n)
+        {
+            const bool sounds = n >= first && n <= last && (t != 0 || rysum::keyIndexForMidi(n) >= 0);
+            if (sounds)
+                hz[(size_t)n] = rysum::keyboardTuningHz(kt, n) * shift;
+        }
+    }
+    // a' of the tuning (for the colours and names: how far a note is from the twelve-tone note)
+    double aRef = 440.0;
+    if (t != kScalaTuning && t != kMtsTuning)
+        aRef = rysum::keyboardTuningHz(tunings[(size_t)juce::jlimit(0, (int)tunings.size() - 1, t)], 69) *
+               (t == 0 ? 1.0 : std::exp2(rysum::effectiveStimmtonCents(apvts.getRawParameterValue("pitch")->load()) / 1200.0));
+    const auto &st = hexSettings;
+    const bool ownColours = st.colourPeriod > 0 && st.colourPeriod == sc.period && (int)st.colours.size() == sc.period;
+    // degree 0's pitch, for the cents within the period
+    double refHz = 0.0;
+    if (sc.degreeRef >= 0 && sc.degreeRef < 128)
+        refHz = hz[(size_t)sc.degreeRef];
+    for (int n = 0; n < 128; ++n)
+    {
+        auto &o = out[(size_t)n];
+        o.hz = hz[(size_t)n] > 1.0 ? hz[(size_t)n] : 0.0;
+        if (sc.period > 0)
+        {
+            int d = n - sc.degreeRef;
+            bool mapped = true;
+            if (t == kScalaTuning && scalaReady.load())
+                mapped = scala.noteDegree(n, d);
+            o.degree = mapped ? ((d % sc.period) + sc.period) % sc.period : -1;
+        }
+        const double cAbs = o.hz > 0.0 ? 1200.0 * std::log2(o.hz / aRef) : 0.0; // above a'
+        o.aboveA = cAbs;
+        if (sc.period > 0 && refHz > 0.0 && o.hz > 0.0 && sc.periodCents > 0.0)
+        {
+            const double c = 1200.0 * std::log2(o.hz / refHz);
+            o.cents = c - sc.periodCents * std::floor(c / sc.periodCents + 1e-9);
+        }
+        else
+            o.cents = cAbs;
+        if (ownColours && o.degree >= 0)
+            o.colour = Rgb::fromHex(st.colours[(size_t)o.degree]);
+        else
+        {
+            // the twelve-note tunings are coloured by the key (a meantone G# is still a black key)
+            const double aboveC = sc.twelve ? (double)(n % 12) * 100.0 : cAbs + 900.0;
+            o.colour = rysum::hex::autoColour(aboveC, o.degree == 0);
+        }
+    }
+    return out;
+}
+
+rysum::hex::Layout RysumProcessor::hexLayout() const
+{
+    const auto sc = hexScale();
+    rysum::hex::Layout l;
+    const auto def = rysum::hex::defaultSteps(sc.stepCents);
+    l.rSteps = hexSettings.rSteps != 0 ? hexSettings.rSteps : def[0];
+    l.drSteps = hexSettings.drSteps != 0 ? hexSettings.drSteps : def[1];
+    l.root = hexSettings.root >= 0 ? juce::jlimit(0, 127, hexSettings.root) : sc.defaultRoot;
+    return l;
+}
+
+juce::String RysumProcessor::hexLabel(const HexNotes &notes, const HexScale &sc, int note, int mode)
+{
+    if (note < 0 || note > 127 || mode >= 4)
+        return {};
+    const auto &o = notes[(size_t)note];
+    switch (mode)
+    {
+    case 1:
+        return o.degree >= 0 ? juce::String(o.degree) : juce::String();
+    case 2:
+        return o.hz > 0.0 ? juce::String(juce::roundToInt(o.cents)) : juce::String();
+    case 3:
+        return o.hz > 0.0 ? juce::String(o.hz, o.hz < 100.0 ? 2 : 1) : juce::String();
+    default:
+        break;
+    }
+    if (sc.twelve)
+        return rysum::helmholtzName(note);
+    if (o.hz <= 0.0)
+        return {};
+    // the nearest twelve-tone note and how many cents away
+    const int m = 69 + (int)std::lround(o.aboveA / 100.0);
+    const int dev = (int)std::lround(o.aboveA - 100.0 * (m - 69));
+    if (m < 0 || m > 127)
+        return {};
+    return rysum::helmholtzName(m) + (dev > 0 ? "+" + juce::String(dev) : dev < 0 ? juce::String(dev) : juce::String());
+}
+
+rysum::HexLink &RysumProcessor::hexLink()
+{
+    if (hexLinkPtr == nullptr)
+        hexLinkPtr = std::make_unique<rysum::HexLink>(*this);
+    return *hexLinkPtr;
+}
+
+bool RysumProcessor::popHexAnswer(std::array<uint8_t, 8> &bytes)
+{
+    int s1, n1, s2, n2;
+    hexFifo.prepareToRead(1, s1, n1, s2, n2);
+    if (n1 + n2 < 1)
+        return false;
+    bytes = hexFifoData[(size_t)(n1 > 0 ? s1 : s2)];
+    hexFifo.finishedRead(1);
+    return true;
+}
+
+void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
+{
+    const bool linn = hexLinnUf.load(std::memory_order_relaxed);
+    const bool listen = hexListen.load(std::memory_order_relaxed);
+    if (listen)
+        for (const auto meta : midi)
+        {
+            const auto m = meta.getMessage();
+            if (!m.isSysEx())
+                continue;
+            rysum::hex::LumaAnswer a;
+            if (!rysum::hex::parseLumatoneAnswer(m.getSysExData(), m.getSysExDataSize(), a))
+                continue;
+            int s1, n1, s2, n2;
+            hexFifo.prepareToWrite(1, s1, n1, s2, n2);
+            if (n1 + n2 < 1)
+                continue;
+            auto &slot = hexFifoData[(size_t)(n1 > 0 ? s1 : s2)];
+            slot.fill(0);
+            const int n = juce::jmin(8, m.getSysExDataSize());
+            std::memcpy(slot.data(), m.getSysExData(), (size_t)n);
+            hexFifo.finishedWrite(1);
+        }
+    if (!linn)
+        return;
+    // User Firmware Mode: a cell sends note = column (1..25) on channel = row + 1 (1..8); a sliding touch
+    // sends the new cell's note-on, then the old cell's note-off; CC 119 tells the column it came from
+    hexScratch.clear();
+    for (const auto meta : midi)
+    {
+        const auto m = meta.getMessage();
+        const int ch = m.getChannel();
+        if (ch >= 1 && ch <= rysum::hex::kLinnRows && m.isController() && m.getControllerNumber() == 119)
+            continue;
+        if (ch >= 1 && ch <= rysum::hex::kLinnRows && m.isNoteOnOrOff() && m.getNoteNumber() < kHexLinnCols)
+        {
+            const size_t cell = (size_t)((ch - 1) * kHexLinnCols + m.getNoteNumber());
+            int16_t to = m.isNoteOn() ? hexLinnMap[cell].load(std::memory_order_relaxed) : hexLinnHeld[cell];
+            if (m.isNoteOn())
+            {
+                if (hexLinnHeld[cell] >= 0) // (struck again without a release)
+                    hexScratch.addEvent(juce::MidiMessage::noteOff((hexLinnHeld[cell] >> 7) + 1, hexLinnHeld[cell] & 127),
+                                        meta.samplePosition);
+                hexLinnHeld[cell] = to;
+            }
+            else
+                hexLinnHeld[cell] = -1;
+            if (to < 0)
+                continue;
+            if (m.isNoteOn())
+                hexScratch.addEvent(juce::MidiMessage::noteOn((to >> 7) + 1, to & 127, m.getVelocity()),
+                                    meta.samplePosition);
+            else
+                hexScratch.addEvent(juce::MidiMessage::noteOff((to >> 7) + 1, to & 127, m.getVelocity()),
+                                    meta.samplePosition);
+            continue;
+        }
+        hexScratch.addEvent(meta.data, meta.numBytes, meta.samplePosition);
+    }
+    midi.clear();
+    midi.addEvents(hexScratch, 0, -1, 0);
+}
+
+juce::ValueTree RysumProcessor::hexState() const
+{
+    const auto &s = hexSettings;
+    juce::ValueTree t("HEX");
+    t.setProperty("r", s.rSteps, nullptr);
+    t.setProperty("dr", s.drSteps, nullptr);
+    t.setProperty("root", s.root, nullptr);
+    t.setProperty("size", s.size, nullptr);
+    t.setProperty("rotation", s.rotation, nullptr);
+    t.setProperty("labels", s.labels, nullptr);
+    t.setProperty("colourPeriod", s.colourPeriod, nullptr);
+    juce::StringArray cols;
+    for (auto c : s.colours)
+        cols.add(Rgb::fromHex(c).toHex());
+    t.setProperty("colours", cols.joinIntoString(" "), nullptr);
+    t.setProperty("device", s.device, nullptr);
+    t.setProperty("port", s.port, nullptr);
+    t.setProperty("autoSend", s.autoSend, nullptr);
+    return t;
+}
+
+void RysumProcessor::setHexState(const juce::ValueTree &t)
+{
+    rysum::hex::Settings s;
+    if (t.isValid())
+    {
+        s.rSteps = juce::jlimit(-127, 127, (int)t.getProperty("r", 0));
+        s.drSteps = juce::jlimit(-127, 127, (int)t.getProperty("dr", 0));
+        s.root = juce::jlimit(-1, 127, (int)t.getProperty("root", -1));
+        s.size = juce::jlimit(12.0, 80.0, (double)t.getProperty("size", s.size));
+        s.rotation = juce::jlimit(-180.0, 180.0, (double)t.getProperty("rotation", s.rotation));
+        s.labels = juce::jlimit(0, 4, (int)t.getProperty("labels", 0));
+        s.colourPeriod = juce::jmax(0, (int)t.getProperty("colourPeriod", 0));
+        for (const auto &c : juce::StringArray::fromTokens(t.getProperty("colours").toString(), " ", ""))
+            if (c.isNotEmpty())
+                s.colours.push_back((uint32_t)c.getHexValue32() & 0xffffffu);
+        s.device = juce::jlimit(0, 4, (int)t.getProperty("device", 0));
+        s.port = t.getProperty("port").toString();
+        s.autoSend = (bool)t.getProperty("autoSend", true);
+    }
+    hexSettings = s;
+    // (the processor's timer opens the controller's port again on the message thread: a project with a
+    // controller set up gets it back without the page being opened)
+    if (hexLinkPtr != nullptr || s.device >= 2 || s.port.isNotEmpty())
+        hexLinkWanted.store(true);
+}
+
+void RysumProcessor::hexTimer()
+{
+    if (!hexLinkWanted.exchange(false))
+        return;
+    if (hexLinkPtr == nullptr)
+        hexLink(); // (opens the port)
+    else
+        hexLinkPtr->settingsChanged();
+}

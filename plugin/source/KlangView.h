@@ -12,6 +12,7 @@ class KlangView : public juce::Component
 public:
     std::function<void()> onOpenSpeakers; // the editor shows the page "Lautsprecher"
     std::function<void()> onOpenHoerschule; // ... the page "Hoerschule"
+    std::function<void()> onOpenHex;        // ... the page "Hex-Tastatur"
     explicit KlangView(RysumProcessor &);
     void paint(juce::Graphics &) override;
     void resized() override;
@@ -68,6 +69,7 @@ private:
     juce::TextButton *mtsFollow = nullptr;
     juce::TextButton loadPresetTuning{"Stimmung mit Preset laden"};
     juce::TextButton extendedRange{"Erweiterter Tonumfang"};
+    juce::TextButton hexButton{juce::String::fromUTF8("Hex-Tastatur \xe2\x80\xa6")};
     juce::Rectangle<int> tuningStatusArea;
     juce::String shownTuningStatus;
     juce::TextButton midiMapButton{juce::String::fromUTF8("Eigene Zuordnungen \xe2\x80\xa6")};

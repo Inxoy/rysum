@@ -11,6 +11,7 @@
 #include "LucierPiece.h"
 #include "MasterBus.h"
 #include "OrganEngine.h"
+#include "Hexboard.h"
 #include "Scala.h"
 #include "Speakers.h"
 #include "TimeDistance.h"
@@ -36,6 +37,10 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 
 struct MTSClient;
+namespace rysum
+{
+class HexLink;
+}
 
 class RysumProcessor : public juce::AudioProcessor,
                        private juce::Timer,
@@ -359,6 +364,41 @@ public:
         return kbmText.isNotEmpty();
     }
     bool mtsHasMaster() const;
+
+    // ---- Hex-Tastatur (page 11, opened from the Klang page): the tuning on a hexagonal grid, played
+    // with the mouse / touch or an isomorphic controller (Lumatone, LinnStrument) - ProcessorHex.cpp
+    rysum::hex::Settings hexSettings; // message thread
+    struct HexScale
+    {
+        int period = 12;            // MIDI notes (scale degrees) per period, 0 = no period
+        double periodCents = 1200.0;
+        double stepCents = 100.0;   // the mean step between neighbouring MIDI notes
+        int degreeRef = 60;         // the MIDI note of degree 0
+        int defaultRoot = 60;       // the centre hex's note unless chosen
+        bool twelve = true;         // a twelve-note temperament (notes named as on the keyboard)
+    };
+    struct HexNote
+    {
+        double hz = 0.0;    // 0 = this note does not sound
+        int degree = -1;    // scale degree 0..period-1 (-1 = unmapped / no period)
+        double cents = 0.0; // above degree 0 within the period (above a' without one)
+        double aboveA = 0.0; // cents above the tuning's a' (440 Hz for Scala / MTS-ESP)
+        rysum::hex::Rgb colour;
+    };
+    using HexNotes = std::array<HexNote, 128>;
+    HexScale hexScale() const;       // message thread
+    HexNotes hexNotes() const;       // message thread: every MIDI note in the tuning now
+    rysum::hex::Layout hexLayout() const;
+    static juce::String hexLabel(const HexNotes &, const HexScale &, int note, int mode);
+    rysum::HexLink &hexLink();
+    /** the next SysEx answer of a Lumatone seen in the MIDI input (message thread) */
+    bool popHexAnswer(std::array<uint8_t, 8> &bytes);
+    // (audio thread reads, message thread writes) a LinnStrument in User Firmware Mode sends column /
+    // row; the map turns a cell into the note of its hex. Off unless a LinnStrument is set up.
+    static constexpr int kHexLinnCols = 32;
+    std::atomic<bool> hexLinnUf{false}, hexListen{false};
+    std::array<std::atomic<int16_t>, rysum::hex::kLinnRows * kHexLinnCols>
+        hexLinnMap; // (channel - 1) << 7 | note, -1 = silent
 
     // ---- patches (message thread)
     static juce::File getPatchFolder();
@@ -1137,6 +1177,17 @@ private:
     juce::AbstractFifo bmFifo{256};
     std::array<int, 256> bmEvents{};
     juce::MidiBuffer noteScratch;
+    // Hex-Tastatur
+    std::unique_ptr<rysum::HexLink> hexLinkPtr;
+    juce::AbstractFifo hexFifo{32};
+    std::array<std::array<uint8_t, 8>, 32> hexFifoData{};
+    std::array<int16_t, rysum::hex::kLinnRows * kHexLinnCols> hexLinnHeld{}; // what a held cell plays
+    juce::MidiBuffer hexScratch;
+    void hexMidiIn(juce::MidiBuffer &midi); // audio thread
+    std::atomic<bool> hexLinkWanted{false};  // the settings were loaded: (re)open the controller link
+    void hexTimer();                         // (from timerCallback)
+    juce::ValueTree hexState() const;
+    void setHexState(const juce::ValueTree &);
     /** the room keyboard (Saal page): notes on its channel play the room, not the pipes. The held
         keys (velocity, 0 = up) and what they mean for the engine (audio thread). */
     std::array<uint8_t, 128> roomKeyVel{};

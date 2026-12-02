@@ -3,6 +3,7 @@
 //   RysumRenderTest <samples folder> <output folder>
 #include "Binaural.h"
 #include "Convolver.h"
+#include "Hexboard.h"
 #include "CueDesign.h"
 #include "SampleArchive.h"
 #include "Lucier.h"
@@ -18,6 +19,7 @@
 #include "Transaural.h"
 #include <chrono>
 #include <complex>
+#include <set>
 #include <iostream>
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -3226,14 +3228,127 @@ static void testPavilion(std::shared_ptr<const SampleLibrary> lib)
     check(heardRt > 0.4 && heardRt < 1.3, "pavilion: heard through the engine, the sound dies away as dry as it was");
 }
 
+// ---------------------------------------------------------------------------------------------
+// Hex-Tastatur: the layout maths and the controller messages, byte for byte against the protocols'
+// sources (Lumatone Editor: LumatoneFirmwareDefinitions.h / TerpstraMidiDriver.cpp; LinnStrument
+// firmware: ls_midi.ino, linnstrument-firmware.ino; Hexatone for the layout and the Lumatone's keys)
+// ---------------------------------------------------------------------------------------------
+static void testHexboard()
+{
+    using namespace rysum::hex;
+    std::cout << "Hex-Tastatur (layout, Lumatone, LinnStrument)" << std::endl;
+    // ---- Lumatone SysEx
+    check(lumatoneKeyFunction(3, 26, 60, 1) ==
+              Bytes{0xF0, 0x00, 0x21, 0x50, 0x03, 0x00, 0x1A, 0x3C, 0x00, 0x01, 0xF7},
+          "Lumatone CMD 00h: F0 00 21 50 board 00 key note channel-1 type F7");
+    check(lumatoneKeyFunction(1, 0, 127, 16) ==
+              Bytes{0xF0, 0x00, 0x21, 0x50, 0x01, 0x00, 0x00, 0x7F, 0x0F, 0x01, 0xF7},
+          "Lumatone CMD 00h: channel 16 is 0x0F, note 127");
+    check(lumatoneKeyFunction(2, 5, 0, 1, lumaDisabledDefault)[9] == 0x00, "Lumatone key type 0 = disabled");
+    check(lumatoneKeyColour(5, 55, Rgb{0xDE, 0x8E, 0x84}) ==
+              Bytes{0xF0, 0x00, 0x21, 0x50, 0x05, 0x01, 0x37, 0x0D, 0x0E, 0x08, 0x0E, 0x08, 0x04, 0xF7},
+          "Lumatone CMD 01h: 8-bit colours as high / low nibbles");
+    {
+        const uint8_t ack[]{0x00, 0x21, 0x50, 0x03, 0x01, 0x01};
+        LumaAnswer a;
+        check(parseLumatoneAnswer(ack, 6, a) && a.board == 3 && a.cmd == 1 && a.status == kLumaAck,
+              "Lumatone answer: board, command, ACK");
+        const uint8_t other[]{0x00, 0x20, 0x29, 0x03, 0x01, 0x01};
+        check(!parseLumatoneAnswer(other, 6, a), "Lumatone answer: another maker's SysEx is not one");
+    }
+    // ---- Lumatone keys on the grid (Hexatone's neighbours of key 26)
+    {
+        auto rel = [](int key)
+        {
+            const auto c = lumatoneCoords(3, key);
+            return juce::String(c[0]) + "," + juce::String(c[1]);
+        };
+        check(rel(26) == "0,0" && rel(25) == "-1,0" && rel(27) == "1,0" && rel(20) == "0,-1" && rel(21) == "1,-1" &&
+                  rel(32) == "-1,1" && rel(33) == "0,1",
+              "Lumatone: key 26 of board 3 is the centre, its six neighbours around it");
+        std::set<std::pair<int, int>> seen;
+        for (int b = 1; b <= kLumaBoards; ++b)
+            for (int k = 0; k < kLumaKeys; ++k)
+            {
+                const auto c = lumatoneCoords(b, k);
+                seen.insert({c[0], c[1]});
+            }
+        check(seen.size() == 280, "Lumatone: 280 keys on 280 different hexes");
+        const auto b2 = lumatoneCoords(2, 26), b4 = lumatoneCoords(4, 26);
+        check(b2[0] == -5 && b2[1] == -2 && b4[0] == 5 && b4[1] == 2, "Lumatone: boards (5, 2) apart");
+    }
+    // ---- LinnStrument
+    {
+        const auto uf = linnUserFirmware(true);
+        const std::vector<Msg3> want{{0xB0, 99, 1}, {0xB0, 98, 117}, {0xB0, 6, 0},
+                                     {0xB0, 38, 1}, {0xB0, 101, 127}, {0xB0, 100, 127}};
+        check(uf == want, "LinnStrument NRPN 245 = 1: CC 99 / 98 / 6 / 38, then 101 / 100 = 127");
+        check(linnUserFirmware(false)[3][2] == 0, "LinnStrument NRPN 245 = 0 leaves User Firmware Mode");
+        const std::vector<Msg3> cell{{0xB0, 20, 1}, {0xB0, 21, 0}, {0xB0, 22, linnWhite}};
+        check(linnCellColour(1, 0, linnWhite) == cell, "LinnStrument cell LED: CC 20 column, CC 21 row, CC 22 colour");
+        check(linnWhite == 8 && linnOff == 7 && linnPink == 11 && linnOrange == 9, "LinnStrument colour numbers");
+        const auto c0 = linnCoords(9, 3, 16), c1 = linnCoords(10, 3, 16), c2 = linnCoords(9, 4, 16);
+        check(c0[0] == 0 && c0[1] == 0 && c1[0] == 1 && c1[1] == 0 && c2[0] == 1 && c2[1] == -1,
+              "LinnStrument: column 9 row 3 is the centre, a column right / a row up = the hex right / up-right");
+        check(linnPalette(Rgb::fromHex(kWhiteKey)) == linnWhite && linnPalette(Rgb{0, 0, 0}) == linnOff &&
+                  linnPalette(Rgb::fromHex(kBlackKey)) == linnBlue && linnPalette(Rgb{255, 0, 0}) == linnRed,
+              "LinnStrument palette: white key white, black key blue, black off, red red");
+    }
+    // ---- layout
+    {
+        rysum::hex::Layout l;
+        l.rSteps = 5;
+        l.drSteps = 3;
+        l.root = 62;
+        check(noteAt(l, 0, 0) == 62 && noteAt(l, 1, 0) == 67 && noteAt(l, 0, 1) == 65 && noteAt(l, 1, -1) == 64 &&
+                  upRightSteps(l) == 2,
+              "hex (x, y) plays root + x * right + y * down-right");
+        auto ds = [](double step) { const auto d = defaultSteps(step); return juce::String(d[0]) + "/" + juce::String(d[1]); };
+        check(ds(100.0) == "2/1" && ds(1200.0 / 31) == "5/3" && ds(1200.0 / 19) == "3/2" && ds(50.0) == "4/3" &&
+                  ds(1200.0 / 53) == "9/5" && ds(146.3) == "2/1" && ds(78.0) == "3/1",
+              "standard layouts: 12 2/1, 31 5/3, 19 3/2 (as Hexatone), 24 4/3, 53 9/5, Bohlen-Pierce 2/1, Alpha 3/1");
+        bool round = true;
+        for (const double rot : {0.0, kLumatoneTilt, 33.0})
+            for (int y = -6; y <= 6; ++y)
+                for (int x = -9; x <= 9; ++x)
+                {
+                    auto p = hexToPlane(x, y, 27.0);
+                    p.x += 9.0; // (off the centre, still inside)
+                    p.y -= 7.0;
+                    const auto q = rotate(rotate(p, rot), -rot);
+                    const auto h = planeToHex(q, 27.0);
+                    round = round && h[0] == x && h[1] == y;
+                }
+        check(round, "a point inside a hex finds that hex (also turned)");
+        const auto ch = duplicateChannels({60, 61, 60, 200, 60});
+        check(ch == std::vector<int>{1, 1, 2, -1, 3}, "keys with the same note get channels 1, 2, 3");
+    }
+    check(detectDevice("Lumatone") == Device::lumatone && detectDevice("LinnStrument MIDI") == Device::linn128 &&
+              detectDevice("Arturia KeyStep") == Device::none,
+          "controllers found by their port names");
+    check(ledColour(Rgb::fromHex(kWhiteKey)) == Rgb::fromHex(0xe1e1f8) &&
+              ledColour(Rgb::fromHex(kBlackKey)) == Rgb::fromHex(0x6378a8),
+          "LED colours of the white and black keys (Hexatone's measured pairs)");
+    check(autoColour(0.0, true) == Rgb::fromHex(kTonic) && autoColour(100.0, false) == Rgb::fromHex(kBlackKey) &&
+              autoColour(200.0, false) == Rgb::fromHex(kWhiteKey) && autoColour(240.0, false) != Rgb::fromHex(kWhiteKey),
+          "screen colours: 1/1 pink, C# black key, D white key, D + 40 cents tinted");
+}
+
 int main(int argc, char **argv)
 {
+    if (std::getenv("RYSUM_ONLY_HEX") != nullptr)
+    {
+        testHexboard();
+        std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures)) << std::endl;
+        return failures;
+    }
     if (std::getenv("RYSUM_ONLY_PITCH") != nullptr)
     {
         testHeldPipeTuning();
         return failures;
     }
     testHeldPipeTuning();
+    testHexboard();
     const bool onlyRoom =
         std::getenv("RYSUM_ONLY_ROOM") != nullptr; // quick run: just the room tests
     const bool onlyWind = onlyRoom || std::getenv("RYSUM_ONLY_WIND") !=

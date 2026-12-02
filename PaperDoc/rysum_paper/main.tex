@@ -1126,6 +1126,61 @@ compass gets a pitch, also those that the organ has no key for (its keyboard tab
 switch \ui{Erweiterter Bereich} on the \ui{Klang} page extends this to MIDI notes 24--108, played from the outermost pipes.
 The switch is stored with the project and has no effect in \ui{Original}.
 
+\subsection{A hexagonal keyboard (\ui{Hex-Tastatur})}
+\label{sec:hex}
+
+A tuning with many steps per octave is awkward on a piano keyboard. The page \ui{Hex-Tastatur} (opened from the
+\ui{Stimmung} box) lays the current tuning out on a grid of hexagons, after Marc Sabat's Hexatone
+\citep{hexatone} (PLAINSOUND), whose layout mathematics it follows. A hexagon at axial coordinates $(x,y)$ -- $x$ to the
+right, $y$ down-right -- plays the MIDI note
+\begin{equation}
+  n(x,y) = n_0 + x\,r + y\,d,
+\end{equation}
+with the centre note $n_0$ and the step counts $r$ (\ui{rechts}, Hexatone's \emph{Right-Facing Steps}) and $d$ (\ui{rechts
+unten}); the up-right neighbour is $r-d$ steps away. Because the hexagon only chooses a MIDI note, it sounds exactly what the
+tuning gives that note (temperament, step tuning, Scala file, MTS-ESP), and nothing in the sound engine changed. For a tuning
+whose mean step is $s$ cents the standard layout puts a whole tone to the right and a diatonic semitone down-right,
+\begin{equation}
+  r = \max\bigl(1, \mathrm{round}(203.91/s)\bigr), \qquad d = \max\bigl(1, \mathrm{round}(111.73/s)\bigr),
+\end{equation}
+with $d<r$ and $\gcd(r,d)=1$ enforced (so every note lies on the grid): 2/1 for twelve notes, 5/3 for 31-EDO and 3/2 for 19-EDO,
+Hexatone's own presets, 4/3 for quarter tones and 2/1 for Bohlen--Pierce. The centre is C4 for twelve-note tunings and $a'$ for
+the step tunings, which are anchored there. Hexagons are pointy-topped with screen position
+$\bigl(\sqrt3\,a\,(x+y/2),\ \tfrac32\,a\,y\bigr)$ for radius $a$, turned by $-16.1^\circ$ ($-\arctan\frac{1}{2\sqrt3}$, the tilt of
+the Lumatone's rows); a click is found by inverting the rotation, rounding the axial coordinates and taking the nearest of the
+nine neighbouring centres. Each hexagon is coloured by its scale degree, either chosen per degree or derived from the pitch:
+the light or dark key colour of the nearest twelve-tone note (Hexatone's 12-EDO colours), tinted green above it and violet below,
+with degree~0 pink. Hexagons the organ does not sound in this tuning are dimmed, and notes held from any source light up.
+Clicks and touches play through the same path as the computer keyboard; a second finger on the same note uses the next MIDI
+channel so that each can be released on its own (Figure~\ref{fig:hex}).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{screens/ui_hex.jpg}
+\caption{The \ui{Hex-Tastatur} page with 31-EDO: five steps to the right, three down-right, $a'$ in the centre; colours from the
+pitch (green above and violet below the nearest twelve-tone note).}
+\label{fig:hex}
+\end{figure}
+
+\paragraph{Isomorphic controllers.} The same map programs a Lumatone or a LinnStrument found at a MIDI output (by its port name,
+or chosen by hand). The Lumatone's 280 keys (five boards of 56) have fixed axial positions (ported from Hexatone): within a board
+the keys of rows $0\dots10$, the next board shifted by $(5,2)$, key~26 of board~3 at the centre. Each key gets the note of its
+hexagon and a channel that separates keys with the same note (SysEx command 00h: \code{F0 00 21 50} $b$ \code{00} $k$ $n$
+$c{-}1$ \code{01 F7}) and its LED colour as 4-bit halves of 8-bit values (command 01h, firmware 1.0.11 and later)
+\citep{lumatoneeditor}. The firmware handles one message at a time, so each message waits for the Lumatone's answer (read from
+the plug-in's MIDI input; busy: resent after \SI{40}{ms}; none within \SI{300}{ms}: the next one), and if no answers arrive at all
+the messages go out \SI{60}{ms} apart. The keys then send the notes of their hexagons, so playing needs no translation and no MPE.
+The LinnStrument is put into User Firmware Mode (NRPN 245) and every cell is coloured with CC~20/21/22 (column, row, colour)
+\citep{linnstrumentfw}; column $c$, row $w$ (from the bottom) maps to $(c-9+w-3,\ 3-w)$, so a column is a step right and a row a
+step up-right. In that mode a cell sends note $=c$ on channel $w+1$; while a LinnStrument is set up the processor replaces these by
+the notes of their hexagons before anything else reads the MIDI (a note-off uses what its note-on played, so a layout change
+cannot leave a note hanging). Its LEDs have eleven colours: each degree's colour is first turned into an LED colour (more saturated,
+darker for dark keys), then dark ones stay unlit, pale ones become white and the rest the nearest of the nine hues. After the first
+transfer only keys whose note or colour changed are sent again. A plug-in has no MIDI output to the host here, so the page opens
+the controller's port itself; this works in the standalone application and fails when a host already holds the port (common on
+Windows). The message bytes are checked against the vendors' sources in the tests, but the code has not been run against the
+hardware.
+
 \subsection{A reference tone for the ear (\ui{Testton})}
 \label{sec:testton}
 To compare the pitch of the samples by ear the plug-in has an independent, dry reference tone (\fn{Dsf*.h}, the box

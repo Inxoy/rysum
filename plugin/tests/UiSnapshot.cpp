@@ -6122,6 +6122,125 @@ public:
             shoot(6, "ui_orgel.png");
         }
 
+        // the Hex-Tastatur (view 11): the tuning on a hexagonal grid; a click plays the hex's note; the
+        // Lumatone's and LinnStrument's messages; a LinnStrument cell played in User Firmware Mode
+        if (auto *c = dynamic_cast<RysumContent *>(content))
+        {
+            auto hexOk = [](bool b, const juce::String &what)
+            { std::cout << "hex: " << what << (b ? "  ok" : "  FAIL") << std::endl; };
+            using rysum::HexLink;
+            namespace hx = rysum::hex;
+            auto *tp = proc->apvts.getParameter("temperament");
+            const float tBefore = tp->getValue();
+            const auto settingsBefore = proc->hexSettings;
+            proc->hexSettings = hx::Settings();
+            proc->hexSettings.device = 1; // (no controller: the test machine's MIDI ports stay closed)
+            tp->setValueNotifyingHost(tp->convertTo0to1(6.0f)); // 12edo
+            auto &h = c->hexKeyboard();
+            c->showView(11);
+            h.refreshForTest();
+            const auto lay = proc->hexLayout();
+            hexOk(lay.rSteps == 2 && lay.drSteps == 1 && lay.root == 60, "12edo: right 2, down-right 1, centre C4");
+            const auto n12 = proc->hexNotes();
+            hexOk(n12[69].hz > 420.0 && n12[69].hz < 460.0 &&
+                      n12[0].hz == 0.0 && n12[60].degree == 0 && n12[61].degree == 1 && n12[72].degree == 0,
+                  "12edo: a' sounds, MIDI 0 does not, degrees by pitch class");
+            shoot(11, "ui_hex.png");
+            const auto pt = h.hexCentreForTest(1, 0);
+            hexOk(h.noteAtPointForTest(pt) == 62 && h.noteAtPointForTest(h.hexCentreForTest(1, -1)) == 61,
+                  "the hex right of the centre is D4, up-right C#4");
+            h.pressForTest(pt);
+            hexOk(proc->keyboardState.isNoteOn(1, 62), "clicking it plays MIDI 62 on channel 1");
+            h.releaseForTest();
+            hexOk(!proc->keyboardState.isNoteOn(1, 62), "letting go stops it");
+
+            // 31edo, every key a step: the standard layout, a' in the middle
+            tp->setValueNotifyingHost(tp->convertTo0to1(14.0f));
+            h.refreshForTest();
+            const auto l31 = proc->hexLayout();
+            const auto n31 = proc->hexNotes();
+            hexOk(l31.rSteps == 5 && l31.drSteps == 3 && l31.root == 69 && proc->hexScale().period == 31 &&
+                      n31[69].degree == 0 && n31[100].degree == 0 &&
+                      std::abs(n31[70].hz / n31[69].hz - std::exp2(1.0 / 31.0)) < 1e-6,
+                  "31edo: right 5, down-right 3, centre a', 31 degrees, one step 38.7 cents");
+            shoot(11, "ui_hex_31edo.png");
+
+            // the Lumatone: 280 keys, a note and a colour message each; afterwards only changes
+            const auto keys = HexLink::planKeys(hx::Device::lumatone, l31, n31);
+            const auto msgs = HexLink::messagesFor(hx::Device::lumatone, {}, keys);
+            const HexLink::Key *centre = nullptr;
+            for (const auto &k : keys)
+                if (k.a == 3 && k.b == 26)
+                    centre = &k;
+            hexOk(keys.size() == 280 && msgs.size() == 560 && centre != nullptr && centre->note == 69 &&
+                      centre->channel == 1,
+                  "Lumatone: 280 keys, 560 messages, board 3 key 26 plays a'");
+            const auto first = hx::lumatoneKeyFunction(keys[0].a, keys[0].b, keys[0].note >= 0 ? keys[0].note : 0,
+                                                       keys[0].note >= 0 ? keys[0].channel : 1,
+                                                       keys[0].note >= 0 ? hx::lumaNoteOnOff : hx::lumaDisabledDefault);
+            hexOk(msgs[0].getRawDataSize() == (int)first.size() &&
+                      std::memcmp(msgs[0].getRawData(), first.data(), first.size()) == 0 && msgs[1].isSysEx(),
+                  "Lumatone: the first key's note message, then its colour");
+            hexOk(HexLink::messagesFor(hx::Device::lumatone, keys, keys).empty(), "Lumatone: nothing changed, nothing sent");
+            {
+                auto changed = keys;
+                for (auto &k : changed)
+                    if (k.note >= 0 && k.sounds)
+                    {
+                        k.screen = hx::Rgb{10, 200, 30};
+                        break;
+                    }
+                hexOk(HexLink::messagesFor(hx::Device::lumatone, keys, changed).size() == 1,
+                      "Lumatone: one colour changed, one message");
+            }
+            int dup = 0;
+            for (const auto &k : keys)
+                dup += k.channel > 1 ? 1 : 0;
+            std::cout << "hex: Lumatone keys on a second (or later) channel in 31edo: " << dup << std::endl;
+
+            // the LinnStrument: User Firmware Mode, 128 cells; a cell played comes in as its hex's note
+            const auto lk = HexLink::planKeys(hx::Device::linn128, l31, n31);
+            const auto lm = HexLink::messagesFor(hx::Device::linn128, {}, lk);
+            hexOk(lk.size() == 128 && lm.size() == 6 + 128 * 3 && lm[0].isController() &&
+                      lm[0].getControllerNumber() == 99,
+                  "LinnStrument: NRPN 245 = 1, then 128 cells x CC 20 / 21 / 22");
+            for (auto &m : proc->hexLinnMap)
+                m.store(-1);
+            for (const auto &k : lk)
+                if (k.note >= 0)
+                    proc->hexLinnMap[(size_t)(k.b * RysumProcessor::kHexLinnCols + k.a)].store(
+                        (int16_t)(((k.channel - 1) << 7) | k.note));
+            proc->hexLinnUf = true;
+            {
+                juce::AudioBuffer<float> audio(juce::jmax(2, proc->getTotalNumOutputChannels()), 256);
+                auto block = [&](const juce::MidiMessage &m)
+                {
+                    juce::MidiBuffer mb;
+                    mb.addEvent(m, 0);
+                    audio.clear();
+                    proc->processBlock(audio, mb);
+                };
+                block(juce::MidiMessage::noteOn(4, 9, (juce::uint8)100)); // column 9 of the fourth row: the centre
+                const bool centreOn = proc->keyboardState.isNoteOn(1, 69) && !proc->keyboardState.isNoteOn(4, 9);
+                block(juce::MidiMessage::noteOn(4, 10, (juce::uint8)100)); // one to the right: 5 steps up
+                const bool rightOn = proc->keyboardState.isNoteOn(1, 74);
+                block(juce::MidiMessage::noteOff(4, 9));
+                block(juce::MidiMessage::noteOff(4, 10));
+                const bool off = !proc->keyboardState.isNoteOn(1, 69) && !proc->keyboardState.isNoteOn(1, 74);
+                hexOk(centreOn && rightOn && off, "LinnStrument cells (row 4, columns 9 / 10) play a' and 5 steps up, and stop");
+                proc->hexLinnUf = false;
+                block(juce::MidiMessage::noteOn(4, 9, (juce::uint8)100));
+                const bool plain = proc->keyboardState.isNoteOn(4, 9);
+                block(juce::MidiMessage::noteOff(4, 9));
+                hexOk(plain, "without a LinnStrument set up, notes come in unchanged");
+            }
+            for (auto &m : proc->hexLinnMap)
+                m.store(-1);
+            proc->hexSettings = settingsBefore;
+            tp->setValueNotifyingHost(tBefore);
+            c->showView(0);
+        }
+
         // full screen: the interface moves into a window covering the screen, and back
         if (std::getenv("RYSUM_SKIP_FULLSCREEN") == nullptr)
         {

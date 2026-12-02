@@ -683,6 +683,9 @@ switches it on (the IR on the Raum page pauses meanwhile and comes back when it 
     *MIDI Tuning (MTS-ESP)*, and let Hexatone send MTS SysEx on that port. In **Reaper** the
     track's MIDI input passes SysEx on. **Ableton Live does not pass SysEx to plugins.** There,
     use an MTS-ESP master (e.g. MTS-ESP Mini with the same scale) and send Hexatone only notes.
+- **Hex-Tastatur …** (next to *Erweiterter Tonumfang*) opens a page with the tuning on a
+  **hexagonal keyboard**, in the manner of Marc Sabat's [Hexatone](https://github.com/PLAINSOUND/hexatone)
+  (PLAINSOUND). See *Hex-Tastatur* below.
 - Historical temperaments (¼-comma meantone = the original recording, ⅙-comma,
   Werckmeister III, Kirnberger III, Vallotti, Pythagorean, equal). a′ stays put, the other
   pitch classes are shifted. *Stimmton* moves everything (±200 ct, shown as A4 in Hz).
@@ -735,6 +738,47 @@ switches it on (the IR on the Raum page pauses meanwhile and comes back when it 
   free speed glissandi switch it off); *MPE* and *MPE-Beugung*: see section 4.
 - *Kopfhörer (binaural)*: *Binaural an* switches the output to binaural (and back to
   stereo), order, own SOFA file, head rotation, diffuse-field EQ – see section 2.
+
+**Hex-Tastatur** (*Klang → Stimmung → Hex-Tastatur …*) – the tuning on a hexagonal keyboard,
+after Marc Sabat's [Hexatone](https://github.com/PLAINSOUND/hexatone) (PLAINSOUND, GPL-3.0; the
+layout maths and the Lumatone key positions are ported from it).
+- Every hexagon is a MIDI note: the hex *x* steps to the right and *y* steps down-right of the
+  centre plays note *Mitte + x · rechts + y · rechts unten* (Hexatone's *Right-Facing* and
+  *Right-Downward Steps*; up-right is their difference). So it sounds exactly what that note
+  sounds in the tuning now: a temperament, a step tuning (31-EDO, quarter tones, Bohlen–Pierce …),
+  a Scala file or MTS-ESP. *Standard* gives each tuning a layout of its own: a whole tone (9:8) to
+  the right, a diatonic semitone (16:15) down-right – 2/1 for twelve notes, 5/3 for 31-EDO, 3/2
+  for 19-EDO, as in Hexatone – with the centre on C4 (twelve-note tunings) or a′ (step tunings).
+- Colours per scale degree: by default from the pitch (light and dark keys of the nearest
+  twelve-tone note, greenish above it, violet below, the degree 0 pink); click a swatch to give a
+  degree its own colour. Labels: note name, degree, cents within the period, Hz, or none. Hexes
+  the organ does not play in this tuning are dimmed; held notes (from here, MIDI or the computer
+  keyboard) light up.
+- Click or touch to play (several fingers at once; dragging glides from hex to hex). The notes go
+  in like the computer keyboard's; two fingers on the same note use two MIDI channels.
+- **Controllers.** Rysum looks for a MIDI output named *Lumatone* (or *MIDI Function*) or
+  *LinnStrument*, or you choose one (LinnStrument 200 always by hand), and sends it the page's
+  layout and colours; with *nachsenden* again whenever the layout or the tuning changes (only the
+  keys that changed).
+  - *Lumatone*: every key gets the note of its hex (SysEx 00h; keys with the same note get
+    different channels) and its LED colour (SysEx 01h, firmware 1.0.11 or later), one message at a
+    time after the Lumatone's answer – 560 messages, roughly 10–20 s. Its keys then play the right
+    pitches through the normal MIDI input (no MPE needed). If its answers do not reach Rysum (its
+    MIDI input not enabled), Rysum sends slowly without them (about 35 s). The Lumatone keeps the
+    layout until a preset is chosen on it.
+  - *LinnStrument*: Rysum switches it to *User Firmware Mode* (NRPN 245) and colours every cell
+    (CC 20/21/22). In that mode each cell sends its column and row; Rysum turns that into the note
+    of its hex (only while a LinnStrument is set up, so other keyboards are not affected). Its LEDs
+    have eleven colours: dark degrees stay unlit, pale ones are white, others take the nearest of
+    the nine hues (so the black keys are blue). It returns to its own layout when Rysum closes or
+    *Controller: keiner* is chosen.
+  - **Limits.** The plugin has no MIDI output to the host, so Rysum opens the controller's port
+    itself. That works in the standalone app; in a DAW the port is often already open (always so
+    on Windows when the DAW uses that device) – then the page says so and you set the controller up
+    from the standalone app. Notes still come in through the host's or the app's MIDI input, which
+    must include the controller. The controller code was written from the protocols' sources
+    (Lumatone Editor, LinnStrument firmware, Hexatone) and checked byte for byte in the tests, but
+    **has not been tried on a real Lumatone or LinnStrument.**
 
 **Effekte** – sounds that are easy to locate (short, bright, full of transients) and that
 follow the pipes. Everything is off in older patches.
@@ -1361,6 +1405,8 @@ bent, pressed and slid on its own:
 - With a free tuning (Scala, MTS-ESP) the tuning of channel 1 applies to all channels (MPE uses the
   channels for the notes, not for different tunings).
 - MPE and its bend range belong to your controller, not to the sound: patches do not change them.
+- A Lumatone or LinnStrument does not need MPE to play a tuning: the *Hex-Tastatur* page (Klang →
+  Stimmung) sets its keys to the notes of a hexagonal layout of the tuning and colours them.
 
 With *MIDI-CC an* (Klang page):
 
@@ -1485,9 +1531,12 @@ plugin/
     RoomSim.h           simulated room: image sources, Eyring, ray tracer
     RoomTail.*          late reverb of the simulated room: synthesised responses, partitioned convolution
     Scala.h             Scala files (.scl scales, .kbm keyboard mappings)
+    Hexboard.h          Hex-Tastatur: layout maths, Lumatone SysEx, LinnStrument CCs (pure functions)
+    HexLink.*           Hex-Tastatur: the controller's MIDI port, the paced / acknowledged sending
+    ProcessorHex.cpp    Hex-Tastatur: the tuning per MIDI note, LinnStrument cells -> notes, state
     WindChaos.h         wind model "instabil": resonances, intermittent speech, hiss of starving pipes
     PluginEditor.*, ConsoleView.*, SpaceView.*, SaalView.*, KlangView.*, EffectsView.*, ModView.*,
-    MidiMapView.*, Theme.h   interface
+    MidiMapView.*, HexView.*, Theme.h   interface
   Resources/            photos, fonts (OFL), grain texture, fabian_hrir.bin (FABIAN HRIRs)
   ThirdParty/libmysofa/ SOFA reader (BSD-3, see its LICENSE and README_RYSUM.txt)
   ThirdParty/MTS-ESP/   MTS-ESP client by ODDSound (0BSD, see its LICENSE and README_RYSUM.txt)

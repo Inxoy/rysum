@@ -22,6 +22,9 @@ RysumContent::RysumContent(RysumProcessor &p)
         showView(10);
     };
     hoer.onBack = [this] { showView(3); };
+    addChildComponent(hexv);
+    klang.onOpenHex = [this] { showView(11); };
+    hexv.onBack = [this] { showView(3); };
     // the Raum page's timetables are lanes of the Verlauf page (and its undo)
     space.onTimetable = [this](int stop, bool exists)
     {
@@ -564,6 +567,7 @@ void RysumContent::showView(int v)
     mod.setVisible(v == 5);
     verlauf.setVisible(v == 9);
     hoer.setVisible(v == 10);
+    hexv.setVisible(v == 11);
     for (int i = 0; i < kNumTabs; ++i)
         tabs[(size_t)i].setToggleState(tabView(i) == v, juce::dontSendNotification);
     if (v == 8)
@@ -586,6 +590,7 @@ void RysumContent::resized()
     mod.setBounds(body);
     verlauf.setBounds(body);
     hoer.setBounds(body);
+    hexv.setBounds(body);
     fx.setBounds(body);
     saal.setBounds(body);
     organ.setBounds(body);

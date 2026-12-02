@@ -3,6 +3,7 @@
 #include "ConsoleView.h"
 #include "EffectsView.h"
 #include "KlangView.h"
+#include "HexView.h"
 #include "HoerschuleView.h"
 #include "ModView.h"
 #include "OrganView.h"
@@ -228,6 +229,11 @@ public:
     {
         return hoer;
     }
+    /** (the snapshot tool) the Hex-Tastatur page */
+    rysum::ui::HexView &hexKeyboard()
+    {
+        return hexv;
+    }
     /** (the snapshot tool) the stop the Raum page shows */
     void selectRaumStop(int s)
     {
@@ -271,6 +277,7 @@ private:
     rysum::ui::WalkView walk{proc};        // view 8: the Saal in 3D, walked with WASD and the mouse
     rysum::ui::VerlaufView verlauf{proc}; // view 9: automation over time
     rysum::ui::HoerschuleView hoer{proc};  // view 10: learning to hear the directions (from the Klang page)
+    rysum::ui::HexView hexv{proc};         // view 11: the tuning on a hexagonal keyboard (from the Klang page)
     rysum::ui::ButtonLearnOverlay learnOverlay{proc, *this};
     bool immersive = false;     // the 3D view fills the whole window
     bool immersiveFull = false; // ... and went to the full screen for it

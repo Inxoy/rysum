@@ -3,6 +3,7 @@
 #include "RoomModels.h"
 #include "RysumBinaryData.h"
 #include "libMTSClient.h"
+#include "HexLink.h"
 
 using namespace rysum;
 
@@ -1647,6 +1648,10 @@ RysumProcessor::RysumProcessor()
         bmOn[(size_t)i] = false;
     }
     noteScratch.ensureSize(8192);
+    hexScratch.ensureSize(4096);
+    for (auto &m : hexLinnMap)
+        m.store(-1);
+    hexLinnHeld.fill(-1);
 
     // ---- parameter table (modulation works on indices into it)
     for (auto *prm : getParameters())
@@ -1924,6 +1929,7 @@ bool RysumProcessor::setAudience(bool on, bool loopbackOnly)
 
 RysumProcessor::~RysumProcessor()
 {
+    hexLinkPtr.reset(); // (a LinnStrument leaves User Firmware Mode)
     audience.reset(); // (the port closes before anything it plays to goes)
     for (auto *prm : prmList)
         prm->removeListener(&gestureWatch);
@@ -2699,6 +2705,10 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         engine.numTapped = 0;
     if (concertRole == rysum::ConcertLink::Role::listener || RYSUM_KONZERT)
         midi.clear();
+    // Hex-Tastatur: a LinnStrument's cells become the notes of their hexes; a Lumatone's answers are
+    // read (both only while such a controller is set up)
+    if (hexLinnUf.load(std::memory_order_relaxed) || hexListen.load(std::memory_order_relaxed))
+        hexMidiIn(midi);
 
     // notes that are MIDI buttons (pads mapped to a switch or to a button on screen) do not play
     if (noteMaps.load() || bmLearn.load() >= 0 || mmLearn.load() >= 0)
@@ -4591,6 +4601,7 @@ void RysumProcessor::startAutoLoad()
 
 void RysumProcessor::timerCallback()
 {
+    hexTimer();
     {
         // Zeit als Entfernung: its memory, once it is wanted (for the channels and the rate in use)
         const int need = timeChannels.load();
@@ -4806,6 +4817,7 @@ juce::ValueTree RysumProcessor::makeState(bool forPatch)
         extra.setProperty("samplesFolder", samplesFolder.getFullPathName(), nullptr);
         extra.setProperty("loadPresetTuning", loadPresetTuning.load(), nullptr);
         extra.setProperty("extendedRange", extendedRange.load(), nullptr);
+        extra.addChild(hexState(), -1, nullptr);
     }
     if (!forPatch)
     {
@@ -5028,6 +5040,7 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
     {
         loadPresetTuning.store(static_cast<bool>(extra.getProperty("loadPresetTuning", true)));
         extendedRange.store(static_cast<bool>(extra.getProperty("extendedRange", false)));
+        setHexState(extra.getChildWithName("HEX"));
     }
     const float keepOutput = output->load();
     // kept when a patch loads: headphone settings and the controller setup (MPE) belong to the
