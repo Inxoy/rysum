@@ -1989,7 +1989,7 @@ OrganEngine::NoiseVoice *OrganEngine::playNoise(const std::vector<NoiseSample> &
     nv->length = s->size();
     nv->pos = 0.0;
     nv->rate = s->sampleRate / sr * (0.97 + 0.06 * rng.uni()); // tiny variation per click
-    nv->gain = gain * (0.85f + 0.3f * rng.uni());
+    nv->gain = gain * pool[(size_t)idx].level * (0.85f + 0.3f * rng.uni());
     nv->send = send;
     nv->lp = 0.0f;
     nv->lpA = juce::jlimit(0.02f, 1.0f, tone);

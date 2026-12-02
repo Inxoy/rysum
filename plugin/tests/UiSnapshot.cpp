@@ -50,6 +50,81 @@ public:
         startTimer(100);
     }
 
+    /** RYSUM_ONLY_ACTION: the action's clicks through the processor (no stops, no wind): channel 1 at two
+        velocities, MPE notes on channels 2..5, MPE with "Gleiten ueber Pfeifen". Prints the peak of every
+        key-down and key-up window. */
+    void actionChecks()
+    {
+        auto say = [](const juce::String &what, bool ok)
+        { std::cout << what << (ok ? "  ok" : "  FAIL") << std::endl; };
+        proc->setRateAndBufferSizeDetails(48000.0, 512);
+        proc->prepareToPlay(48000.0, 512);
+        auto setReal = [&](const juce::String &id, float v)
+        {
+            if (auto *q = proc->apvts.getParameter(id))
+                q->setValueNotifyingHost(q->convertTo0to1(v));
+        };
+        for (int s = 0; s < rysum::kNumStops; ++s)
+            setReal(RysumProcessor::stopParamId(s), 0.0f);
+        setReal("wind", 0.0f);
+        std::cout << "click " << proc->apvts.getRawParameterValue("click")->load() << " releaseClick "
+                  << proc->apvts.getRawParameterValue("releaseClick")->load() << std::endl;
+        juce::AudioBuffer<float> st(juce::jmax(2, proc->getTotalNumOutputChannels()), 512);
+        auto block = [&](juce::MidiBuffer &mb)
+        {
+            st.clear();
+            proc->processBlock(st, mb);
+            return st.getMagnitude(0, 0, 512);
+        };
+        auto scenario = [&](const juce::String &name, int channels, int vel, bool bend, bool require = true)
+        {
+            int heardD = 0, heardU = 0, n = 0;
+            juce::String line;
+            for (int k = 0; k < 8; ++k, ++n)
+            {
+                const int ch = channels == 1 ? 1 : 2 + (k % channels);
+                const int note = 48 + 3 * k;
+                float pd = 0, pu = 0;
+                for (int b = 0; b < 60; ++b) // 0.64 s held
+                {
+                    juce::MidiBuffer mb;
+                    if (b == 0)
+                    {
+                        if (bend)
+                            mb.addEvent(juce::MidiMessage::pitchWheel(ch, 8192), 0);
+                        mb.addEvent(juce::MidiMessage::noteOn(ch, note, (juce::uint8)vel), 1);
+                    }
+                    if (bend && b > 5 && b < 40)
+                        mb.addEvent(juce::MidiMessage::pitchWheel(ch, 8192 + (b - 5) * 40), 0);
+                    pd = juce::jmax(pd, block(mb));
+                }
+                for (int b = 0; b < 60; ++b)
+                {
+                    juce::MidiBuffer mb;
+                    if (b == 0)
+                        mb.addEvent(juce::MidiMessage::noteOff(ch, note), 0);
+                    pu = juce::jmax(pu, block(mb));
+                }
+                const float dd = juce::Decibels::gainToDecibels(pd, -120.0f), du = juce::Decibels::gainToDecibels(pu, -120.0f);
+                line << juce::String(dd, 0) << "/" << juce::String(du, 0) << " ";
+                heardD += dd > -60 ? 1 : 0;
+                heardU += du > -75 ? 1 : 0; // (the key-up is the quieter recording, at Loslassklick 0.2)
+            }
+            std::cout << name << ": down/up dB " << line << std::endl;
+            say(name + ": " + juce::String(heardD) + "/" + juce::String(n) + " key-down and " + juce::String(heardU) + "/" +
+                    juce::String(n) + " key-up clicks heard",
+                !require || (heardD == n && heardU == n));
+        };
+        scenario("channel 1, velocity 100", 1, 100, false);
+        scenario("channel 1, velocity 30 (a light touch: quiet and dull, not checked)", 1, 30, false, false);
+        setReal("mpe", 1.0f);
+        scenario("MPE channels 2..5, bent", 4, 100, true);
+        setReal("mpeGlide", 1.0f);
+        scenario("MPE + Gleiten ueber Pfeifen, bent", 4, 100, true);
+        setReal("mpeGlide", 0.0f);
+        setReal("mpe", 0.0f);
+    }
+
     /** RYSUM_ONLY_PERNOTE: Verlauf lanes "mit jedem Anschlag neu" - every key on its own clock, a
         lane for one stop only, a parameter lane restarted by the last key, while no clock runs */
     void perNoteChecks()
@@ -2320,6 +2395,13 @@ public:
         {
             stopTimer();
             serveConcert();
+            quit();
+            return;
+        }
+        if (std::getenv("RYSUM_ONLY_ACTION") != nullptr)
+        {
+            stopTimer();
+            actionChecks();
             quit();
             return;
         }

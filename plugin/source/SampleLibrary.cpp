@@ -95,6 +95,59 @@ std::vector<NoiseSample> SampleLibrary::loadCustomDir(const juce::File &dir,
     return out;
 }
 
+/** The recorded clicks of one kind (key-down, key-up, other) vary by 50 dB: the cutting paired events by timing
+    only, so some are the noise floor, some a late event. Those are dropped: a peak more than 18 dB under the kind's
+    median, a crest (peak over RMS) under 15 dB (noise, no click), or the peak later than 150 ms (not the key's
+    moment). The rest keep their own level within 6 dB of the median; louder or quieter ones are brought to that
+    edge (NoiseSample::level). Returns how many were dropped. */
+static int tidyClicks(std::vector<NoiseSample> &pool)
+{
+    struct Stat
+    {
+        float peakDb, crestDb, peakAt;
+    };
+    std::vector<Stat> st;
+    std::vector<float> peaks;
+    for (const auto &ns : pool)
+    {
+        const auto &d = ns.sample->data;
+        float pk = 0.0f;
+        size_t at = 0;
+        double sum = 0.0;
+        for (size_t i = 0; i < d.size(); ++i)
+        {
+            const float a = std::abs(d[i]);
+            sum += (double)a * a;
+            if (a > pk)
+                pk = a, at = i;
+        }
+        const double rms = std::sqrt(sum / (double)juce::jmax<size_t>(1, d.size()));
+        const float pkDb = 20.0f * std::log10(pk + 1.0e-9f);
+        st.push_back({pkDb, pkDb - (float)(20.0 * std::log10(rms + 1.0e-12)),
+                      (float)((double)at / juce::jmax(1.0, ns.sample->sampleRate))});
+        peaks.push_back(pkDb);
+    }
+    if (pool.size() < 4)
+        return 0;
+    std::nth_element(peaks.begin(), peaks.begin() + (long)(peaks.size() / 2), peaks.end());
+    const float med = peaks[peaks.size() / 2];
+    std::vector<NoiseSample> kept;
+    for (size_t i = 0; i < pool.size(); ++i)
+    {
+        const auto &s = st[i];
+        if (s.peakDb < med - 18.0f || s.crestDb < 15.0f || s.peakAt > 0.15f)
+            continue;
+        auto ns = pool[i];
+        ns.level = juce::Decibels::decibelsToGain(juce::jlimit(med - 6.0f, med + 6.0f, s.peakDb) - s.peakDb);
+        kept.push_back(ns);
+    }
+    if (kept.size() < 4) // (too few left: keep them all as they were)
+        return 0;
+    const int dropped = (int)(pool.size() - kept.size());
+    pool = std::move(kept);
+    return dropped;
+}
+
 static bool isBadPipe(const Pipe &p)
 {
     if (!p.valid)
@@ -360,6 +413,9 @@ std::unique_ptr<SampleLibrary> SampleLibrary::load(const juce::File &folder, juc
         };
         readList(noise->getProperty("clicks"), true);
         readList(noise->getProperty("stop_pulls"), false);
+        tidyClicks(lib->clicksDown);
+        tidyClicks(lib->clicksUp);
+        tidyClicks(lib->clicksOther);
         if (auto *w = noise->getProperty("wind").getArray())
             for (auto &e : *w)
                 if (auto s = readMono(fm, folder.getChildFile(e["file"].toString())))

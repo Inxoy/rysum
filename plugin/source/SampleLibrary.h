@@ -56,6 +56,8 @@ struct NoiseSample
     float peakDb = 0;
     float norm = 1.0f; // gain that brings the sample to a -6 dBFS peak (effects use it, the console
                        // clicks don't)
+    float level = 1.0f; // console clicks: gain that brings an outlier back to within 6 dB of its kind's
+                        // median peak (1 for the rest; see tidyClicks)
 };
 
 class SampleLibrary

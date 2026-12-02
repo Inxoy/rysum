@@ -342,7 +342,10 @@ pipes get quieter, flatter, unsteady and duller, at 0 % they are silent (move it
 holding chords). *Traktur* is the noise layer (key click, how much of the click goes into
 the pipe's attack position, release click, stop-pull sound, *Wind (global)*: blower noise,
 and above ~35 % an increasingly unstable wind supply that shakes the pitch and level of
-all pipes together – wild at 100 %). *Verfall* is the degradation: amount, grain,
+all pipes together – wild at 100 %). The recorded clicks are tidied when the library loads:
+recordings of the noise floor or of a late event are left out, and the rest keep their own level
+within 6 dB of the typical one, so every key clicks about equally (key-ups are the quieter
+recordings). *Verfall* is the degradation: amount, grain,
 bit depth, sample rate, unstable wind (pitch/level wobble), dropouts – applied to
 each pipe before it is placed in space ("pro Pfeife") or to the whole output
 ("Summe"); *Windschwankung* also gets disproportionately wilder towards 100 %. The

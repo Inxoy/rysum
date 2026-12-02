@@ -3583,6 +3583,83 @@ static void testHexboard()
     }
 }
 
+// the action's own sounds with the real library: key-down / key-up clicks and stop pulls, alone (no pipes), at the
+// default levels. Every event must be heard, none may be cut off or jump.
+static void testActionNoises(std::shared_ptr<const SampleLibrary> lib, const juce::File &outDir)
+{
+    std::cout << "action noises: " << lib->clicksDown.size() << " down, " << lib->clicksUp.size() << " up, "
+              << lib->clicksOther.size() << " other, " << lib->stopPulls.size() << " pulls" << std::endl;
+    constexpr double sr = 48000.0;
+    constexpr int bs = 512;
+    OrganEngine e;
+    e.prepare(sr, bs);
+    e.setLibrary(lib);
+    EngineParams p;
+    p.stopOn = {};
+    p.wind = 0;
+    const int total = (int)(sr * 20);
+    juce::AudioBuffer<float> all(2, total), b(2, bs);
+    all.clear();
+    // keys: down every 1.2 s, up 0.6 s later; from 12 s on: a stop pulled and pushed every 1 s
+    for (int pos = 0; pos + bs <= total; pos += bs)
+    {
+        juce::MidiBuffer mb;
+        for (int i = 0; i < bs; ++i)
+        {
+            const int t = pos + i;
+            const int per = (int)(1.2 * sr);
+            if (t < (int)(11 * sr) && t % per == (int)(0.1 * sr))
+                mb.addEvent(juce::MidiMessage::noteOn(1, 48 + (t / per) * 3, (juce::uint8)100), i);
+            if (t < (int)(11 * sr) && t % per == (int)(0.7 * sr))
+                mb.addEvent(juce::MidiMessage::noteOff(1, 48 + (t / per) * 3), i);
+        }
+        if (pos >= (int)(12 * sr))
+        {
+            const int sec = (pos - (int)(12 * sr)) / (int)sr;
+            p.stopOn[0] = (sec % 2) == 0;
+        }
+        b.clear();
+        e.process(b, mb, p);
+        for (int c = 0; c < 2; ++c)
+            all.copyFrom(c, pos, b, c, 0, bs);
+    }
+    writeWav(outDir.getChildFile("90_action_noises.wav"), all, sr);
+    auto peakDb = [&](double t0, double t1)
+    {
+        float pk = 0;
+        for (int c = 0; c < 2; ++c)
+            pk = juce::jmax(pk, all.getMagnitude(c, (int)(t0 * sr), (int)((t1 - t0) * sr)));
+        return 20.0f * std::log10(pk + 1e-9f);
+    };
+    float maxStep = 0;
+    for (int c = 0; c < 2; ++c)
+        for (int i = 1; i < total; ++i)
+            maxStep = juce::jmax(maxStep, std::abs(all.getSample(c, i) - all.getSample(c, i - 1)));
+    int heardDown = 0, heardUp = 0, heardPull = 0;
+    float dLo = 0, dHi = -200, uLo = 0, uHi = -200;
+    for (int k = 0; k < 9; ++k)
+    {
+        const double t = k * 1.2;
+        const float d = peakDb(t + 0.1, t + 0.7), u = peakDb(t + 0.7, t + 1.3);
+        std::cout << "  key " << k << ": down " << d << " dB, up " << u << " dB" << std::endl;
+        heardDown += d > -60 ? 1 : 0;
+        dLo = juce::jmin(dLo, d), dHi = juce::jmax(dHi, d), uLo = juce::jmin(uLo, u), uHi = juce::jmax(uHi, u);
+        heardUp += u > -60 ? 1 : 0;
+    }
+    for (int s = 0; s < 8; ++s)
+    {
+        const float d = peakDb(12.0 + s, 13.0 + s);
+        std::cout << "  stop " << (s % 2 == 0 ? "pulled" : "pushed") << ": " << d << " dB" << std::endl;
+        heardPull += d > -60 ? 1 : 0;
+    }
+    std::cout << "  biggest sample step " << maxStep << std::endl;
+    check(heardDown == 9 && heardUp == 9, "action noises: every key-down and key-up click is heard");
+    check(heardPull >= 7, "action noises: every stop pull and push is heard");
+    check(dHi - dLo < 16.0f && uHi - uLo < 16.0f,
+          "action noises: clicks of one kind within 16 dB of each other (key-down " + juce::String(dHi - dLo, 1) +
+              " dB, key-up " + juce::String(uHi - uLo, 1) + " dB)");
+}
+
 int main(int argc, char **argv)
 {
     if (std::getenv("RYSUM_ONLY_GLIDE") != nullptr)
@@ -3718,6 +3795,12 @@ int main(int argc, char **argv)
                   fromArc->wind.size() == lib->wind.size() && irOk,
               "the scrambled sample archive gives the same library, read in memory (no audio visible in the file)");
         dir.deleteRecursively();
+    }
+    testActionNoises(lib, outDir);
+    if (std::getenv("RYSUM_ONLY_ACTION") != nullptr)
+    {
+        std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures)) << std::endl;
+        return failures;
     }
     if (std::getenv("RYSUM_ONLY_DEPTH") != nullptr)
     {
