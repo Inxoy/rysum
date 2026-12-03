@@ -2095,14 +2095,15 @@ void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int no
     const int only = p.noteSpread > 0 ? spreadStopFor(key, p) : -2;
     keySpreadStop[(size_t)key] = only;
     // the stop arpeggio: the first key of a chord starts it on its first step; a key added later joins
-    // the stops it is on now
-    const bool arp = p.stopArp > 0 && noteId < 0 && !freeMode;
+    // the stops it is on now (also in free tuning: every note of the chord follows the steps)
+    const bool arp = p.stopArp > 0;
     if (arp)
     {
         bool others = false;
         for (int k = 0; k < kNumKeys; ++k)
             others = others || (k != key && (keyHeld[(size_t)k] || keySustained[(size_t)k]));
-        if (!others || !arpChord)
+        // (a chord let go only for a moment - the note arpeggio between its steps - goes on)
+        if (!arpChord || (!others && arpIdle >= p.stopArpHold))
         {
             arpChord = true;
             arpBeats = 0.0;
@@ -2135,8 +2136,9 @@ void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int no
 
 double OrganEngine::arpStepBeats(int rate) noexcept
 {
-    static const double beats[9]{4.0, 2.0, 1.0, 0.5, 0.25, 4.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 6.0};
-    return beats[juce::jlimit(0, 8, rate)];
+    static const double beats[13]{4.0,       2.0,       1.0,       0.5,   0.25,   4.0 / 3.0,  2.0 / 3.0,
+                                  1.0 / 3.0, 1.0 / 6.0, 0.125, 0.0625, 1.0 / 12.0, 1.0 / 24.0};
+    return beats[juce::jlimit(0, 12, rate)];
 }
 
 uint32_t OrganEngine::stopsHeldNow() const noexcept
@@ -2214,7 +2216,8 @@ void OrganEngine::stepStopArp(const EngineParams &p, double seconds) noexcept
     bool anyHeld = false;
     for (int k = 0; k < kNumKeys && !anyHeld; ++k)
         anyHeld = keyHeld[(size_t)k] || keySustained[(size_t)k];
-    if (p.stopArp <= 0 || freeMode || !anyHeld)
+    arpIdle = anyHeld ? 0.0 : arpIdle + seconds;
+    if (p.stopArp <= 0 || (!anyHeld && (!arpChord || arpIdle >= p.stopArpHold)))
     {
         arpChord = false;
         arpStepNow = -1;
@@ -2240,6 +2243,20 @@ void OrganEngine::stepStopArp(const EngineParams &p, double seconds) noexcept
         if (want[(size_t)s] == arpIn[(size_t)s])
             continue;
         arpIn[(size_t)s] = want[(size_t)s];
+        if (freeMode)
+        {
+            // free tuning: every held note sounds on its own pipe at its own pitch
+            for (int id = 0; id < NoteTable::kSize; ++id)
+            {
+                const auto &fn = freeNotes[(size_t)id];
+                if (!fn.held || fn.key < 0 || keySpreadStop[(size_t)fn.key] == s)
+                    continue;
+                releaseStopKey(s, fn.key, id);
+                if (want[(size_t)s] && p.stopOn[(size_t)s])
+                    startVoice(s, fn.key, -1, id);
+            }
+            continue;
+        }
         for (int k = 0; k < kNumKeys; ++k)
         {
             if (!(keyHeld[(size_t)k] || keySustained[(size_t)k]) || keySpreadStop[(size_t)k] == s)
@@ -6635,7 +6652,7 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
             if (!p.stopOn[(size_t)s])
                 releaseStopKey(s, k);
         }
-        if (p.stopOn[(size_t)s] && freeMode && p.noteSpread == 0)
+        if (p.stopOn[(size_t)s] && freeMode && p.noteSpread == 0 && p.stopArp == 0)
             for (int id = 0; id < NoteTable::kSize; ++id)
                 if (freeNotes[(size_t)id].held)
                     startVoice(s, freeNotes[(size_t)id].key, -1, id);

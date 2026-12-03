@@ -138,6 +138,11 @@ private:
     juce::ComboBox arpMode, arpRate, arpOrder;
     juce::Label arpModeLabel, arpRateLabel, arpOrderLabel, arpNote;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> arpModeAtt, arpRateAtt, arpOrderAtt;
+    // ... and the note arpeggio below it
+    juce::ComboBox noteArpMode, noteArpRate, noteArpOct;
+    juce::Label noteArpModeLabel, noteArpRateLabel, noteArpOctLabel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> noteArpModeAtt, noteArpRateAtt, noteArpOctAtt;
+    std::unique_ptr<ParamRow> noteArpGate;
     int actionTab = 0;     // 0 noises, 1 resonance, 2 arpeggio
     void showActionTab (int tab);
     juce::String shownSpaceInfo;

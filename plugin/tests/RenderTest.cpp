@@ -2446,7 +2446,7 @@ static void testRoomsAndSpread(std::shared_ptr<const SampleLibrary> lib)
     {
         // the stop arpeggio: a chord held for 4 s at 120 BPM in quarters (a step every 0.5 s), four stops pulled;
         // how many stops sound late in every step, and which one comes first
-        auto arpRun = [&](int mode, int order, std::vector<int> &counts, int &first)
+        auto arpRun = [&](int mode, int order, std::vector<int> &counts, int &first, bool freeTuning = false)
         {
             OrganEngine e;
             e.prepare(sr, B);
@@ -2459,6 +2459,7 @@ static void testRoomsAndSpread(std::shared_ptr<const SampleLibrary> lib)
             p.stopArp = mode;
             p.stopArpRate = 2;
             p.stopArpOrder = order;
+            p.correctSamplePitch = freeTuning; // (any tuning but the original: every note its own pitch)
             p.bpm = 120.0;
             juce::AudioBuffer<float> b(2, B);
             counts.clear();
@@ -2502,6 +2503,9 @@ static void testRoomsAndSpread(std::shared_ptr<const SampleLibrary> lib)
         arpRun(3, 0, round, f2);
         arpRun(4, 0, single, f3);
         arpRun(1, 2, low, f4);
+        std::vector<int> buildFree;
+        int f5 = -1;
+        arpRun(1, 0, buildFree, f5, true);
         std::cout << "stop arpeggio, stops sounding step by step: building up " << str(build) << " (first stop " << f0
                   << "); up and down " << str(updown) << "; round " << str(round) << "; one at a time " << str(single)
                   << "; high to low starts on stop " << f4 << std::endl;
@@ -2510,6 +2514,9 @@ static void testRoomsAndSpread(std::shared_ptr<const SampleLibrary> lib)
                   single == std::vector<int>{1, 1, 1, 1, 1, 1, 1, 1} && f4 == 2,
               "stop arpeggio: the pulled stops join a held chord at the tempo (building up, up and down, round, one at a time, "
               "high to low)");
+        std::cout << "stop arpeggio in a tuning of its own: building up " << str(buildFree) << " (first stop " << f5 << ")"
+                  << std::endl;
+        check(buildFree == build && f5 == f0, "stop arpeggio: also in a tuning other than the original (every note its own pitch)");
     }
 
     {

@@ -1402,6 +1402,25 @@ private:
     int64_t sampleClock = 0;
     bool latchWasOn = false;
     juce::MidiBuffer latchMidi;
+    // the note arpeggio: the keys held go one after another to the engine, at the tempo
+    void applyNoteArp(juce::MidiBuffer &midi, int numSamples);
+    struct ArpKey
+    {
+        int note = 0, ch = 1;
+        float vel = 0.8f;
+        bool sustained = false; // let go under the pedal
+    };
+    std::array<ArpKey, 128> arpKeys{};          // the keys held, in the order they were struck
+    int arpKeyCount = 0;
+    std::array<ArpKey, 512> arpSeq{};           // this step's sequence (the octaves included)
+    std::array<ArpKey, 512> arpSounding{};      // the notes this arpeggio has on now
+    int arpSoundingCount = 0;
+    double arpToNext = 0.0, arpToOff = -1.0;    // samples to the next step, to the notes letting go
+    int arpStep = 0, arpLastRandom = -1;
+    bool noteArpWasOn = false, arpPedal = false;
+    double noteArpHoldSeconds = 0.0;            // for the stop arpeggio: the gap between two steps
+    juce::Random arpRandom;
+    juce::MidiBuffer arpMidi;
 
     std::vector<rysum::KeyTuning> tunings; // every entry of the tuning list, computed once
     std::array<DrawnPath, rysum::kNumStops> drawnPaths;

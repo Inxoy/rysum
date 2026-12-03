@@ -390,9 +390,12 @@ struct EngineParams
     int noteSpread = 0;
     // the stop arpeggio: while a chord is held, the pulled stops come in one after another in time
     // (0 off, 1 building up, 2 up and down, 3 round again, 4 one stop at a time), every step a note value
-    // (0 1/1, 1 1/2, 2 1/4, 3 1/8, 4 1/16, 5 1/2 T, 6 1/4 T, 7 1/8 T, 8 1/16 T) at the tempo, in an order
-    // (0 the console's, 1 low to high, 2 high to low, 3 at random)
+    // (0 1/1, 1 1/2, 2 1/4, 3 1/8, 4 1/16, 5 1/2 T, 6 1/4 T, 7 1/8 T, 8 1/16 T, 9 1/32, 10 1/64, 11 1/32 T,
+    // 12 1/64 T) at the tempo, in an order (0 the console's, 1 low to high, 2 high to low, 3 at random)
     int stopArp = 0, stopArpRate = 2, stopArpOrder = 0;
+    // how long the chord may be let go without the arpeggio starting again (s): the note arpeggio lets
+    // its keys go between its steps
+    double stopArpHold = 0.0;
 
     // room sends: circular harmonics of every pipe's direction (see Convolver)
     int roomHarmonics = 0;   // 0 = only the plain sum
@@ -1451,6 +1454,7 @@ private:
     // the stop arpeggio (key mode): which stops the held chord sounds on now
     bool arpChord = false;
     double arpBeats = 0.0;
+    double arpIdle = 0.0; // how long no key has been held (s)
     int arpStepNow = -1;
     std::array<bool, kNumStops> arpIn{};
     std::array<float, kNumStops> arpRank{};

@@ -592,6 +592,22 @@ ConsoleView::ConsoleView(RysumProcessor &p) : proc(p), keys(p)
             combo(arpMode, arpModeLabel, "stopArp", "Register-Arpeggio", arpModeAtt);
             combo(arpRate, arpRateLabel, "stopArpRate", "Schritt", arpRateAtt);
             combo(arpOrder, arpOrderLabel, "stopArpOrder", "Reihenfolge", arpOrderAtt);
+            combo(noteArpMode, noteArpModeLabel, "noteArp", "Noten-Arpeggio", noteArpModeAtt);
+            combo(noteArpRate, noteArpRateLabel, "noteArpRate", "Schritt", noteArpRateAtt);
+            combo(noteArpOct, noteArpOctLabel, "noteArpOct", "Oktaven", noteArpOctAtt);
+            noteArpGate = std::make_unique<ParamRow>(proc.apvts, "noteArpGate",
+                                                     juce::String::fromUTF8("Tonl\xc3\xa4nge"));
+            addChildComponent(*noteArpGate);
+            noteArpMode.setTooltip(rysum::tr("Die gehaltenen Tasten klingen nacheinander im Tempo: aufw\xc3\xa4rts, "
+                                             "abw\xc3\xa4rts, auf und ab, in der Reihenfolge, in der sie gespielt wurden, "
+                                             "zuf\xc3\xa4llig, oder der ganze Akkord immer wieder. Mit dem "
+                                             "Register-Arpeggio zusammen: die Register wandern weiter, w\xc3\xa4hrend die "
+                                             "T\xc3\xb6ne laufen."));
+            noteArpRate.setTooltip(rysum::tr("Wie lang ein Schritt ist, als Notenwert im Tempo des Projekts (T = Triole; "
+                                             "ohne Host 120 BPM). Gez\xc3\xa4hlt ab der ersten Taste."));
+            noteArpOct.setTooltip(rysum::tr("\xc3\x9c" "ber wie viele Oktaven das Arpeggio l\xc3\xa4uft: die "
+                                            "gehaltenen T\xc3\xb6ne, dann eine Oktave h\xc3\xb6her \xe2\x80\xa6"));
+            noteArpGate->setTooltip(rysum::tr("Wie lang jeder Ton des Arpeggios klingt, als Teil eines Schritts."));
             arpMode.setTooltip(rysum::tr("Solange ein Akkord gehalten wird, kommen die gezogenen Register im Tempo nacheinander "
                                          "hinzu: aufbauen (eins nach dem anderen, dann alle), auf und ab (wieder zur\xc3\xbc"
                                          "ck bis zum ersten), im Kreis (alle, dann von vorn), einzeln wandern (immer nur eins). "
@@ -601,7 +617,7 @@ ConsoleView::ConsoleView(RysumProcessor &p) : proc(p), keys(p)
             arpOrder.setTooltip(rysum::tr("In welcher Reihenfolge die Register kommen: wie am Spieltisch, die tiefen zuerst, "
                                           "die hohen zuerst, oder bei jedem Akkord neu gemischt."));
             arpNote.setText(rysum::tr("Ein gehaltener Akkord beginnt auf dem ersten Register; mit jedem Schritt kommt das "
-                                      "n\xc3\xa4" "chste dazu. Freie Stimmung (Scala, MTS-ESP): ohne Arpeggio."),
+                                      "n\xc3\xa4" "chste dazu."),
                             juce::dontSendNotification);
             arpNote.setFont(Assets::get().monoFont(13.0f));
             arpNote.setColour(juce::Label::textColourId, col::dim);
@@ -759,16 +775,34 @@ void ConsoleView::resized()
     tabRes.setBounds(tabNoise.getRight() + 4, noiseArea.getY() + 8, 74, 20);
     tabArp.setBounds(tabRes.getRight() + 4, noiseArea.getY() + 8, 72, 20);
     {
-        auto a = noiseArea.withTrimmedTop(44);
-        for (auto [c, l] : {std::pair<juce::ComboBox *, juce::Label *>{&arpMode, &arpModeLabel}, {&arpRate, &arpRateLabel},
-                            {&arpOrder, &arpOrderLabel}})
+        // two blocks: the stops above, the notes below; a mode on a line of its own, the two settings
+        // beside each other under it
+        auto a = noiseArea.withTrimmedTop(40);
+        auto pairLine = [&a](juce::ComboBox &c1, juce::Label &l1, juce::ComboBox &c2, juce::Label &l2)
         {
-            auto line = a.removeFromTop(26);
-            l->setBounds(line.removeFromLeft(140));
-            c->setBounds(line);
-            a.removeFromTop(10);
-        }
-        arpNote.setBounds(a.removeFromTop(60));
+            auto line = a.removeFromTop(24);
+            auto left = line.removeFromLeft(line.getWidth() / 2);
+            l1.setBounds(left.removeFromLeft(62));
+            c1.setBounds(left.withTrimmedRight(8));
+            l2.setBounds(line.removeFromLeft(juce::jmin(96, line.getWidth() / 2)));
+            c2.setBounds(line);
+        };
+        auto modeLine = [&a](juce::ComboBox &c, juce::Label &l)
+        {
+            auto line = a.removeFromTop(24);
+            l.setBounds(line.removeFromLeft(140));
+            c.setBounds(line);
+        };
+        modeLine(arpMode, arpModeLabel);
+        a.removeFromTop(5);
+        pairLine(arpRate, arpRateLabel, arpOrder, arpOrderLabel);
+        a.removeFromTop(14);
+        modeLine(noteArpMode, noteArpModeLabel);
+        a.removeFromTop(5);
+        pairLine(noteArpRate, noteArpRateLabel, noteArpOct, noteArpOctLabel);
+        a.removeFromTop(3);
+        noteArpGate->setBounds(a.removeFromTop(34));
+        arpNote.setBounds(a.removeFromTop(juce::jlimit(0, 48, a.getHeight())));
     }
     // three tabs and the two mode buttons share one line: narrow enough that the mode buttons do
     // not lie over "Glitch"
@@ -827,7 +861,11 @@ void ConsoleView::showActionTab(int tab)
     spreadChoice.setVisible(tab == 0);
     for (juce::Component *c : {(juce::Component *)&arpMode, (juce::Component *)&arpRate, (juce::Component *)&arpOrder,
                                (juce::Component *)&arpModeLabel, (juce::Component *)&arpRateLabel,
-                               (juce::Component *)&arpOrderLabel, (juce::Component *)&arpNote})
+                               (juce::Component *)&arpOrderLabel, (juce::Component *)&arpNote,
+                               (juce::Component *)&noteArpMode, (juce::Component *)&noteArpRate,
+                               (juce::Component *)&noteArpOct, (juce::Component *)&noteArpModeLabel,
+                               (juce::Component *)&noteArpRateLabel, (juce::Component *)&noteArpOctLabel,
+                               (juce::Component *)noteArpGate.get()})
         c->setVisible(tab == 2);
     repaint(noiseArea);
 }

@@ -1496,14 +1496,30 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         l.add(std::make_unique<AudioParameterChoice>(
             ParameterID{"stopArp", 1}, "Register-Arpeggio",
             StringArray{"aus", "aufbauen", "auf und ab", "im Kreis", "einzeln wandern"}, 0));
+        // (the step lengths: the faster ones at the end, so saved projects keep theirs)
+        const StringArray arpRates{"1/1", "1/2", "1/4", "1/8", "1/16", "1/2 T", "1/4 T", "1/8 T", "1/16 T",
+                                   "1/32", "1/64", "1/32 T", "1/64 T"};
         l.add(std::make_unique<AudioParameterChoice>(
-            ParameterID{"stopArpRate", 1}, "Register-Arpeggio Schritt",
-            StringArray{"1/1", "1/2", "1/4", "1/8", "1/16", "1/2 T", "1/4 T", "1/8 T", "1/16 T"}, 2));
+            ParameterID{"stopArpRate", 1}, "Register-Arpeggio Schritt", arpRates, 2));
         l.add(std::make_unique<AudioParameterChoice>(
             ParameterID{"stopArpOrder", 1}, "Register-Arpeggio Reihenfolge",
             StringArray{String::fromUTF8("Spieltisch (links \xe2\x86\x92 rechts)"), String::fromUTF8("tief \xe2\x86\x92 hoch"),
                         String::fromUTF8("hoch \xe2\x86\x92 tief"), String::fromUTF8("zuf\xc3\xa4llig")},
             0));
+        // the note arpeggio: the held keys play one after another at the tempo (before the engine, see
+        // applyNoteArp)
+        l.add(std::make_unique<AudioParameterChoice>(
+            ParameterID{"noteArp", 1}, "Noten-Arpeggio",
+            StringArray{"aus", String::fromUTF8("aufw\xc3\xa4rts"), String::fromUTF8("abw\xc3\xa4rts"), "auf und ab",
+                        "wie gespielt", String::fromUTF8("zuf\xc3\xa4llig"), "Akkord"},
+            0));
+        l.add(std::make_unique<AudioParameterChoice>(ParameterID{"noteArpRate", 1}, "Noten-Arpeggio Schritt",
+                                                     arpRates, 4));
+        l.add(std::make_unique<AudioParameterChoice>(ParameterID{"noteArpOct", 1}, "Noten-Arpeggio Oktaven",
+                                                     StringArray{"1", "2", "3", "4"}, 0));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"noteArpGate", 1},
+                                                    String::fromUTF8("Noten-Arpeggio Tonl\xc3\xa4nge"),
+                                                    NormalisableRange<float>(0.05f, 1.0f), 0.8f, pc));
         // the harmony moves the pipes: a sway at the beat each makes; pure intervals draw flying pipes together
         l.add(std::make_unique<AudioParameterFloat>(ParameterID{"beatSway", 1}, "Zittern mit der Schwebung",
                                                     NormalisableRange<float>(0, 1), 0.0f, pc));
@@ -1973,6 +1989,7 @@ void RysumProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     for (auto &b : irInputs)
         b.assign((size_t)juce::jmax(512, samplesPerBlock), 0.0f);
     latchMidi.ensureSize(8192);
+    arpMidi.ensureSize(8192);
     lastOnAt.fill(std::numeric_limits<int64_t>::min() / 2);
     const bool rateChanged = std::abs(sampleRate - hostRate.load()) > 0.5;
     hostRate = sampleRate;
@@ -2746,6 +2763,7 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
 
     keyboardState.processNextMidiBuffer(midi, 0, buffer.getNumSamples(), true);
     applyLatch(midi, buffer.getNumSamples());
+    applyNoteArp(midi, buffer.getNumSamples());
 
     // MIDI controllers -> parameters: own assignments (MIDI learn) first, then the fixed map
     // (the fixed map is applied right away, the parameters follow on the message thread)
@@ -2881,6 +2899,7 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         params.roomKeys.glide = glide;
     }
     applyCcOverrides(params);
+    params.stopArpHold = noteArpHoldSeconds; // (the note arpeggio's gaps do not start the stop arpeggio again)
 
     // host tempo / position for tempo-synced movement
     bool hostPpq = false;
@@ -3718,6 +3737,280 @@ void RysumProcessor::applyLatch(juce::MidiBuffer &midi, int numSamples)
         count += b ? 1 : 0;
     latchedCount = count;
     sampleClock += numSamples;
+}
+
+/** the note arpeggio: the keys held do not go to the engine themselves; at every step the next of them
+    (or all of them, "Akkord") is struck and let go again after its part of the step. The first key of a
+    chord starts it at once; the tempo is the host's (120 BPM without one). Under the sustain pedal a key
+    let go stays in. */
+void RysumProcessor::applyNoteArp(juce::MidiBuffer &midi, int numSamples)
+{
+    const int mode = juce::roundToInt(apvts.getRawParameterValue("noteArp")->load());
+    const bool on = mode > 0;
+    if (!on && !noteArpWasOn)
+    {
+        // off: only which keys are held is followed (switched on, it starts with them)
+        noteArpHoldSeconds = 0.0;
+        for (const auto meta : midi)
+        {
+            const auto m = meta.getMessage();
+            if (m.isNoteOn())
+            {
+                bool there = false;
+                for (int i = 0; i < arpKeyCount && !there; ++i)
+                    there = arpKeys[(size_t)i].note == m.getNoteNumber() && arpKeys[(size_t)i].ch == m.getChannel();
+                if (!there && arpKeyCount < (int)arpKeys.size())
+                    arpKeys[(size_t)arpKeyCount++] = {m.getNoteNumber(), m.getChannel(), m.getFloatVelocity(), false};
+            }
+            else if (m.isNoteOff())
+            {
+                for (int i = 0; i < arpKeyCount; ++i)
+                    if (arpKeys[(size_t)i].note == m.getNoteNumber() && arpKeys[(size_t)i].ch == m.getChannel())
+                    {
+                        for (int j = i + 1; j < arpKeyCount; ++j)
+                            arpKeys[(size_t)j - 1] = arpKeys[(size_t)j];
+                        --arpKeyCount;
+                        break;
+                    }
+            }
+            else if (m.isAllNotesOff() || m.isAllSoundOff())
+                arpKeyCount = 0;
+        }
+        return;
+    }
+
+    const double sr = getSampleRate() > 0 ? getSampleRate() : 48000.0;
+    double bpm = 120.0;
+    if (auto *ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+            if (auto b = pos->getBpm())
+                bpm = juce::jlimit(20.0, 999.0, *b);
+    const int rate = juce::roundToInt(apvts.getRawParameterValue("noteArpRate")->load());
+    const int octaves = 1 + juce::jlimit(0, 3, juce::roundToInt(apvts.getRawParameterValue("noteArpOct")->load()));
+    const float gate = juce::jlimit(0.05f, 1.0f, apvts.getRawParameterValue("noteArpGate")->load());
+    const double stepSamples = juce::jmax(16.0, OrganEngine::arpStepBeats(rate) * 60.0 / bpm * sr);
+    noteArpHoldSeconds = on ? 1.5 * stepSamples / sr + 0.02 : 0.0;
+
+    arpMidi.clear();
+    auto letGoSounding = [this](int at)
+    {
+        for (int i = 0; i < arpSoundingCount; ++i)
+            arpMidi.addEvent(juce::MidiMessage::noteOff(arpSounding[(size_t)i].ch, arpSounding[(size_t)i].note), at);
+        arpSoundingCount = 0;
+        arpToOff = -1.0;
+    };
+
+    if (!on)
+    {
+        // switched off: its notes let go, the keys still held sound as they are
+        // (under the pedal: the keys already let go are struck and let go again, so the pedal holds them)
+        letGoSounding(0);
+        if (arpPedal)
+            arpMidi.addEvent(juce::MidiMessage::controllerEvent(1, 64, 127), 0);
+        int w = 0;
+        for (int i = 0; i < arpKeyCount; ++i)
+        {
+            const auto k = arpKeys[(size_t)i];
+            arpMidi.addEvent(juce::MidiMessage::noteOn(k.ch, k.note, juce::jmax(0.01f, k.vel)), 0);
+            if (k.sustained)
+                arpMidi.addEvent(juce::MidiMessage::noteOff(k.ch, k.note), 0);
+            else
+                arpKeys[(size_t)w++] = k;
+        }
+        arpKeyCount = w;
+        arpPedal = false;
+        for (const auto meta : midi)
+            arpMidi.addEvent(meta.data, meta.numBytes, meta.samplePosition);
+        midi.swapWith(arpMidi);
+        noteArpWasOn = false;
+        noteArpHoldSeconds = 0.0;
+        return;
+    }
+    if (!noteArpWasOn)
+    {
+        // switched on: the keys held let go in the engine (the pedal too), the arpeggio takes them over
+        for (int i = 0; i < arpKeyCount; ++i)
+            arpMidi.addEvent(juce::MidiMessage::noteOff(arpKeys[(size_t)i].ch, arpKeys[(size_t)i].note), 0);
+        arpMidi.addEvent(juce::MidiMessage::controllerEvent(1, 64, 0), 0);
+        arpPedal = false;
+        arpSoundingCount = 0;
+        arpToNext = 0.0;
+        arpToOff = -1.0;
+        arpStep = 0;
+        noteArpWasOn = true;
+    }
+
+    // one step: the sequence of the keys held (as the mode orders them, over the octaves), and which of it
+    // sounds now
+    auto playStep = [&](int at)
+    {
+        letGoSounding(at);
+        if (arpKeyCount == 0)
+            return;
+        std::array<ArpKey, 128> keys{};
+        for (int i = 0; i < arpKeyCount; ++i)
+            keys[(size_t)i] = arpKeys[(size_t)i];
+        if (mode != 4) // (all but "as played": low to high)
+            std::stable_sort(keys.begin(), keys.begin() + arpKeyCount,
+                             [](const ArpKey &a, const ArpKey &b) { return a.note < b.note; });
+        int n = 0;
+        for (int o = 0; o < octaves; ++o)
+            for (int i = 0; i < arpKeyCount; ++i)
+                if (keys[(size_t)i].note + 12 * o <= 127)
+                {
+                    arpSeq[(size_t)n] = keys[(size_t)i];
+                    arpSeq[(size_t)n++].note += 12 * o;
+                }
+        if (n == 0)
+            return;
+        auto strike = [&](const ArpKey &k)
+        {
+            arpMidi.addEvent(juce::MidiMessage::noteOn(k.ch, k.note, juce::jmax(0.01f, k.vel)), at);
+            arpSounding[(size_t)arpSoundingCount++] = k;
+        };
+        const int step = arpStep++;
+        switch (mode)
+        {
+        case 2: // down
+            strike(arpSeq[(size_t)(n - 1 - step % n)]);
+            break;
+        case 3: // up and down (the ends once)
+        {
+            const int period = juce::jmax(1, 2 * n - 2), j = step % period;
+            strike(arpSeq[(size_t)(j < n ? j : 2 * n - 2 - j)]);
+            break;
+        }
+        case 5: // at random (not the same twice running, while there is a choice)
+        {
+            int j = arpRandom.nextInt(n);
+            if (n > 1 && j == arpLastRandom)
+                j = (j + 1) % n;
+            arpLastRandom = j;
+            strike(arpSeq[(size_t)j]);
+            break;
+        }
+        case 6: // the whole chord, octave after octave
+        {
+            const int o = step % octaves;
+            for (int i = 0; i < arpKeyCount; ++i)
+            {
+                auto k = keys[(size_t)i];
+                if (k.note + 12 * o > 127)
+                    continue;
+                k.note += 12 * o;
+                strike(k);
+            }
+            break;
+        }
+        default: // up, as played
+            strike(arpSeq[(size_t)(step % n)]);
+            break;
+        }
+        arpToOff = juce::jmax(1.0, (double)gate * stepSamples);
+    };
+
+    // the block in order: the steps and the notes letting go in between, the keys as they come
+    double cursor = 0.0;
+    auto runTo = [&](double end)
+    {
+        for (;;)
+        {
+            const double tOff = arpSoundingCount > 0 && arpToOff >= 0.0 ? arpToOff : 1.0e18;
+            const double tStep = arpKeyCount > 0 ? arpToNext : 1.0e18;
+            const double t = juce::jmin(tOff, tStep);
+            if (cursor + t >= end)
+            {
+                const double d = end - cursor;
+                if (arpToOff >= 0.0)
+                    arpToOff -= d;
+                arpToNext -= d;
+                cursor = end;
+                return;
+            }
+            cursor += t;
+            if (arpToOff >= 0.0)
+                arpToOff -= t;
+            arpToNext -= t;
+            const int at = juce::jlimit(0, numSamples - 1, (int)cursor);
+            if (tStep <= tOff)
+            {
+                playStep(at);
+                arpToNext += stepSamples;
+            }
+            else
+                letGoSounding(at);
+        }
+    };
+
+    for (const auto meta : midi)
+    {
+        runTo((double)meta.samplePosition);
+        const auto m = meta.getMessage();
+        const int at = meta.samplePosition;
+        if (m.isNoteOn())
+        {
+            bool there = false;
+            for (int i = 0; i < arpKeyCount && !there; ++i)
+                if (arpKeys[(size_t)i].note == m.getNoteNumber() && arpKeys[(size_t)i].ch == m.getChannel())
+                {
+                    there = true;
+                    arpKeys[(size_t)i].vel = m.getFloatVelocity();
+                    arpKeys[(size_t)i].sustained = false;
+                }
+            if (!there && arpKeyCount < (int)arpKeys.size())
+            {
+                if (arpKeyCount == 0)
+                {
+                    // the first key of a chord: the arpeggio starts here, from its beginning
+                    arpToNext = 0.0;
+                    arpStep = 0;
+                }
+                arpKeys[(size_t)arpKeyCount++] = {m.getNoteNumber(), m.getChannel(), m.getFloatVelocity(), false};
+            }
+        }
+        else if (m.isNoteOff())
+        {
+            for (int i = 0; i < arpKeyCount; ++i)
+                if (arpKeys[(size_t)i].note == m.getNoteNumber() && arpKeys[(size_t)i].ch == m.getChannel())
+                {
+                    if (arpPedal)
+                        arpKeys[(size_t)i].sustained = true;
+                    else
+                    {
+                        for (int j = i + 1; j < arpKeyCount; ++j)
+                            arpKeys[(size_t)j - 1] = arpKeys[(size_t)j];
+                        --arpKeyCount;
+                    }
+                    break;
+                }
+            if (arpKeyCount == 0)
+                letGoSounding(at);
+        }
+        else if (m.isSustainPedalOn())
+            arpPedal = true;
+        else if (m.isSustainPedalOff())
+        {
+            arpPedal = false;
+            int w = 0;
+            for (int i = 0; i < arpKeyCount; ++i)
+                if (!arpKeys[(size_t)i].sustained)
+                    arpKeys[(size_t)w++] = arpKeys[(size_t)i];
+            arpKeyCount = w;
+            if (arpKeyCount == 0)
+                letGoSounding(at);
+        }
+        else
+        {
+            if (m.isAllNotesOff() || m.isAllSoundOff())
+            {
+                arpKeyCount = 0;
+                letGoSounding(at);
+            }
+            arpMidi.addEvent(meta.data, meta.numBytes, at); // (everything else goes on as it is)
+        }
+    }
+    runTo((double)numSamples);
+    midi.swapWith(arpMidi);
 }
 
 // ---------------------------------------------------------------------------
