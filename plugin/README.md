@@ -327,6 +327,35 @@ samples played an octave lower (it comes first in the lists; its parameters are 
 others, so older projects and patches still load). Default volumes are set so all stops start
 about equally loud (measured K-weighted loudness of all pipes, including their default distance).
 
+**Glocken** (Spieltisch, the knob after the Vox humana; settings under *Gl. …*): a struck register
+made by synthesis, for bright, transient sounds that place well in the room.
+- **The sound:** every note is a body ringing in its own modes. It is struck by a mallet, a short
+  pulse that excites the modes; the shorter the pulse, the brighter the note.
+- **Materials:**
+  - *Glocke*: a church bell's partials. Hum, prime, minor third, fifth, nominal and the ones above.
+  - *Stab*: a metal bar, as in a glockenspiel.
+  - *Holz*: a tuned wooden bar, as in a marimba.
+  - *Platte*: a plate, with dense partials.
+  - *Schale*: a singing bowl. Its long partials sound in beating pairs.
+- **Settings:**
+  - *Schlegelhärte* and the velocity set the contact time (5 ms to 0.12 ms).
+  - *Anschlagstelle* sets which partials ring; *Schlag* sets the mallet's own knock.
+  - *Nachklang* and *Dämpfung der Höhen* set how long it rings.
+  - *Schimmer* splits partials into beating pairs and detunes them a little.
+  - *Dämpfer beim Loslassen*: 0 lets the note ring on, 100 % stops it at key-up.
+- **In the room:** every note is its own source. It stands where the pipe of a chosen stop (*Ort*)
+  stands for that key, moves with that stop and sounds in its Saal. It has its own early
+  reflections and reverb send. *Teiltöne verteilen* moves the upper partials up to ±70° to both
+  sides of the note.
+- **Playing:**
+  - It plays on every MIDI note, not only the organ's 41 keys, in every tuning: free tunings,
+    31-EDO, Scala and MTS-ESP.
+  - MPE bend retunes a ringing note without a new stroke.
+  - The note arpeggio plays it. The stop arpeggio and *Noten auf einzelne Pfeifen* don't.
+  - Striking a note that is still ringing hits the moving body again.
+  - Each stroke starts at its exact sample.
+- **Limits:** up to 48 notes at once; the quietest one gives way.
+
 **Scenes** (Spieltisch, under *Ausgang*): four snapshots *A–D* of the whole sound – every
 slider and switch except master volume, output, tuning and MIDI (not the pipe layouts, drawn
 paths and routings: those stay). Click an empty letter = store the current sound there (and go

@@ -89,11 +89,11 @@ void VoxTile::paintButton(juce::Graphics &g, bool over, bool)
     {
         // a typeset label above the bare knob, like the Praestant's
         auto t = tile.reduced(8.0f, 10.0f);
-        auto label = t.removeFromTop(34.0f);
-        const auto txt = juce::String("Vox humana");
+        auto labelArea = t.removeFromTop(34.0f);
+        const auto txt = this->label;
         auto f = A.frakturFont(22.0f);
         const float w = juce::GlyphArrangement::getStringWidth(f, txt) + 16.0f;
-        auto lb = label.withSizeKeepingCentre(juce::jmin(w, label.getWidth()), 32.0f);
+        auto lb = labelArea.withSizeKeepingCentre(juce::jmin(w, labelArea.getWidth()), 32.0f);
         g.setColour(juce::Colour(0xffe2e0da));
         g.fillRect(lb);
         g.setColour(juce::Colour(0xff151514));
@@ -121,7 +121,7 @@ void VoxTile::paintButton(juce::Graphics &g, bool over, bool)
     auto cap = caption.withTrimmedTop(6.0f).reduced(3.0f, 0.0f);
     g.setFont(A.monoFont(11.0f));
     g.setColour(error.isEmpty() ? col::dim : col::faint);
-    g.drawText(error.isEmpty() ? juce::String::fromUTF8("8\xe2\x80\xb2") : rysum::tr("kein Modell"), cap,
+    g.drawText(error.isEmpty() ? footage : rysum::tr("kein Modell"), cap,
                juce::Justification::centredLeft);
     auto stateR = cap.removeFromRight(80.0f);
     g.setColour(on ? col::ink : col::faint);
@@ -132,6 +132,73 @@ void VoxTile::paintButton(juce::Graphics &g, bool over, bool)
         g.fillRect(sq);
     else
         g.drawRect(sq, 1.0f);
+}
+
+// ---------------------------------------------------------------------------
+ModalPanel::ModalPanel(RysumProcessor &p) : proc(p)
+{
+    const std::pair<const char *, const char *> spec[]{
+        {"glkMat", "Material"},          {"glkOct", "Lage"},
+        {"glkHard", "Schlegelh\xc3\xa4rte"}, {"glkStrike", "Anschlagstelle"},
+        {"glkNoise", "Schlag"},          {"glkDecay", "Nachklang"},
+        {"glkDamp", "D\xc3\xa4mpfung der H\xc3\xb6hen"}, {"glkShimmer", "Schimmer"},
+        {"glkRelease", "D\xc3\xa4mpfer beim Loslassen"}, {"glkPlace", "Ort"},
+        {"glkSpread", "Teilt\xc3\xb6ne verteilen"}, {"glkSend", "Hall-Anteil"}};
+    const char *tips[]{
+        "Der K\xc3\xb6rper, der klingt: eine Glocke (Unterton, Terz, Quinte \xe2\x80\xa6), ein Metallstab (Glockenspiel), "
+        "ein Holzstab (Marimba), eine Platte, eine Klangschale (lange, schwebende Paare).",
+        "Die Oktavlage gegen die Taste: 8\xe2\x80\xb2 klingt wie gegriffen, 4\xe2\x80\xb2 eine Oktave h\xc3\xb6her.",
+        "Weich (lange Ber\xc3\xbchrung: dunkel) bis hart (kurz: hell, ein klarer Einschwingvorgang). "
+        "Ein kr\xc3\xa4" "ftiger Anschlag macht ihn zus\xc3\xa4tzlich heller.",
+        "Wo der Schlegel trifft: am Rand klingen die oberen Teilt\xc3\xb6ne st\xc3\xa4rker, in der Mitte fallen einige weg (hohl).",
+        "Das Ger\xc3\xa4usch des Schlegels selbst: ein kurzes Klopfen, so breitbandig wie der Anschlag hart ist.",
+        "Wie lange der Ton nachklingt (je Material verschieden lang).",
+        "Wie viel fr\xc3\xbcher die oberen Teilt\xc3\xb6ne verklingen als der Grundton.",
+        "Teilt\xc3\xb6ne, die sich in schwebende Paare teilen, und ein wenig Verstimmung: der Ton lebt.",
+        "0 = klingt nach dem Loslassen frei weiter (wie eine Glocke), 100 % = beim Loslassen gestoppt (wie ein Vibraphon mit Pedal).",
+        "Jede Note steht dort, wo die Pfeife dieses Registers f\xc3\xbcr ihre Taste steht \xe2\x80\x93 mit dessen Bewegung "
+        "und Saal. T\xc3\xb6ne ohne eigene Pfeife stehen bei der n\xc3\xa4" "chsten.",
+        "Die oberen Teilt\xc3\xb6ne kommen von beiden Seiten der Note (bis \xc2\xb1" "70\xc2\xb0): ein Ton, der sich im Raum auff\xc3\xa4" "chert.",
+        "Wie viel in den Hall geht (100 % = wie eine Pfeife)."};
+    int i = 0;
+    for (auto &sp : spec)
+    {
+        rows.push_back(std::make_unique<ParamRow>(proc.apvts, sp.first, juce::String::fromUTF8(sp.second)));
+        rows.back()->setTooltip(rysum::tr(tips[i++]));
+        addAndMakeVisible(*rows.back());
+    }
+    setSize(380, 40 + 3 * 22 + (int)rows.size() * 30 + 30);
+}
+
+void ModalPanel::paint(juce::Graphics &g)
+{
+    auto &A = Assets::get();
+    g.fillAll(col::panel);
+    g.setColour(col::ink);
+    g.setFont(A.romanFont(19.0f));
+    g.drawText("Glocken", getLocalBounds().removeFromTop(34).reduced(12, 0), juce::Justification::centredLeft);
+    g.setFont(A.monoFont(10.0f));
+    g.setColour(col::dim);
+    static const char *names[]{"Schlegel", "Verklingen", "Raum"};
+    for (size_t k = 0; k < heads.size(); ++k)
+        g.drawText(rysum::tr(names[k]), heads[k], juce::Justification::bottomLeft);
+    g.drawText(rysum::tr("Synthese: jeder Ton ein K\xc3\xb6rper mit eigenen Moden"),
+               getLocalBounds().removeFromBottom(24).reduced(12, 0), juce::Justification::centredLeft);
+}
+
+void ModalPanel::resized()
+{
+    auto r = getLocalBounds().reduced(12, 0);
+    r.removeFromTop(36);
+    heads.clear();
+    const int groups[]{5, 4, 3};
+    size_t ri = 0;
+    for (int gsize : groups)
+    {
+        heads.push_back(r.removeFromTop(22));
+        for (int k = 0; k < gsize && ri < rows.size(); ++k)
+            rows[ri++]->setBounds(r.removeFromTop(30));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -401,7 +468,15 @@ void KeyStrip::paint(juce::Graphics &g)
 }
 
 // ---------------------------------------------------------------------------
-ConsoleView::ConsoleView(RysumProcessor &p) : proc(p), keys(p)
+ConsoleView::ConsoleView(RysumProcessor &p)
+    : proc(p),
+      glkTile("Glocken",
+              rysum::tr("Glocken \xe2\x80\x93 ein Register aus Synthese: jeder Ton ein angeschlagener K\xc3\xb6rper "
+                        "(Glocke, Metallstab, Holz, Platte, Schale), der in seinen eigenen Moden klingt. Jede Note steht "
+                        "als eigene Quelle im Raum, dort wo die Pfeife eines Registers f\xc3\xbcr ihre Taste steht. "
+                        "Spielt auf jeder MIDI-Note, in jeder Stimmung."),
+              juce::String::fromUTF8("4\xe2\x80\xb2")),
+      keys(p)
 {
     for (int s = 0; s < kNumStops; ++s)
     {
@@ -441,6 +516,26 @@ ConsoleView::ConsoleView(RysumProcessor &p) : proc(p), keys(p)
                                                    host);
         else
             juce::CallOutBox::launchAsynchronously(std::move(panel), voxMore.getScreenBounds(), nullptr);
+    };
+
+    // Glocken: the struck register made by synthesis
+    addAndMakeVisible(glkTile);
+    glkAtt = rysum::ui::attachButton(proc.apvts, "glkOn", glkTile);
+    glkVol = std::make_unique<ParamRow>(proc.apvts, "glkVol", u8("Lautst."), true);
+    glkMat = std::make_unique<ParamRow>(proc.apvts, "glkMat", "Material", true);
+    addAndMakeVisible(*glkVol);
+    addAndMakeVisible(*glkMat);
+    glkMore.setTooltip(rysum::tr("Einstellungen der Glocken: Material, Schlegel, Nachklang, Ort im Raum."));
+    addAndMakeVisible(glkMore);
+    glkMore.onClick = [this]
+    {
+        auto panel = std::make_unique<ModalPanel>(proc);
+        auto *host = dynamic_cast<juce::Component *>(findParentComponentOfClass<ModUiAccess>());
+        if (host != nullptr)
+            juce::CallOutBox::launchAsynchronously(std::move(panel), host->getLocalArea(&glkMore, glkMore.getLocalBounds()),
+                                                   host);
+        else
+            juce::CallOutBox::launchAsynchronously(std::move(panel), glkMore.getScreenBounds(), nullptr);
     };
 
     testToneButton.setClickingTogglesState(true);
@@ -710,7 +805,7 @@ void ConsoleView::resized()
     {
         auto t = stopsArea.withTrimmedTop(26);
         const int gap = 12;
-        const int columns = kNumStops + 2; // the stops, the Vox humana, the test tone
+        const int columns = kNumStops + 3; // the stops, the Vox humana, the Glocken, the test tone
         const int w = (t.getWidth() - gap * (columns - 1)) / columns;
         for (int s = 0; s < kNumStops; ++s)
         {
@@ -726,7 +821,14 @@ void ConsoleView::resized()
             voxWind->setBounds(x, t.getY() + 177, w, 28);
             voxMore.setBounds(x + w - 44, t.getY() - 25, 44, 18);
         }
-        const int testX = t.getX() + (kNumStops + 1) * (w + gap);
+        {
+            const int x = t.getX() + (kNumStops + 1) * (w + gap);
+            glkTile.setBounds(x - 3, t.getY() - 3, w + 6, 124 + 22 + 3);
+            glkVol->setBounds(x, t.getY() + 150, w, 28);
+            glkMat->setBounds(x, t.getY() + 177, w, 28);
+            glkMore.setBounds(x + w - 44, t.getY() - 25, 44, 18);
+        }
+        const int testX = t.getX() + (kNumStops + 2) * (w + gap);
         testToneButton.setBounds(testX, t.getY() + 44, w, 38);
         testToneLevel->setBounds(testX, t.getY() + 150, w, 28);
         testToneColour->setBounds(testX, t.getY() + 177, w, 28);
@@ -918,6 +1020,13 @@ void ConsoleView::refresh()
     }
     testToneLevel->repaint();
     testToneColour->repaint();
+    if (const int o = juce::roundToInt(proc.apvts.getRawParameterValue("glkOct")->load()); o != shownGlkOct)
+    {
+        shownGlkOct = o;
+        static const char *feet[]{"16\xe2\x80\xb2", "8\xe2\x80\xb2", "4\xe2\x80\xb2", "2\xe2\x80\xb2", "1\xe2\x80\xb2"};
+        glkTile.footage = juce::String::fromUTF8(feet[juce::jlimit(0, 4, o)]);
+        glkTile.repaint();
+    }
     keys.refresh();
     {
         const float x = proc.apvts.getRawParameterValue("sceneMorph")->load();
@@ -954,8 +1063,9 @@ void ConsoleView::paint(juce::Graphics &g)
     for (int s = 0; s < kNumStops; ++s)
         on += proc.apvts.getRawParameterValue(RysumProcessor::stopParamId(s))->load() > 0.5f;
     on += proc.apvts.getRawParameterValue("voxOn")->load() > 0.5f; // the Vox humana
+    on += proc.apvts.getRawParameterValue("glkOn")->load() > 0.5f; // the Glocken
     g.setFont(A.monoFont(11.0f));
-    g.drawText(juce::String(on) + rysum::tr(" von ") + juce::String(kNumStops + 1) + rysum::tr(" gezogen"), head,
+    g.drawText(juce::String(on) + rysum::tr(" von ") + juce::String(kNumStops + 2) + rysum::tr(" gezogen"), head,
                juce::Justification::centredRight);
 
     drawSectionTitle(g, noiseArea, rysum::tr("Traktur"));

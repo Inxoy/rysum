@@ -3667,6 +3667,258 @@ static void testActionNoises(std::shared_ptr<const SampleLibrary> lib, const juc
               " dB, key-up " + juce::String(uHi - uLo, 1) + " dB)");
 }
 
+/** Glocken (OrganModal.cpp): silent when off, struck at the very sample, at the tuning's pitch (also
+    where the organ has no pipe, and in a free tuning), MPE bend, brighter when struck harder, rings
+    out and frees its voices; a demo of the five materials; the cost of a dense arpeggio */
+static void testModal(std::shared_ptr<const SampleLibrary> lib, const juce::File &outDir)
+{
+    constexpr double sr = 48000.0;
+    constexpr int bs = 512;
+    auto baseParams = []
+    {
+        EngineParams p;
+        p.stopOn = {};
+        p.wind = 0;
+        p.clickLevel = 0;
+        p.releaseClick = 0;
+        p.modal.on = true;
+        p.modal.material = 1; // a bar: the fundamental is the strongest mode
+        p.modal.shimmer = 0;
+        p.modal.strike = 0.5f;
+        p.modal.octave = 1.0f;
+        return p;
+    };
+    struct Ev
+    {
+        int at;
+        juce::MidiMessage m;
+    };
+    auto render = [&](OrganEngine &e, EngineParams &p, std::vector<Ev> evs, int total)
+    {
+        juce::AudioBuffer<float> all(2, total), b(2, bs);
+        all.clear();
+        for (int pos = 0; pos + bs <= total; pos += bs)
+        {
+            juce::MidiBuffer mb;
+            for (auto &ev : evs)
+                if (ev.at >= pos && ev.at < pos + bs)
+                    mb.addEvent(ev.m, ev.at - pos);
+            b.clear();
+            e.process(b, mb, p);
+            for (int c = 0; c < 2; ++c)
+                all.copyFrom(c, pos, b, c, 0, bs);
+        }
+        return all;
+    };
+    auto fresh = [&](OrganEngine &e)
+    {
+        e.prepare(sr, bs);
+        e.setLibrary(lib);
+    };
+    // the strongest frequency of [t0, t0 + 1.36 s) (Hann, parabolic peak)
+    auto peakHz = [&](const juce::AudioBuffer<float> &a, int t0)
+    {
+        constexpr int order = 16, N = 1 << order;
+        juce::dsp::FFT fft(order);
+        std::vector<float> d((size_t)(2 * N), 0.0f);
+        for (int i = 0; i < N && t0 + i < a.getNumSamples(); ++i)
+        {
+            const float w = 0.5f - 0.5f * std::cos(juce::MathConstants<float>::twoPi * (float)i / (float)N);
+            d[(size_t)i] = w * (a.getSample(0, t0 + i) + a.getSample(1, t0 + i));
+        }
+        fft.performFrequencyOnlyForwardTransform(d.data());
+        int k = 2;
+        for (int i = 2; i < N / 2 - 1; ++i)
+            if (d[(size_t)i] > d[(size_t)k])
+                k = i;
+        const float l = std::log(d[(size_t)k - 1] + 1e-20f), c = std::log(d[(size_t)k] + 1e-20f),
+                    r = std::log(d[(size_t)k + 1] + 1e-20f);
+        const float off = 0.5f * (l - r) / (l - 2.0f * c + r);
+        return ((float)k + off) * (float)sr / (float)N;
+    };
+    auto cents = [](double a, double b) { return 1200.0 * std::log2(a / b); };
+
+    // off: no sound at all
+    {
+        OrganEngine e;
+        fresh(e);
+        auto p = baseParams();
+        p.modal.on = false;
+        auto a = render(e, p, {{1000, juce::MidiMessage::noteOn(1, 69, (juce::uint8)110)}}, (int)sr);
+        check(a.getMagnitude(0, a.getNumSamples()) + a.getMagnitude(1, a.getNumSamples()) < 1.0e-7f,
+              "Glocken: off = silent");
+    }
+    // the onset: within a few samples of a note-on in the middle of a block (and of a sub-block)
+    {
+        OrganEngine e;
+        fresh(e);
+        auto p = baseParams();
+        const int at = 3 * bs + 301;
+        auto a = render(e, p, {{at, juce::MidiMessage::noteOn(1, 69, (juce::uint8)110)}}, (int)sr);
+        int first = -1;
+        for (int i = 0; i < a.getNumSamples() && first < 0; ++i)
+            if (std::abs(a.getSample(0, i)) + std::abs(a.getSample(1, i)) > 1.0e-6f)
+                first = i;
+        std::cout << "  Glocken onset: note-on at " << at << ", first sound at " << first << std::endl;
+        check(first >= at && first <= at + 4, "Glocken: struck at the sample of the note-on");
+        check(e.modalVoicesActive() == 1, "Glocken: one voice for one note");
+    }
+    // pitch: key mode on an organ key and on a note without a pipe; a free tuning; an MPE bend
+    {
+        for (int note : {69, 96})
+        {
+            OrganEngine e;
+            fresh(e);
+            auto p = baseParams();
+            auto a = render(e, p, {{0, juce::MidiMessage::noteOn(1, note, (juce::uint8)100)}}, (int)(2 * sr));
+            const double want = keyboardTuningHz(p.tuning, note) * std::exp2(p.pitchCents / 1200.0);
+            const double got = peakHz(a, (int)(0.05 * sr));
+            std::cout << "  Glocken MIDI " << note << ": " << got << " Hz, wanted " << want << std::endl;
+            check(std::abs(cents(got, want)) < 3.0, "Glocken: MIDI " + juce::String(note) + " at the tuning's pitch");
+        }
+        {
+            OrganEngine e;
+            fresh(e);
+            auto p = baseParams();
+            NoteTable t;
+            for (int n = 0; n < 128; ++n)
+            {
+                t.hz[(size_t)n] = (float)(440.0 * std::exp2((n - 69) / 31.0));
+                t.mapped[(size_t)n] = 1;
+            }
+            p.notes = &t;
+            auto a = render(e, p, {{0, juce::MidiMessage::noteOn(1, 75, (juce::uint8)100)}}, (int)(2 * sr));
+            const double want = 440.0 * std::exp2(6 / 31.0) * std::exp2(p.pitchCents / 1200.0);
+            const double got = peakHz(a, (int)(0.05 * sr));
+            std::cout << "  Glocken 31-EDO step 6: " << got << " Hz, wanted " << want << std::endl;
+            check(std::abs(cents(got, want)) < 3.0, "Glocken: a free tuning's pitch");
+        }
+        {
+            OrganEngine e;
+            fresh(e);
+            auto p = baseParams();
+            p.mpe = true;
+            p.mpeBendRange = 48.0f;
+            std::vector<Ev> evs{{0, juce::MidiMessage::noteOn(2, 69, (juce::uint8)100)},
+                                {(int)(1.5 * sr), juce::MidiMessage::pitchWheel(2, 8192 + (int)std::lround(8191.0 * 2.0 / 48.0))}};
+            p.modal.decay = 8.0f;
+            auto a = render(e, p, evs, (int)(3.5 * sr));
+            const double before = peakHz(a, 0), after = peakHz(a, (int)(1.55 * sr));
+            std::cout << "  Glocken MPE bend: " << before << " -> " << after << " Hz" << std::endl;
+            check(std::abs(cents(after, before) - 200.0) < 4.0, "Glocken: an MPE bend retunes the ringing note");
+        }
+    }
+    // a harder stroke is brighter (spectral centroid of the first 100 ms)
+    {
+        auto centroid = [&](int vel)
+        {
+            OrganEngine e;
+            fresh(e);
+            auto p = baseParams();
+            p.modal.material = 0;
+            auto a = render(e, p, {{0, juce::MidiMessage::noteOn(1, 60, (juce::uint8)vel)}}, (int)(0.5 * sr));
+            constexpr int order = 12, N = 1 << order;
+            juce::dsp::FFT fft(order);
+            std::vector<float> d((size_t)(2 * N), 0.0f);
+            for (int i = 0; i < N; ++i)
+                d[(size_t)i] = a.getSample(0, i) + a.getSample(1, i);
+            fft.performFrequencyOnlyForwardTransform(d.data());
+            double num = 0, den = 0;
+            for (int i = 1; i < N / 2; ++i)
+            {
+                num += (double)i * d[(size_t)i];
+                den += d[(size_t)i];
+            }
+            return num / juce::jmax(1e-12, den) * sr / N;
+        };
+        const double soft = centroid(30), hard = centroid(127);
+        std::cout << "  Glocken centroid: soft " << soft << " Hz, hard " << hard << " Hz" << std::endl;
+        check(hard > soft * 1.15, "Glocken: a harder stroke is brighter");
+    }
+    // rings out: twenty notes, then quiet - every voice is free again, nothing but finite numbers
+    {
+        OrganEngine e;
+        fresh(e);
+        auto p = baseParams();
+        p.modal.decay = 1.0f;
+        std::vector<Ev> evs;
+        for (int k = 0; k < 20; ++k)
+            evs.push_back({(int)(k * 0.05 * sr), juce::MidiMessage::noteOn(1, 60 + k, (juce::uint8)120)});
+        auto a = render(e, p, evs, (int)(12 * sr));
+        bool finite = true;
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < a.getNumSamples(); ++i)
+                finite = finite && std::isfinite(a.getSample(c, i));
+        std::cout << "  Glocken after 12 s: " << e.modalVoicesActive() << " voices, peak "
+                  << a.getMagnitude(0, a.getNumSamples()) << std::endl;
+        check(finite, "Glocken: finite output");
+        check(e.modalVoicesActive() == 0, "Glocken: every voice rings out and is freed");
+    }
+    // the demo: the five materials (a phrase each, two hands), then a dense arpeggio; and its cost
+    {
+        OrganEngine e;
+        fresh(e);
+        auto p = baseParams();
+        p.modal.octave = 2.0f;
+        p.modal.shimmer = 0.3f;
+        p.modal.spread = 0.4f;
+        const int phrase[]{60, 64, 67, 72, 71, 67, 64, 69, 65, 62, 60};
+        const int per = (int)(7 * sr);
+        juce::AudioBuffer<float> all(2, 5 * per + (int)(12 * sr)), b(2, bs);
+        all.clear();
+        double cpu = 0;
+        int dense = 0;
+        for (int pos = 0; pos + bs <= all.getNumSamples(); pos += bs)
+        {
+            const int mat = juce::jmin(4, pos / per);
+            p.modal.material = mat;
+            p.modal.decay = mat == 2 ? 4.0f : 3.0f;
+            juce::MidiBuffer mb;
+            for (int i = 0; i < bs; ++i)
+            {
+                const int t = pos + i;
+                if (t < 5 * per)
+                {
+                    const int u = t % per, step = (int)(0.32 * sr);
+                    if (u % step == 0 && u / step < 11)
+                    {
+                        const int n = phrase[u / step];
+                        mb.addEvent(juce::MidiMessage::noteOn(1, n, (juce::uint8)(70 + 40 * ((u / step) % 3 == 0))), i);
+                        if ((u / step) % 4 == 0)
+                            mb.addEvent(juce::MidiMessage::noteOn(1, n - 24, (juce::uint8)80), i);
+                    }
+                }
+                else
+                {
+                    // the arpeggio: 1/64 at 120 bpm (31 ms) over four octaves
+                    const int u = t - 5 * per, step = (int)(sr * 60.0 / 120.0 / 16.0);
+                    if (u % step == 0 && u < (int)(8 * sr))
+                    {
+                        const int chord[]{48, 55, 60, 64, 67, 72, 76, 79, 84, 88};
+                        const int k = (u / step) % 18;
+                        mb.addEvent(juce::MidiMessage::noteOn(1, chord[k < 10 ? k : 18 - k], (juce::uint8)96), i);
+                        ++dense;
+                    }
+                }
+            }
+            if (pos >= 5 * per)
+                p.modal.material = 1;
+            b.clear();
+            const auto t0 = juce::Time::getHighResolutionTicks();
+            e.process(b, mb, p);
+            const auto t1 = juce::Time::getHighResolutionTicks();
+            if (pos >= 5 * per && pos < 5 * per + (int)(8 * sr))
+                cpu += juce::Time::highResolutionTicksToSeconds(t1 - t0);
+            for (int c = 0; c < 2; ++c)
+                all.copyFrom(c, pos, b, c, 0, bs);
+        }
+        writeWav(outDir.getChildFile("91_glocken.wav"), all, sr);
+        std::cout << "  Glocken arpeggio: " << dense << " notes in 8 s, " << (100.0 * cpu / 8.0)
+                  << " % of one core (engine incl. room)" << std::endl;
+        check(cpu / 8.0 < 0.5, "Glocken: a 1/64 arpeggio costs less than half a core");
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (std::getenv("RYSUM_ONLY_GLIDE") != nullptr)
@@ -3802,6 +4054,12 @@ int main(int argc, char **argv)
                   fromArc->wind.size() == lib->wind.size() && irOk,
               "the scrambled sample archive gives the same library, read in memory (no audio visible in the file)");
         dir.deleteRecursively();
+    }
+    testModal(lib, outDir);
+    if (std::getenv("RYSUM_ONLY_MODAL") != nullptr)
+    {
+        std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures)) << std::endl;
+        return failures;
     }
     testActionNoises(lib, outDir);
     if (std::getenv("RYSUM_ONLY_ACTION") != nullptr)

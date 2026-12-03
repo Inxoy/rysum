@@ -158,6 +158,11 @@ void OrganEngine::prepare(double sampleRate, int maxBlockSize)
     bodySamples = 0;
     bodyStepCount = 0;
     numImpacts = 0; // (the same paths after every start)
+    for (auto &mv : modalVoices)
+        mv = ModalVoice{};
+    modalRng = XorShift{90210u};
+    modalRunning = false;
+    midiAtNow = 0;
     for (auto &v : impactVoices)
         v.on = false;
     impactRng = XorShift(4711u);
@@ -1947,6 +1952,12 @@ void OrganEngine::noteOffFree(const juce::MidiMessage &m, const EngineParams &p)
 
 void OrganEngine::releaseAllKeys(const EngineParams &p)
 {
+    for (auto &v : modalVoices)
+        if (v.on && v.held)
+        {
+            v.held = v.pedal = false;
+            modalDamp(v, p);
+        }
     for (int id = 0; id < NoteTable::kSize; ++id)
         if (freeNotes[(size_t)id].held)
             keyUp(freeNotes[(size_t)id].key, p, id);
@@ -2353,6 +2364,24 @@ void OrganEngine::keyUp(int key, const EngineParams &p, int noteId)
 void OrganEngine::handleMidi(const juce::MidiMessage &m, const EngineParams &p)
 {
     const int ch = juce::jlimit(1, 16, m.getChannel());
+    // Glocken: on every MIDI note (also where the organ has no pipe), before the pipes' own handling
+    if (m.isNoteOn() && p.modal.on)
+        modalNoteOn(m, p);
+    else if (m.isNoteOff())
+        modalNoteOff((ch - 1) * 128 + m.getNoteNumber(), p);
+    else if (m.isAllNotesOff() || m.isAllSoundOff())
+        for (auto &v : modalVoices)
+            if (v.on)
+            {
+                v.held = v.pedal = false;
+                if (m.isAllSoundOff())
+                {
+                    v.on = false;
+                    releaseSlot(v.src.erSlot);
+                }
+                else
+                    modalDamp(v, p);
+            }
     if (m.isNoteOn())
     {
         notePress[(size_t)((ch - 1) * 128 + m.getNoteNumber())] =
@@ -4347,6 +4376,22 @@ void OrganEngine::renderErGroup(int group) noexcept
             else
             {
                 s.noiseVoice = -1;
+                s.drain = kErRing;
+            }
+        }
+        else if (s.input >= kModalInput)
+        {
+            const auto &mv = modalVoices[(size_t)juce::jlimit(0, kModalVoices - 1, s.input - kModalInput)];
+            if (mv.on && mv.src.erSlot == (int)si)
+            {
+                const bool wasFresh = s.fresh;
+                tapsToBase(s);
+                updateSlotTaps(s, w, mv.src.pos, 1.0f, p, roomsEr[(size_t)mv.room]);
+                applyTapLive(s, mv.room, 0.0f, 0.0f, wasFresh);
+            }
+            else
+            {
+                s.input = -1;
                 s.drain = kErRing;
             }
         }
@@ -6887,6 +6932,7 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
         const int at = juce::jlimit(0, numSamples, meta.samplePosition);
         renderRange(out, pos, at, numSamples, p);
         pos = at;
+        midiAtNow = at; // (Glocken: struck at this very sample)
         handleMidi(meta.getMessage(), p);
         initFresh(); // voices started mid-block take the end-of-block values right away
     }
@@ -6900,6 +6946,7 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
     renderInput(out, numSamples, p); // the audio input: placed like a pipe, then everything below
                                      // (wear, echoes, room, Lucier)
     renderVox(out, numSamples, p);   // the Vox humana, the same way
+    renderModal(out, numSamples, p); // Glocken: every struck note a source of its own
 
     // ---- degradation on the sum
     if (!p.deg.perPipe && p.deg.amount > 0.0001f)

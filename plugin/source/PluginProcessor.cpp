@@ -1528,6 +1528,49 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
     }
     // MPE: a bent note blends from pipe to pipe and travels with its pitch (appended: patches keep indices)
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"mpeGlide", 1}, String::fromUTF8("Gleiten \xc3\xbc" "ber Pfeifen"), false));
+    // Glocken: a struck register made by synthesis (OrganModal.cpp). Appended last: patches keep indices.
+    {
+        auto gpct = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String(juce::roundToInt(v * 100)) + " %"; });
+        l.add(std::make_unique<AudioParameterBool>(ParameterID{"glkOn", 1}, "Glocken", false));
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{"glkVol", 1}, String::fromUTF8("Glocken Lautst\xc3\xa4rke"),
+            NormalisableRange<float>(-48.0f, 12.0f, 0.1f), 0.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction(
+                [](float v, int) { return v <= -47.9f ? String("aus") : String(v, 1) + " dB"; })));
+        l.add(std::make_unique<AudioParameterChoice>(
+            ParameterID{"glkMat", 1}, "Glocken Material",
+            StringArray{"Glocke", "Stab (Metall)", "Holz", "Platte", "Schale"}, 0));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"glkHard", 1}, String::fromUTF8("Glocken Schlegelh\xc3\xa4rte"),
+                                                    NormalisableRange<float>(0, 1), 0.6f, gpct));
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{"glkDecay", 1}, "Glocken Nachklang", NormalisableRange<float>(0.05f, 30.0f, 0.01f, 0.35f), 3.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction(
+                [](float v, int) { return String(v, v < 1.0f ? 2 : 1) + " s"; })));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"glkDamp", 1}, String::fromUTF8("Glocken D\xc3\xa4mpfung der H\xc3\xb6hen"),
+                                                    NormalisableRange<float>(0, 1), 0.5f, gpct));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"glkStrike", 1}, "Glocken Anschlagstelle",
+                                                    NormalisableRange<float>(0, 1), 0.3f, gpct));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"glkShimmer", 1}, "Glocken Schimmer",
+                                                    NormalisableRange<float>(0, 1), 0.2f, gpct));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"glkRelease", 1}, String::fromUTF8("Glocken D\xc3\xa4mpfer"),
+                                                    NormalisableRange<float>(0, 1), 0.0f, gpct));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"glkSpread", 1}, String::fromUTF8("Glocken Teilt\xc3\xb6ne verteilen"),
+                                                    NormalisableRange<float>(0, 1), 0.0f, gpct));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"glkSend", 1}, "Glocken Hall-Anteil",
+                                                    NormalisableRange<float>(0, 2), 0.7f, gpct));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"glkNoise", 1}, "Glocken Schlag",
+                                                    NormalisableRange<float>(0, 1), 0.3f, gpct));
+        StringArray places;
+        for (int s = 0; s < rysum::kNumStops; ++s)
+            places.add(String::fromUTF8("bei ") + String::fromUTF8(rysum::kStops[(size_t)s].label).replace("'", String::fromUTF8("\xe2\x80\xb2")));
+        l.add(std::make_unique<AudioParameterChoice>(ParameterID{"glkPlace", 1}, "Glocken Ort", places, 5));
+        l.add(std::make_unique<AudioParameterChoice>(
+            ParameterID{"glkOct", 1}, "Glocken Lage",
+            StringArray{String::fromUTF8("16\xe2\x80\xb2"), String::fromUTF8("8\xe2\x80\xb2"), String::fromUTF8("4\xe2\x80\xb2"),
+                        String::fromUTF8("2\xe2\x80\xb2"), String::fromUTF8("1\xe2\x80\xb2")},
+            2));
+    }
     return l;
 }
 
@@ -1591,6 +1634,8 @@ RysumProcessor::RysumProcessor()
         v = -1;
     for (size_t i = 0; i < kVoxIds.size(); ++i)
         voxRaw[i] = apvts.getRawParameterValue(kVoxIds[i]);
+    for (size_t i = 0; i < kGlkIds.size(); ++i)
+        glkRaw[i] = apvts.getRawParameterValue(kGlkIds[i]);
     for (int s = 0; s < kNumStops; ++s)
     {
         stopParams[(size_t)s] = apvts.getRawParameterValue(stopParamId(s));
@@ -2007,6 +2052,8 @@ void RysumProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     voxStop.prepare(sampleRate, juce::jmax(8192, samplesPerBlock));
     for (size_t i = 0; i < kVoxIds.size(); ++i)
         voxIdx[i] = getParamIndex(kVoxIds[i]);
+    for (size_t i = 0; i < kGlkIds.size(); ++i)
+        glkIdx[i] = getParamIndex(kGlkIds[i]);
     voxMidi.ensureSize(4096);
     if (binActive != nullptr)
     {
@@ -2463,6 +2510,7 @@ void RysumProcessor::modulate(EngineParams &p, const float *src)
     // the Vox humana is not in readParams: keep it, with its place and level as modulated now
     q.vox = p.vox;
     fillVoxPlace(q.vox, modVals.data());
+    fillModal(q.modal, modVals.data()); // (Glocken: not in readParams either)
     p = q;
 }
 
@@ -2484,6 +2532,29 @@ void RysumProcessor::fillVoxPlace(VoxParams &vp, const float *vals) const noexce
     vp.depth = v(20);
     vp.width = v(21);
     vp.room = juce::jlimit(0, rysum::kNumRooms - 1, juce::roundToInt(v(22)));
+}
+
+void RysumProcessor::fillModal(ModalParams &mp, const float *vals) const noexcept
+{
+    auto v = [&](int i)
+    {
+        const int k = glkIdx[(size_t)i];
+        return vals != nullptr && k >= 0 ? vals[(size_t)k] : glkRaw[(size_t)i]->load();
+    };
+    mp.on = v(0) > 0.5f;
+    mp.level = v(1) <= -47.9f ? 0.0f : dbToGain(v(1));
+    mp.material = juce::roundToInt(v(2));
+    mp.hard = v(3);
+    mp.decay = v(4);
+    mp.damp = v(5);
+    mp.strike = v(6);
+    mp.shimmer = v(7);
+    mp.release = v(8);
+    mp.spread = v(9);
+    mp.send = v(10);
+    mp.noise = v(11);
+    mp.place = juce::jlimit(0, rysum::kNumStops - 1, juce::roundToInt(v(12)));
+    mp.octave = std::exp2((float)(juce::jlimit(0, 4, juce::roundToInt(v(13))) - 1));
 }
 
 int RysumProcessor::getParamIndex(const juce::String &id) const
@@ -3093,6 +3164,7 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
                            (binaural || (params.outputMode == 0 && !speakers));
     }
     runVox(midi, n, params); // the Vox humana, and the notes the input plays (into `midi`)
+    fillModal(params.modal, haveModVals ? modVals.data() : nullptr); // Glocken
     if (learned)
     {
         // "Gelernter Raum": the late reverb into its own buffer, decoded apart (see below)

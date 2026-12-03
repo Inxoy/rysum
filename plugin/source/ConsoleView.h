@@ -32,8 +32,30 @@ public:
             "Rysumer Orgel spielen gelernt hat, synthetisiert jeden Ton. Spielt mit den Tasten und, mit "
             "\xe2\x80\x9e" "Eingang spielt die Orgel\xe2\x80\x9c, mit dem, was am Eingang erklingt."));
     }
+    /** (the same knob for another synthetic register: its name, tooltip and footage) */
+    VoxTile(const juce::String &name, const juce::String &tip, const juce::String &foot)
+        : juce::Button(name), label(name), footage(foot)
+    {
+        setClickingTogglesState(true);
+        setTooltip(tip);
+    }
     void paintButton(juce::Graphics &, bool over, bool down) override;
     juce::String error; // the model could not be loaded
+    juce::String label{"Vox humana"}, footage{juce::String::fromUTF8("8\xe2\x80\xb2")};
+};
+
+/** the Glocken's settings (opens from the console) */
+class ModalPanel : public juce::Component
+{
+public:
+    explicit ModalPanel(RysumProcessor &);
+    void paint(juce::Graphics &) override;
+    void resized() override;
+
+private:
+    RysumProcessor &proc;
+    std::vector<std::unique_ptr<ParamRow>> rows;
+    std::vector<juce::Rectangle<int>> heads;
 };
 
 /** the Vox humana's settings (opens from the console) */
@@ -118,6 +140,12 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> voxAtt;
     std::unique_ptr<ParamRow> voxVol, voxWind;
     juce::TextButton voxMore{juce::String::fromUTF8("Vox \xe2\x80\xa6")};
+    // Glocken: the struck register made by synthesis
+    VoxTile glkTile;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> glkAtt;
+    std::unique_ptr<ParamRow> glkVol, glkMat;
+    juce::TextButton glkMore{juce::String::fromUTF8("Gl. \xe2\x80\xa6")};
+    int shownGlkOct = -1;
     juce::TextButton testToneButton{"Testton"};
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> testToneAttachment;
     std::unique_ptr<ParamRow> testToneLevel, testToneColour;

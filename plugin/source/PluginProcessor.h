@@ -1511,6 +1511,13 @@ private:
     std::array<std::atomic<int>, 8> voxShown{};
     std::array<std::atomic<float> *, kVoxIds.size()> voxRaw{}; // kVoxIds, read on the audio thread
     std::array<int, kVoxIds.size()> voxIdx{};                  // their index in prmList (modulated values: modVals)
+    // Glocken (the struck register): its parameters, read like the Vox humana's (modulated where moved)
+    static constexpr std::array<const char *, 14> kGlkIds{"glkOn",      "glkVol",     "glkMat",    "glkHard",  "glkDecay",
+                                                          "glkDamp",    "glkStrike",  "glkShimmer", "glkRelease",
+                                                          "glkSpread",  "glkSend",    "glkNoise",  "glkPlace", "glkOct"};
+    std::array<std::atomic<float> *, kGlkIds.size()> glkRaw{};
+    std::array<int, kGlkIds.size()> glkIdx{};
+    void fillModal(rysum::ModalParams &mp, const float *vals) const noexcept;
     juce::AudioBuffer<float> binBuf; // Ambisonics render buffer in binaural mode
     juce::String binStatus{juce::String::fromUTF8("aus \xe2\x80\x93 Ausgabe oben auf \xe2\x80\x9e"
                                                   "Binaural\xe2\x80\x9c stellen")};

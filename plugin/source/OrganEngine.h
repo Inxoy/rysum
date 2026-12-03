@@ -116,6 +116,30 @@ struct VoxParams
     int room = 0;                              // which Saal (page Saal) it sounds in
 };
 
+/** "Glocken": a struck register made by synthesis (OrganModal.cpp). Every note is a body that rings
+    in its own modes (a bell, a bar, wood, a plate, a bowl), struck by a mallet: a short pulse whose
+    length (hardness, velocity) decides how bright it is. Each note is its own source in the room,
+    standing where a chosen stop's pipe for that key stands - with its reflections and its reverb.
+    Played by MIDI like the pipes (every tuning, MPE bend, the note arpeggio), but on every MIDI note,
+    not only the organ's 41 keys. */
+struct ModalParams
+{
+    bool on = false;
+    float level = 1.0f;     // linear
+    int material = 0;       // Glocke, Stab, Holz, Platte, Schale
+    float hard = 0.6f;      // 0..1: mallet hardness (shorter contact = brighter)
+    float decay = 3.0f;     // s: how long it rings (scaled per material)
+    float damp = 0.5f;      // 0..1: how much sooner the upper modes die
+    float strike = 0.3f;    // 0..1: where it is struck (edge .. centre)
+    float shimmer = 0.2f;   // 0..1: split modes that beat, a little detuning
+    float release = 0.0f;   // 0..1: a damper at key-up (0 = rings on)
+    float spread = 0.0f;    // 0..1: the upper modes come from beside the note's place
+    float send = 0.7f;      // room send, linear (1 = like a pipe)
+    float noise = 0.3f;     // 0..1: the mallet's knock
+    int place = 5;          // the stop whose pipes it stands at
+    float octave = 1.0f;    // frequency factor (16' .. 2')
+};
+
 /** free tuning (Scala file, MTS-ESP / MIDI Tuning Standard): the frequency of every MIDI note on
  * every channel */
 struct NoteTable
@@ -337,6 +361,7 @@ struct EngineParams
 
     InputParams input;
     VoxParams vox;
+    ModalParams modal;
 
     // simulated room ("Saal"): early reflections per pipe + late reverb. Up to four rooms: every
     // stop and the input sound in one of them (room 0 = "Saal 1", everything else - clicks, effects
@@ -1331,6 +1356,50 @@ private:
     bool voxRunning = false;
     float voxLevelSm = 0.0f;
     double voxPhase = 0.0;
+    // Glocken (OrganModal.cpp): struck notes made of modes, every one its own source like the input
+    static constexpr int kModalVoices = 48, kModalModes = 24; // (modes: split pairs counted twice)
+    static constexpr int kModalInput = kVoxInput + kVoxSources; // early-reflection slots: inputs from here
+    struct ModalVoice
+    {
+        bool on = false, held = false, pedal = false, damped = false;
+        int noteId = 0, ch = 1, key = 0, stop = 0, room = 0;
+        int startAt = -1;   // the sample of this sub-block it is struck at (-1 = struck already)
+        int numModes = 0, fullModes = 0;
+        // complex one-pole resonators (z = z * p + x): retuned while ringing without a jump
+        std::array<float, kModalModes> zr{}, zi{}, pr{}, pi{}, rad{}, amp{}, w{}, env{};
+        std::array<uint8_t, kModalModes> grp{};
+        int exN = 0, exPos = 0;
+        float exGain = 0.0f, noiseGain = 0.0f, noiseLp = 0.0f, noiseA = 1.0f;
+        double hz = 0.0;     // the note's pitch (without bend)
+        float bendNow = 0.0f; // cents the modes are tuned to now
+        float peak = 0.0f;
+        int age = 0, posTick = 0;
+        InSrc src;           // the note's place (and the main group's sends, reflections)
+        std::array<std::array<float, kMaxAmbiChannels>, 2> sg0{}, sg1{}; // spread: the side groups
+        std::array<float, 3> air{};
+    };
+    std::array<ModalVoice, kModalVoices> modalVoices{};
+    XorShift modalRng{90210u}; // (its own: the pipes' random sequence stays as it was)
+    int midiAtNow = 0;         // the sample of the sub-block the MIDI event being handled is at
+    bool modalRunning = false;
+    void modalNoteOn(const juce::MidiMessage &m, const EngineParams &p) noexcept;
+    void modalNoteOff(int noteId, const EngineParams &p) noexcept;
+    void modalDamp(ModalVoice &v, const EngineParams &p) noexcept;
+    void modalTune(ModalVoice &v, float cents) noexcept;
+    Pos modalPlace(const ModalVoice &v, const EngineParams &p) const noexcept;
+    void renderModal(juce::AudioBuffer<float> &out, int n, const EngineParams &p) noexcept;
+
+public:
+    /** (tests, display) how many Glocken notes ring now */
+    int modalVoicesActive() const noexcept
+    {
+        int c = 0;
+        for (const auto &v : modalVoices)
+            c += v.on ? 1 : 0;
+        return c;
+    }
+
+private:
     float inGate = 0.0f, inLevelSm = 0.0f, inEnv = 0.0f, inFollowVal = 0.0f;
     double inSpin = 0.0;
     bool inRunning = false;
