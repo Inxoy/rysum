@@ -2533,20 +2533,21 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
         // (the shared bellows and this pipe's pallet let only part of the stop's wind through)
         if (supplyP < 1.0f || v.supplyW < 1.0f)
         {
-            // the wind supply as this pipe gets it: each pipe needs its own pressure to speak (the
-            // big ones more) and gets the change late by its own way through the trunks
+            // the wind supply as this pipe gets it: each pipe needs a little more or less pressure to
+            // speak (the big ones a little more) and gets the change a little late by its own way
+            // through the trunks - close together: the pipes give up only slightly one after another
             const uint32_t h = (uint32_t)(v.stop * 7919 + v.key * 131 + 77);
             const double hz = pipe.measuredHz > 0.0 ? pipe.measuredHz : juce::jmax(16.0, pipe.nominalHz);
             const float bass = juce::jlimit(0.0f, 1.0f, (float)std::log2(523.0 / hz) / 5.0f);
-            const float lo = 0.03f + 0.25f * hash01(h) + 0.4f * bass;
-            const float hi = juce::jmin(0.98f, lo + 0.25f + 0.45f * hash01(h * 2654435761u + 1u));
+            const float lo = 0.12f + 0.03f * hash01(h) + 0.04f * bass;
+            const float hi = lo + 0.4f + 0.06f * hash01(h * 2654435761u + 1u);
             const float t = juce::jlimit(0.0f, 1.0f, (supplyP - lo) / (hi - lo));
             const float target = t * t * (3.0f - 2.0f * t);
             if (v.supplyW < 0.0f)
                 v.supplyW = target;
             else
             {
-                const float tau = 0.04f + 0.5f * hash01(h * 40503u + 7u) + 0.3f * bass;
+                const float tau = 0.1f + 0.3f * hash01(h * 40503u + 7u) + 0.1f * bass;
                 v.supplyW += (1.0f - std::exp(-(float)(n * dt) / tau)) * (target - v.supplyW);
                 if (target >= 1.0f && v.supplyW > 0.9995f)
                     v.supplyW = 1.0f;

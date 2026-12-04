@@ -356,17 +356,18 @@ made by synthesis, for bright, transient sounds that place well in the room.
   - Each stroke starts at its exact sample.
 - **Limits:** up to 48 notes at once; the quietest one gives way.
 
-**Wind** (Spieltisch, under *Testton*): the organ's wind supply, on or off.
+**Wind** (Spieltisch, above *Testton*): the organ's wind supply, on or off.
 - **Off:** the blower coasts down over about a quarter of a minute, and its noise with it. The
   reservoir sinks; its own leaks and every sounding pipe take from it, so a big chord empties it
-  sooner. The pressure sags slowly with it, from early on: a held chord of eight notes thins out
-  after about 15 s, its pipes give up one by one, and it is silent after about a minute.
+  sooner. The pressure sags slowly with it, from early on: a held chord of eight notes holds for
+  about half a minute, then thins out and is silent after about a minute.
 - **Auslauf** (under the button, 10 s to 10 min, 1 min by default): how long that takes – about how
   long a held chord lasts once the wind is off.
-- **Each pipe on its own:** each pipe needs its own pressure to speak, and the big pipes need more.
-  Each gets the falling pressure a little late, by its own way through the wind trunks. So the
-  pipes starve one after the other: flatter, unsteady, duller, quieter, then silent. The wind
-  chests and leaks fall quiet with the pressure.
+- **Each pipe on its own:** each pipe needs a little more or less pressure to speak, the big pipes a
+  little more, and gets the falling pressure a little late, by its own way through the wind trunks.
+  So the pipes starve close together, each only slightly after the other (the big ones a moment
+  first): flatter, unsteady, duller, quieter, then silent. The wind chests and leaks fall quiet
+  with the pressure.
 - **On:** the blower comes up to speed, the reservoir fills and the pipes speak again.
 - With the wind on, the sound is unchanged. *Größe des Balgs* (Lebendige Orgel) also sets how long
   the reservoir lasts.

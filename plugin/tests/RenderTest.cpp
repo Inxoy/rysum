@@ -3764,8 +3764,9 @@ static void testWindSupply(std::shared_ptr<const SampleLibrary> lib, const juce:
               << juce::Decibels::gainToDecibels(gone) << ", on again " << juce::Decibels::gainToDecibels(back)
               << std::endl;
     check(held > 0.7 * ref, "Wind off: the reservoir holds the pressure for a while (5 s)");
-    check(first > 20.0 && last < 135.0 && last - first > 5.0 && spreadAtHalf > 0.3f,
-          "Wind off: the pipes starve slowly (the first after 20 s or more) and one by one, not all at once");
+    check(first > 20.0 && last < 135.0 && last - first > 0.5 && last - first < 8.0 && spreadAtHalf > 0.02f &&
+              spreadAtHalf < 0.3f,
+          "Wind off: the pipes starve slowly (the first after 20 s or more), close together but not all at once");
     check(lowMean < highMean, "Wind off: the big pipes starve first");
     check(gone < 0.01 * ref, "Wind off: the organ falls silent");
     check(back > 0.7 * ref && back < 1.4 * ref, "Wind on again: the organ sounds as before");
