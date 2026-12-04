@@ -413,7 +413,26 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
                         bendTo(t, to, meta.samplePosition);
                 }
             }
-            // (Y data, CC 64..89, and the rest of the LinnStrument's own: not for the organ)
+            else if (cc > 64 && cc < 64 + kHexLinnCols)
+            {
+                // the Y position of the touch in this cell: the note's slide (MPE: CC 74 on its channel)
+                const size_t cell = (size_t)(row * kHexLinnCols + cc - 64);
+                hexY[cell] = (uint8_t)val;
+                if (hexTouch[cell].channel >= 2)
+                    hexScratch.addEvent(juce::MidiMessage::controllerEvent(hexTouch[cell].channel, 74, val),
+                                        meta.samplePosition);
+            }
+            // (the rest of the LinnStrument's own: not for the organ)
+            continue;
+        }
+        if (m.isAftertouch() && m.getNoteNumber() < kHexLinnCols)
+        {
+            // the touch's pressure (Z): the note's pressure (MPE: channel pressure on its channel)
+            const size_t cell = (size_t)(row * kHexLinnCols + m.getNoteNumber());
+            hexZ[cell] = (uint8_t)m.getAfterTouchValue();
+            if (hexTouch[cell].channel >= 2)
+                hexScratch.addEvent(juce::MidiMessage::channelPressureChange(hexTouch[cell].channel, hexZ[cell]),
+                                    meta.samplePosition);
             continue;
         }
         if (m.isNoteOnOrOff() && m.getNoteNumber() < kHexLinnCols)
@@ -438,6 +457,8 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
                     t.snapNote = -1;
                     const double c = (double)hexLinnCents[cell].load(std::memory_order_relaxed);
                     bendTo(t, snap ? snapped(t, c) : c, meta.samplePosition);
+                    hexScratch.addEvent(juce::MidiMessage::channelPressureChange(t.channel, hexZ[cell]), meta.samplePosition);
+                    hexScratch.addEvent(juce::MidiMessage::controllerEvent(t.channel, 74, hexY[cell]), meta.samplePosition);
                     continue;
                 }
                 if (t.channel >= 2) // (struck again without a release)
@@ -465,6 +486,8 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
                 t.note = (int16_t)(to & 127);
                 t.startCents = hexLinnCents[cell].load(std::memory_order_relaxed);
                 hexScratch.addEvent(juce::MidiMessage::pitchWheel(chOut, 8192), meta.samplePosition);
+                hexScratch.addEvent(juce::MidiMessage::channelPressureChange(chOut, hexZ[cell]), meta.samplePosition);
+                hexScratch.addEvent(juce::MidiMessage::controllerEvent(chOut, 74, hexY[cell]), meta.samplePosition);
                 hexScratch.addEvent(juce::MidiMessage::noteOn(chOut, t.note, m.getVelocity()), meta.samplePosition);
             }
             else if (t.channel >= 2)
@@ -473,10 +496,12 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
                 hexChanBusy[(size_t)t.channel] = false;
                 t = HexTouch{};
             }
+            if (m.isNoteOff())
+                hexZ[cell] = 0;
             continue;
         }
-        if (m.isAftertouch() || m.isChannelPressure() || m.isPitchWheel())
-            continue; // (Z data of the cells: not used)
+        if (m.isChannelPressure() || m.isPitchWheel())
+            continue; // (not sent in User Firmware Mode)
         hexScratch.addEvent(meta.data, meta.numBytes, meta.samplePosition);
     }
     midi.clear();

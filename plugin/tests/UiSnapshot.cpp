@@ -6394,12 +6394,15 @@ public:
             // the LinnStrument: User Firmware Mode, 128 cells; a cell played comes in as its hex's note
             const auto lk = HexLink::planKeys(hx::Device::linn128, l31, n31);
             const auto lm = HexLink::messagesFor(hx::Device::linn128, {}, lk);
-            bool slideX = lm.size() == 6 + 16 + 2 * 128 * 3; // (the colours twice)
+            bool slideX = lm.size() == 6 + 32 + 2 * 128 * 3; // (the colours twice)
             for (int r = 0; r < 8 && slideX; ++r)
-                slideX = lm[(size_t)(6 + 2 * r)].getChannel() == r + 1 && lm[(size_t)(6 + 2 * r)].getControllerNumber() == 9 &&
-                         lm[(size_t)(7 + 2 * r)].getControllerNumber() == 10 && lm[(size_t)(7 + 2 * r)].getControllerValue() == 1;
+                for (int j = 0; j < 4 && slideX; ++j)
+                {
+                    const auto &m = lm[(size_t)(6 + 4 * r + j)];
+                    slideX = m.getChannel() == r + 1 && m.getControllerNumber() == 9 + j && m.getControllerValue() == 1;
+                }
             hexOk(lk.size() == 128 && slideX && lm[0].isController() && lm[0].getControllerNumber() == 99,
-                  "LinnStrument: NRPN 245 = 1, slide mode + X per row (CC 9 / 10), then 128 cells x CC 20 / 21 / 22");
+                  "LinnStrument: NRPN 245 = 1, slide mode + X, Y, Z per row (CC 9 .. 12), then 128 cells x CC 20 / 21 / 22");
             for (auto &m : proc->hexLinnMap)
                 m.store(-1);
             for (const auto &k : lk)
@@ -6448,9 +6451,9 @@ public:
                         return out;
                     };
                     const auto o1 = run({juce::MidiMessage::noteOn(4, 9, (juce::uint8)90)});
-                    const int ch = o1.size() == 2 && o1[1].isNoteOn() ? o1[1].getChannel() : -1;
+                    const int ch = o1.size() == 4 && o1[3].isNoteOn() ? o1[3].getChannel() : -1;
                     const bool start = ch >= 2 && o1[0].isPitchWheel() && o1[0].getPitchWheelValue() == 8192 &&
-                                       o1[1].getNoteNumber() == 69;
+                                       o1[3].getNoteNumber() == 69;
                     const int x = juce::roundToInt(170.625 * 9.5); // the middle of column 10 (0 = left edge of column 1)
                     const auto o2 = run({juce::MidiMessage::controllerEvent(4, 9, x >> 7),
                                          juce::MidiMessage::controllerEvent(4, 9 + 32, x & 127)});
@@ -6487,10 +6490,37 @@ public:
                         if (m.isNoteOn())
                             newNote = m.getNoteNumber();
                     }
-                    const bool offOk = p1.size() == 2 && p2.empty() && ons == 1 && offs == 1 && newNote == 74 &&
+                    const bool offOk = p1.size() == 4 && p2.empty() && ons == 1 && offs == 1 && newNote == 74 &&
                                        p4.size() == 1 && p4[0].isNoteOff() && p4[0].getNoteNumber() == 74;
                     hexOk(offOk, "LinnStrument glide off: the finger's X is ignored, the next cell is struck as a new note");
                     proc->hexLinnGlide = true;
+                    // the finger's pressure (Z, poly aftertouch on the cell) and Y (CC 64 + column): MPE pressure and
+                    // slide (CC 74) on the touch's channel - a pressure that came before the note-on starts it
+                    {
+                        const auto z0 = run({juce::MidiMessage::aftertouchChange(4, 9, 40)});
+                        const auto z1 = run({juce::MidiMessage::noteOn(4, 9, (juce::uint8)90)});
+                        const int zc = z1.size() == 4 ? z1[3].getChannel() : -1;
+                        const bool first = z0.empty() && zc >= 2 && z1[1].isChannelPressure() &&
+                                           z1[1].getChannelPressureValue() == 40 && z1[1].getChannel() == zc &&
+                                           z1[2].isController() && z1[2].getControllerNumber() == 74;
+                        const auto z2 = run({juce::MidiMessage::aftertouchChange(4, 9, 100),
+                                             juce::MidiMessage::controllerEvent(4, 64 + 9, 90)});
+                        const bool moved = z2.size() == 2 && z2[0].isChannelPressure() && z2[0].getChannel() == zc &&
+                                           z2[0].getChannelPressureValue() == 100 && z2[1].isController() &&
+                                           z2[1].getChannel() == zc && z2[1].getControllerNumber() == 74 &&
+                                           z2[1].getControllerValue() == 90;
+                        run({juce::MidiMessage::noteOff(4, 9)});
+                        // and through the whole processor: the engine's pressure / slide sources see it
+                        block(juce::MidiMessage::noteOn(4, 9, (juce::uint8)90));
+                        block(juce::MidiMessage::aftertouchChange(4, 9, 127));
+                        block(juce::MidiMessage::controllerEvent(4, 64 + 9, 127));
+                        const float pr = proc->engine.lastPressNow(),
+                                    sl = proc->engine.lastSlideNow();
+                        block(juce::MidiMessage::noteOff(4, 9));
+                        std::cout << "hex: LinnStrument Z / Y -> pressure " << pr << ", slide " << sl << std::endl;
+                        hexOk(first && moved && pr > 0.99f && sl > 0.99f,
+                              "LinnStrument pressure (Z) and Y reach the engine as the note's MPE pressure and slide");
+                    }
                     // "Stufen": the bend rests on the tuning's steps. 40 % of the way from column 9 to 10 (a' and
                     // 5 steps up) is 2 steps up; the wheel says exactly 2 steps of 31-EDO; a little further no
                     // change (it stays on the step), past the middle to the next step: 3 steps
@@ -6516,7 +6546,7 @@ public:
                     const auto s4 = xAt(9.62); // 3.1 steps: 3
                     run({juce::MidiMessage::noteOff(4, 9)});
                     proc->hexLinnSnap = false;
-                    const bool snapOk = s1.size() == 2 && s2.size() == 1 && s2[0].isPitchWheel() &&
+                    const bool snapOk = s1.size() == 4 && s2.size() == 1 && s2[0].isPitchWheel() &&
                                         s2[0].getPitchWheelValue() == wheelFor(2) && s3.empty() && s4.size() == 1 &&
                                         s4[0].getPitchWheelValue() == wheelFor(3);
                     std::cout << "hex: Stufen wheel " << (s2.empty() ? -1 : s2[0].getPitchWheelValue()) << " / "
@@ -6529,7 +6559,7 @@ public:
                         bool onlyTonic = true;
                         for (const auto &k : lk)
                             tonics += k.note >= 0 && k.sounds && k.tonic ? 1 : 0;
-                        for (size_t i = 6 + 16; i + 2 < 6 + 16 + 128 * 3; i += 3)
+                        for (size_t i = 6 + 32; i + 2 < 6 + 32 + 128 * 3; i += 3)
                             if (lm[i + 2].getControllerValue() == hx::linnRed)
                             {
                                 ++reds;
@@ -6607,7 +6637,7 @@ public:
                 for (int i = 0; i < 80; ++i)
                     link.pumpForTest(t += 10);
                 const auto ufOn = hx::linnUserFirmware(true);
-                bool startOk = got.size() == 6 + 16 + 2 * 128 * 3 && proc->hexLinnUf.load();
+                bool startOk = got.size() == 6 + 32 + 2 * 128 * 3 && proc->hexLinnUf.load();
                 for (size_t i = 0; i < 6 && startOk; ++i)
                     startOk = got[i].getRawData()[1] == ufOn[i][1] && got[i].getRawData()[2] == ufOn[i][2];
                 got.clear();
@@ -6668,7 +6698,7 @@ public:
                         const auto vk = HexLink::planKeys(hx::Device::linn128, proc->hexLayout(), proc->hexNotes());
                         const auto vm = HexLink::messagesFor(hx::Device::linn128, {}, vk);
                         std::map<std::pair<int, int>, int> led;
-                        for (size_t i = 6 + 16; i + 2 < vm.size(); i += 3)
+                        for (size_t i = 6 + 32; i + 2 < vm.size(); i += 3)
                             led[{vm[i].getControllerValue(), vm[i + 1].getControllerValue()}] = vm[i + 2].getControllerValue();
                         const auto vn = proc->hexNotes();
                         bool redOnlyC = true;

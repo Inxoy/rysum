@@ -1212,6 +1212,8 @@ private:
     };
     std::array<HexTouch, rysum::hex::kLinnRows * kHexLinnCols> hexTouch{};
     std::array<uint8_t, rysum::hex::kLinnRows * kHexLinnCols> hexXMsb{};
+    // the cell's last Y (slide) and Z (pressure): a touch's first values can come before its note-on
+    std::array<uint8_t, rysum::hex::kLinnRows * kHexLinnCols> hexY{}, hexZ{};
     std::array<int8_t, rysum::hex::kLinnRows> hexSibling{-1, -1, -1, -1, -1, -1, -1, -1};
     std::array<bool, 17> hexChanBusy{};
     int hexNextChan = 0;

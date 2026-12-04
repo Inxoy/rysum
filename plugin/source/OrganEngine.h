@@ -1435,6 +1435,9 @@ public:
     /** (tests) the wind supply's pressure (0..1), and as the held pipe of (stop, key) gets it (-1:
         none) */
     float windSupplyNow() const noexcept { return supplyP; }
+    /** the last MPE / aftertouch pressure and slide (CC 74) that came in (tests) */
+    float lastPressNow() const noexcept { return lastPress; }
+    float lastSlideNow() const noexcept { return lastSlide; }
     float pipeSupplyNow(int stop, int key) const noexcept
     {
         for (const auto &v : voices)
