@@ -584,12 +584,40 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
                                          { return t.getFloatValue() / 100.0f; })));
     // MPE (off by default): note channels bend, press and slide their own notes
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"mpe", 1}, "MPE", false));
-    l.add(std::make_unique<AudioParameterFloat>(
-        ParameterID{"mpeBend", 1}, "MPE Bend-Bereich", NormalisableRange<float>(1.0f, 96.0f, 1.0f),
-        48.0f,
-        AudioParameterFloatAttributes()
-            .withStringFromValueFunction([](float v, int) { return String(roundToInt(v)) + " HT"; })
-            .withValueFromStringFunction([](const String &t) { return t.getFloatValue(); })));
+    {
+        // the bend range: from one cent to eight octaves, on a logarithmic slider (the small
+        // ranges - fractions of a semitone, a step of a fine tuning - get as much room as the
+        // big ones); steps of a cent below a semitone, finer than a semitone above
+        constexpr float lo = 0.01f, hi = 96.0f;
+        auto legal = [](float v)
+        {
+            const float step = v < 1.0f ? 0.01f : v < 12.0f ? 0.05f : v < 24.0f ? 0.1f : 0.5f;
+            return juce::jlimit(0.01f, 96.0f, std::round(v / step) * step);
+        };
+        NormalisableRange<float> range(
+            lo, hi, [](float a, float b, float x) { return a * std::pow(b / a, x); },
+            [](float a, float b, float v) { return std::log(v / a) / std::log(b / a); },
+            [legal](float, float, float v) { return legal(v); });
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{"mpeBend", 1}, "MPE Bend-Bereich", range, 48.0f,
+            AudioParameterFloatAttributes()
+                .withStringFromValueFunction(
+                    [](float v, int)
+                    {
+                        if (v < 0.995f)
+                            return String(roundToInt(v * 100.0f)) + " ct";
+                        const float r = std::round(v * 100.0f) / 100.0f;
+                        return (std::abs(r - std::round(r)) < 0.001f ? String(roundToInt(r))
+                                                                      : String(r, r < 12.0f ? 2 : 1)) +
+                               " HT";
+                    })
+                .withValueFromStringFunction(
+                    [](const String &t)
+                    {
+                        const float x = t.getFloatValue();
+                        return t.containsIgnoreCase("ct") ? x / 100.0f : x;
+                    })));
+    }
 
     // notes to single pipes: every note only on one of the pulled stops (off by default: an organ)
     l.add(std::make_unique<AudioParameterChoice>(

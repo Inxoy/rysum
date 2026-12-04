@@ -6796,6 +6796,23 @@ public:
                       << ((onKlang && onWalk && inFull) ? "  ok" : "  FAIL") << std::endl;
         }
 
+        {
+            // the MPE bend range: from a cent up, logarithmic, shown in cents below a semitone
+            auto *bp = proc->apvts.getParameter("mpeBend");
+            const auto &rg = proc->apvts.getParameterRange("mpeBend");
+            juce::String shown;
+            bool ok = true;
+            for (float v : {0.01f, 0.33f, 1.0f, 2.5f, 12.0f, 48.0f, 96.0f})
+            {
+                const float back = rg.convertFrom0to1(rg.convertTo0to1(v));
+                shown << bp->getText(rg.convertTo0to1(v), 32) << " | ";
+                ok = ok && std::abs(back - v) < 0.006f * juce::jmax(1.0f, v);
+            }
+            const float fromText = bp->getValueForText("50 ct");
+            ok = ok && std::abs(rg.convertFrom0to1(fromText) - 0.5f) < 0.006f &&
+                 std::abs(rg.convertTo0to1(1.0f) - 0.5f) < 0.02f; // (a semitone in the middle of the slider)
+            std::cout << "MPE bend range down to a cent: " << shown << (ok ? " ok" : " FAIL") << std::endl;
+        }
         // state round trip
         juce::MemoryBlock mbk;
         proc->getStateInformation(mbk);

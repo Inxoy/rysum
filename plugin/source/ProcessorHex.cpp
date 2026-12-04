@@ -328,7 +328,7 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
     //   edge of column 1, 170.625 per cell (linnstrument-firmware: ls_handleTouches.ino, FXD_CALX_FULL_UNIT).
     // Each touch becomes one MPE note on a channel of its own (2..16): it starts on its hex's note and is
     // bent to the pitch under the finger, between two hexes in between - a slide glides, no new attack.
-    const float bendRange = juce::jmax(1.0f, apvts.getRawParameterValue("mpeBend")->load()) * 100.0f; // cents
+    const float bendRange = juce::jmax(0.01f, apvts.getRawParameterValue("mpeBend")->load()) * 100.0f; // cents
     // (glide off: the X position is ignored and a slide into the next cell strikes it as a new note)
     const bool glide = hexLinnGlide.load(std::memory_order_relaxed);
     // "Stufen": the bend moves in the tuning's own steps - it rests on the note nearest the finger, and
