@@ -970,6 +970,7 @@ private:
         double cloudAcc = 0.0;
         Pos spPos;
         float spK = 0.0f, cloudDry = 1.0f;
+        float sendRaw = 0.0f; // the room send before the cloud takes its share (the grains' send)
         float noteCents = 0.0f; // free tuning: shift from the pipe's own pitch
         // living organ: the pallet (how far open, the wind it lets through), the wear of this pipe,
         // the pull towards pure intervals (cents: target and now)
@@ -1832,6 +1833,10 @@ private:
         uint32_t rp = 0, owner = 0;
         float fade = 1.0f;
         std::array<float, kMaxAmbiChannels> g{};
+        // into the room as the pipe goes there: the late reverb (send, its direction, the stop's
+        // room) and the pipe's early reflections (its slot, the grain's level against the pipe)
+        float send = 0.0f, sendAz = 0.0f, erAmp = 0.0f;
+        int room = 0, erSlot = -1;
     };
     std::vector<float> cloudData;
     int ringSize = 0;

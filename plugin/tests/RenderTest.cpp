@@ -8115,6 +8115,89 @@ int main(int argc, char **argv)
                       "cloud: a narrow cloud stays at the pipe");
                 check(std::abs(lvlH) < 3.0 && rH < rD && rH > rW, "cloud: half dry, half grains");
             }
+            { // the cloud in the room: the reverb gets the grains, not the whole pipe (room on minus
+              // room off = what the room adds; the grains are drawn the same in both)
+                auto wetOf = [&](bool cloud, int harm, double cents = 0.0)
+                {
+                    auto one = [&](bool room)
+                    {
+                        OrganEngine e;
+                        place(e, -50.0f, 0.0f);
+                        return run(
+                            [&](EngineParams &p)
+                            {
+                                p.room.on = room;
+                                p.roomHarmonics = harm;
+                                p.pitchCents = cents;
+                                if (cloud)
+                                {
+                                    auto &c = p.cloud[0];
+                                    c.mix = 1.0f;
+                                    c.spread = 180.0f;
+                                    c.density = 60.0f;
+                                    c.sizeMs = 80.0f;
+                                }
+                            },
+                            2.5, 1.0, "", 16, &e);
+                    };
+                    auto w = one(true);
+                    const auto d = one(false);
+                    for (int c = 0; c < w.getNumChannels(); ++c)
+                        w.addFrom(c, 0, d, c, 0, w.getNumSamples(), -1.0f);
+                    return w;
+                };
+                const auto wDry = wetOf(false, 1), wCloud = wetOf(true, 1);
+                const int f0 = (int)(0.3 * fsr);
+                double xy = 0, xx = 0, yy = 0;
+                for (int i = f0; i < wDry.getNumSamples(); ++i)
+                {
+                    const double x = wDry.getSample(0, i), y = wCloud.getSample(0, i);
+                    xy += x * y;
+                    xx += x * x;
+                    yy += y * y;
+                }
+                const double corr = xy / std::sqrt(juce::jmax(1e-30, xx * yy)), lvl = 10.0 * std::log10((yy + 1e-30) / (xx + 1e-30));
+                auto bandLvl = [&](double t0, double t1)
+                {
+                    double ex = 0, ey = 0;
+                    for (int i = (int)(t0 * fsr); i < (int)(t1 * fsr); ++i)
+                    {
+                        ex += (double)wDry.getSample(0, i) * wDry.getSample(0, i);
+                        ey += (double)wCloud.getSample(0, i) * wCloud.getSample(0, i);
+                    }
+                    return 10.0 * std::log10((ey + 1e-30) / (ex + 1e-30));
+                };
+                // (the A4 pipe is nearly one sine: the room's answer to one frequency swings by many dB
+                // between its peaks and dips, the grains' spread spectrum averages them - so the levels
+                // are compared over a few pitches)
+                double eD = 0, eC = 0;
+                for (double cents : {0.0, 17.0, 34.0, 51.0, 68.0})
+                {
+                    const auto a = wetOf(false, 1, cents), b = wetOf(true, 1, cents);
+                    double ea = 0, eb = 0;
+                    for (int i = f0; i < (int)(1.0 * fsr); ++i)
+                    {
+                        ea += (double)a.getSample(0, i) * a.getSample(0, i);
+                        eb += (double)b.getSample(0, i) * b.getSample(0, i);
+                    }
+                    std::cout << "cloud in the room: at +" << cents << " ct the plain pipe's room part "
+                              << 10.0 * std::log10(ea + 1e-30) << " dB, the cloud's " << 10.0 * std::log10(eb + 1e-30)
+                              << " dB" << std::endl;
+                    eD += ea;
+                    eC += eb;
+                }
+                const double lvlAvg = 10.0 * std::log10((eC + 1e-30) / (eD + 1e-30));
+                std::cout << "cloud in the room: level held " << bandLvl(0.3, 1.0) << " dB, after the release "
+                          << bandLvl(1.1, 2.5) << " dB; held, over five pitches " << lvlAvg << " dB" << std::endl;
+                double azWd, rWd, azWc, rWc;
+                direction(wDry, f0, azWd, rWd);
+                direction(wCloud, f0, azWc, rWc);
+                std::cout << "cloud in the room: the room's part with the cloud against the plain pipe: correlation "
+                          << corr << ", level " << lvl << " dB; direction rE " << rWc << " (plain " << rWd << ")"
+                          << std::endl;
+                check(corr < 0.6 && std::abs(lvlAvg) < 3.0,
+                      "cloud in the room: the reverb rings with the grains, not with the whole pipe");
+            }
             { // stereo, and many pipes: finite, cheap enough
                 OrganEngine e;
                 e.prepare(fsr, B);

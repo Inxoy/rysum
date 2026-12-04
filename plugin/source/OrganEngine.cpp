@@ -1335,6 +1335,10 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
         v.send1 *= dbToGain(juce::jlimit(-100.0f, 24.0f, 24.0f * pm[tgtSend]));
     if (v.erPat > 1.0e-4f) // (its power over all directions: a cardioid sends a third less)
         v.send1 *= std::sqrt((1.0f - v.erPat) * (1.0f - v.erPat) + v.erPat * v.erPat / 3.0f);
+    // the grain cloud: the pipe goes into the room as faded as it sounds; its grains take the rest
+    // there (renderCloud), so the reverb rings with the cloud, not with the whole pipe
+    v.sendRaw = v.send1;
+    v.send1 *= v.cloudDry;
 
     // jumps: a ~4 ms glide so the teleport is sudden but does not click
     if (!v.fresh && !v.hard && (Motion)p.motionMode[(size_t)v.stop] == Motion::Jumps &&
@@ -3308,7 +3312,7 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
             float *ring = erRing.data() + (size_t)v.erSlot * (size_t)kErRing;
             const uint32_t base = erClock + (uint32_t)start;
             for (int i = 0; i < n; ++i)
-                ring[(base + (uint32_t)i) & (kErRing - 1)] += buf[i];
+                ring[(base + (uint32_t)i) & (kErRing - 1)] += buf[i] * v.cloudDry;
         }
         if (finished)
         {
@@ -5998,6 +6002,11 @@ void OrganEngine::cloudWrite(Voice &v, const float *buf, const float *bufH, int 
         const float k = v.spK * amp;
         for (auto &x : g.g)
             x *= k;
+        g.send = v.sendRaw * amp;
+        g.sendAz = p.roomFollow ? gp.az : p.roomBaseAz;
+        g.room = juce::jlimit(0, kNumRooms - 1, p.stopRoom[(size_t)v.stop]);
+        g.erSlot = v.erSlot;
+        g.erAmp = amp;
         const int delay = juce::jlimit(
             1, maxDelay, 1 + (int)(cloudRng.uni() * cl.scatterMs * 0.001f * (float)sr));
         g.on = true;
@@ -6073,7 +6082,35 @@ void OrganEngine::renderCloud(float *const *outs, int start, int n) noexcept
             y[i] = 0.0f;
         g.rp += (uint32_t)n;
         if (m > 0)
+        {
             mixInto(outs, start, usedChannels, y, nullptr, g.g.data(), nullptr, m);
+            // the room hears the grain too, from where it is: the late reverb (circular harmonics of
+            // its direction, as the pipes send) and, while its pipe sounds, the pipe's reflections
+            if (std::abs(g.send) > 1.0e-12f)
+            {
+                const double a = juce::degreesToRadians((double)g.sendAz);
+                float sg[kMaxRoomSends];
+                float *dst[kMaxRoomSends];
+                for (int k = 0; k < roomSends; ++k)
+                {
+                    const int mm = (k + 1) / 2;
+                    const float w = k == 0 ? 1.0f : (float)(k % 2 == 1 ? std::cos(mm * a) : std::sin(mm * a));
+                    sg[k] = g.send * w;
+                    dst[k] = roomSend[(size_t)k].data() + roomOffset;
+                }
+                mixInto(dst, start, roomSends, y, nullptr, sg, nullptr, m, 1.0e-12f);
+                if (g.room > 0 && roomOnNow)
+                    juce::FloatVectorOperations::addWithMultiply(rt[(size_t)g.room].send.data() + roomOffset + start,
+                                                                 y, g.send, m);
+            }
+            if (!g.dying && g.erSlot >= 0)
+            {
+                float *er = erRing.data() + (size_t)g.erSlot * (size_t)kErRing;
+                const uint32_t base = erClock + (uint32_t)start;
+                for (int i = 0; i < m; ++i)
+                    er[(base + (uint32_t)i) & (kErRing - 1)] += y[i] * g.erAmp;
+            }
+        }
         if (ended)
         {
             g.on = false;
