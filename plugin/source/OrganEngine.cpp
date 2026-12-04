@@ -2723,16 +2723,17 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
         // with its state in registers and none of the other branches in the way
         const bool plain = !v.frozen && !v.relXfade && v.splLeft <= 0 && !glOn &&
                            gl.splice <= 0.0f && !attOn && ps.attIso <= 0.0f && !chOn &&
-                           !v.killing && !v.glideOn && !perPipeDeg && !hiOn && !puffOn && !split &&
-                           !crackle && v.previewRemain <= 0;
+                           !hiOn && !puffOn && !split && !crackle &&
+                           (v.previewRemain <= 0 || v.previewRemain > n);
         if (plain)
         {
             double pos = v.pos;
             float lp = v.lp, lpAir = v.lpAir;
             const float airA = v.airA;
             float lpA = v.lpA;
-            const bool looping = v.looping;
+            const bool looping = v.looping, killing = v.killing, glideOn = v.glideOn;
             const int xfStart = pipe.loopEnd - xfEff, loopEnd = pipe.loopEnd;
+            int done = n;
             for (int i = 0; i < n; ++i)
             {
                 if ((i & 15) == 0)
@@ -2751,6 +2752,21 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
                 pos += rate;
                 if (looping && pos >= loopEnd)
                     pos -= loopLen;
+                if (killing)
+                {
+                    v.killGain -= v.killStep;
+                    if (v.killGain <= 0.0f)
+                    {
+                        finished = true;
+                        x = 0.0f;
+                    }
+                    x *= juce::jmax(0.0f, v.killGain);
+                }
+                if (glideOn)
+                {
+                    v.glideGain += glideCoef * (v.glideTarget - v.glideGain);
+                    x *= v.glideGain;
+                }
 
                 lp += lpA * (x - lp);
                 lpAir += airA * (lp - lpAir);
@@ -2766,12 +2782,18 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
                 if (chaosModel && !v.chaos.idle)
                 {
                     v.chAir += airA * (kChaosLevel * v.chaos.sample() - v.chAir);
-                    x += v.chAir;
+                    x += v.chAir * (killing ? juce::jmax(0.0f, v.killGain) : 1.0f);
+                }
+                if (perPipeDeg)
+                {
+                    const auto f = v.deg.frame(degV, sr);
+                    x = DegradeState::process(x, v.held1, v.env, f, degV);
                 }
                 buf[i] = x;
-                if (pos >= len - 2)
+                if (pos >= len - 2 || finished)
                 {
                     finished = true;
+                    done = i + 1;
                     for (int j = i + 1; j < n; ++j)
                     {
                         buf[j] = 0.0f;
@@ -2780,6 +2802,9 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
                     break;
                 }
             }
+            // (a timed note that ends later than this slice: counted down for the samples played)
+            if (v.previewRemain > 0)
+                v.previewRemain -= done;
             v.pos = pos;
             v.lp = lp;
             v.lpAir = lpAir;
