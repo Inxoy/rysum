@@ -63,17 +63,30 @@ void StopTile::paintButton(juce::Graphics &g, bool over, bool)
             ? prettyLabel(kStops[(size_t)stop].label)
             : juce::String(juce::CharPointer_UTF8(kStops[(size_t)stop].footage))
                   .replace("'", juce::String(juce::CharPointer_UTF8("\xe2\x80\xb2")));
-    g.drawText(capText, cap, juce::Justification::centredLeft);
-    auto stateR = cap.removeFromRight(80.0f);
-    g.setColour(on ? col::ink : col::faint);
-    g.drawText(on ? rysum::tr("gezogen") : rysum::tr("ab"), stateR, juce::Justification::centredRight);
-    auto sq = juce::Rectangle<float>(7.0f, 7.0f)
-                  .withCentre({stateR.getRight() - (on ? 58.0f : 22.0f), stateR.getCentreY()});
-    g.setColour(col::ink);
-    if (on)
-        g.fillRect(sq);
+    // the name on the left, the state on the right, the little square just before the state - the
+    // square only where there is room for it (under the Praestants the whole name is the caption)
+    const auto stateText = on ? rysum::tr("gezogen") : rysum::tr("ab");
+    const float nameW = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), capText);
+    const float stateW = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), stateText);
+    const bool square = nameW + 6.0f + 7.0f + 5.0f + stateW <= cap.getWidth();
+    const float nameRoom = cap.getWidth() - stateW - 6.0f;
+    if (nameW <= nameRoom)
+        g.drawText(capText, cap, juce::Justification::centredLeft);
     else
-        g.drawRect(sq, 1.0f);
+        g.drawFittedText(capText, cap.withWidth(juce::jmax(10.0f, nameRoom)).toNearestInt(),
+                         juce::Justification::centredLeft, 1, 0.75f);
+    g.setColour(on ? col::ink : col::faint);
+    g.drawText(stateText, cap, juce::Justification::centredRight);
+    if (square)
+    {
+        auto sq = juce::Rectangle<float>(7.0f, 7.0f)
+                      .withCentre({cap.getRight() - stateW - 8.5f, cap.getCentreY()});
+        g.setColour(col::ink);
+        if (on)
+            g.fillRect(sq);
+        else
+            g.drawRect(sq, 1.0f);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -538,6 +551,13 @@ ConsoleView::ConsoleView(RysumProcessor &p)
             juce::CallOutBox::launchAsynchronously(std::move(panel), glkMore.getScreenBounds(), nullptr);
     };
 
+    windButton.setClickingTogglesState(true);
+    windButton.setTooltip(rysum::tr("Der Wind der Orgel. Aus: das Gebl\xc3\xa4se l\xc3\xa4uft aus, der Balg sinkt, "
+                                    "und die Pfeifen verhungern, jede f\xc3\xbcr sich (die gro\xc3\x9f" "en zuerst). "
+                                    "An: der Wind kommt wieder."));
+    addAndMakeVisible(windButton);
+    windAtt = rysum::ui::attachButton(proc.apvts, "windOn", windButton);
+
     testToneButton.setClickingTogglesState(true);
     testToneButton.setTooltip(rysum::tr("DSF-Referenzton. Stimmung und Frequenz auf der Seite Klang."));
     addAndMakeVisible(testToneButton);
@@ -830,6 +850,7 @@ void ConsoleView::resized()
         }
         const int testX = t.getX() + (kNumStops + 2) * (w + gap);
         testToneButton.setBounds(testX, t.getY() + 44, w, 38);
+        windButton.setBounds(testX, t.getY() + 92, w, 38);
         testToneLevel->setBounds(testX, t.getY() + 150, w, 28);
         testToneColour->setBounds(testX, t.getY() + 177, w, 28);
     }

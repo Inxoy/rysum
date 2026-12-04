@@ -320,6 +320,7 @@ void OrganEngine::prepare(double sampleRate, int maxBlockSize)
     netKeyNow = -1;
     bellowsP = bellowsV = 1.0f;
     bellowsRising = false;
+    supplyV = supplyP = motorRun = windP = 1.0f;
     treadEnv = treadAtk1 = treadAtk2 = 0.0f;
     treadTone = 0.0;
     treadLp = treadLp2 = 0.0f;
@@ -1600,6 +1601,7 @@ void OrganEngine::startVoice(int stop, int key, int previewSamples, int noteId)
     v->env = 0.0f;
     v->held1 = 0.0f;
     v->windSm = -1.0f;
+    v->supplyW = -1.0f;
     v->lp = 0.0f;
     v->lpA = 1.0f;
     v->lpAir = 0.0f;
@@ -2525,8 +2527,31 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
         float *buf = scratch.data();
         bool finished = false;
         // (the shared bellows and this pipe's pallet let only part of the stop's wind through)
+        if (supplyP < 1.0f || v.supplyW < 1.0f)
+        {
+            // the wind supply as this pipe gets it: each pipe needs its own pressure to speak (the
+            // big ones more) and gets the change late by its own way through the trunks
+            const uint32_t h = (uint32_t)(v.stop * 7919 + v.key * 131 + 77);
+            const double hz = pipe.measuredHz > 0.0 ? pipe.measuredHz : juce::jmax(16.0, pipe.nominalHz);
+            const float bass = juce::jlimit(0.0f, 1.0f, (float)std::log2(523.0 / hz) / 5.0f);
+            const float lo = 0.03f + 0.25f * hash01(h) + 0.4f * bass;
+            const float hi = juce::jmin(0.98f, lo + 0.25f + 0.45f * hash01(h * 2654435761u + 1u));
+            const float t = juce::jlimit(0.0f, 1.0f, (supplyP - lo) / (hi - lo));
+            const float target = t * t * (3.0f - 2.0f * t);
+            if (v.supplyW < 0.0f)
+                v.supplyW = target;
+            else
+            {
+                const float tau = 0.04f + 0.5f * hash01(h * 40503u + 7u) + 0.3f * bass;
+                v.supplyW += (1.0f - std::exp(-(float)(n * dt) / tau)) * (target - v.supplyW);
+                if (target >= 1.0f && v.supplyW > 0.9995f)
+                    v.supplyW = 1.0f;
+                else if (target <= 0.0f && v.supplyW < 1.0e-6f)
+                    v.supplyW = 0.0f;
+            }
+        }
         const float windTarget = juce::jlimit(0.0f, 1.0f, p.stopWind[(size_t)v.stop] + v.pmWind) *
-                                 juce::jmin(1.0f, bellowsP) * v.palWind;
+                                 juce::jmin(1.0f, bellowsP) * v.palWind * v.supplyW;
         // Verschleiss: a worn pipe crumbles, wavers and goes out of tune
         const float wr =
             p.live.wear > 0.0001f ? juce::jlimit(0.0f, 1.0f, v.wearNow * p.live.wear) : 0.0f;
@@ -3373,7 +3398,7 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
     {
         const auto &w = *library->wind.front();
         const int wl = w.size();
-        const float target = p.wind * 2.0f;
+        const float target = p.wind * 2.0f * motorRun; // (the blower runs down when the wind is off)
         const double wr = w.sampleRate / sr;
         if (wl > 4 && (target > 0.0001f || windGain > 0.0001f) && p.fx.windRound)
         {
@@ -5541,7 +5566,7 @@ void OrganEngine::renderLeaks(juce::AudioBuffer<float> &out, int n, const Engine
     };
 
     // the wind's pressure (the shared bellows; 1 without it): the chests follow it, the leaks as far as they are set to
-    const float press = juce::jlimit(0.0f, 1.2f, bellowsP);
+    const float press = juce::jlimit(0.0f, 1.2f, windP);
     const float leakPress = 1.0f - fx.leakFollow + fx.leakFollow * press;
     // the organ's leaks: spots of their own, wandering slowly
     const int count = juce::jlimit(1, (int)leaks.size(), fx.leakCount);
@@ -5724,7 +5749,7 @@ void OrganEngine::advanceModulation(const EngineParams &p, double dt) noexcept
     globalSrc[srcBeat] = p.beatRatio
                              ? juce::jlimit(0.0f, 1.0f, std::log2(1.0f + devMaxNow.load()) / 5.672f)
                              : juce::jlimit(0.0f, 1.0f, std::log2(1.0f + beatMaxNow.load()) / 5.044f);
-    globalSrc[srcBellows] = juce::jlimit(0.0f, 1.0f, bellowsP);
+    globalSrc[srcBellows] = juce::jlimit(0.0f, 1.0f, windP);
     {
         // the room keyboard: how far its held keys pull now (the strongest, over the glide time)
         const auto &rk = p.roomKeys;
@@ -5853,7 +5878,7 @@ float OrganEngine::voiceSource(const Voice &v, int src, const EngineParams &p) c
     case srcBeat:
         return v.beatNorm;
     case srcBellows:
-        return juce::jlimit(0.0f, 1.0f, bellowsP);
+        return juce::jlimit(0.0f, 1.0f, windP);
     case srcRoomKeys:
         return roomKeyLevel;
     default:

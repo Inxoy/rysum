@@ -10,6 +10,109 @@
 #include "VerlaufView.h"
 #include "RoomModels.h"
 #include "SpatialMeta.h"
+#include <set>
+#include <typeinfo>
+
+// ---------------------------------------------------------------------------
+// layout audit (RYSUM_UI_AUDIT=1): on every page shot, visible sibling controls that lie over one
+// another, controls that reach out of their parent, and button / label texts wider than their box
+static juce::String auditDesc(juce::Component *c)
+{
+    juce::String t = typeid(*c).name();
+    t = t.fromLastOccurrenceOf("::", false, false).fromLastOccurrenceOf(" ", false, false);
+    juce::String text;
+    if (auto *b = dynamic_cast<juce::Button *>(c))
+        text = b->getButtonText();
+    else if (auto *l = dynamic_cast<juce::Label *>(c))
+        text = l->getText();
+    else if (auto *cb = dynamic_cast<juce::ComboBox *>(c))
+        text = cb->getText();
+    if (text.isEmpty())
+        text = c->getName();
+    auto r = c->getBounds();
+    return t + " '" + text.substring(0, 40) + "' [" + juce::String(r.getX()) + "," + juce::String(r.getY()) +
+           " " + juce::String(r.getWidth()) + "x" + juce::String(r.getHeight()) + "]";
+}
+
+static bool auditIsControl(juce::Component *c)
+{
+    return dynamic_cast<juce::Button *>(c) != nullptr || dynamic_cast<juce::Slider *>(c) != nullptr ||
+           dynamic_cast<juce::ComboBox *>(c) != nullptr || dynamic_cast<juce::Label *>(c) != nullptr ||
+           dynamic_cast<juce::TextEditor *>(c) != nullptr;
+}
+
+static bool auditHasControls(juce::Component *c)
+{
+    if (auditIsControl(c))
+        return true;
+    for (auto *ch : c->getChildren())
+        if (ch->isVisible() && auditHasControls(ch))
+            return true;
+    return false;
+}
+
+static void auditLayout(juce::Component *c, const juce::String &where, std::set<std::string> &seen, int &found)
+{
+    auto report = [&](const juce::String &line)
+    {
+        const std::string key = line.toStdString();
+        if (seen.insert(key).second)
+        {
+            std::cout << "AUDIT " << where << ": " << line << std::endl;
+            ++found;
+        }
+    };
+    const auto kids = c->getChildren();
+    for (int i = 0; i < kids.size(); ++i)
+    {
+        auto *a = kids[i];
+        if (!a->isVisible() || a->getWidth() <= 0 || a->getHeight() <= 0)
+            continue;
+        // out of the parent (cut off)
+        const auto pr = c->getLocalBounds();
+        const auto ar = a->getBounds();
+        // (a scrolled list inside its viewport is meant to be larger)
+        if (auditHasControls(a) && !pr.expanded(2).contains(ar) &&
+            dynamic_cast<juce::Viewport *>(c->getParentComponent()) == nullptr)
+            report("OUTSIDE " + auditDesc(a) + " in " + auditDesc(c));
+        // text wider than its box
+        if (auto *l = dynamic_cast<juce::Label *>(a))
+        {
+            const auto f = l->getFont();
+            const auto bd = l->getBorderSize();
+            const float tw = juce::GlyphArrangement::getStringWidth(f, l->getText());
+            const int avail = l->getWidth() - bd.getLeftAndRight();
+            if (l->getText().isNotEmpty() && tw > (float)avail * (float)juce::jmax(1, (int)(l->getHeight() / juce::jmax(1.0f, f.getHeight()))) + 1.0f &&
+                l->getMinimumHorizontalScale() >= 0.99f)
+                report("TEXT-CUT " + auditDesc(a) + " needs " + juce::String((int)tw) + " px");
+        }
+        if (auto *row = dynamic_cast<rysum::ui::ParamRow *>(a))
+            if (const int lack = row->titleShortfall(); lack > 2)
+                report("ROW-SQUEEZED " + auditDesc(a) + " '" + row->titleText() + "' lacks " + juce::String(lack) +
+                       " px beside its value");
+        if (auto *b = dynamic_cast<juce::TextButton *>(a))
+        {
+            const auto f = b->getLookAndFeel().getTextButtonFont(*b, b->getHeight());
+            const float tw = juce::GlyphArrangement::getStringWidth(f, b->getButtonText());
+            if (b->getButtonText().isNotEmpty() && tw > (float)b->getWidth() - 4.0f)
+                report("TEXT-CUT " + auditDesc(a) + " needs " + juce::String((int)tw) + " px");
+        }
+        for (int j = i + 1; j < kids.size(); ++j)
+        {
+            auto *b = kids[j];
+            if (!b->isVisible() || b->getWidth() <= 0 || b->getHeight() <= 0)
+                continue;
+            const auto in = a->getBounds().getIntersection(b->getBounds());
+            if (in.getWidth() < 2 || in.getHeight() < 2)
+                continue;
+            if (!auditHasControls(a) || !auditHasControls(b))
+                continue;
+            report("OVERLAP " + auditDesc(a) + " / " + auditDesc(b) + " in " + auditDesc(c));
+        }
+        auditLayout(a, where, seen, found);
+    }
+}
+
 
 class SnapshotApp : public juce::JUCEApplication, private juce::Timer
 {
@@ -3953,6 +4056,12 @@ public:
             juce::MessageManager::getInstance()->runDispatchLoopUntil(
                 120); // slider timers (modulation, MIDI tags)
             auto img = editor->createComponentSnapshot(editor->getLocalBounds(), true, 1.0f);
+            if (std::getenv("RYSUM_UI_AUDIT") != nullptr)
+            {
+                static std::set<std::string> seen;
+                static int found = 0;
+                auditLayout(editor.get(), name, seen, found);
+            }
             juce::PNGImageFormat png;
             auto f = outDir.getChildFile(name);
             f.deleteFile();

@@ -213,7 +213,46 @@ void OrganEngine::updateLive (const EngineParams& p, double dt) noexcept
             bellowsP += (1.0f - std::exp (-fdt / 0.04f)) * (target - bellowsP);
         }
     }
-    bellowsNow = bellowsP; bellowsFillNow = bellowsV;
+    // ---- Wind: the supply behind the bellows. Off, the blower runs down and the reservoir sinks
+    // (its own leaks, and every sounding pipe takes from it); its weight keeps the pressure up until
+    // it is nearly down. On, the blower comes up to speed and fills it again.
+    {
+        if (lv.windSupply)
+        {
+            motorRun = juce::jmin (1.0f, motorRun + fdt / 1.5f);
+            supplyV = juce::jmin (1.0f, supplyV + motorRun * fdt / 1.2f);
+        }
+        else
+        {
+            motorRun = juce::jmax (0.0f, motorRun - fdt / 3.0f);
+            float demand = 0.0f;
+            for (const auto& v : voices)
+                if (v.active && v.held && ! v.killing)
+                {
+                    const float hz = v.hzNow > 8.0f ? v.hzNow : (float) juce::jmax (30.0, v.pipe->nominalHz);
+                    // (a pipe that is starving takes less)
+                    demand += p.stopWind[(size_t) v.stop] * v.palWind * juce::jmax (0.0f, v.supplyW)
+                              * juce::jlimit (0.35f, 3.0f, std::sqrt (261.6f / hz));
+                }
+            // (a slow end: silent, it sinks in about 4 x the bellows' size, with a big chord in about
+            // twice its size; the blower still turning feeds it for a few seconds)
+            const float feed = motorRun * motorRun * 0.35f;
+            supplyV = juce::jlimit (0.0f, 1.0f, supplyV + (feed - 0.25f - demand / 24.0f) / juce::jmax (0.5f, lv.bellowsSize) * fdt);
+        }
+        if (supplyV >= 1.0f && supplyP >= 0.9999f)
+            supplyP = 1.0f;
+        else
+        {
+            // (the weights hold it while the reservoir is high; below that the pressure sinks with it,
+            // a soft knee and then about in proportion: a slow, even sag)
+            const float t = juce::jlimit (0.0f, 1.0f, supplyV / 0.6f), target = t * (2.0f - t);
+            supplyP += (1.0f - std::exp (-fdt / 0.06f)) * (target - supplyP);
+            if (target <= 0.0f && supplyP < 1.0e-6f)
+                supplyP = 0.0f;
+        }
+        windP = bellowsP * supplyP;
+    }
+    bellowsNow = windP; bellowsFillNow = bellowsV * supplyV;
 
     // ---- Verschleiss: every pipe remembers how long it has sounded
     if (wearReset.exchange (false))

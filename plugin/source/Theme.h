@@ -743,15 +743,53 @@ public:
         slider.onValueChange = [this] { repaint(); };
     }
 
+    juce::Font titleFont() const
+    {
+        return compact ? Assets::get().romanFont(11.5f) : Assets::get().sansFont(14.0f);
+    }
+    /** the width of what the header shows on the right now (the value and its tag, or a note) */
+    int valueWidthNow() const
+    {
+        const auto mono = Assets::get().monoFont(compact ? 10.0f : 12.0f);
+        auto w = [&](const juce::String &t) { return (int)std::ceil(juce::GlyphArrangement::getStringWidth(mono, t)); };
+        if (!isEnabled() && disabledValueText.isNotEmpty())
+            return w(rysum::tr(disabledValueText));
+        if (dragRoute >= 0 && access != nullptr)
+        {
+            auto *a = access->routeAmountParam(dragRoute);
+            return w(access->routeLabel(dragRoute) + ": " + (a != nullptr ? a->getCurrentValueAsText() : juce::String()));
+        }
+        if (midiCc == -2)
+            return w(rysum::tr("MIDI: Regler bewegen \xe2\x80\xa6"));
+        const bool automated = !std::isnan(autoNorm) && param != nullptr;
+        const juce::String valueText = rysum::trText(
+            automated ? param->getText(autoNorm, 1024) : (param != nullptr ? param->getCurrentValueAsText() : juce::String()));
+        int total = w(valueText);
+        if (midiCc >= 0 || automated)
+        {
+            const auto tag = automated ? rysum::tr("Verlauf") : midiCc >= 128 ? "Note " + juce::MidiMessage::getMidiNoteName(midiCc - 128, true, true, 4) : "CC " + juce::String(midiCc);
+            total += 10 + (int)std::ceil(juce::GlyphArrangement::getStringWidth(Assets::get().monoFont(compact ? 8.5f : 9.5f), tag));
+        }
+        return total;
+    }
+
     void paint(juce::Graphics &g) override
     {
         if (findAccess())
             midiCc = access->midiControllerFor(index);
         auto r = headerArea();
         g.setColour(compact ? col::dim : col::ink);
-        g.setFont(compact ? Assets::get().romanFont(11.5f) : Assets::get().sansFont(14.0f));
-        g.drawText(rysum::tr(!isEnabled() && disabledTitle.isNotEmpty() ? disabledTitle : title), r,
-                   juce::Justification::centredLeft);
+        g.setFont(titleFont());
+        {
+            // the name beside its value: where both do not fit, the name gives way (narrower, then
+            // shortened) - it never runs into the value
+            const auto name = titleText();
+            const int room = r.getWidth() - valueWidthNow() - 8;
+            if (juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), name) <= (float)room)
+                g.drawText(name, r, juce::Justification::centredLeft);
+            else
+                g.drawFittedText(name, r.withWidth(juce::jmax(10, room)), juce::Justification::centredLeft, 1, 0.7f);
+        }
         g.setFont(Assets::get().monoFont(compact ? 10.0f : 12.0f));
         if (!isEnabled() && disabledValueText.isNotEmpty())
         {
@@ -797,6 +835,17 @@ public:
                            juce::Justification::centredRight);
             }
         }
+    }
+
+    /** (layout audit) how many pixels the name lacks beside the value as painted now (0: fits) */
+    int titleShortfall() const
+    {
+        const float tw = juce::GlyphArrangement::getStringWidth(titleFont(), titleText());
+        return juce::jmax(0, (int)std::ceil(tw + (float)valueWidthNow() + 8.0f - (float)headerArea().getWidth()));
+    }
+    juce::String titleText() const
+    {
+        return rysum::tr(!isEnabled() && disabledTitle.isNotEmpty() ? disabledTitle : title);
     }
 
     void resized() override

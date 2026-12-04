@@ -1518,6 +1518,7 @@ private:
     std::array<std::atomic<float> *, kGlkIds.size()> glkRaw{};
     std::array<int, kGlkIds.size()> glkIdx{};
     void fillModal(rysum::ModalParams &mp, const float *vals) const noexcept;
+    std::atomic<float> *windOnRaw = nullptr; // "Wind" (console): the organ's wind supply on / off
     juce::AudioBuffer<float> binBuf; // Ambisonics render buffer in binaural mode
     juce::String binStatus{juce::String::fromUTF8("aus \xe2\x80\x93 Ausgabe oben auf \xe2\x80\x9e"
                                                   "Binaural\xe2\x80\x9c stellen")};

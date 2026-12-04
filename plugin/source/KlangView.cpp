@@ -120,7 +120,8 @@ KlangView::KlangView(RysumProcessor &p) : proc(p)
     freezeOn = &toggle("freeze", "Freeze");
     freezeOn->setTooltip(rysum::tr("An: losgelassene T\xc3\xb6ne frieren als Kornwolke ein. Aus: sie klingen aus. (CC 66)"));
     smear = &row("freezeSmear", rysum::tr("Verwischen"));
-    release = &row("freezeRelease", rysum::tr("Ausklang beim Ausschalten"));
+    release = &row("freezeRelease", rysum::tr("Ausklang"));
+    release->setTooltip(rysum::tr("Wie lange die eingefrorenen T\xc3\xb6ne ausklingen, wenn Freeze ausgeschaltet wird."));
 
     dsfOn = &toggle("dsfOn", rysum::tr("Testton an"));
     dsfOn->setTooltip(rysum::tr("Referenzton: folgt MIDI und globaler Stimmung, oder kontinuierlich mit "
@@ -155,7 +156,7 @@ KlangView::KlangView(RysumProcessor &p) : proc(p)
     dsfFootage = &row("dsfFootage", rysum::tr("Oktavlage"));
     dsfFootage->setTooltip(rysum::tr("MIDI: 32 / 16 / 8 / 4 / 2 Fuss. 8 Fuss ist die globale Tonhoehe; "
                            "manuelle Hz bleiben absolut."));
-    dsfPartials = &row("dsfPartials", "Number of Harmonic Partials");
+    dsfPartials = &row("dsfPartials", rysum::tr("Teilt\xc3\xb6ne"));
     dsfLevel = &row("dsfLevel", rysum::tr("Pegel"));
 
     // two loudspeakers (transaural): the binaural signal with the crosstalk cancelled
@@ -184,8 +185,7 @@ KlangView::KlangView(RysumProcessor &p) : proc(p)
         rysum::tr("0 % = einfach der Kopfh\xc3\xb6rer-Klang auf die Lautsprecher, 100 % = das \xc3\x9c"
            "bersprechen ganz ausgel\xc3\xb6scht "
            "(das Bild wird r\xc3\xa4umlicher, aber empfindlicher f\xc3\xbcr die Sitzposition)"));
-    trBoost = &row("trBoost", rysum::tr("h\xc3\xb6"
-                                 "chste Anhebung"));
+    trBoost = &row("trBoost", rysum::tr("max. Anhebung"));
     trBoost->setTooltip(rysum::tr("Die Ausl\xc3\xb6schung hebt die Tiefen im Seitensignal an (der Kopf "
                            "ist klein gegen\xc3\xbc"
                            "ber langen Wellen). "
@@ -295,7 +295,7 @@ KlangView::KlangView(RysumProcessor &p) : proc(p)
     dopSnap = &row("dopSnap", rysum::tr("einrasten"));
     dopSnap->setTooltip(rysum::tr("0 % = der Ton gleitet frei, 100 % = er springt von Stufe zu Stufe des Rasters "
                                   "(und gleitet kurz hin\xc3\xbc" "ber): eine Pfeife, die vorbeifliegt, spielt eine Tonleiter."));
-    distAmount = &row("distAmount", rysum::tr("Entfernung \xe2\x86\x92 Lautst\xc3\xa4rke"));
+    distAmount = &row("distAmount", rysum::tr("Abstand \xe2\x86\x92 Pegel"));
     depthEmph = &row("depthEmph", rysum::tr("Tiefe betonen"));
     depthEmph->setTooltip(rysum::tr("\xc3\x9c" "bertreibt, was Entfernung h\xc3\xb6rbar macht: ferne Pfeifen "
                                     "werden schneller leiser und dumpfer, und der Raum tritt gegen\xc3\xbc" "ber "

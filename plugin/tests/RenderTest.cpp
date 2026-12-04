@@ -3670,6 +3670,107 @@ static void testActionNoises(std::shared_ptr<const SampleLibrary> lib, const juc
 /** Glocken (OrganModal.cpp): silent when off, struck at the very sample, at the tuning's pitch (also
     where the organ has no pipe, and in a free tuning), MPE bend, brighter when struck harder, rings
     out and frees its voices; a demo of the five materials; the cost of a dense arpeggio */
+// ---------------------------------------------------------------------------
+// Wind (console): the wind supply off - the reservoir holds for a while, then the pipes starve, each
+// at its own moment (the big ones first); on again, the organ comes back
+static void testWindSupply(std::shared_ptr<const SampleLibrary> lib, const juce::File &outDir)
+{
+    constexpr double sr = 48000.0;
+    constexpr int bs = 512;
+    OrganEngine e;
+    e.prepare(sr, bs);
+    e.setLibrary(lib);
+    EngineParams p;
+    p.stopOn = {};
+    p.stopOn[0] = true;
+    p.wind = 0.15f;
+    p.clickLevel = 0;
+    p.releaseClick = 0;
+    const int notes[]{36, 43, 48, 55, 60, 67, 72, 79};
+    constexpr int numNotes = 8;
+    const int total = (int)(26.0 * sr), offAt = (int)(3.0 * sr), onAt = (int)(16.0 * sr);
+    juce::AudioBuffer<float> all(2, total), b(2, bs);
+    all.clear();
+    // per pipe: when its wind first fell below a half / a tenth; the spread of all of them while the
+    // supply is half down
+    double halfAt[numNotes], tenthAt[numNotes];
+    for (int k = 0; k < numNotes; ++k)
+        halfAt[k] = tenthAt[k] = 99.0;
+    float spreadAtHalf = -1.0f, lowMean = 0.0f, highMean = 0.0f;
+    for (int pos = 0; pos + bs <= total; pos += bs)
+    {
+        juce::MidiBuffer mb;
+        if (pos == 0)
+            for (int nn : notes)
+                mb.addEvent(juce::MidiMessage::noteOn(1, nn, (juce::uint8)100), 100);
+        p.live.windSupply = !(pos >= offAt && pos < onAt);
+        b.clear();
+        e.process(b, mb, p);
+        for (int c = 0; c < 2; ++c)
+            all.copyFrom(c, pos, b, c, 0, bs);
+        if (pos >= offAt && pos < onAt)
+        {
+            const double t = (double)(pos + bs - offAt) / sr;
+            float lo = 2.0f, hi = -1.0f;
+            for (int k = 0; k < numNotes; ++k)
+            {
+                const float w = e.pipeSupplyNow(0, rysum::keyIndexForMidi(notes[k]));
+                if (w < 0.5f && halfAt[k] > 90.0)
+                    halfAt[k] = t;
+                if (w < 0.1f && tenthAt[k] > 90.0)
+                    tenthAt[k] = t;
+                lo = juce::jmin(lo, w);
+                hi = juce::jmax(hi, w);
+            }
+            if (std::getenv("RYSUM_WIND_TRACE") != nullptr && (pos / bs) % 20 == 0)
+            {
+                std::cout << "          t " << juce::String(t, 2) << " P " << e.windSupplyNow() << " V "
+                          << e.bellowsFillNow.load() << "  w";
+                for (int k = 0; k < numNotes; ++k)
+                    std::cout << " " << juce::String(e.pipeSupplyNow(0, rysum::keyIndexForMidi(notes[k])), 2);
+                std::cout << std::endl;
+            }
+            if (spreadAtHalf < 0.0f && e.windSupplyNow() < 0.5f)
+            {
+                spreadAtHalf = hi - lo;
+                for (int k = 0; k < 3; ++k)
+                    lowMean += e.pipeSupplyNow(0, rysum::keyIndexForMidi(notes[k])) / 3.0f;
+                for (int k = numNotes - 3; k < numNotes; ++k)
+                    highMean += e.pipeSupplyNow(0, rysum::keyIndexForMidi(notes[k])) / 3.0f;
+            }
+        }
+    }
+    writeWav(outDir.getChildFile("92_wind_off_on.wav"), all, sr);
+    auto rms = [&](double t0, double t1)
+    {
+        double acc = 0.0;
+        const int a = (int)(t0 * sr), z = (int)(t1 * sr);
+        for (int i = a; i < z; ++i)
+            acc += 0.5 * ((double)all.getSample(0, i) * all.getSample(0, i) + (double)all.getSample(1, i) * all.getSample(1, i));
+        return std::sqrt(acc / juce::jmax(1, z - a));
+    };
+    double first = 99.0, last = 0.0;
+    std::cout << "        wind: each pipe's wind below a tenth at";
+    for (int k = 0; k < numNotes; ++k)
+    {
+        std::cout << " " << juce::String(tenthAt[k], 2);
+        first = juce::jmin(first, tenthAt[k]);
+        last = juce::jmax(last, tenthAt[k]);
+    }
+    const double ref = rms(2.0, 3.0), held = rms(3.0, 3.6), gone = rms(14.0, 16.0), back = rms(22.0, 26.0);
+    std::cout << " s after off; spread at half pressure " << spreadAtHalf << " (low pipes " << lowMean
+              << ", high " << highMean << "); level before " << juce::Decibels::gainToDecibels(ref)
+              << " dB, just off " << juce::Decibels::gainToDecibels(held) << ", starved "
+              << juce::Decibels::gainToDecibels(gone) << ", on again " << juce::Decibels::gainToDecibels(back)
+              << std::endl;
+    check(held > 0.7 * ref, "Wind off: the reservoir holds the pressure for a moment");
+    check(last < 13.0 && last - first > 0.5 && spreadAtHalf > 0.3f,
+          "Wind off: the pipes starve one by one, not all at once");
+    check(lowMean < highMean, "Wind off: the big pipes starve first");
+    check(gone < 0.01 * ref, "Wind off: the organ falls silent");
+    check(back > 0.7 * ref && back < 1.4 * ref, "Wind on again: the organ sounds as before");
+}
+
 static void testModal(std::shared_ptr<const SampleLibrary> lib, const juce::File &outDir)
 {
     constexpr double sr = 48000.0;
@@ -4054,6 +4155,12 @@ int main(int argc, char **argv)
                   fromArc->wind.size() == lib->wind.size() && irOk,
               "the scrambled sample archive gives the same library, read in memory (no audio visible in the file)");
         dir.deleteRecursively();
+    }
+    testWindSupply(lib, outDir);
+    if (std::getenv("RYSUM_ONLY_WIND") != nullptr)
+    {
+        std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures)) << std::endl;
+        return failures;
     }
     testModal(lib, outDir);
     if (std::getenv("RYSUM_ONLY_MODAL") != nullptr)

@@ -1301,7 +1301,7 @@ void SpaceView::selectStop(int s)
         {
             pipeRows[(size_t)k] = std::make_unique<ParamRow>(
                 proc.apvts, RysumProcessor::pipeSndParamId(RysumProcessor::kPipeSndKeys[k], s),
-                rysum::tr(names[k]));
+                rysum::tr(names[k]), true);
             pipeRows[(size_t)k]->setTooltip(rysum::tr(tips[k]));
             addAndMakeVisible(*pipeRows[(size_t)k]);
         }
@@ -1321,7 +1321,7 @@ void SpaceView::selectStop(int s)
             auto &row = pipeRows[(size_t)(8 + k)];
             row = std::make_unique<ParamRow>(proc.apvts,
                                              RysumProcessor::pipeSndParamId(RysumProcessor::kStopFxKeys[k], s),
-                                             rysum::tr(fxNames[k]));
+                                             rysum::tr(fxNames[k]), true);
             row->setTooltip(rysum::tr(fxTips[k]));
             addAndMakeVisible(*row);
         }
@@ -1345,7 +1345,7 @@ void SpaceView::selectStop(int s)
             auto &row = pipeRows[(size_t)(12 + k)];
             row = std::make_unique<ParamRow>(proc.apvts,
                                              RysumProcessor::pipeSndParamId(RysumProcessor::kRadiateKeys[k], s),
-                                             rysum::tr(radNames[k]));
+                                             rysum::tr(radNames[k]), true);
             row->setTooltip(rysum::tr(radTips[k]));
             addAndMakeVisible(*row);
         }
@@ -1510,16 +1510,22 @@ void SpaceView::resized()
     tabHall.setBounds(tabCloud.getX() - 4 - 56, tabBox.getY() + 9, 56, 20);
     {
         auto pb = tabBox.withTrimmedTop(36);
-        // two columns: the attack on the left, release puff and upper partials on the right; below,
-        // the stop's own effects (tremulant, crackle | leaks, speed spread)
-        const int rh = juce::jmin(34, (pb.getHeight() - 30) / 8);
-        auto colL = pb.removeFromTop(rh * 8), colR = colL.removeFromRight(colL.getWidth() / 2);
-        colL.removeFromRight(10);
-        colR.removeFromLeft(10);
-        static const int column[16]{0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1};
+        // three columns of compact rows (two did not leave a row its height: each slider lay over
+        // the name below it): the attack with tremulant and crackle | release puff and upper
+        // partials with leak and speed spread | extent, radiation, facing, rotation
+        const int rh = juce::jlimit(28, 34, (pb.getHeight() - 30) / 6);
+        auto cols = pb.removeFromTop(rh * 6);
+        const int cw = (cols.getWidth() - 2 * 14) / 3;
+        juce::Rectangle<int> col[3];
+        for (int c = 0; c < 3; ++c)
+        {
+            col[c] = cols.removeFromLeft(cw);
+            cols.removeFromLeft(14);
+        }
+        static const int column[16]{0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 2, 2, 2, 2};
         for (int k = 0; k < 16; ++k)
             if (pipeRows[(size_t)k])
-                pipeRows[(size_t)k]->setBounds((column[k] == 0 ? colL : colR).removeFromTop(rh));
+                pipeRows[(size_t)k]->setBounds(col[column[k]].removeFromTop(rh));
         pb.removeFromTop(6);
         pipeAll.setBounds(pb.removeFromTop(22).withWidth(220));
     }

@@ -160,6 +160,10 @@ struct LiveParams
     float bellows = 0.0f;     // 0 = endless wind (as before) .. 1 = big chords drain it quickly
     float bellowsSize = 4.0f; // s: how long the bellows lasts / how slowly the blower answers
     int blower = 0; // 0 = blower (steady feed), 1 = Kalkant (treads, free), 2 = Kalkant in tempo
+    // Wind: the organ's wind supply switched on / off. Off, the blower runs down, the reservoir sinks
+    // and the pipes starve - each at its own moment (its own pressure, its own way through the
+    // trunks), the big ones first; on, it fills again
+    bool windSupply = true;
     float treadRate = 20.0f; // treads per minute (Kalkant, free)
     int treadDiv = 3;        // Kalkant in tempo: a tread every 8 / 4 / 2 / 1 bars, 1/2, 1/4
     float treadNoise = 0.3f; // the thump of the tread at the console
@@ -901,6 +905,7 @@ private:
         float held1 = 0.0f, env = 0.0f;
         Wobble wobble, breath;
         float windSm = -1.0f;            // smoothed stop wind (-1 = take target directly)
+        float supplyW = -1.0f;           // the wind supply as this pipe gets it (-1 = new note)
         float lp = 0.0f, lpA = 1.0f;     // tone filter for under-winded pipes
         float lpAir = 0.0f, airA = 1.0f; // air absorption by distance
         float nbLp = 0.0f, nbA = 0.0f, nbG = 0.0f, nbGs = 0.0f, nbGlide = 0.0f; // Tiefe: the bass of a near pipe
@@ -1427,6 +1432,16 @@ public:
             c += v.on ? 1 : 0;
         return c;
     }
+    /** (tests) the wind supply's pressure (0..1), and as the held pipe of (stop, key) gets it (-1:
+        none) */
+    float windSupplyNow() const noexcept { return supplyP; }
+    float pipeSupplyNow(int stop, int key) const noexcept
+    {
+        for (const auto &v : voices)
+            if (v.active && v.held && v.stop == stop && v.key == key)
+                return v.supplyW;
+        return -1.0f;
+    }
 
 private:
     float inGate = 0.0f, inLevelSm = 0.0f, inEnv = 0.0f, inFollowVal = 0.0f;
@@ -1714,6 +1729,9 @@ private:
     Pos heardFrom(Pos pos) const noexcept;
     float pipeHzIdeal(int stop, int key, const EngineParams &p) const noexcept;
     float bellowsP = 1.0f, bellowsV = 1.0f;
+    // the wind supply (on / off): the reservoir behind the blower, its pressure, the blower's speed,
+    // and the pressure the pipes get (bellows x supply)
+    float supplyV = 1.0f, supplyP = 1.0f, motorRun = 1.0f, windP = 1.0f;
     bool bellowsRising = false;
     double treadPhase = 0.0, treadTone = 0.0, treadLast = -1.0e18;
     float treadEnv = 0.0f, treadLp = 0.0f, treadLp2 = 0.0f;

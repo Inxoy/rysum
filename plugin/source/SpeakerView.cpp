@@ -74,11 +74,11 @@ void SpeakerMap::paint(juce::Graphics &g)
                juce::Rectangle<float>(120, 14).withCentre({c.x, c.y - 1.5f * R - 8}),
                juce::Justification::centred);
     g.setColour(col::faint);
-    g.drawText(U("+90\xc2\xb0"), juce::Rectangle<float>(40, 14).withCentre({c.x - R - 18, c.y - 9}),
+    g.drawText(U("+90\xc2\xb0"), juce::Rectangle<float>(40, 14).withCentre({c.x - 1.5f * R + 20, c.y - 9}), // (out at the axis end: a speaker at the side stands on the horizon ring)
                juce::Justification::centred);
     g.drawText(U("\xe2\x88\x92"
                  "90\xc2\xb0"),
-               juce::Rectangle<float>(40, 14).withCentre({c.x + R + 18, c.y - 9}),
+               juce::Rectangle<float>(40, 14).withCentre({c.x + 1.5f * R - 20, c.y - 9}),
                juce::Justification::centred);
     g.drawText(rysum::tr("Horizont"), juce::Rectangle<float>(70, 12).withCentre({c.x + 38, c.y + R + 8}),
                juce::Justification::centredLeft);
