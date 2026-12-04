@@ -2,6 +2,9 @@
 #include "Automation.h"
 #include "Kernels.h"
 #include "SamplePitch.h"
+#if JUCE_INTEL
+#include <xmmintrin.h> // (_mm_prefetch)
+#endif
 
 namespace rysum
 {
@@ -1425,33 +1428,6 @@ float OrganEngine::dopplerCents(float vr, int key, float &step, const EnginePara
 }
 
 // ---------------------------------------------------------------------------
-float OrganEngine::readSample(const float *d, int len, double pos) const noexcept
-{
-    // 4-point cubic Hermite
-    const int i = (int)pos;
-    const float f = (float)(pos - i);
-    float xm1, x0, x1, x2;
-    if (i >= 1 && i + 2 < len)
-    {
-        xm1 = d[i - 1];
-        x0 = d[i];
-        x1 = d[i + 1];
-        x2 = d[i + 2];
-    } // (almost always)
-    else
-    {
-        auto at = [d, len](int j) { return (j >= 0 && j < len) ? d[j] : 0.0f; };
-        xm1 = at(i - 1);
-        x0 = at(i);
-        x1 = at(i + 1);
-        x2 = at(i + 2);
-    }
-    const float c1 = 0.5f * (x1 - xm1);
-    const float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
-    const float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
-    return ((c3 * f + c2) * f + c1) * f + x0;
-}
-
 /** freeze: overlapping grains taken from the sustain of the pipe, slightly detuned */
 float OrganEngine::grainSample(Voice &v, double rate, float smear) noexcept
 {
@@ -2487,6 +2463,12 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
     const float twoPiOverSr = (float)(juce::MathConstants<double>::twoPi / sr);
     const float freezeStep = (float)(1.0 / (0.15 * sr));
     const float glideCoef = (float)(1.0 - std::exp(-1.0 / (0.015 * sr)));
+    // (per-pipe coefficients that only depend on the sample rate: once per slice, not per pipe)
+    const float attLpA = 1.0f - std::exp(-twoPiOverSr * 2500.0f);
+    const float efA = 1.0f - std::exp(-1.0f / (0.0007f * (float)sr)),
+                efR = 1.0f - std::exp(-1.0f / (0.006f * (float)sr));
+    const float esA = 1.0f - std::exp(-1.0f / (0.025f * (float)sr)),
+                esR = 1.0f - std::exp(-1.0f / (0.12f * (float)sr));
     // (the tremulant: the global one, plus each stop's own amount on top - "Pfeife" tab)
     const float tremGlobal = p.tremOn ? p.tremDepth : 0.0f;
     bool anyStopTrem = false;
@@ -2516,6 +2498,21 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
 
     const float inv = 1.0f / (float)blockLen;
     float *const *outs = out.getArrayOfWritePointers();
+
+#if JUCE_INTEL
+    // the samples every pipe will read in this slice, asked for from memory before the first pipe
+    // is computed: they arrive while the others are (a pipe would otherwise wait for its own)
+    for (const auto &v : voices)
+    {
+        if (!v.active || v.data == nullptr || v.frozen)
+            continue;
+        const int i0 = juce::jmax(0, (int)v.pos - 1);
+        const int i1 = juce::jmin(v.length - 1, (int)(v.pos + v.baseRate * 1.25 * (double)n) + 3);
+        for (int k = i0; k <= i1; k += 16)
+            _mm_prefetch((const char *)(v.data + k), _MM_HINT_T0);
+        _mm_prefetch((const char *)(v.data + i1), _MM_HINT_T0);
+    }
+#endif
 
     for (auto &v : voices)
     {
@@ -2602,13 +2599,14 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
         const float attBoost = ps.attGain > 0.0f ? 3.0f * ps.attGain : 0.0f,
                     attCut = ps.attGain < 0.0f ? -ps.attGain : 0.0f;
         const float attSharpG = 3.0f * ps.attSharp;
-        const float attLpA = 1.0f - std::exp(-twoPiOverSr * 2500.0f);
         const bool chOn = v.chLeft > 0 || v.chAge >= 0;
         const bool hiOn = ps.hiOn();
         // a 2nd-order high-pass (state variable, Butterworth): the layer above hiFreq; out = x +
         // (gain - 1) * layer
-        const float hiG0 = (float)std::tan(juce::MathConstants<double>::pi *
-                                           juce::jlimit(200.0, 0.45 * sr, (double)ps.hiFreq) / sr);
+        const float hiG0 = hiOn ? (float)std::tan(juce::MathConstants<double>::pi *
+                                                  juce::jlimit(200.0, 0.45 * sr, (double)ps.hiFreq) /
+                                                  sr)
+                                : 0.0f;
         const float hiK = 1.41421356f, hiA1 = 1.0f / (1.0f + hiG0 * (hiG0 + hiK)),
                     hiA2 = hiG0 * hiA1, hiA3 = hiG0 * hiA2;
         const float hiGT = juce::Decibels::decibelsToGain(ps.hiGain);
@@ -2620,10 +2618,6 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
         if (!v.pmNew || v.airInvSm < 0.0f)
             v.airInvSm = airInvT;
         float airInv = v.airInvSm;
-        const float efA = 1.0f - std::exp(-1.0f / (0.0007f * (float)sr)),
-                    efR = 1.0f - std::exp(-1.0f / (0.006f * (float)sr));
-        const float esA = 1.0f - std::exp(-1.0f / (0.025f * (float)sr)),
-                    esR = 1.0f - std::exp(-1.0f / (0.12f * (float)sr));
         if (v.puffPending)
         {
             // Abriss: a puff of air, shaped by the register and the pitch; as hard as the key was
@@ -2653,9 +2647,9 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
         const int xfEff = gl.splice > 0.0f
                               ? juce::jmax(1, (int)((float)v.loopXf * (1.0f - gl.splice)))
                               : v.loopXf;
-        for (int i = 0; i < n; ++i)
+        // control rate: every 16 samples
+        auto control = [&](const int i)
         {
-            if ((i & 15) == 0) // control rate: every 16 samples
             {
                 if (v.pmNew)
                 {
@@ -2722,6 +2716,79 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
                 }
                 amp = a;
             }
+        };
+
+        // the common case - a plain sounding pipe, none of the effects below at work in this
+        // slice - in a loop of its own: the same arithmetic in the same order (bit for bit), but
+        // with its state in registers and none of the other branches in the way
+        const bool plain = !v.frozen && !v.relXfade && v.splLeft <= 0 && !glOn &&
+                           gl.splice <= 0.0f && !attOn && ps.attIso <= 0.0f && !chOn &&
+                           !v.killing && !v.glideOn && !perPipeDeg && !hiOn && !puffOn && !split &&
+                           !crackle && v.previewRemain <= 0;
+        if (plain)
+        {
+            double pos = v.pos;
+            float lp = v.lp, lpAir = v.lpAir;
+            const float airA = v.airA;
+            float lpA = v.lpA;
+            const bool looping = v.looping;
+            const int xfStart = pipe.loopEnd - xfEff, loopEnd = pipe.loopEnd;
+            for (int i = 0; i < n; ++i)
+            {
+                if ((i & 15) == 0)
+                {
+                    control(i);
+                    lpA = v.lpA;
+                }
+                float x;
+                if (looping && pos >= xfStart)
+                {
+                    const float t = (float)((pos - xfStart) / xfEff);
+                    x = (1.0f - t) * readSample(d, len, pos) + t * readSample(d, len, pos - loopLen);
+                }
+                else
+                    x = readSample(d, len, pos);
+                pos += rate;
+                if (looping && pos >= loopEnd)
+                    pos -= loopLen;
+
+                lp += lpA * (x - lp);
+                lpAir += airA * (lp - lpAir);
+                x = (airInv > 0.0f ? lpAir + 2.0f * airInv * (lp - lpAir) : lpAir) * amp;
+                if (v.nbG != 0.0f || v.nbGs != 0.0f)
+                {
+                    v.nbGs += v.nbGlide * (v.nbG - v.nbGs);
+                    if (v.nbG == 0.0f && std::abs(v.nbGs) < 1.0e-5f)
+                        v.nbGs = 0.0f;
+                    v.nbLp += v.nbA * (x - v.nbLp);
+                    x += v.nbGs * v.nbLp;
+                }
+                if (chaosModel && !v.chaos.idle)
+                {
+                    v.chAir += airA * (kChaosLevel * v.chaos.sample() - v.chAir);
+                    x += v.chAir;
+                }
+                buf[i] = x;
+                if (pos >= len - 2)
+                {
+                    finished = true;
+                    for (int j = i + 1; j < n; ++j)
+                    {
+                        buf[j] = 0.0f;
+                        bufH[j] = 0.0f;
+                    }
+                    break;
+                }
+            }
+            v.pos = pos;
+            v.lp = lp;
+            v.lpAir = lpAir;
+        }
+        else
+        for (int i = 0; i < n; ++i)
+        {
+            if ((i & 15) == 0)
+                control(i);
 
             float x = 0.0f;
             if (!v.frozen || v.freezeMix < 1.0f)

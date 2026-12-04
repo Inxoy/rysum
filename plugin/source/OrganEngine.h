@@ -1308,7 +1308,36 @@ private:
     static PipeSoundParams pipeSndFor(const PipeSoundParams &b, const Voice &v) noexcept;
     static GlitchParams glitchFor(const GlitchParams &b, const Voice &v) noexcept;
     static CloudParams cloudFor(const CloudParams &b, const Voice &v) noexcept;
-    float readSample(const float *d, int len, double pos) const noexcept;
+    /** 4-point cubic Hermite (inline: it runs for every pipe at every sample) */
+#if defined(_MSC_VER)
+    static __forceinline float readSample(const float *d, int len, double pos) noexcept
+#else
+    static inline __attribute__((always_inline)) float readSample(const float *d, int len, double pos) noexcept
+#endif
+    {
+        const int i = (int)pos;
+        const float f = (float)(pos - i);
+        float xm1, x0, x1, x2;
+        if (i >= 1 && i + 2 < len)
+        {
+            xm1 = d[i - 1];
+            x0 = d[i];
+            x1 = d[i + 1];
+            x2 = d[i + 2];
+        } // (almost always)
+        else
+        {
+            auto at = [d, len](int j) { return (j >= 0 && j < len) ? d[j] : 0.0f; };
+            xm1 = at(i - 1);
+            x0 = at(i);
+            x1 = at(i + 1);
+            x2 = at(i + 2);
+        }
+        const float c1 = 0.5f * (x1 - xm1);
+        const float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
+        const float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
+        return ((c3 * f + c2) * f + c1) * f + x0;
+    }
     void advanceModulation(const EngineParams &p, double dt) noexcept;
     float voiceSource(const Voice &v, int src, const EngineParams &p) const noexcept;
     float grainSample(Voice &v, double rate, float smear) noexcept;
