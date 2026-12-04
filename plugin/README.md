@@ -357,9 +357,10 @@ made by synthesis, for bright, transient sounds that place well in the room.
 - **Limits:** up to 48 notes at once; the quietest one gives way.
 
 **Wind** (Spieltisch, under *Testton*): the organ's wind supply, on or off.
-- **Off:** the blower runs down over a few seconds and its noise with it. The reservoir sinks; its
-  own leaks and every sounding pipe take from it, so a big chord empties it sooner. Its weights hold
-  the pressure for a while, then it sags slowly.
+- **Off:** the blower coasts down over about a quarter of a minute, and its noise with it. The
+  reservoir sinks; its own leaks and every sounding pipe take from it, so a big chord empties it
+  sooner. The pressure sags slowly with it, from early on: a held chord of eight notes thins out
+  after about 15 s, its pipes give up one by one, and it is silent after about a minute.
 - **Each pipe on its own:** each pipe needs its own pressure to speak, and the big pipes need more.
   Each gets the falling pressure a little late, by its own way through the wind trunks. So the
   pipes starve one after the other: flatter, unsteady, duller, quieter, then silent. The wind

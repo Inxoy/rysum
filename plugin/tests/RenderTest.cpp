@@ -3688,14 +3688,14 @@ static void testWindSupply(std::shared_ptr<const SampleLibrary> lib, const juce:
     p.releaseClick = 0;
     const int notes[]{36, 43, 48, 55, 60, 67, 72, 79};
     constexpr int numNotes = 8;
-    const int total = (int)(26.0 * sr), offAt = (int)(3.0 * sr), onAt = (int)(16.0 * sr);
+    const int total = (int)(150.0 * sr), offAt = (int)(3.0 * sr), onAt = (int)(140.0 * sr);
     juce::AudioBuffer<float> all(2, total), b(2, bs);
     all.clear();
     // per pipe: when its wind first fell below a half / a tenth; the spread of all of them while the
     // supply is half down
     double halfAt[numNotes], tenthAt[numNotes];
     for (int k = 0; k < numNotes; ++k)
-        halfAt[k] = tenthAt[k] = 99.0;
+        halfAt[k] = tenthAt[k] = 999.0;
     float spreadAtHalf = -1.0f, lowMean = 0.0f, highMean = 0.0f;
     for (int pos = 0; pos + bs <= total; pos += bs)
     {
@@ -3715,14 +3715,14 @@ static void testWindSupply(std::shared_ptr<const SampleLibrary> lib, const juce:
             for (int k = 0; k < numNotes; ++k)
             {
                 const float w = e.pipeSupplyNow(0, rysum::keyIndexForMidi(notes[k]));
-                if (w < 0.5f && halfAt[k] > 90.0)
+                if (w < 0.5f && halfAt[k] > 900.0)
                     halfAt[k] = t;
-                if (w < 0.1f && tenthAt[k] > 90.0)
+                if (w < 0.1f && tenthAt[k] > 900.0)
                     tenthAt[k] = t;
                 lo = juce::jmin(lo, w);
                 hi = juce::jmax(hi, w);
             }
-            if (std::getenv("RYSUM_WIND_TRACE") != nullptr && (pos / bs) % 20 == 0)
+            if (std::getenv("RYSUM_WIND_TRACE") != nullptr && (pos / bs) % 200 == 0)
             {
                 std::cout << "          t " << juce::String(t, 2) << " P " << e.windSupplyNow() << " V "
                           << e.bellowsFillNow.load() << "  w";
@@ -3749,7 +3749,7 @@ static void testWindSupply(std::shared_ptr<const SampleLibrary> lib, const juce:
             acc += 0.5 * ((double)all.getSample(0, i) * all.getSample(0, i) + (double)all.getSample(1, i) * all.getSample(1, i));
         return std::sqrt(acc / juce::jmax(1, z - a));
     };
-    double first = 99.0, last = 0.0;
+    double first = 999.0, last = 0.0;
     std::cout << "        wind: each pipe's wind below a tenth at";
     for (int k = 0; k < numNotes; ++k)
     {
@@ -3757,15 +3757,15 @@ static void testWindSupply(std::shared_ptr<const SampleLibrary> lib, const juce:
         first = juce::jmin(first, tenthAt[k]);
         last = juce::jmax(last, tenthAt[k]);
     }
-    const double ref = rms(2.0, 3.0), held = rms(3.0, 3.6), gone = rms(14.0, 16.0), back = rms(22.0, 26.0);
+    const double ref = rms(2.0, 3.0), held = rms(3.0, 8.0), gone = rms(136.0, 140.0), back = rms(146.0, 150.0);
     std::cout << " s after off; spread at half pressure " << spreadAtHalf << " (low pipes " << lowMean
               << ", high " << highMean << "); level before " << juce::Decibels::gainToDecibels(ref)
               << " dB, just off " << juce::Decibels::gainToDecibels(held) << ", starved "
               << juce::Decibels::gainToDecibels(gone) << ", on again " << juce::Decibels::gainToDecibels(back)
               << std::endl;
-    check(held > 0.7 * ref, "Wind off: the reservoir holds the pressure for a moment");
-    check(last < 13.0 && last - first > 0.5 && spreadAtHalf > 0.3f,
-          "Wind off: the pipes starve one by one, not all at once");
+    check(held > 0.7 * ref, "Wind off: the reservoir holds the pressure for a while (5 s)");
+    check(first > 20.0 && last < 135.0 && last - first > 5.0 && spreadAtHalf > 0.3f,
+          "Wind off: the pipes starve slowly (the first after 20 s or more) and one by one, not all at once");
     check(lowMean < highMean, "Wind off: the big pipes starve first");
     check(gone < 0.01 * ref, "Wind off: the organ falls silent");
     check(back > 0.7 * ref && back < 1.4 * ref, "Wind on again: the organ sounds as before");

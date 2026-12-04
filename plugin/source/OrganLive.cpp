@@ -224,7 +224,8 @@ void OrganEngine::updateLive (const EngineParams& p, double dt) noexcept
         }
         else
         {
-            motorRun = juce::jmax (0.0f, motorRun - fdt / 3.0f);
+            // (a big blower coasts down for a quarter of a minute)
+            motorRun = juce::jmax (0.0f, motorRun - fdt / 15.0f);
             float demand = 0.0f;
             for (const auto& v : voices)
                 if (v.active && v.held && ! v.killing)
@@ -234,18 +235,19 @@ void OrganEngine::updateLive (const EngineParams& p, double dt) noexcept
                     demand += p.stopWind[(size_t) v.stop] * v.palWind * juce::jmax (0.0f, v.supplyW)
                               * juce::jlimit (0.35f, 3.0f, std::sqrt (261.6f / hz));
                 }
-            // (a slow end: silent, it sinks in about 4 x the bellows' size, with a big chord in about
-            // twice its size; the blower still turning feeds it for a few seconds)
+            // (a long, slow end: silent, it sinks in about half a minute x the bellows' size, with a big
+            // chord in about a quarter of a minute x its size; the blower coasting down feeds it for a while)
+            constexpr float slow = 8.0f;
             const float feed = motorRun * motorRun * 0.35f;
-            supplyV = juce::jlimit (0.0f, 1.0f, supplyV + (feed - 0.25f - demand / 24.0f) / juce::jmax (0.5f, lv.bellowsSize) * fdt);
+            supplyV = juce::jlimit (0.0f, 1.0f, supplyV + (feed - 0.25f - demand / 24.0f) / (slow * juce::jmax (0.5f, lv.bellowsSize)) * fdt);
         }
         if (supplyV >= 1.0f && supplyP >= 0.9999f)
             supplyP = 1.0f;
         else
         {
-            // (the weights hold it while the reservoir is high; below that the pressure sinks with it,
-            // a soft knee and then about in proportion: a slow, even sag)
-            const float t = juce::jlimit (0.0f, 1.0f, supplyV / 0.6f), target = t * (2.0f - t);
+            // (the pressure sinks with the reservoir from early on, slower than it at first: a long,
+            // even sag over which the pipes give up one by one)
+            const float target = std::pow (juce::jlimit (0.0f, 1.0f, supplyV), 0.8f);
             supplyP += (1.0f - std::exp (-fdt / 0.06f)) * (target - supplyP);
             if (target <= 0.0f && supplyP < 1.0e-6f)
                 supplyP = 0.0f;
