@@ -3769,6 +3769,36 @@ static void testWindSupply(std::shared_ptr<const SampleLibrary> lib, const juce:
     check(lowMean < highMean, "Wind off: the big pipes starve first");
     check(gone < 0.01 * ref, "Wind off: the organ falls silent");
     check(back > 0.7 * ref && back < 1.4 * ref, "Wind on again: the organ sounds as before");
+
+    // "Auslauf": the run-down time - at 15 s the same chord is gone in about a quarter of the time,
+    // at 4 minutes it still sounds after two
+    auto silentAfter = [&](float fadeS, double secs)
+    {
+        OrganEngine f;
+        f.prepare(sr, bs);
+        f.setLibrary(lib);
+        EngineParams q = p;
+        q.live.windFadeS = fadeS;
+        double lastHeard = 0.0;
+        juce::AudioBuffer<float> blk(2, bs);
+        for (int pos = 0; pos + bs <= (int)(secs * sr); pos += bs)
+        {
+            juce::MidiBuffer mb;
+            if (pos == 0)
+                for (int nn : notes)
+                    mb.addEvent(juce::MidiMessage::noteOn(1, nn, (juce::uint8)100), 100);
+            q.live.windSupply = pos < offAt;
+            blk.clear();
+            f.process(blk, mb, q);
+            if (pos >= offAt && blk.getRMSLevel(0, 0, bs) > 0.01f * (float)ref)
+                lastHeard = (double)(pos - offAt) / sr;
+        }
+        return lastHeard;
+    };
+    const double quick = silentAfter(15.0f, 40.0), slowEnd = silentAfter(240.0f, 125.0);
+    std::cout << "        wind: Auslauf 15 s - last heard " << quick << " s after off; 4 min - still heard at "
+              << slowEnd << " s" << std::endl;
+    check(quick > 5.0 && quick < 30.0 && slowEnd > 110.0, "Wind: 'Auslauf' sets how long the organ takes to fall silent");
 }
 
 static void testModal(std::shared_ptr<const SampleLibrary> lib, const juce::File &outDir)

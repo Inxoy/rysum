@@ -144,13 +144,14 @@ private:
     VoxTile glkTile;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> glkAtt;
     std::unique_ptr<ParamRow> glkVol, glkMat;
-    juce::TextButton glkMore{juce::String::fromUTF8("Gl. \xe2\x80\xa6")};
+    juce::TextButton glkMore{juce::String::fromUTF8("Glocken \xe2\x80\xa6")};
     int shownGlkOct = -1;
     juce::TextButton testToneButton{"Testton"};
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> testToneAttachment;
     // the organ's wind supply: on / off (off, the pipes starve one after the other)
     juce::TextButton windButton{"Wind"};
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> windAtt;
+    std::unique_ptr<ParamRow> windFade; // how long the organ takes to fall silent with the wind off
     std::unique_ptr<ParamRow> testToneLevel, testToneColour;
     juce::TextButton perPipe{"pro Pfeife"}, onSum{"Summe"};
     // Verfall: of the sound ("Klang") or of the spatial image ("Raum")

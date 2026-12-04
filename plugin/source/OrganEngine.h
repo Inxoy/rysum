@@ -164,6 +164,9 @@ struct LiveParams
     // and the pipes starve - each at its own moment (its own pressure, its own way through the
     // trunks), the big ones first; on, it fills again
     bool windSupply = true;
+    // ... and how long it takes, off: about the seconds a held chord lasts (the blower coasting
+    // down, the reservoir sinking; 60 = the reference)
+    float windFadeS = 60.0f;
     float treadRate = 20.0f; // treads per minute (Kalkant, free)
     int treadDiv = 3;        // Kalkant in tempo: a tread every 8 / 4 / 2 / 1 bars, 1/2, 1/4
     float treadNoise = 0.3f; // the thump of the tread at the console

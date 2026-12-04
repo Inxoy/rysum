@@ -224,8 +224,9 @@ void OrganEngine::updateLive (const EngineParams& p, double dt) noexcept
         }
         else
         {
-            // (a big blower coasts down for a quarter of a minute)
-            motorRun = juce::jmax (0.0f, motorRun - fdt / 15.0f);
+            // (a big blower coasts down for a quarter of a minute - at the reference run-down)
+            const float runDown = juce::jlimit (10.0f, 600.0f, lv.windFadeS) / 60.0f;
+            motorRun = juce::jmax (0.0f, motorRun - fdt / juce::jmin (30.0f, 15.0f * runDown));
             float demand = 0.0f;
             for (const auto& v : voices)
                 if (v.active && v.held && ! v.killing)
@@ -237,7 +238,7 @@ void OrganEngine::updateLive (const EngineParams& p, double dt) noexcept
                 }
             // (a long, slow end: silent, it sinks in about half a minute x the bellows' size, with a big
             // chord in about a quarter of a minute x its size; the blower coasting down feeds it for a while)
-            constexpr float slow = 8.0f;
+            const float slow = 8.0f * runDown;
             const float feed = motorRun * motorRun * 0.35f;
             supplyV = juce::jlimit (0.0f, 1.0f, supplyV + (feed - 0.25f - demand / 24.0f) / (slow * juce::jmax (0.5f, lv.bellowsSize)) * fdt);
         }

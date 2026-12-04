@@ -1601,6 +1601,29 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
     }
     // the organ's wind supply (console): off, the blower runs down and the pipes starve one by one
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"windOn", 1}, "Wind", true));
+    // ... and how long the organ takes to fall silent with the wind off (about the seconds a held chord lasts)
+    l.add(std::make_unique<AudioParameterFloat>(
+        ParameterID{"windFade", 1}, "Wind Auslauf",
+        NormalisableRange<float>(
+            10.0f, 600.0f, [](float a, float b, float x) { return a * std::pow(b / a, x); },
+            [](float a, float b, float v) { return std::log(v / a) / std::log(b / a); },
+            [](float, float, float v)
+            { return juce::jlimit(10.0f, 600.0f, v < 120.0f ? std::round(v) : std::round(v / 10.0f) * 10.0f); }),
+        60.0f,
+        AudioParameterFloatAttributes()
+            .withStringFromValueFunction(
+                [](float v, int)
+                {
+                    return v < 120.0f ? String(roundToInt(v)) + " s"
+                                      : String(v / 60.0f, std::abs(v / 60.0f - std::round(v / 60.0f)) < 0.01f ? 0 : 1) +
+                                            " min";
+                })
+            .withValueFromStringFunction(
+                [](const String &t)
+                {
+                    const float x = t.getFloatValue();
+                    return t.containsIgnoreCase("min") ? x * 60.0f : x;
+                })));
     return l;
 }
 
@@ -1667,6 +1690,7 @@ RysumProcessor::RysumProcessor()
     for (size_t i = 0; i < kGlkIds.size(); ++i)
         glkRaw[i] = apvts.getRawParameterValue(kGlkIds[i]);
     windOnRaw = apvts.getRawParameterValue("windOn");
+    windFadeRaw = apvts.getRawParameterValue("windFade");
     for (int s = 0; s < kNumStops; ++s)
     {
         stopParams[(size_t)s] = apvts.getRawParameterValue(stopParamId(s));
@@ -2543,6 +2567,7 @@ void RysumProcessor::modulate(EngineParams &p, const float *src)
     fillVoxPlace(q.vox, modVals.data());
     fillModal(q.modal, modVals.data()); // (Glocken: not in readParams either)
     q.live.windSupply = p.live.windSupply;
+    q.live.windFadeS = p.live.windFadeS;
     p = q;
 }
 
@@ -3198,6 +3223,8 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
     runVox(midi, n, params); // the Vox humana, and the notes the input plays (into `midi`)
     fillModal(params.modal, haveModVals ? modVals.data() : nullptr); // Glocken
     params.live.windSupply = windOnRaw == nullptr || windOnRaw->load() > 0.5f; // the wind supply
+    if (windFadeRaw != nullptr)
+        params.live.windFadeS = windFadeRaw->load();
     if (learned)
     {
         // "Gelernter Raum": the late reverb into its own buffer, decoded apart (see below)

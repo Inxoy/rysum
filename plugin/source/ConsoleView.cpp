@@ -557,6 +557,11 @@ ConsoleView::ConsoleView(RysumProcessor &p)
                                     "An: der Wind kommt wieder."));
     addAndMakeVisible(windButton);
     windAtt = rysum::ui::attachButton(proc.apvts, "windOn", windButton);
+    windFade = std::make_unique<ParamRow>(proc.apvts, "windFade", rysum::tr("Auslauf"), true);
+    windFade->setTooltip(rysum::tr("Wie lange die Orgel braucht, bis sie ohne Wind verstummt: etwa so lange "
+                                   "h\xc3\xa4lt ein gehaltener Akkord durch (der Balg sinkt, die Pfeifen geben "
+                                   "nacheinander auf)."));
+    addAndMakeVisible(*windFade);
 
     testToneButton.setClickingTogglesState(true);
     testToneButton.setTooltip(rysum::tr("DSF-Referenzton. Stimmung und Frequenz auf der Seite Klang."));
@@ -839,18 +844,20 @@ void ConsoleView::resized()
             voxTile.setBounds(x - 3, t.getY() - 3, w + 6, 124 + 22 + 3);
             voxVol->setBounds(x, t.getY() + 150, w, 28);
             voxWind->setBounds(x, t.getY() + 177, w, 28);
-            voxMore.setBounds(x + w - 44, t.getY() - 25, 44, 18);
+            voxMore.setBounds(x + w - 72, t.getY() - 25, 72, 18);
         }
         {
             const int x = t.getX() + (kNumStops + 1) * (w + gap);
             glkTile.setBounds(x - 3, t.getY() - 3, w + 6, 124 + 22 + 3);
             glkVol->setBounds(x, t.getY() + 150, w, 28);
             glkMat->setBounds(x, t.getY() + 177, w, 28);
-            glkMore.setBounds(x + w - 44, t.getY() - 25, 44, 18);
+            glkMore.setBounds(x + w - 72, t.getY() - 25, 72, 18);
         }
         const int testX = t.getX() + (kNumStops + 2) * (w + gap);
-        testToneButton.setBounds(testX, t.getY() + 44, w, 38);
-        windButton.setBounds(testX, t.getY() + 92, w, 38);
+        // the wind on top with its run-down time, the test tone above its own sliders
+        windButton.setBounds(testX, t.getY(), w, 38);
+        windFade->setBounds(testX, t.getY() + 44, w, 28);
+        testToneButton.setBounds(testX, t.getY() + 92, w, 38);
         testToneLevel->setBounds(testX, t.getY() + 150, w, 28);
         testToneColour->setBounds(testX, t.getY() + 177, w, 28);
     }

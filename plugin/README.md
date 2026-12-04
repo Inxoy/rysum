@@ -361,6 +361,8 @@ made by synthesis, for bright, transient sounds that place well in the room.
   reservoir sinks; its own leaks and every sounding pipe take from it, so a big chord empties it
   sooner. The pressure sags slowly with it, from early on: a held chord of eight notes thins out
   after about 15 s, its pipes give up one by one, and it is silent after about a minute.
+- **Auslauf** (under the button, 10 s to 10 min, 1 min by default): how long that takes – about how
+  long a held chord lasts once the wind is off.
 - **Each pipe on its own:** each pipe needs its own pressure to speak, and the big pipes need more.
   Each gets the falling pressure a little late, by its own way through the wind trunks. So the
   pipes starve one after the other: flatter, unsteady, duller, quieter, then silent. The wind
