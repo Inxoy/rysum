@@ -505,8 +505,11 @@ sounding pipe of the stop scatters grains of its own sound over the sphere aroun
 second and pipe, *Streuung* how far around the pipe (a few degrees = a shimmering spot, 180° =
 the whole sphere), *Korngröße* (Hann-windowed, ±30 %), *Zeitstreuung* how far back in the pipe's
 sound a grain reaches (up to 150 ms – smears attacks and movement). The cloud follows the pipe's
-motion. The grains are not sent to the room separately (the pipe's room send stays as it is).
-*für alle Register übernehmen* copies the five values to every stop. Up to 64 pipes at once
+motion. *Im Raum* throws that share of the grains not around the pipe but anywhere into the
+room: each to a point of its own in the Saal's box, louder near, softer far and as late as the
+sound takes from there. In the Saal the pipe goes into the reverb as faded as it sounds, and
+every grain goes in from its own direction (grains at the pipe also into its early reflections).
+*für alle Register übernehmen* copies the six values to every stop. Up to 64 pipes at once
 have a cloud (256 grains in all); more pipes stay whole.
 
 **How the pipes radiate** (Raum page, tab *Pfeife*, the last four rows, per stop, all off by

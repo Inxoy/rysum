@@ -8146,6 +8146,41 @@ int main(int argc, char **argv)
                       "cloud: a narrow cloud stays at the pipe");
                 check(std::abs(lvlH) < 3.0 && rH < rD && rH > rW, "cloud: half dry, half grains");
             }
+            { // "Im Raum": a narrow cloud whose grains all fly into the room - no direction of the pipe
+              // left, every grain from a place of its own; at 0 % nothing changes (the same grains)
+                auto roomCloud = [&](float room, const juce::String &name)
+                {
+                    OrganEngine e;
+                    place(e, -50.0f, 0.0f);
+                    return run(
+                        [&](EngineParams &p)
+                        {
+                            auto &c = p.cloud[0];
+                            c.mix = 1.0f;
+                            c.spread = 15.0f;
+                            c.density = 60.0f;
+                            c.sizeMs = 80.0f;
+                            c.room = room;
+                        },
+                        3.0, -1, name, 16, &e);
+                };
+                const auto r0 = roomCloud(0.0f, ""), r1 = roomCloud(1.0f, "55_cloud_in_the_room");
+                double az0, rE0, az1, rE1;
+                direction(r0, from, az0, rE0);
+                direction(r1, from, az1, rE1);
+                std::array<double, 4> e0r{}, e1r{};
+                degreeEnergy(r0, from, e0r);
+                degreeEnergy(r1, from, e1r);
+                const double lvl = 10.0 * std::log10((e1r[0] + 1e-30) / (e0r[0] + 1e-30));
+                bool fin = true;
+                for (int c = 0; c < 16; ++c)
+                    for (int i = 0; i < r1.getNumSamples(); ++i)
+                        fin = fin && std::isfinite(r1.getSample(c, i));
+                std::cout << "cloud im Raum: around the pipe rE " << rE0 << " (az " << az0 << "), in the room rE "
+                          << rE1 << " (az " << az1 << "), level " << lvl << " dB" << std::endl;
+                check(fin && rE0 > 0.8 && rE1 < 0.5 && std::abs(std::remainder(az1 - az0, 360.0)) > 30.0 && std::abs(lvl) < 8.0,
+                      "cloud im Raum: the grains fly anywhere into the room, the pipe's direction is gone");
+            }
             { // the cloud in the room: the reverb gets the grains, not the whole pipe (room on minus
               // room off = what the room adds; the grains are drawn the same in both)
                 auto wetOf = [&](bool cloud, int harm, double cents = 0.0)

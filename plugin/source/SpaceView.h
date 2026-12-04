@@ -308,7 +308,7 @@ private:
     juce::TextButton pipeAll{juce::String::fromUTF8("f\xc3\xbcr alle Register \xc3\xbc"
                                                     "bernehmen")};
     // grain cloud of the selected stop
-    std::array<std::unique_ptr<ParamRow>, 5> cloudRows;
+    std::array<std::unique_ptr<ParamRow>, 6> cloudRows; // the five of kCloudKeys, then "Im Raum"
     juce::TextButton cloudAll{juce::String::fromUTF8("f\xc3\xbcr alle Register \xc3\xbc"
                                                      "bernehmen")};
     juce::Rectangle<int> cloudNote;

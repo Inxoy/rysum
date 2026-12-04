@@ -1018,6 +1018,7 @@ private:
         std::array<int, rysum::kNumStops> stopRoom{};
         std::array<int, 7> spc{};
         std::array<std::array<int, 5>, rysum::kNumStops> cloud{};
+        std::array<int, rysum::kNumStops> cloudRoom{};
         std::array<std::array<int, 8>, rysum::kNumStops> pipeSnd{};
         std::array<std::array<int, 4>, rysum::kNumStops> stopFx{}; // Trem, Crack, Leak, Spread
         int airInvert = -1, clickRes = -1, clickResDecay = -1, clickResBright = -1;

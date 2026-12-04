@@ -36,6 +36,8 @@ struct CloudParams
     float spread = 60.0f;      // degrees around the pipe (180 = whole sphere)
     float sizeMs = 80.0f;      // grain length
     float scatterMs = 40.0f;   // how far back in the pipe's sound a grain may reach
+    float room = 0.0f;         // share of the grains thrown into the room (anywhere in it, at their
+                               // own distance) instead of around the pipe
     bool on() const noexcept { return mix > 1.0e-4f; }
 };
 

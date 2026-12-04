@@ -1005,10 +1005,10 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
     addAndMakeVisible(tabMotion);
     addAndMakeVisible(tabHall);
     addAndMakeVisible(tabCloud);
-    cloudAll.setTooltip(rysum::tr("Diese f\xc3\xbcnf Werte f\xc3\xbcr alle Register setzen"));
+    cloudAll.setTooltip(rysum::tr("Diese sechs Werte f\xc3\xbcr alle Register setzen"));
     cloudAll.onClick = [this]
     {
-        for (const char *k : RysumProcessor::kCloudKeys)
+        for (const char *k : {"Mix", "Dens", "Spread", "Size", "Scatter", "Room"})
         {
             auto *src = proc.apvts.getParameter(RysumProcessor::cloudParamId(k, selected));
             if (src == nullptr)
@@ -1274,6 +1274,12 @@ void SpaceView::selectStop(int s)
             cloudRows[(size_t)k]->setTooltip(rysum::tr(tips[k]));
             addAndMakeVisible(*cloudRows[(size_t)k]);
         }
+        cloudRows[5] = std::make_unique<ParamRow>(proc.apvts, RysumProcessor::cloudParamId("Room", s),
+                                                  rysum::tr("Im Raum"));
+        cloudRows[5]->setTooltip(rysum::tr("So viele der K\xc3\xb6rner fliegen nicht um die Pfeife, sondern "
+                                           "irgendwohin in den Raum: jedes an seinen eigenen Ort, nah lauter, "
+                                           "fern leiser und sp\xc3\xa4ter."));
+        addAndMakeVisible(*cloudRows[5]);
     }
     {
         const char *names[]{"Ansprache (Chiff)",     "Ansprache Sch\xc3\xa4rfe",
@@ -1532,9 +1538,11 @@ void SpaceView::resized()
     tabMotion.setBounds(tabHall.getX() - 4 - 86, tabBox.getY() + 9, 86, 20);
     {
         auto cb = tabBox.withTrimmedTop(36);
+        // (six rows: they give up a little height before the button below loses its own)
+        const int rh = juce::jlimit(28, 34, (cb.getHeight() - 30) / 6);
         for (auto &r : cloudRows)
             if (r)
-                r->setBounds(cb.removeFromTop(34));
+                r->setBounds(cb.removeFromTop(rh));
         cb.removeFromTop(4);
         cloudAll.setBounds(cb.removeFromTop(22).withWidth(220));
         cb.removeFromTop(6);

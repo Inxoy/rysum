@@ -1624,6 +1624,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
                     const float x = t.getFloatValue();
                     return t.containsIgnoreCase("min") ? x * 60.0f : x;
                 })));
+    // the grain cloud "Im Raum" per stop: the share of grains thrown anywhere into the room
+    for (int s = 0; s < kNumStops; ++s)
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{cloudParamId("Room", s), 1}, prettyLabel(kStops[(size_t)s].label) + " Wolke im Raum",
+            NormalisableRange<float>(0, 1), 0.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction(
+                [](float v, int) { return String(roundToInt(v * 100.0f)) + " %"; })));
     return l;
 }
 
@@ -1959,6 +1966,8 @@ RysumProcessor::RysumProcessor()
             for (int k = 0; k < 5; ++k)
                 ix.cloud[(size_t)st][(size_t)k] = I(cloudParamId(kCloudKeys[k], st));
         for (int st = 0; st < kNumStops; ++st)
+            ix.cloudRoom[(size_t)st] = I(cloudParamId("Room", st));
+        for (int st = 0; st < kNumStops; ++st)
             for (int k = 0; k < 4; ++k)
                 ix.radiate[(size_t)st][(size_t)k] = I(pipeSndParamId(kRadiateKeys[k], st));
         for (int r = 0; r < rysum::kNumRooms; ++r)
@@ -2239,6 +2248,7 @@ EngineParams RysumProcessor::readParams(const float *vals) const
             c.spread = C(2);
             c.sizeMs = C(3);
             c.scatterMs = C(4);
+            c.room = V(ix.cloudRoom[(size_t)st]);
             auto Q = [&](int k) { return V(ix.pipeSnd[(size_t)st][(size_t)k]); };
             auto &q = p.pipeSnd[(size_t)st];
             q.attGain = Q(0);

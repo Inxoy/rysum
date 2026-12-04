@@ -5999,17 +5999,36 @@ void OrganEngine::cloudWrite(Voice &v, const float *buf, const float *bufH, int 
         gp.az = juce::radiansToDegrees(std::atan2(-dx, dy));
         gp.el = juce::radiansToDegrees(std::asin(juce::jlimit(-1.0f, 1.0f, dz)));
         gp.dist = v.spPos.dist;
+        // "Im Raum": this grain lands anywhere in the room instead - a point in the hall's box
+        // around the listener, at its own distance (louder near, softer far) and heard as late
+        // as the sound takes from there; no early reflections of the pipe (it is not at the pipe)
+        float roomGain = 1.0f, roomDelayS = 0.0f;
+        bool inRoom = false;
+        if (cl.room > 1.0e-4f && cloudRng.uni() < cl.room)
+        {
+            const float W = p.room.W(), L = p.room.L(), H = p.room.H(), ear = listenerHeight(p.room);
+            const float left = (0.5f - cloudRng.uni()) * W, front = (cloudRng.uni() - p.room.listenerY) * L,
+                        up = cloudRng.uni() * H - ear;
+            const float d = juce::jmax(1.0f, std::sqrt(left * left + front * front + up * up));
+            gp.az = juce::radiansToDegrees(std::atan2(left, front));
+            gp.el = juce::radiansToDegrees(std::asin(juce::jlimit(-1.0f, 1.0f, up / d)));
+            gp.dist = d;
+            roomGain = distanceGain(d, p.distAmount) / juce::jmax(1.0e-4f, distanceGain(v.spPos.dist, p.distAmount));
+            roomDelayS = juce::jmax(0.0f, d - v.spPos.dist) / 343.0f;
+            inRoom = true;
+        }
         gainsFor(gp, g.g.data());
-        const float k = v.spK * amp;
+        const float k = v.spK * amp * roomGain;
         for (auto &x : g.g)
             x *= k;
         g.send = v.sendRaw * amp;
         g.sendAz = p.roomFollow ? gp.az : p.roomBaseAz;
         g.room = juce::jlimit(0, kNumRooms - 1, p.stopRoom[(size_t)v.stop]);
-        g.erSlot = v.erSlot;
+        g.erSlot = inRoom ? -1 : v.erSlot;
         g.erAmp = amp;
         const int delay = juce::jlimit(
-            1, maxDelay, 1 + (int)(cloudRng.uni() * cl.scatterMs * 0.001f * (float)sr));
+            1, maxDelay,
+            1 + (int)(cloudRng.uni() * cl.scatterMs * 0.001f * (float)sr) + (int)(roomDelayS * (float)sr));
         g.on = true;
         g.dying = false;
         g.fade = 1.0f;
