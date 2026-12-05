@@ -127,12 +127,14 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
 {
     setWantsKeyboardFocus (true);
     setMouseCursor (juce::MouseCursor::CrosshairCursor);
-    for (juce::Button* b : std::initializer_list<juce::Button*> { &back, &load, &clear, &fit, &zUp, &home, &hear, &immerse, &actShock, &actGrab, &actFreeze, &actHome, &actClap, &actMat, &actJump, &actLight, &actAudience, &actPano, &controlsButton, &actLook })
+    for (juce::Button* b : std::initializer_list<juce::Button*> { &back, &load, &clear, &fit, &zUp, &home, &hear, &immerse, &actShock, &actGrab, &actFreeze, &actHome, &actClap, &actMat, &actJump, &actLight, &actAudience, &actPano, &controlsButton, &actLook, &toField })
     {
         b->setWantsKeyboardFocus (false);
         addAndMakeVisible (b);
     }
     back.onClick = [this] { if (onBack) onBack(); };
+    toField.setTooltip (rysum::tr ("Der Saal und sein Klangfeld als abstraktes Bild: Wellen, Wellenfronten und Spiegelquellen, Nachhall als Dunst, Licht und Korn. Kein Ort zum Gehen \xe2\x80\x93 man kreist um den Raum."));
+    toField.onClick = [this] { if (onField) onField(); };
     immerse.setTooltip (rysum::tr("Nur das Bild, \xc3\xbc" "ber das ganze Fenster: keine Kn\xc3\xb6pfe, keine Schrift, keine Karte. Die Maus schaut sich um, "
                            "ohne dass eine Taste gehalten wird (der Zeiger ist versteckt). Esc oder I: zur\xc3\xbc" "ck."));
     immerse.onClick = [this] { toggleImmersive(); };
@@ -282,6 +284,7 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
             { "lookSway", "Kamera schwankt", "Der Blick schwankt beim Gehen st\xc3\xa4rker, und im Stehen atmet er ein wenig." },
             { "lookShake", "Kamera bebt", "Ein harter Aufprall in der N\xc3\xa4he ersch\xc3\xbcttert den Blick." },
             { "lookFocus", "Sch\xc3\xa4rfentiefe", "Scharf ist, worauf du schaust (die Pfeife unter dem Kreuz); davor und dahinter verschwimmt es." },
+            { "lookShadows", "Schatten", "Die Schatten der Pfeifen auf Boden und W\xc3\xa4nden (von der Sonne und den Lampen). 0 = keine Schatten." },
             { "choreoPattern", "Choreografie", "Eine Figur, die alle Pfeifen einmal tanzen: Spirale aufw\xc3\xa4rts, Einsturz, Erbl\xc3\xbchen, Wirbel, Welle, Zerstreuen \xe2\x80\x93 jede Pfeife etwas sp\xc3\xa4ter als die unter ihr. Los mit J, dem Knopf, dem Schalter \xe2\x80\x9e" "Choreografie los\xe2\x80\x9c (MIDI, Verlauf) oder auf dem Kanal der Raumtastatur mit C1 bis H1 (jede Taste eine Figur, der Anschlag wie weit)." },
             { "choreoTime", "Dauer", "Wie lange die Figur dauert." },
             { "choreoAmt", "Weite", "Wie weit die Pfeifen sich bewegen." } };
@@ -411,6 +414,9 @@ void WalkView::resized()
     immerse.setBounds (r.removeFromLeft (84));
     r.removeFromLeft (6);
     actPano.setBounds (r.removeFromLeft (112));
+    // (the abstract view: over the map in the corner, which is drawn 190 x 150 at 206 / 186 from the corner)
+    toField.setBounds (getWidth() - 206, getHeight() - 186 - 30, 190, 24);
+    if (onField == nullptr) toField.setVisible (false);
     {
         // the hands: a row above the hints at the bottom
         auto h = getLocalBounds().reduced (18, 0).withTrimmedBottom (26).removeFromBottom (22);
@@ -449,8 +455,8 @@ void WalkView::resized()
             if (lookRows[(size_t) i] != nullptr)
                 lookRows[(size_t) i]->setBounds (area.getX() + col * (cw + 20), area.getY() + rw * 34, cw, 32);
         }
-        actChoreo.setBounds (area.getX() + 3 * (cw + 20), area.getY() + 5 * 34 + 4, 90, 24);
-        lookPreset.setBounds (area.getX() + 3 * (cw + 20), area.getY() + 6 * 34 + 4, juce::jmin (cw, 240), 24);
+        actChoreo.setBounds (area.getX() + 3 * (cw + 20), area.getY() + 6 * 34 + 4, 80, 24);
+        lookPreset.setBounds (area.getX() + 3 * (cw + 20) + 88, area.getY() + 6 * 34 + 4, juce::jmax (60, juce::jmin (cw - 88, 240)), 24);
     }
     home.setBounds (r.removeFromRight (82));
     r.removeFromRight (6);
@@ -830,6 +836,7 @@ bool WalkView::shownWhileListening (juce::Component* c) const
     if (c == &back) return ! alwaysSpectator;
     if (c == &immerse || c == &home || c == &actJump || c == &controlsButton || c == &actLight || c == &actPano || c == &actLook) return true;
     if (c == &actClap) return true;
+    if (c == &toField) return onField != nullptr;
     if (c == &actShock) return handsMay (1);
     if (c == &actGrab || c == &actHome) return handsMay (2);
     return false;
@@ -845,6 +852,14 @@ void WalkView::refreshSpectator()
     handsShown = handLevel();
     for (auto* c : getChildren())
         c->setVisible (! sp || shownWhileListening (c));
+    // (the Atmosphaere's controls only while its panel is open; the abstract view only where it can be opened)
+    if (! actLook.getToggleState())
+    {
+        for (auto& row : lookRows) if (row != nullptr) row->setVisible (false);
+        actChoreo.setVisible (false);
+        lookPreset.setVisible (false);
+    }
+    if (onField == nullptr) toField.setVisible (false);
     if (sp && ! handsMay (2))
     {
         heldStop = heldKey = -1;
@@ -1788,13 +1803,15 @@ void WalkView::castShadows (const RoomParams& r, bool dark)
     shadowQuads = 0;
     struct Light { V3 at; bool point; float strength, reach; };
     std::vector<Light> lights;
-    if (shadowAmt > 0.0f && ! dark) lights.push_back ({ rast.lightDirNow(), false, shadowAmt, 1.0e9f });
+    const float amount = juce::jlimit (0.0f, 1.0f, lookNow.shadows);          // ("Schatten": 0 = none at all)
+    if (amount <= 0.0f) return;
+    if (shadowAmt > 0.0f && ! dark) lights.push_back ({ rast.lightDirNow(), false, shadowAmt * amount, 1.0e9f });
     {
         std::vector<const Raster::Lamp*> strong;
         for (const auto& l : lamps) if (l.power > 0.08f) strong.push_back (&l);
         std::sort (strong.begin(), strong.end(), [] (const Raster::Lamp* a, const Raster::Lamp* b) { return a->power > b->power; });
         for (size_t i = 0; i < strong.size() && i < 4; ++i)
-            lights.push_back ({ strong[i]->at, true, juce::jlimit (0.0f, 0.6f, (dark ? 0.9f : 0.5f) * strong[i]->power), 2.5f * strong[i]->reach });
+            lights.push_back ({ strong[i]->at, true, amount * juce::jlimit (0.0f, 0.6f, (dark ? 0.9f : 0.5f) * strong[i]->power), 2.5f * strong[i]->reach });
     }
     if (lights.empty() || casters.empty()) return;
     const float W = r.W(), L = r.L(), H = r.H();
@@ -2384,6 +2401,7 @@ WalkView::LookNow WalkView::readLook() const
     l.doors = v ("lookDoors", 0); l.doorDim = v ("lookDoorDim", 0.6f); l.walls = v ("lookWalls", 0);
     l.wallGrain = v ("lookWallGrain", 0.5f); l.wear = v ("lookWear", 0); l.shine = v ("lookShine", 0);
     l.ripple = v ("lookRipple", 0); l.sway = v ("lookSway", 0); l.shake = v ("lookShake", 0); l.focus = v ("lookFocus", 0);
+    l.shadows = v ("lookShadows", 1);
     return l;
 }
 

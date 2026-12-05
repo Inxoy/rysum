@@ -25,6 +25,9 @@ RysumContent::RysumContent(RysumProcessor &p)
     addChildComponent(hexv);
     klang.onOpenHex = [this] { showView(11); };
     hexv.onBack = [this] { showView(3); };
+    addChildComponent(field);
+    walk.onField = [this] { showView(12); };
+    field.onBack = [this] { showView(8); };
     // the Raum page's timetables are lanes of the Verlauf page (and its undo)
     space.onTimetable = [this](int stop, bool exists)
     {
@@ -211,7 +214,7 @@ RysumContent::RysumContent(RysumProcessor &p)
         const std::pair<juce::Component *, const char *> named[]{
             {&console, "spieltisch"},  {&space, "raum"},         {&saal, "saal"},
             {&klang, "klang"},         {&fx, "effekte"},         {&mod, "modulation"}, {&verlauf, "verlauf"},
-            {&organ, "orgel"},         {&speakers, "lautsprecher"}, {&walk, "begehen"},
+            {&organ, "orgel"},         {&speakers, "lautsprecher"}, {&walk, "begehen"}, {&field, "klangfeld"},
             {&outInfoButton, "ausgabe-info"}, {&logoButton, "logo"}, {&diceButton, "zufall"},
             {&keysButton, "tastatur"}, {&latchButton, "halten"}, {&fullButton, "vollbild"},
             {&langButton, "sprache"},
@@ -568,6 +571,7 @@ void RysumContent::showView(int v)
     verlauf.setVisible(v == 9);
     hoer.setVisible(v == 10);
     hexv.setVisible(v == 11);
+    field.setVisible(v == 12);
     for (int i = 0; i < kNumTabs; ++i)
         tabs[(size_t)i].setToggleState(tabView(i) == v, juce::dontSendNotification);
     if (v == 8)
@@ -591,6 +595,7 @@ void RysumContent::resized()
     verlauf.setBounds(body);
     hoer.setBounds(body);
     hexv.setBounds(body);
+    field.setBounds(body);
     fx.setBounds(body);
     saal.setBounds(body);
     organ.setBounds(body);

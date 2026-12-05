@@ -7,6 +7,7 @@
 #include "PluginProcessor.h"
 #include "SpaceView.h"
 #include "WalkView.h"
+#include "FieldView.h"
 #include "VerlaufView.h"
 #include "RoomModels.h"
 #include "SpatialMeta.h"
@@ -407,6 +408,129 @@ public:
             wv.setLookAndFeel(nullptr);
             return;
         }
+        if (std::getenv("RYSUM_ONLY_FIELD") != nullptr)
+        {
+            // "Klangfeld": the abstract view of the Saal and its sound field
+            auto say = [](const juce::String &what, bool ok)
+            { std::cout << what << (ok ? "  ok" : "  FAIL") << std::endl; };
+            rysum::ui::FieldView fv(*proc);
+            fv.setLookAndFeel(&lnf.get());
+            fv.setTestMode(true);
+            fv.setSize(1280, 720);
+            fv.setVisible(true);
+            auto fshot = [&](const juce::String &name)
+            {
+                auto img = fv.createComponentSnapshot(fv.getLocalBounds(), true, 1.0f);
+                auto f = outDir.getChildFile(name);
+                f.deleteFile();
+                juce::FileOutputStream os(f);
+                juce::PNGImageFormat().writeImageToStream(img, os);
+                std::cout << "wrote " << f.getFullPathName() << "  (" << juce::String(fv.frameMs(), 1) << " ms a frame)" << std::endl;
+            };
+            auto stats = [](const juce::Image &a, double &mean, double &colour)
+            {
+                double s = 0, c = 0;
+                int n = 0;
+                for (int y = 0; y < a.getHeight(); y += 2)
+                    for (int x = 0; x < a.getWidth(); x += 2, ++n)
+                    {
+                        const auto p = a.getPixelAt(x, y);
+                        s += (p.getRed() + p.getGreen() + p.getBlue()) / 3.0;
+                        c += std::abs((int)p.getRed() - (int)p.getBlue()) + std::abs((int)p.getGreen() - (int)p.getBlue());
+                    }
+                mean = s / juce::jmax(1, n);
+                colour = c / juce::jmax(1, n);
+            };
+            auto differ = [](const juce::Image &a, const juce::Image &b)
+            {
+                int c = 0, n = 0;
+                for (int y = 0; y < a.getHeight(); y += 2)
+                    for (int x = 0; x < a.getWidth(); x += 2, ++n)
+                    {
+                        const auto p = a.getPixelAt(x, y), q = b.getPixelAt(x, y);
+                        if (std::abs((int)p.getRed() - (int)q.getRed()) + std::abs((int)p.getGreen() - (int)q.getGreen()) +
+                                std::abs((int)p.getBlue() - (int)q.getBlue()) > 30)
+                            ++c;
+                    }
+                return 100.0 * c / juce::jmax(1, n);
+            };
+            auto play = [&](int frames)
+            {
+                for (int i = 0; i < frames; ++i)
+                {
+                    run(2, {});
+                    fv.stepForTest(1, 1.0 / 30.0);
+                }
+            };
+            setReal(RysumProcessor::roomParamId(0, "Shape"), 0.0f);
+            fv.stepForTest(40);
+            double mSilent, cSilent;
+            stats(fv.pictureForTest(), mSilent, cSilent);
+            fshot("field_silent.png");
+            const int silentSources = fv.sourcesForTest();
+            setReal(RysumProcessor::stopParamId(6), 1.0f);
+            setReal(RysumProcessor::stopParamId(2), 1.0f);
+            run(1, {48, 55, 60, 64, 67});
+            play(6);
+            const int shellsEarly = fv.shellsForTest();
+            play(30);
+            const auto chord = fv.pictureForTest().createCopy();
+            double mChord, cChord;
+            stats(chord, mChord, cChord);
+            fshot("field_chord.png");
+            say("Klangfeld: silent " + juce::String(silentSources) + " sources, brightness " + juce::String(mSilent, 1) +
+                    "; a chord: " + juce::String(fv.sourcesForTest()) + " sources, " + juce::String(fv.imagesForTest()) +
+                    " mirror images, " + juce::String(shellsEarly) + " wavefronts, brightness " + juce::String(mChord, 1) +
+                    ", colour " + juce::String(cChord, 1) + " (silent " + juce::String(cSilent, 1) + "), " +
+                    juce::String(fv.frameMs(), 1) + " ms a frame",
+                silentSources == 0 && fv.sourcesForTest() >= 10 && fv.imagesForTest() >= 30 && shellsEarly >= 10 &&
+                    mChord > mSilent + 4.0 && cChord > cSilent + 3.0);
+            play(3);
+            const double moving = differ(chord, fv.pictureForTest());
+            say("Klangfeld: it moves (" + juce::String(moving, 1) + " % of the picture changes in 0.1 s)", moving > 2.0);
+            // without the mirror images: none, and the picture changes
+            setReal("fieldEcho", 0.0f);
+            play(20);
+            const int noImages = fv.imagesForTest();
+            fshot("field_no_echo.png");
+            setReal("fieldEcho", 0.5f);
+            // no waves and no trails, no grain: darker, plainer
+            setReal("fieldWaves", 0.0f);
+            setReal("fieldTrails", 0.0f);
+            play(20);
+            double mPlain, cPlain;
+            stats(fv.pictureForTest(), mPlain, cPlain);
+            fshot("field_plain.png");
+            setReal("fieldWaves", 1.0f);
+            setReal("fieldTrails", 1.0f);
+            setReal("fieldGrain", 1.0f);
+            setReal("fieldColour", 1.0f);
+            setReal("fieldSlow", 1.0f);
+            run(1, {50, 57, 62});
+            play(40);
+            double mWild, cWild;
+            stats(fv.pictureForTest(), mWild, cWild);
+            fshot("field_wild.png");
+            say("Klangfeld controls: Spiegelquellen 0 leaves " + juce::String(noImages) + " mirror images; no waves or trails: brightness " +
+                    juce::String(mPlain, 1) + ", all up: " + juce::String(mWild, 1),
+                noImages == 0 && mWild > mPlain + 3.0);
+            // another room shape, another angle; the controls shown
+            setReal(RysumProcessor::roomParamId(0, "Shape"), 6.0f);
+            fv.setOrbitForTest(-40.0f, 60.0f, 1.3f);
+            play(30);
+            fshot("field_shape6_above.png");
+            fv.showControlsForTest(true);
+            play(2);
+            fshot("field_controls.png");
+            fv.showControlsForTest(false);
+            for (auto id : {"fieldWaves", "fieldTrails", "fieldGrain", "fieldColour", "fieldSlow"})
+                if (auto *q = proc->apvts.getParameter(id))
+                    q->setValueNotifyingHost(q->getDefaultValue());
+            fv.setLookAndFeel(nullptr);
+            wv.setLookAndFeel(nullptr);
+            std::cout << "field: done" << std::endl;
+            return;
+        }
         {
             // "Stimmung": every look changes the picture, and all of them off it stays as it was
             auto say = [](const juce::String &what, bool ok)
@@ -562,6 +686,21 @@ public:
                 run(10, {});
                 shot("walk_look_shadows.png");
                 const int sunQuads = wv.shadowQuadsForTest();
+                {
+                    // "Schatten" 0: none at all (the sun and the lamps), the rest of the picture as it was
+                    const auto withShadows = snap();
+                    setReal("lookShadows", 0.0f);
+                    snap();
+                    const auto noShadows = snap();
+                    const int offQuads = wv.shadowQuadsForTest();
+                    shot("walk_look_shadows_off.png");
+                    const double pc = changed(withShadows, noShadows);
+                    say("Schatten 0: " + juce::String(offQuads) + " shadow quads (with: " + juce::String(sunQuads) + "), " +
+                            juce::String(pc, 1) + " % of the picture changes",
+                        offQuads == 0 && sunQuads > 20 && pc > 0.2 && pc < 40.0);
+                    setReal("lookShadows", 1.0f);
+                    snap();
+                }
                 // a low sun from the side throws the pipes' shadows up the far wall
                 setReal("lookHour", 6.2f);
                 wv.setPoseForTest(3.0f, 4.0f, 120.0f);

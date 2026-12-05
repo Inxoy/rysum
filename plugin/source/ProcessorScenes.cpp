@@ -199,7 +199,7 @@ int RysumProcessor::diceGroupOf(const juce::String &id) const
     if (id == "simKbCh" || id.endsWith("DoorTo") || id.endsWith("DoorWall"))
         return -1;
     // (the 3D Saal's look makes no sound: the dice leave it)
-    if (id.startsWith("look"))
+    if (id.startsWith("look") || id.startsWith("field"))
         return -1;
     // (nor whether a Saal is open to the sky)
     if (id.endsWith("Open") || id.endsWith("OpenAmt"))

@@ -2359,7 +2359,7 @@ engine publishes per pipe next to the mask of sounding pipes; the glows in the 3
 all use it, so a starved stop glows dimly), lighting
 what faces it and fading with distance (there are no shadows); a knock flashes as a spark. A full chord is brighter than one pipe, but not without end.
 In the test the mean brightness of the picture is 0.319 with the light on, 0.134 in the dark with a chord and 0.054 dark and silent.
-\paragraph{Atmosphäre.} A panel of 23 parameters (\fn{look*}, appended to the layout, all off by default, left out of the dice) sets the look
+\paragraph{Atmosphäre.} A panel of 24 parameters (\fn{look*}, appended to the layout, all off by default, left out of the dice) sets the look
 of the Saal; as parameters they can be modulated, held in scenes and drawn in the Verlauf. The view reads them as modulated.
 Most act inside the renderer and are the same formulas in \fn{Raster} and in the fragment shader (the GPU test gained a step with all of them on,
 including the depth of field: mean difference 0.059 of 255):
@@ -2382,7 +2382,8 @@ confusion ($0.06\,a\,f\,|1/d - 1/d_f|$, at most 1.2\,\% of the width), focused o
 on the card the scene is drawn into a picture of its own first.
 Shadows fall on the floor and the walls, from the sun and from the four strongest lamps: each pipe's axis is cast from the light (along it, for
 the sun) onto the first surface the rays meet, widened by the pipe's radius (for a lamp also by the ratio of the distances), as a darker patch
-of that surface (at most 1500 a frame, none over a door's opening). Eight named looks set the panel at once (\ui{Stimmung laden}), with the
+of that surface (at most 1500 a frame, none over a door's opening); \ui{Schatten} scales their darkness, and at 0 none are cast (in the
+test 79 shadows of a morning sun become none, and 18.7\,\% of the picture changes). Eight named looks set the panel at once (\ui{Stimmung laden}), with the
 openness of the Saal and the light. \emph{Painting} (\textbf{B}): the material of the brush on the square metre under the cross; each surface
 then absorbs as the area-weighted mix of its material and its painted area (the plan carries the painted area and its mean absorption per
 surface; the tail's and the early reflections' keys include them) -- curtain over the front and back wall of a $14\times28\times11$\,m Saal took
@@ -2397,6 +2398,30 @@ in the test tool, \textbf{J} took a hovering pipe from $42^\circ$ to $102^\circ$
 in the dark each lights the room around it like a sounding pipe and shows a small flame (one lantern on the floor raised the mean brightness of a
 silent dark room from 0.121 to 0.164). \textbf{Shift+K} takes the nearest away, \textbf{Ctrl+K} all of them. The light and the lanterns are saved with the project.
 
+\paragraph{Klangfeld.} A second view of the same Saal (\fn{FieldView.cpp}, the button over the map) is not a place to walk in but an
+abstract picture of the room and its sound field. The camera circles the room's middle by itself (and with the mouse); everything is points
+and soft discs added into a floating-point picture of 560 pixels' width that feeds back into itself. The \emph{field} at a point $\mathbf x$
+is the sum over the sounding pipes $i$ (the 40 strongest, each at the place the 3D Saal shows it, with its level $a_i$ as it glows there) and,
+with \ui{Spiegelquellen} $m$, over the first-order mirror images of the ten strongest in every wall, the floor and the ceiling (level
+$0.55\,m\,a_i$):
+\begin{equation}
+  p(\mathbf x) = \sum_i \frac{a_i}{1 + 0.35\,r_i}\,\sin 2\pi\Bigl(\frac{r_i}{\lambda_i} - f_i\,t\Bigr),
+\end{equation}
+with $\lambda_i = \max(0.9, 2\ell_i)$\,m, $f_i = \operatorname{clip}(c/\lambda_i,\ 0.15,\ 2.4)$\,Hz, $r_i$ the distance, $\ell_i$ the pipe's length (doubled for the stopped Gedackt) and the speed shown $c = 1.5 + 30(1-z)^2$\,m/s for
+\ui{Zeitlupe} $z$ -- a picture of the field, not its true scale. It lifts and lights a jittered grid of about $100\times100$ points at ear
+height (warm, in the pipes' mean colour, where it is positive; cool where negative) and lights 3600 points drawn anew every frame on the
+surfaces (the direct field only), so the room shimmers where the sound reaches it. An attack (a pipe's glow rising past 0.25 from below 0.1)
+starts a \emph{wavefront}: 420 points on a sphere of radius $c\,(t - t_0)$, and with it the fronts of its mirror images, of which only the part
+inside the room is drawn -- the reflected front, as the image-source method has it. The late reverb is 1400 motes drifting on a slow current,
+as bright as \fn{tailLevelNow} (from \SI{-70}{dB} to \SI{-15}{dB}). Each frame first takes the last one back, zoomed by $1 + (0.002 + 0.01D)$,
+turned slightly and moved up by $0.2 + 0.8D$ pixels (\ui{Kamerafahrt} $D$), and multiplied by $d = (0.45 + 0.52T)^{60\Delta t}$
+(\ui{Nachleuchten} $T$); new light is scaled by $(1 - d)/(1 - 0.73^{60\Delta t})$, so the picture keeps its level however long it glows on and at
+any frame rate. Colours turn around the grey axis (Rodrigues' rotation, faster with \ui{Farbrausch}), and three soft patches of light wander
+through the frame. The picture is shown as $1 - e^{-1.5v}$, with red and blue taken a few pixels apart towards the edges (colour
+fringes), luminance-weighted film grain from a hash per pixel and frame (\ui{Korn}), and a vignette; it is then scaled up to the window. A frame
+takes about \SI{20}{ms} on the processor. The snapshot test plays a chord: 15 sources, 60 mirror images and 105 wavefronts; the picture
+grows brighter (mean 6.3 to 16.2 of 255) and coloured, a third of it changes in a tenth of a second, \ui{Spiegelquellen} at 0 leaves no mirror
+image, and all controls up give a brighter, wilder picture than waves and trails off (27.2 against 12.5).
 \paragraph{Rendering.} The renderer is a software rasteriser of its own: triangles are transformed, clipped and binned into bands of rows, which
 are drawn on several threads at the full resolution of the screen; when a frame takes too long the view lowers its resolution by itself. Since
 14~November the graphics card fills the pixels instead (\fn{WalkGpu.*}, OpenGL~3.2, which the built-in graphics of laptops of the last decade

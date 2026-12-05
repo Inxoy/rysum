@@ -1467,6 +1467,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         F01("lookSway", "Stimmung Kamera schwankt", 0.0f);
         F01("lookShake", "Stimmung Kamera bebt", 0.0f);
         F01("lookFocus", "Stimmung Sch\xc3\xa4rfentiefe", 0.0f);
+        F01("lookShadows", "Stimmung Schatten", 1.0f);
+        // "Klangfeld": the abstract view of the Saal and its sound field (FieldView)
+        F01("fieldTrails", "Klangfeld Nachleuchten", 0.6f);
+        F01("fieldGrain", "Klangfeld Korn", 0.5f);
+        F01("fieldWaves", "Klangfeld Wellen", 0.7f);
+        F01("fieldShells", "Klangfeld Wellenfronten", 0.6f);
+        F01("fieldEcho", "Klangfeld Spiegelquellen", 0.5f);
+        F01("fieldColour", "Klangfeld Farbrausch", 0.5f);
+        F01("fieldSlow", "Klangfeld Zeitlupe", 0.5f);
+        F01("fieldDrift", "Klangfeld Kamerafahrt", 0.3f);
     }
     {
         // the wind chests rush (Effekte, Windlecks), the leaks follow the bellows; a Saal can be open to the sky

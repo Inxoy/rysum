@@ -1145,7 +1145,7 @@ The pipes look like what they are: the Gedackt as square wooden pipes with a mou
 front and a stopper on top, the Trompete as reed pipes - a round boot below and a long funnel
 widening up to its open top; the others as tin flue pipes.
 
-*Atmosphäre* (button in the row at the bottom) opens the look of the Saal: 26 controls in four columns,
+*Atmosphäre* (button in the row at the bottom) opens the look of the Saal: 27 controls in four columns,
 all off at first, each a plugin parameter (so modulation, scenes and the Verlauf move them; right-click
 a slider for its modulation). *Tageslicht* and *Uhrzeit*: the light's direction, colour and strength from
 the time of day (golden low morning sun from the right, white at noon, orange evening from the left,
@@ -1172,10 +1172,30 @@ all of it the same way (the GPU test compares them, including a frame with every
 The rays, dust and trails lie over the picture and are not in the 360° recording.
 The shadows fall on the floor and the walls: from the sun of the time of day, and from the four
 strongest lamps – the lanterns, the sounding pipes in the dark or with *Pfeifenlicht* (at most 1500
-shadows a frame; none over the door's opening). *Stimmung laden …* (in the panel) sets a named look
+shadows a frame; none over the door's opening). *Schatten* (100 % at first) makes them fainter, 0 takes
+them away – from the sun and the lamps alike. *Stimmung laden …* (in the panel) sets a named look
 at once – *Klarer Blick* (all off), *Morgenandacht*, *Mittagslicht*, *Abendrot*, *Mitternachtsmesse*
 (the light off), *Ruine im Nebel* (an open ruin), *Hof unter Sternen*, *Verlassene Kirche*; what it
 does not name goes back to its start, and everything can be changed afterwards.
+
+**Klangfeld** (the button over the map in the corner of the 3D Saal; *← Begehen* goes back) shows the
+same Saal and what sounds in it as an abstract picture instead of a place to walk in. The room is a
+cloud of points on its walls, floor and ceiling, drawn anew every frame so it shimmers, lit where the
+sound reaches it; its edges are dotted lines. A plane at ear height shows the field of the sounding
+pipes as waves that cross, cancel and add up, and the mirror images of the strongest pipes in the
+walls, floor and ceiling (the first reflections) take part in it and glow faintly beyond the walls.
+Every attack sends out a wavefront, and the walls throw it back: what is shown of a mirror image's
+front is the part inside the room. The late reverb is a haze drifting through the room, as dense as
+the tail is loud. Each pipe is a bloom of its stop's colour, and the ears are a small ring with dotted
+lines to the loudest pipes. Everything leaves trails (the picture falls back into itself, a little
+zoomed and turned and drifting up), patches of coloured light wander through it, and it is grainy,
+with colour fringes and dark edges. It is drawn by the processor into a small picture (560 pixels
+wide) that is scaled up – the grain is part of the look; about 20 ms a frame. Drag to turn around the
+room, the wheel to come closer, a double click to start again; the view also circles by itself.
+*Regler* opens eight controls, each a plugin parameter (`field*`, modulated, in scenes and the Verlauf,
+left out of the dice): *Nachleuchten*, *Korn*, *Wellen*, *Wellenfronten*, *Spiegelquellen*,
+*Farbrausch*, *Zeitlupe* (how slowly the sound spreads, from 31.5 m/s down to 1.5 m/s) and
+*Kamerafahrt*.
 
 *Choreografie* (*Dauer*, *Weite*, in the same panel): a figure all the pipes dance once and come back
 from – *Spirale aufwärts*, *Einsturz*, *Erblühen*, *Wirbel*, *Welle*, *Zerstreuen* –, every pipe a little
