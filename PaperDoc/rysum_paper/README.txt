@@ -55,7 +55,7 @@ grains in the room and into the reverb), the Glocken (a struck register by modal
 arpeggio, the MPE bend range from one cent, LinnStrument pressure and Y, the photographic effects kept within
 the buffer, factory sets 23 and 24 (patches 199-217, Appendix B), and a derived library with every pipe of
 a stop equally loud (ISO 532-1 loudness), the Klangfeld (an abstract view of the Saal and its sound
-field) and switching the 3D Saal's shadows off.
+field, to circle or to walk into with the ears) and switching the 3D Saal's shadows off.
 
 New in version 20: lanes per note on a stop's controls and on timed paths (every pipe from its own key press),
 the wind chests, open Saele (courtyard, ruin, pavilion, field), painting materials onto the surfaces, shadows on the

@@ -36,6 +36,16 @@ public:
     std::function<void()> onBack;
     /** set by the editor: the abstract view of the Saal and its sound field ("Klangfeld") */
     std::function<void()> onField;
+    /** the Klangfeld walks with this body while its page is shown instead of this one: the ears go along (the engine
+        hears from where it stands), and Begehen takes up where it stopped */
+    void walkFromField (bool on);
+    void fieldAdvance (double dt, bool fwd, bool bwd, bool left, bool right, float turnKeys, bool fast, bool jump) { advance (dt, fwd, bwd, left, right, turnKeys, fast, jump); }
+    /** a drag of the mouse in the Klangfeld (pixels): looking around */
+    void fieldLook (float dx, float dy);
+    /** where the eyes are (metres in the Saal) and where they look (degrees) */
+    V3 fieldEye() const { return eyeNow(); }
+    float yawNow() const noexcept { return yaw; }
+    float pitchNow() const noexcept { return pitch; }
     /** Konzert: listening to someone, one only walks and looks - the hands, the room model and the
         Saal's settings are the player's (on while listening; always in the listener app) */
     bool isSpectator() const noexcept;

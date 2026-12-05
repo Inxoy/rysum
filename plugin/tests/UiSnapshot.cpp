@@ -523,6 +523,48 @@ public:
             play(2);
             fshot("field_controls.png");
             fv.showControlsForTest(false);
+            {
+                // going inside: the walking body of the 3D Saal moves, and the ears with it
+                setReal(RysumProcessor::roomParamId(0, "Shape"), 0.0f);
+                fv.walker = &wv;
+                wv.setPoseForTest(0.0f, 0.0f, 0.0f);
+                fv.setInside(true);
+                play(2);
+                const auto e0 = fv.eyeForTest();
+                const float vx0 = proc->engine.viewX.load(), vy0 = proc->engine.viewY.load();
+                fv.walkForTest(1.5, true, false, false, false);
+                const auto e1 = fv.eyeForTest();
+                const float walked = std::sqrt((e1.x - e0.x) * (e1.x - e0.x) + (e1.y - e0.y) * (e1.y - e0.y));
+                const float heard = std::sqrt((proc->engine.viewX.load() - vx0) * (proc->engine.viewX.load() - vx0) +
+                                              (proc->engine.viewY.load() - vy0) * (proc->engine.viewY.load() - vy0));
+                const bool earsOn = proc->engine.viewWalkOn.load();
+                fv.walkForTest(0.6, false, false, false, false, 1.0f);       // (turning left)
+                run(1, {48, 55, 60, 64, 67});
+                play(30);
+                double mIn, cIn;
+                stats(fv.pictureForTest(), mIn, cIn);
+                fshot("field_inside.png");
+                fv.walkForTest(2.0, false, false, false, false, 1.0f);       // (looking back the other way)
+                play(10);
+                fshot("field_inside_turned.png");
+                // into a wall for long: held inside, as in walking
+                fv.walkForTest(25.0, true, false, false, false);
+                const auto e2 = fv.eyeForTest();
+                const float W = proc->engine.heard[0].W.load(), L = proc->engine.heard[0].L.load();
+                const bool held = e2.x > 0.0f && e2.y > 0.0f && e2.x < W && e2.y < L;
+                say("Klangfeld inside: walked " + juce::String(walked, 2) + " m, the ears moved " + juce::String(heard, 2) +
+                        " m (engine hears from the walk: " + juce::String((int)earsOn) + "), brightness " + juce::String(mIn, 1) +
+                        ", held inside the walls: " + juce::String((int)held) + " (" + juce::String(e2.x, 1) + ", " +
+                        juce::String(e2.y, 1) + " in " + juce::String(W, 1) + " x " + juce::String(L, 1) + ")",
+                    fv.isInside() && walked > 1.0f && std::abs(heard - walked) < 0.05f && earsOn && mIn > mSilent + 2.0 && held);
+                fv.setInside(false);
+                play(2);
+                const auto e3 = fv.eyeForTest();
+                say("Klangfeld: out again, the camera circles outside",
+                    ! fv.isInside() && (e3.x < 0.0f || e3.y < 0.0f || e3.x > W || e3.y > L || e3.z > proc->engine.heard[0].H.load()));
+                wv.setPoseForTest(0.0f, 0.0f, 0.0f);
+                fv.walker = nullptr;
+            }
             for (auto id : {"fieldWaves", "fieldTrails", "fieldGrain", "fieldColour", "fieldSlow"})
                 if (auto *q = proc->apvts.getParameter(id))
                     q->setValueNotifyingHost(q->getDefaultValue());

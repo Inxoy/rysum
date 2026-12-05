@@ -28,6 +28,7 @@ RysumContent::RysumContent(RysumProcessor &p)
     addChildComponent(field);
     walk.onField = [this] { showView(12); };
     field.onBack = [this] { showView(8); };
+    field.walker = &walk; // (going inside the Klangfeld walks with the 3D Saal's body)
     // the Raum page's timetables are lanes of the Verlauf page (and its undo)
     space.onTimetable = [this](int stop, bool exists)
     {

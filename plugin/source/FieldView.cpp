@@ -1,4 +1,5 @@
 #include "FieldView.h"
+#include "WalkView.h"
 
 namespace rysum::ui
 {
@@ -30,7 +31,16 @@ constexpr int kShellPoints = 420;
 FieldView::FieldView (RysumProcessor& p) : proc (p)
 {
     setOpaque (true);
-    setWantsKeyboardFocus (false);
+    setWantsKeyboardFocus (true);
+    back.setWantsKeyboardFocus (false);
+    controlsBtn.setWantsKeyboardFocus (false);
+    insideBtn.setWantsKeyboardFocus (false);
+    insideBtn.setClickingTogglesState (true);
+    insideBtn.setTooltip (rysum::tr ("In das Klangfeld hineingehen: W, A, S, D oder die Pfeiltasten gehen, Ziehen schaut umher, Umschalt l\xc3\xa4uft, "
+                                     "Leertaste springt. Die Ohren gehen mit \xe2\x80\x93 man h\xc3\xb6rt, wo man steht, wie im begehbaren Saal. "
+                                     "Escape oder Doppelklick: wieder von au\xc3\x9f" "en."));
+    insideBtn.onClick = [this] { setInside (insideBtn.getToggleState()); };
+    addAndMakeVisible (insideBtn);
     back.setTooltip (rysum::tr ("Zur\xc3\xbc" "ck in den begehbaren Saal"));
     back.onClick = [this] { if (onBack) onBack(); };
     addAndMakeVisible (back);
@@ -77,6 +87,8 @@ void FieldView::resized()
     auto r = getLocalBounds().reduced (12, 8).removeFromTop (30);
     back.setBounds (r.removeFromLeft (100));
     controlsBtn.setBounds (r.removeFromRight (90));
+    r.removeFromRight (8);
+    insideBtn.setBounds (r.removeFromRight (120));
     const int pw = juce::jmin (560, getWidth() - 24), ph = 4 * 34 + 16;
     panelArea = { 12, getHeight() - ph - 12, pw, ph };
     auto a = panelArea.reduced (10, 8);
@@ -92,8 +104,47 @@ void FieldView::visibilityChanged()
     {
         lastStamp = 0.0;
         startTimerHz (50);
+        if (inside && walker != nullptr) walker->walkFromField (true);      // (stand where the last walk stopped)
+        if (inside) grabKeyboardFocus();
     }
-    else stopTimer();
+    else
+    {
+        stopTimer();
+        if (inside && walker != nullptr) walker->walkFromField (false);
+    }
+}
+
+void FieldView::setInside (bool on)
+{
+    if (walker == nullptr) on = false;
+    insideBtn.setToggleState (on, juce::dontSendNotification);
+    insideBtn.setButtonText (rysum::tr (on ? "Von au\xc3\x9f" "en" : "Hineingehen"));
+    if (on == inside) return;
+    inside = on;
+    if (walker != nullptr) walker->walkFromField (on);
+    if (on && isShowing()) grabKeyboardFocus();
+    repaint();
+}
+
+void FieldView::walkForTest (double dt, bool fwd, bool bwd, bool left, bool right, float turnKeys)
+{
+    walkKeys[0] = fwd; walkKeys[1] = bwd; walkKeys[2] = left; walkKeys[3] = right;
+    testTurn = turnKeys;
+    testWalk = true;
+    const int n = juce::jmax (1, juce::roundToInt (dt * 60.0));
+    for (int i = 0; i < n; ++i) frame (dt / n);
+    testWalk = false;
+}
+
+bool FieldView::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey && inside) { setInside (false); return true; }
+    const int c = k.getKeyCode();
+    const bool walkKey = c == 'W' || c == 'A' || c == 'S' || c == 'D' || c == 'w' || c == 'a' || c == 's' || c == 'd'
+                         || c == juce::KeyPress::upKey || c == juce::KeyPress::downKey || c == juce::KeyPress::leftKey
+                         || c == juce::KeyPress::rightKey || c == juce::KeyPress::spaceKey;
+    if (walkKey && ! inside && walker != nullptr && ! k.getModifiers().isCommandDown()) setInside (true);
+    return walkKey && inside;
 }
 
 void FieldView::timerCallback()
@@ -142,7 +193,8 @@ void FieldView::readRoom()
     finishPlan (now, proc.getDrawnPlan (0));
     W = now.W(); L = now.L(); H = now.H();
     const auto lp = listenerPos (now);
-    listener = { lp.x, lp.y, lp.z };
+    home = { lp.x, lp.y, lp.z };
+    listener = home;
     plan.clear();
     const int n = now.box() || now.plan.n < 3 ? 4 : now.plan.n;
     for (int i = 0; i < n; ++i)
@@ -223,8 +275,8 @@ void FieldView::gather (const EngineParams& params, double now, const Look& lk)
                 else
                 {
                     const float a = juce::degreesToRadians (pos.az), e = juce::degreesToRadians (pos.el);
-                    p = { listener.x - std::sin (a) * std::cos (e) * pos.dist, listener.y + std::cos (a) * std::cos (e) * pos.dist,
-                          listener.z + std::sin (e) * pos.dist };
+                    p = { home.x - std::sin (a) * std::cos (e) * pos.dist, home.y + std::cos (a) * std::cos (e) * pos.dist,
+                          home.z + std::sin (e) * pos.dist };
                 }
             }
             float len, rad;
@@ -351,7 +403,10 @@ void FieldView::point (V3 p, float r, float g, float b, float size)
 {
     float x, y, d;
     if (! project (p, x, y, d)) return;
-    const float fog = 1.0f / (1.0f + 0.025f * d);
+    // (fog far away; close to the eye a point fades out instead of standing in front of everything)
+    const float near = juce::jlimit (0.0f, 1.0f, (d - 0.15f) / 0.7f);
+    const float fog = near * near / (1.0f + 0.025f * d);
+    if (fog <= 0.0f) return;
     if (size <= 1.0f) splat (x, y, r * fog, g * fog, b * fog);
     else blob (x, y, size, r * fog, g * fog, b * fog);
 }
@@ -386,18 +441,46 @@ void FieldView::frame (double dt)
         tailLin += (tgt - tailLin) * (1.0f - std::exp (-(float) dt * 4.0f));
     }
 
-    // the camera: around the middle of the room, turning by itself ("Kamerafahrt")
-    if (! testMode) orbitYaw += (float) dt * (0.02f + 0.35f * lk.drift * lk.drift);
+    // the camera: around the middle of the room, turning by itself ("Kamerafahrt") - or inside, with the walking body
     const float diag = std::sqrt (W * W + L * L + H * H);
-    const V3 centre { W * 0.5f, L * 0.5f, H * 0.42f };
-    const float dist = 0.95f * diag / juce::jlimit (0.3f, 4.0f, zoom);
-    const V3 eye = centre + V3 { std::cos (orbitPitch) * std::sin (orbitYaw), -std::cos (orbitPitch) * std::cos (orbitYaw), std::sin (orbitPitch) } * dist;
-    const V3 fwd = normalised (centre - eye);
+    V3 eye, fwd;
+    if (inside && walker != nullptr)
+    {
+        bool f = false, b = false, l = false, r = false, fast = false, jump = false;
+        float turn = 0.0f;
+        if (testWalk) { f = walkKeys[0]; b = walkKeys[1]; l = walkKeys[2]; r = walkKeys[3]; turn = testTurn; }
+        else if (hasKeyboardFocus (false))
+        {
+            auto down = [] (int code) { return juce::KeyPress::isKeyCurrentlyDown (code); };
+            f = down ('W') || down ('w') || down (juce::KeyPress::upKey);
+            b = down ('S') || down ('s') || down (juce::KeyPress::downKey);
+            l = down ('A') || down ('a');
+            r = down ('D') || down ('d');
+            if (down (juce::KeyPress::leftKey)) turn += 1.0f;
+            if (down (juce::KeyPress::rightKey)) turn -= 1.0f;
+            fast = juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown();
+            jump = down (juce::KeyPress::spaceKey);
+        }
+        walker->fieldAdvance (dt, f, b, l, r, turn, fast, jump);
+        eye = walker->fieldEye();
+        listener = eye;                                     // (the ears go along: the engine hears from here)
+        const float ya = juce::degreesToRadians (walker->yawNow()), pa = juce::degreesToRadians (juce::jlimit (-85.0f, 85.0f, walker->pitchNow()));
+        fwd = { -std::sin (ya) * std::cos (pa), std::cos (ya) * std::cos (pa), std::sin (pa) };
+        focal = 0.5f * (float) bw;                          // (wider than outside: about 90 degrees across)
+    }
+    else
+    {
+        if (! testMode) orbitYaw += (float) dt * (0.02f + 0.35f * lk.drift * lk.drift);
+        const V3 centre { W * 0.5f, L * 0.5f, H * 0.42f };
+        const float dist = 0.95f * diag / juce::jlimit (0.3f, 4.0f, zoom);
+        eye = centre + V3 { std::cos (orbitPitch) * std::sin (orbitYaw), -std::cos (orbitPitch) * std::cos (orbitYaw), std::sin (orbitPitch) } * dist;
+        fwd = normalised (centre - eye);
+        focal = 0.78f * (float) bw;
+    }
     const V3 right = normalised (cross (fwd, { 0, 0, 1 }));
     const V3 up = cross (right, fwd);
     const float cm[12] { right.x, right.y, right.z, up.x, up.y, up.z, fwd.x, fwd.y, fwd.z, eye.x, eye.y, eye.z };
     std::copy (cm, cm + 12, cam);
-    focal = 0.78f * (float) bw;
 
     // ---- the picture falls back into itself: a little zoomed and turned, drifting up like smoke, fading
     {
@@ -471,7 +554,7 @@ void FieldView::frame (double dt)
     {
         float area = 2.0f * W * L;
         for (const auto& w : walls) area += w.len * H;
-        const int n = 3600;
+        const int n = inside ? 6000 : 3600;
         for (int i = 0; i < n; ++i)
         {
             float pick = rnd() * area;
@@ -492,7 +575,7 @@ void FieldView::frame (double dt)
             const float f = sources.empty() ? 0.0f : field (p, false);
             const float lit = 0.11f + 0.75f * std::abs (f);
             const float* c = f >= 0.0f ? mix : cool;
-            const float a = lit * fresh * 1.4f;
+            const float a = lit * fresh * (inside ? 1.9f : 1.4f);
             point (p, c[0] * a + 0.03f * fresh, c[1] * a + 0.03f * fresh, c[2] * a + 0.04f * fresh);
         }
         // the edges, dotted
@@ -519,15 +602,17 @@ void FieldView::frame (double dt)
     {
         const int g = 104;
         const float step = juce::jmax (W, L) / (float) g;
+        // (inside, a plane at the height of the eyes would be seen edge on: it lies a little lower, under the gaze)
+        const float planeZ = inside ? juce::jmax (0.2f, listener.z - 0.9f) : listener.z;
         for (float y = step * 0.5f; y < L; y += step)
             for (float x = step * 0.5f; x < W; x += step)
             {
-                V3 p { x + (rnd() - 0.5f) * step * 0.6f, y + (rnd() - 0.5f) * step * 0.6f, listener.z };
+                V3 p { x + (rnd() - 0.5f) * step * 0.6f, y + (rnd() - 0.5f) * step * 0.6f, planeZ };
                 if (! insideRoom (p)) continue;
                 const float f = field (p, true);
                 p.z += 0.45f * lk.waves * f;
                 const float* c = f >= 0.0f ? mix : cool;
-                const float a = (0.07f + 1.6f * std::abs (f)) * lk.waves * fresh;
+                const float a = (0.07f + 1.6f * std::abs (f)) * lk.waves * fresh * (inside ? 1.5f : 1.0f);
                 point (p, c[0] * a, c[1] * a, c[2] * a);
             }
     }
@@ -585,9 +670,12 @@ void FieldView::frame (double dt)
         float x, y, d;
         if (! project (s.p, x, y, d)) continue;
         const float size = (0.25f + 0.5f * s.amp) * focal / d;
-        const float a = s.amp * fresh;
-        blob (x, y, size * 2.5f, s.rgb[0] * a * 0.25f, s.rgb[1] * a * 0.25f, s.rgb[2] * a * 0.25f);
-        blob (x, y, juce::jmax (1.5f, size * 0.5f), s.rgb[0] * a * 0.9f, s.rgb[1] * a * 0.9f, s.rgb[2] * a * 0.9f);
+        const float a = s.amp * fresh * juce::jlimit (0.0f, 1.0f, (d - 0.15f) / 0.9f);
+        const float halo = inside ? juce::jmin (size * 2.5f, 0.05f * (float) bw) : size * 2.5f;
+        const float core = inside ? juce::jmin (size * 0.5f, 0.012f * (float) bw) : size * 0.5f;
+        const float h = inside ? 0.12f : 0.25f;
+        blob (x, y, halo, s.rgb[0] * a * h, s.rgb[1] * a * h, s.rgb[2] * a * h);
+        blob (x, y, juce::jmax (1.5f, core), s.rgb[0] * a * 0.9f, s.rgb[1] * a * 0.9f, s.rgb[2] * a * 0.9f);
     }
     for (const auto& s : images)
     {
@@ -600,7 +688,7 @@ void FieldView::frame (double dt)
 
     // ---- the listener: a small ring at the ears, and dotted lines to the loudest pipes
     {
-        for (int i = 0; i < 40; ++i)
+        for (int i = 0; i < 40 && ! inside; ++i)       // (inside the ears are where the eyes are)
         {
             const float a = juce::MathConstants<float>::twoPi * (float) i / 40.0f;
             point (listener + V3 { 0.35f * std::cos (a), 0.35f * std::sin (a), 0.0f }, 0.5f * fresh, 0.5f * fresh, 0.55f * fresh);
@@ -608,7 +696,7 @@ void FieldView::frame (double dt)
         for (size_t i = 0; i < sources.size() && i < 5; ++i)
         {
             const auto& s = sources[i];
-            for (int j = 1; j < 24; ++j)
+            for (int j = inside ? 3 : 1; j < 24; ++j)
             {
                 const V3 p = listener + (s.p - listener) * ((float) j / 24.0f);
                 const float a = 0.18f * s.amp * fresh;
@@ -668,7 +756,8 @@ void FieldView::paint (juce::Graphics& g)
     g.drawText (rysum::tr ("Klangfeld"), getLocalBounds().reduced (124, 8).removeFromTop (30), juce::Justification::centredLeft);
     g.setFont (Assets::get().sansFont (12.5f));
     g.setColour (col::ink.withAlpha (0.45f));
-    g.drawText (rysum::tr ("Ziehen: um den Raum drehen \xc2\xb7 Rad: n\xc3\xa4her, ferner \xc2\xb7 Doppelklick: von vorn"),
+    g.drawText (inside ? rysum::tr ("W A S D: gehen \xc2\xb7 Ziehen: umherschauen \xc2\xb7 Umschalt: laufen \xc2\xb7 Escape: von au\xc3\x9f" "en")
+                       : rysum::tr ("Ziehen: um den Raum drehen \xc2\xb7 Rad: n\xc3\xa4her, ferner \xc2\xb7 W A S D: hineingehen"),
                 getLocalBounds().reduced (14, 10).removeFromBottom (20), juce::Justification::centredRight);
     if (controlsBtn.getToggleState())
     {
@@ -679,12 +768,20 @@ void FieldView::paint (juce::Graphics& g)
 
 void FieldView::mouseDown (const juce::MouseEvent& e)
 {
-    dragFrom = e.position;
+    if (inside) grabKeyboardFocus();
+    dragFrom = lastDrag = e.position;
     yawFrom = orbitYaw; pitchFrom = orbitPitch;
 }
 
 void FieldView::mouseDrag (const juce::MouseEvent& e)
 {
+    if (inside && walker != nullptr)
+    {
+        const auto step = e.position - lastDrag;
+        lastDrag = e.position;
+        walker->fieldLook (step.x, step.y);
+        return;
+    }
     const auto d = e.position - dragFrom;
     orbitYaw = yawFrom - d.x * 0.008f;
     orbitPitch = juce::jlimit (-0.2f, 1.45f, pitchFrom + d.y * 0.006f);
@@ -692,11 +789,13 @@ void FieldView::mouseDrag (const juce::MouseEvent& e)
 
 void FieldView::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
 {
+    if (inside) return;
     zoom = juce::jlimit (0.35f, 3.5f, zoom * std::exp (0.6f * w.deltaY));
 }
 
 void FieldView::mouseDoubleClick (const juce::MouseEvent&)
 {
+    if (inside) { setInside (false); return; }
     orbitYaw = 0.6f; orbitPitch = 0.42f; zoom = 1.0f;
 }
 } // namespace rysum::ui

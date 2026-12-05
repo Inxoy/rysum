@@ -6,6 +6,8 @@
 
 namespace rysum::ui
 {
+class WalkView;
+
 /** "Klangfeld": the Saal and its sound field as an abstract picture, not a place to walk in. The room is a cloud of
     shimmering points on its surfaces, lit where the sound reaches them; a plane at ear height shows the field of the
     sounding pipes as interference (their mirror images in the walls take part: the reflections); every attack sends out
@@ -14,7 +16,8 @@ namespace rysum::ui
     zoomed), the light wanders in colour, and the picture is grainy and soft at the edges.
 
     It is drawn by the processor into a small picture that is scaled up (the grain is part of the look). Drag to turn
-    around the room, the wheel to come closer, a double click to start again. Its controls are plug-in parameters
+    around the room, the wheel to come closer, a double click to start again. *Hineingehen* (or W, A, S, D) takes you into it:
+    you walk with the body of the 3D Saal, and the ears go along - the engine hears from where you stand. Its controls are plug-in parameters
     (field*): they are kept with the project and can be modulated and drawn in the Verlauf. */
 class FieldView : public juce::Component, private juce::Timer
 {
@@ -28,6 +31,13 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+    bool keyStateChanged (bool) override { return inside; }
+
+    /** set by the editor: the 3D Saal's walking body, which the Klangfeld moves when you go inside */
+    WalkView* walker = nullptr;
+    bool isInside() const noexcept { return inside; }
+    void setInside (bool on);
 
     std::function<void()> onBack;
 
@@ -42,6 +52,9 @@ public:
     float frameMs() const noexcept { return lastMs; }
     void setOrbitForTest (float yawDeg, float pitchDeg, float zoomIn) { orbitYaw = juce::degreesToRadians (yawDeg); orbitPitch = juce::degreesToRadians (pitchDeg); zoom = zoomIn; }
     void showControlsForTest (bool on) { showControls (on); }
+    /** tests: walk inside for dt seconds with these keys held (the frame is drawn after it) */
+    void walkForTest (double dt, bool fwd, bool bwd, bool left, bool right, float turnKeys = 0.0f);
+    V3 eyeForTest() const noexcept { return { cam[9], cam[10], cam[11] }; }
 
 private:
     void timerCallback() override;
@@ -59,7 +72,11 @@ private:
     std::vector<Wall> walls;            // vertical walls (a, b: the ends at the floor; n: inwards)
     std::vector<juce::Point<float>> plan;
     float W = 14.0f, L = 28.0f, H = 11.0f;
-    V3 listener;
+    V3 home, listener;                  // the listener's place in the room; the ears now (inside: where you walk)
+    bool inside = false;
+    bool walkKeys[5] {};                // (tests: forward, back, left, right; turning)
+    float testTurn = 0.0f;
+    bool testWalk = false;
     bool insideRoom (V3 p, float margin = 0.0f) const;
     void readRoom();
 
@@ -92,13 +109,14 @@ private:
     float orbitYaw = 0.6f, orbitPitch = 0.42f, zoom = 1.0f, lastMs = 0.0f;
     juce::Point<float> dragFrom;
     float yawFrom = 0.0f, pitchFrom = 0.0f;
+    juce::Point<float> lastDrag;
     uint32_t rng = 12345u;
     float rnd() noexcept { rng = rng * 1664525u + 1013904223u; return (float) (rng >> 8) * (1.0f / 16777216.0f); }
     bool testMode = false;
     float tailLin = 0.0f;
     float hueTurn = 0.0f;
 
-    juce::TextButton back { juce::String::fromUTF8 ("\xe2\x86\x90 Begehen") }, controlsBtn { "Regler" };
+    juce::TextButton back { juce::String::fromUTF8 ("\xe2\x86\x90 Begehen") }, controlsBtn { "Regler" }, insideBtn { "Hineingehen" };
     static constexpr int kRows = 8;
     std::array<std::unique_ptr<ParamRow>, kRows> rows;
     juce::Rectangle<int> panelArea;

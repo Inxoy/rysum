@@ -133,7 +133,7 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
         addAndMakeVisible (b);
     }
     back.onClick = [this] { if (onBack) onBack(); };
-    toField.setTooltip (rysum::tr ("Der Saal und sein Klangfeld als abstraktes Bild: Wellen, Wellenfronten und Spiegelquellen, Nachhall als Dunst, Licht und Korn. Kein Ort zum Gehen \xe2\x80\x93 man kreist um den Raum."));
+    toField.setTooltip (rysum::tr ("Der Saal und sein Klangfeld als abstraktes Bild: Wellen, Wellenfronten und Spiegelquellen, Nachhall als Dunst, Licht und Korn. Man kreist um den Raum oder geht hinein (W, A, S, D): die Ohren gehen mit."));
     toField.onClick = [this] { if (onField) onField(); };
     immerse.setTooltip (rysum::tr("Nur das Bild, \xc3\xbc" "ber das ganze Fenster: keine Kn\xc3\xb6pfe, keine Schrift, keine Karte. Die Maus schaut sich um, "
                            "ohne dass eine Taste gehalten wird (der Zeiger ist versteckt). Esc oder I: zur\xc3\xbc" "ck."));
@@ -1206,6 +1206,32 @@ V3 WalkView::eyeNow() const
     const auto r = roomNow();
     const auto hp = listenerPos (r);
     return { hp.x + px, hp.y + py, hp.z + fz };
+}
+
+void WalkView::walkFromField (bool on)
+{
+    if (on)
+    {
+        // (as when this page is shown: stand where the last walk stopped)
+        px = proc.walkPose[0].load(); py = proc.walkPose[1].load(); yaw = proc.walkPose[2].load(); pitch = proc.walkPose[3].load();
+        yawT = yaw; pitchT = pitch; vx = vy = vz = turnV = 0.0f; fz = 0.0f; onGround = true;
+        keepInside();
+        proc.engine.viewWalkOn = true;
+        pushPose();
+    }
+    else if (! isVisible())
+    {
+        // (back to the orbit, or away: the engine hears from the listener's place again; walking here again takes up the pose)
+        proc.engine.viewWalkOn = false;
+        proc.engine.viewZ = 0.0f;
+    }
+}
+
+void WalkView::fieldLook (float dx, float dy)
+{
+    const auto cs = controls();
+    yawT = wrapAz (yawT - dx * 0.22f * cs.mouse);
+    pitchT = juce::jlimit (-85.0f, 85.0f, pitchT - dy * 0.22f * cs.mouse * (cs.invertY ? -1.0f : 1.0f));
 }
 
 V3 WalkView::lookDir() const
