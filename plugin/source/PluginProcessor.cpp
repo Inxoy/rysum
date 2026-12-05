@@ -6540,7 +6540,7 @@ void RysumProcessor::writeFactoryPatches()
     // written once per factory-set version, so deleted patches stay deleted until a new set comes
     // each patch belongs to a set; only sets newer than the last one written are added
     // (deleted patches stay deleted, edited ones are not overwritten)
-    constexpr int kFactoryVersion = 23;
+    constexpr int kFactoryVersion = 24;
     const auto marker = folder.getChildFile(".factory_written");
     const int written = marker.existsAsFile() ? marker.loadFileAsString().trim().getIntValue() : 0;
     if (written >= kFactoryVersion)
@@ -10209,6 +10209,245 @@ void RysumProcessor::writeFactoryPatches()
               {"cloudPitchRnd3", 0.2f},
               {"cloudRoom3", 0.7f}},
              {{srcVelocity, pipe(tgtLevel), 0.3f}});
+    }
+
+    currentSet = 24;
+    {
+        // ---- set 24: expressive patches - each plays with the hands (velocity, pressure, slide, wheels) and
+        // brings several of the effects together, kept in proportion
+        const float bend2 = 1.0f / 6.0f;
+        auto span = [&](const char *id, float from, float to)
+        {
+            auto *prm = apvts.getParameter(id);
+            return prm == nullptr ? 0.0f : prm->convertTo0to1(to) - prm->convertTo0to1(from);
+        };
+        // an evening song on the flutes: a slow tremulant, the wind chest breathing, pipes ringing along;
+        // pressure opens the tone, the finger's slide lets an octave of grains bloom above it
+        make(u8("208 Abendlied \xe2\x80\x93 atmende Fl\xc3\xb6ten (MPE)"),
+             {{"master", -19.0f},
+              {"stop0", 0},
+              {"stop1", 1},
+              {"stop2", 1},
+              {"vol2", -8.0f},
+              {"simOn", 1},
+              {"tremOn", 1},
+              {"tremRate", 4.6f},
+              {"tremDepth", 0.3f},
+              {"fxChestLevel", 0.25f},
+              {"lvSympLevel", -24.0f},
+              {"lvSympDecay", 1.5f},
+              {"cloudMix1", 0.0f},
+              {"cloudDens1", 30.0f},
+              {"cloudSpread1", 60.0f},
+              {"cloudSize1", 220.0f},
+              {"cloudPitch1", 12.0f},
+              {"cloudShape1", 0.6f},
+              {"cloudAtt1", 0.4f}},
+             {{srcPressure, pipe(tgtLevel), 0.35f},
+              {srcPressure, pipe(tgtBright), 0.4f},
+              {srcSlide, pipe(tgtCloudMix), 0.6f},
+              {srcVelocity, pipe(tgtAttack), 0.5f},
+              {srcVelocity, pipe(tgtLevel), 0.25f},
+              {srcModWheel, "tremDepth", span("tremDepth", 0.3f, 0.8f)},
+              {srcPitchWheel, pipe(tgtPitch), bend2}});
+        // the low foundation stops in a cathedral of fog: every released chord stays as a smeared cloud,
+        // a long exposure layers the harmonies; the mod wheel lays more of the past over the present
+        make(u8("209 Kathedrale im Nebel \xe2\x80\x93 Akkorde bleiben stehen (Modrad)"),
+             {{"master", -25.5f},
+              {"stop0", 1},
+              {"stop1", 1},
+              {"stop7", 1},
+              {"simOn", 1},
+              {"freeze", 1},
+              {"freezeSmear", 0.7f},
+              {"freezeRelease", 7.0f},
+              {"fxExpoMix", 0.3f},
+              {"fxExpoTime", 12.0f},
+              {"air", 0.75f},
+              {"depthEmph", 0.5f},
+              {"nearBass", 0.4f}},
+             {{srcModWheel, "fxExpoMix", span("fxExpoMix", 0.3f, 0.8f)},
+              {srcVelocity, pipe(tgtLevel), 0.3f},
+              {srcPitchWheel, pipe(tgtPitch), bend2}});
+        // the Vox humana as a drifting choir over a soft Gedackt, its voices wandering; the mod wheel
+        // deepens the tremulant, velocity colours the attack
+        make(u8("210 Vox humana \xe2\x80\x93 Chor im Seitenschiff (Modrad)"),
+             {{"master", -16.5f},
+              {"stop0", 0},
+              {"stop1", 1},
+              {"vol1", -6.0f},
+              {"simOn", 1},
+              {"voxOn", 1},
+              {"voxVol", -4.0f},
+              {"voxX", 0.8f},
+              {"voxY", -0.5f},
+              {"voxMotion", 3},
+              {"tremOn", 1},
+              {"tremRate", 5.2f},
+              {"tremDepth", 0.25f},
+              {"lvSympLevel", -30.0f}},
+             {{srcModWheel, "tremDepth", span("tremDepth", 0.25f, 0.75f)},
+              {srcVelocity, pipe(tgtAttack), 0.4f},
+              {srcVelocity, pipe(tgtLevel), 0.25f},
+              {srcPitchWheel, pipe(tgtPitch), bend2}});
+        // bells over the Praestant tuning itself pure: the beats sway the pipes, difference tones sound
+        // below; the mod wheel lets the bells shimmer
+        make(u8("211 Glocken und Schwebungen (Modrad)"),
+             {{"master", -19.0f},
+              {"simOn", 1},
+              {"glkOn", 1},
+              {"glkMat", 0},
+              {"glkOct", 1},
+              {"glkPlace", 0},
+              {"glkVol", -6.0f},
+              {"glkDecay", 8.0f},
+              {"glkShimmer", 0.4f},
+              {"glkSpread", 0.6f},
+              {"beatSway", 0.5f},
+              {"lvPure", 0.6f},
+              {"lvPureTime", 3.0f},
+              {"fxGhostLevel", -18.0f}},
+             {{srcModWheel, "glkShimmer", span("glkShimmer", 0.4f, 1.0f)},
+              {srcVelocity, pipe(tgtLevel), 0.3f},
+              {srcPitchWheel, pipe(tgtPitch), bend2}});
+        // the high stops as glass: brighter upper partials, short grains, and each sound coming back
+        // turned in the room; the mod wheel turns the echo once around
+        make(u8("212 Gl\xc3\xa4serne Mixtur \xe2\x80\x93 Doppelbelichtung (Modrad)"),
+             {{"master", -21.5f},
+              {"stop0", 0},
+              {"stop3", 1},
+              {"stop5", 1},
+              {"simOn", 1},
+              {"pipeHiGain5", 5.0f},
+              {"pipeHiShape5", 0.5f},
+              {"air", 0.65f},
+              {"fxDexMix", 0.4f},
+              {"fxDexTime", 1.5f},
+              {"fxDexTurn", 90.0f},
+              {"fxDexAgain", 0.45f},
+              {"cloudMix5", 0.35f},
+              {"cloudDens5", 70.0f},
+              {"cloudSize5", 30.0f},
+              {"cloudSpread5", 120.0f},
+              {"cloudPitchRnd5", 0.1f},
+              {"cloudDec5", 0.4f}},
+             {{srcModWheel, "fxDexTurn", span("fxDexTurn", 90.0f, -180.0f)},
+              {srcVelocity, pipe(tgtAttSharp), 0.4f},
+              {srcVelocity, pipe(tgtLevel), 0.3f},
+              {srcPitchWheel, pipe(tgtPitch), bend2}});
+        // the Trompete over the 16': played hard it barks, pressure brightens and swells it; its pipes turn
+        // slowly so the Doppler draws the tone, and the wind wavers a little
+        make(u8("213 Trompete im Sturm (Anschlag, Druck)"),
+             {{"master", -18.5f},
+              {"stop0", 0},
+              {"stop6", 1},
+              {"stop7", 1},
+              {"vol7", -6.0f},
+              {"simOn", 1},
+              {"motion6", (int)Motion::Rotation},
+              {"rate6", 0.12f},
+              {"depth6", 60.0f},
+              {"doppler", 1.5f},
+              {"degWobble", 0.3f},
+              {"pipePuff6", 0.5f},
+              {"pipeDirPat6", 0.5f}},
+             {{srcVelocity, pipe(tgtAttack), 0.7f},
+              {srcVelocity, pipe(tgtAttSharp), 0.5f},
+              {srcVelocity, pipe(tgtLevel), 0.35f},
+              {srcPressure, pipe(tgtBright), 0.5f},
+              {srcPressure, pipe(tgtLevel), 0.3f},
+              {srcModWheel, pipe(tgtSpin), 0.2f},
+              {srcPitchWheel, pipe(tgtPitch), bend2}});
+        // a fragile old Gedackt, quiet: it whispers, crackles and leaks, the chest rustles, keys knock and
+        // the case answers; the mod wheel lets it wear further
+        make(u8("214 Zerbrechliche Stille (Modrad)"),
+             {{"master", -20.5f},
+              {"stop0", 0},
+              {"stop1", 1},
+              {"simOn", 1},
+              {"lvWhisper", 0.5f},
+              {"pipeCrack1", 0.2f},
+              {"pipeLeak1", 0.3f},
+              {"fxChestLevel", 0.4f},
+              {"clickRes", 0.4f},
+              {"lvSympLevel", -20.0f},
+              {"lvSympDecay", 2.0f},
+              {"degAmount", 0.15f}},
+             {{srcModWheel, "degAmount", span("degAmount", 0.15f, 0.6f)},
+              {srcModWheel, "lvWhisper", span("lvWhisper", 0.5f, 0.9f)},
+              {srcVelocity, pipe(tgtLevel), 0.35f},
+              {srcPitchWheel, pipe(tgtPitch), bend2}});
+        // three stops, three clouds: the Praestant's at its own pitch, the 4' a fifth above, the Sesquialtera
+        // an octave below along the horizon; pressure dissolves each note, slide widens it
+        make(u8("215 Wolkenorgel \xe2\x80\x93 drei Wolken (MPE)"),
+             {{"master", -21.5f},
+              {"stop2", 1},
+              {"stop4", 1},
+              {"vol4", -6.0f},
+              {"simOn", 1},
+              {"cloudMix0", 0.1f},
+              {"cloudSpread0", 60.0f},
+              {"cloudShape0", 0.5f},
+              {"cloudSize0", 150.0f},
+              {"cloudMix2", 0.1f},
+              {"cloudPitch2", 7.0f},
+              {"cloudPitchRnd2", 0.1f},
+              {"cloudSize2", 120.0f},
+              {"cloudSpread2", 90.0f},
+              {"cloudMix4", 0.1f},
+              {"cloudPitch4", -12.0f},
+              {"cloudFlat4", 1},
+              {"cloudSpread4", 150.0f},
+              {"cloudSize4", 260.0f}},
+             {{srcPressure, pipe(tgtCloudMix), 0.7f},
+              {srcSlide, pipe(tgtCloudSpread), 0.5f},
+              {srcVelocity, pipe(tgtLevel), 0.3f},
+              {srcPitchWheel, pipe(tgtPitch), bend2}});
+        // pure tuning that blooms as the chord is held: the pipes find each other, the beating ones sway,
+        // the pure ones draw together; the mod wheel tunes it purer and faster
+        make(u8("216 Reine Stimmung bl\xc3\xbcht auf (Modrad)"),
+             {{"master", -21.0f},
+              {"stop2", 1},
+              {"simOn", 1},
+              {"motion0", (int)Motion::Beat},
+              {"motion2", (int)Motion::Beat},
+              {"lvPure", 0.5f},
+              {"lvPureTime", 6.0f},
+              {"consForce", 0.6f},
+              {"beatSway", 0.4f},
+              {"fxGhostLevel", -24.0f}},
+             {{srcModWheel, "lvPure", span("lvPure", 0.5f, 1.0f)},
+              {srcModWheel, "lvPureTime", span("lvPureTime", 6.0f, 1.0f)},
+              {srcVelocity, pipe(tgtLevel), 0.3f},
+              {srcPitchWheel, pipe(tgtPitch), bend2}});
+        // night rain: held keys fall at random in sixteenths, wooden bells strike with them, every drop's
+        // grains land somewhere in the room and come back once, turned
+        make(u8("217 Nachtregen \xe2\x80\x93 Arpeggio, Holz und Echo"),
+             {{"master", -7.5f},
+              {"stop0", 0},
+              {"stop1", 1},
+              {"simOn", 1},
+              {"noteArp", 5},
+              {"noteArpRate", 4},
+              {"noteArpOct", 1},
+              {"noteArpGate", 0.3f},
+              {"glkOn", 1},
+              {"glkMat", 2},
+              {"glkOct", 2},
+              {"glkPlace", 1},
+              {"glkVol", -10.0f},
+              {"glkDecay", 1.2f},
+              {"cloudMix1", 0.4f},
+              {"cloudDens1", 50.0f},
+              {"cloudSize1", 50.0f},
+              {"cloudAtt1", 0.05f},
+              {"cloudDec1", 0.4f},
+              {"cloudRateRnd1", 1.0f},
+              {"cloudRoom1", 0.5f},
+              {"fxDexMix", 0.25f},
+              {"fxDexTime", 0.75f},
+              {"fxDexTurn", 150.0f}},
+             {{srcVelocity, pipe(tgtLevel), 0.35f}, {srcModWheel, "noteArpGate", span("noteArpGate", 0.3f, 0.9f)}});
     }
 
     marker.replaceWithText(juce::String(kFactoryVersion));

@@ -1425,7 +1425,18 @@ thrown into the Saal), 201 the horizon (2D; the mod wheel draws the grains in), 
 an octave down, 203 clockwork (grains in strict time with hard edges, two paces), 204 the tuning
 crumbles (mod wheel: each grain up to an octave off); 205 the wind runs out (scene B: wind off,
 45 s; scene C: three minutes), 206 a metal glockenspiel over the Gedackt, 207 a note arpeggio
-whose grains fly off into the Saal.
+whose grains fly off into the Saal. Set 24 (208–217): expressive patches that bring several
+effects together – 208 an evening song on the flutes (MPE: pressure opens the tone, slide lets an
+octave of grains bloom; tremulant, wind chest, sympathetic pipes), 209 a cathedral in fog
+(released chords stay as a smeared cloud, a long exposure layers them; mod wheel: more of the
+past), 210 a Vox humana choir drifting over the Gedackt (mod wheel: deeper tremulant), 211 bells
+over a Praestant that tunes itself pure, with swaying beats and difference tones (mod wheel:
+shimmer), 212 glass Mixtur with a double exposure that the mod wheel turns around the room, 213
+the Trompete in a storm (velocity barks, pressure brightens, turning pipes draw a Doppler), 214
+fragile silence (a quiet Gedackt that whispers, crackles and leaks; mod wheel: more wear), 215
+three clouds on three stops at three pitches (MPE: pressure dissolves, slide widens), 216 pure
+tuning that blooms while the chord is held (mod wheel: purer and faster), 217 night rain (a
+random arpeggio with wooden bells, grains into the room and an echo turned in it).
 
 A patch made with the input on switches the input on when it loads; every other patch leaves
 the input as it is (on or off belongs to your setup, like MPE).
