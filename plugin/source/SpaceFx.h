@@ -221,7 +221,7 @@ public:
             {
                 // what passes through this direction
                 float x;
-                if (stereo) x = ch[d][i];
+                if (stereo) x = d < numCh ? ch[d][i] : 0.0f;
                 else
                 {
                     x = 0.0f;

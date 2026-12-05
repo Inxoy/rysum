@@ -128,6 +128,14 @@ public:
 
     void initialise(const juce::String &cmd) override
     {
+        // a crash prints where it happened (function names need a build with symbols, e.g.
+        // RelWithDebInfo)
+        juce::SystemStats::setApplicationCrashHandler(
+            [](void *)
+            {
+                std::cout << "CRASH\n" << juce::SystemStats::getStackBacktrace() << std::endl;
+                std::cout.flush();
+            });
         // the language: English unless RYSUM_LANG says otherwise - always forced, so the language
         // switch tested here never writes this computer's Documents/Rysum/Sprache.xml
         if (std::getenv("RYSUM_LANG") == nullptr)

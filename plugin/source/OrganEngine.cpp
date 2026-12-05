@@ -3852,7 +3852,8 @@ void OrganEngine::applyPhotoFx(float *const *ch, int outputMode, int n,
                                const EngineParams &p) noexcept
 {
     const bool stereo = outputMode == 0;
-    const int numCh = stereo ? juce::jmin(2, usedChannels) : (outputMode + 1) * (outputMode + 1);
+    // (no more than the buffer holds: a track may have fewer channels than the chosen order)
+    const int numCh = stereo ? juce::jmin(2, usedChannels) : juce::jmin(usedChannels, (outputMode + 1) * (outputMode + 1));
     dexFx.process(ch, numCh, stereo, n, p.dex);
     expoFx.process(ch, numCh, stereo, n, p.expo);
 }

@@ -8242,6 +8242,36 @@ int main(int argc, char **argv)
                 check(zShare(flat) < 0.25 * zShare(sphere), "cloud per grain: 2D keeps the grains at the pipe's height");
                 check(rI > rB + 0.05 && rB > rO + 0.05, "cloud per grain: the spread's shape gathers the grains at the pipe or its edge");
             }
+            { // Doppelbelichtung / Belichtung with fewer channels than the order needs (a track narrower
+              // than the chosen AmbiX order): they stay inside the buffer (they used to write past it)
+                OrganEngine e;
+                place(e, -50.0f, 0.0f);
+                (void)run([](EngineParams &p) { p.outputMode = 3; }, 0.2, -1, "", 2, &e);
+                EngineParams p;
+                p.outputMode = 3;
+                p.dex.mix = 0.5f;
+                p.expo.mix = 1.0f;
+                p.expo.time = 12.0f;
+                juce::AudioBuffer<float> b(2, 512);
+                bool fin = true;
+                double en = 0.0;
+                for (int k = 0; k < 200; ++k)
+                {
+                    juce::MidiBuffer mb;
+                    if (k == 0)
+                        mb.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100), 0);
+                    if (k == 60)
+                        mb.addEvent(juce::MidiMessage::noteOff(1, 60), 0);
+                    e.process(b, mb, p);
+                    e.applyPhotoFx(b.getArrayOfWritePointers(), p.outputMode, b.getNumSamples(), p);
+                    for (int c = 0; c < 2; ++c)
+                        for (int i = 0; i < 512; ++i)
+                            fin = fin && std::isfinite(b.getSample(c, i));
+                    if (k > 100)
+                        en += b.getRMSLevel(0, 0, 512);
+                }
+                check(fin && en > 0.0, "photo effects with fewer channels than the order: no crash, the trail rings on");
+            }
             { // the cloud in the room: the reverb gets the grains, not the whole pipe (room on minus
               // room off = what the room adds; the grains are drawn the same in both)
                 auto wetOf = [&](bool cloud, int harm, double cents = 0.0)
