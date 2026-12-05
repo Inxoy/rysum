@@ -60,6 +60,15 @@ The plugin finds the samples by itself in `D:\RYSUM_plugin\rysum_plugin\rysum-sa
 **Samples-Ordner …** on the Spieltisch page and choose the folder that contains
 `rysum_samples.json`.
 
+Two derived libraries can be loaded the same way (both are made from a copy, the recorded
+library is never changed): `samples_declicked` (the key clicks taken out of the pipes,
+`scripts/declick_learned.py apply --write-lib`) and `samples_declicked_loudnorm` (the same, with
+every pipe of a stop equally loud: `scripts/loudness_normalize.py`). The loudness is Zwicker's
+(ISO 532-1, in sone) of each pipe's sustain; each pipe gets the gain that brings it to the median
+of its stop, so the stops keep their balance and only the differences from key to key go
+(they were up to 1.7 doublings of loudness, the Gedackt; gains -7.1 to +9.6 dB). The recorded
+library keeps the organ's own voicing.
+
 ### Stereo
 Output "Stereo" (dropdown at the top right). The plugin writes to channels 1/2.
 

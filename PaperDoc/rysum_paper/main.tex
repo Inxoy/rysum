@@ -347,7 +347,7 @@ Only these three takes of the session have been processed so far (\S\ref{sec:fut
 
 The preprocessing script turns every long recording into one file per pipe and writes a
 description, \fn{rysum\_samples.json}, that the plug-in reads at start-up. It was written with a few
-principles in mind: nothing is normalised (every pipe keeps its real level, i.e.\ its voicing);
+principles in mind: nothing is normalised (every pipe keeps its real level, i.e.\ its voicing; a derived library with equal loudness per stop is described in \S\ref{sec:loudnorm});
 pitch detection is never trusted on its own; all timing is computed on one mono signal; and every
 automatic decision is written to a report so it can be checked by ear.
 
@@ -462,6 +462,27 @@ gone before the filter sees the thump. Over the whole library (287 files) the sp
 clipped. Heard, the clicks are much weaker but not gone in every pipe. The library of the release of 5~December is
 the declicked one; the engine tests run on it as on the original (one check, the energy that \ui{Ansprache
 wiederholen} adds, is tuned to the original attacks and gives \SI{5.0}{dB} against \SI{6.2}{dB}).
+
+\subsection{Equal loudness per stop}
+\label{sec:loudnorm}
+The recorded library keeps every pipe's level (\S\ref{sec:preprocessing}), and within a stop that level varies more than
+the voicing alone would explain: the microphones stood closer to some pipes than to others, and the ear weighs low and
+high pipes differently. A further library, \fn{samples\_declicked\_loudnorm} (\fn{scripts/loudness\_normalize.py}), makes
+every pipe of a stop equally loud. The loudness is Zwicker's for stationary sounds \citep{iso532,zwicker2007}, computed
+with MOSQITO \citep{mosqito} on up to \SI{2}{s} from the middle of each pipe's loop, in a free field, with a full-scale
+sine taken as \SI{100}{dB} SPL (a pipe at \SI{-20}{dBFS} RMS is then heard at \SI{80}{dB} SPL, about an organ at the
+listener; the level matters, because the equal-loudness contours flatten as it rises). Every pipe gets the gain that
+brings it to the median loudness of its stop. Loudness does not grow in proportion to the level, so the gain is found by
+bisection on the measured loudness itself; if a pipe would clip, the stop's whole target would be lowered (none had to
+be). Before, the pipes of a stop spread over 0.42--1.13 doublings of loudness between the 10th and the 90th percentile
+(the whole range up to 1.71, the Gedackt); after, all lie within 0.01 sone of their target, with gains from
+\SI{-7.1}{dB} to \SI{+9.6}{dB}. Taking the median per stop keeps the stops' balance, so the default stop volumes still
+fit: the stops' mean K-weighted level moved by less than \SI{1}{dB}, the Oktave~4$'$ by \SI{-2.3}{dB} (its loudest pipes
+came down). The measurement is stored with every pipe (\fn{loudness\_sone}, \fn{loudness\_gain\_db}) and \fn{level\_db}
+is updated. The library is chosen like the others with \ui{Samples-Ordner}; the recorded one keeps the instrument's own
+voicing. The render test passes on it as on the declicked library, except for two checks whose margins rest on particular
+pipes being as loud as recorded: the tracker path measures the a$'$ of the Praestant, now \SI{3.6}{dB} softer, and the
+flying chord's sharpest second difference is a peak value that the louder c$'$ of the Gedackt raises.
 
 \subsection{Noise layer}
 Key clicks are detected as short events in the click recording and paired into key-down and key-up

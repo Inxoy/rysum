@@ -27,7 +27,7 @@ tests/          the logs of the test runs (Windows, Ryzen 5 2600X):
                 passed), uisnapshot.log (85 checks + all 181 patches of the folder, all passed), walk.log (48 checks,
                 47 passed: the walking check read this computer's pace x2.5), concert.log (20 checks, 19 passed: an
                 intermittent timing check of the input, passed in two reruns)
-main.pdf        compiled version (168 pages)
+main.pdf        compiled version (170 pages)
 
 New in version 12: the second recording session (30 October), the unstable wind's new mouth tone, several
 cores and the graphics card, built-in impulse responses, MIDI buttons, the dataset sampler, the 3D Saal as a
@@ -53,7 +53,8 @@ the reservoir sinks, the pipes give up one after another), the plain-pipe fast p
 values per grain after the IEM GranularEncoder (rate and size randomness, pitch, window, distribution, 2D,
 grains in the room and into the reverb), the Glocken (a struck register by modal synthesis), the note
 arpeggio, the MPE bend range from one cent, LinnStrument pressure and Y, the photographic effects kept within
-the buffer, and factory sets 23 and 24 (patches 199-217, Appendix B).
+the buffer, factory sets 23 and 24 (patches 199-217, Appendix B), and a derived library with every pipe of
+a stop equally loud (ISO 532-1 loudness).
 
 New in version 20: lanes per note on a stop's controls and on timed paths (every pipe from its own key press),
 the wind chests, open Saele (courtyard, ruin, pavilion, field), painting materials onto the surfaces, shadows on the
