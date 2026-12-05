@@ -6540,7 +6540,7 @@ void RysumProcessor::writeFactoryPatches()
     // written once per factory-set version, so deleted patches stay deleted until a new set comes
     // each patch belongs to a set; only sets newer than the last one written are added
     // (deleted patches stay deleted, edited ones are not overwritten)
-    constexpr int kFactoryVersion = 22;
+    constexpr int kFactoryVersion = 23;
     const auto marker = folder.getChildFile(".factory_written");
     const int written = marker.existsAsFile() ? marker.loadFileAsString().trim().getIntValue() : 0;
     if (written >= kFactoryVersion)
@@ -10040,6 +10040,175 @@ void RysumProcessor::writeFactoryPatches()
                   {"master", -18.0f}},
                  {{srcVelocity, pipeTargetId(tgtLevel), 0.3f}, {srcPitchWheel, pipeTargetId(tgtPitch), 1.0f / 6.0f}}, {},
                  false, {}, pav, 1, stopsIn);
+    }
+
+    currentSet = 23;
+    {
+        // ---- set 23: the grain cloud's per-grain values (as the IEM GranularEncoder), Im Raum, the wind
+        // running down, the Glocken and the note arpeggio
+        auto span = [&](const char *id, float from, float to)
+        {
+            auto *prm = apvts.getParameter(id);
+            return prm == nullptr ? 0.0f : prm->convertTo0to1(to) - prm->convertTo0to1(from);
+        };
+        // an octave of grains above the Praestant, gathered close around each pipe; the mod wheel adds more
+        make(u8("199 Wolke \xe2\x80\x93 Oktavschimmer (Modrad)"),
+             {{"master", -15.0f},
+              {"stop1", 1},
+              {"cloudMix0", 0.35f},
+              {"cloudDens0", 40.0f},
+              {"cloudSpread0", 70.0f},
+              {"cloudSize0", 160.0f},
+              {"cloudSizeRnd0", 0.5f},
+              {"cloudPitch0", 12.0f},
+              {"cloudPitchRnd0", 0.1f},
+              {"cloudShape0", 0.5f},
+              {"cloudAtt0", 0.3f}},
+             {{srcModWheel, "cloudMix0", 0.5f}, {srcVelocity, pipe(tgtLevel), 0.3f}});
+        // short, sharp-edged glass splinters: random in time, length and pitch, from the edge of the sphere,
+        // many of them thrown far into the Saal
+        make(u8("200 Wolke \xe2\x80\x93 Glasregen"),
+             {{"master", -18.5f},
+              {"stop0", 0},
+              {"stop2", 1},
+              {"stop5", 1},
+              {"simOn", 1},
+              {"cloudMix5", 0.7f},
+              {"cloudDens5", 120.0f},
+              {"cloudSpread5", 180.0f},
+              {"cloudSize5", 18.0f},
+              {"cloudScatter5", 100.0f},
+              {"cloudSizeRnd5", 0.8f},
+              {"cloudRateRnd5", 1.0f},
+              {"cloudAtt5", 0.02f},
+              {"cloudDec5", 0.45f},
+              {"cloudPitchRnd5", 7.0f},
+              {"cloudShape5", -1.0f},
+              {"cloudRoom5", 0.4f}},
+             {{srcVelocity, pipe(tgtLevel), 0.3f}});
+        // the Gedackt spread along the horizon only, long soft grains towards both sides; the mod wheel
+        // draws them in to the pipe
+        make(u8("201 Wolke \xe2\x80\x93 Horizont (2D, Modrad)"),
+             {{"master", -8.0f},
+              {"stop0", 0},
+              {"stop1", 1},
+              {"cloudMix1", 0.6f},
+              {"cloudDens1", 25.0f},
+              {"cloudSpread1", 180.0f},
+              {"cloudFlat1", 1},
+              {"cloudSize1", 300.0f},
+              {"cloudSizeRnd1", 0.4f},
+              {"cloudScatter1", 120.0f},
+              {"cloudShape1", -0.6f}},
+             {{srcModWheel, "cloudSpread1", span("cloudSpread1", 180.0f, 20.0f)}});
+        // the Trompete an octave down in slow, long grains, a little apart in pitch: a low choir in the Saal
+        make(u8("202 Wolke \xe2\x80\x93 Tiefer Chor"),
+             {{"master", -20.0f},
+              {"stop0", 0},
+              {"stop6", 1},
+              {"simOn", 1},
+              {"cloudMix6", 0.5f},
+              {"cloudDens6", 18.0f},
+              {"cloudSpread6", 120.0f},
+              {"cloudSize6", 420.0f},
+              {"cloudSizeRnd6", 0.5f},
+              {"cloudRateRnd6", 0.3f},
+              {"cloudPitch6", -12.0f},
+              {"cloudPitchRnd6", 0.25f},
+              {"cloudShape6", 0.3f},
+              {"cloudRoom6", 0.3f}},
+             {{srcVelocity, pipe(tgtLevel), 0.3f}});
+        // grains in strict time, hard at the start and short: the Mixtur ticks from the edge of its sphere,
+        // the Gedackt an octave lower knocks along the horizon at another pace
+        make(u8("203 Wolke \xe2\x80\x93 Uhrwerk"),
+             {{"master", -5.0f},
+              {"stop0", 0},
+              {"stop1", 1},
+              {"stop5", 1},
+              {"cloudMix5", 0.85f},
+              {"cloudDens5", 8.0f},
+              {"cloudRateRnd5", 0.0f},
+              {"cloudSizeRnd5", 0.0f},
+              {"cloudSize5", 45.0f},
+              {"cloudScatter5", 0.0f},
+              {"cloudAtt5", 0.0f},
+              {"cloudDec5", 0.08f},
+              {"cloudSpread5", 150.0f},
+              {"cloudShape5", -1.0f},
+              {"cloudMix1", 0.8f},
+              {"cloudDens1", 6.0f},
+              {"cloudRateRnd1", 0.0f},
+              {"cloudSizeRnd1", 0.0f},
+              {"cloudSize1", 70.0f},
+              {"cloudScatter1", 0.0f},
+              {"cloudAtt1", 0.0f},
+              {"cloudDec1", 0.1f},
+              {"cloudPitch1", -12.0f},
+              {"cloudSpread1", 180.0f},
+              {"cloudFlat1", 1},
+              {"cloudShape1", -1.0f}},
+             {});
+        // the mod wheel lets the tuning crumble: each grain up to an octave off, the pipes dissolving with it
+        make(u8("204 Wolke \xe2\x80\x93 Zerfallende Stimmung (Modrad)"),
+             {{"master", -7.5f},
+              {"stop2", 1},
+              {"cloudMix0", 0.4f},
+              {"cloudDens0", 50.0f},
+              {"cloudSize0", 200.0f},
+              {"cloudSpread0", 90.0f},
+              {"cloudMix2", 0.4f},
+              {"cloudDens2", 50.0f},
+              {"cloudSize2", 200.0f},
+              {"cloudSpread2", 90.0f}},
+             {{srcModWheel, "cloudPitchRnd0", span("cloudPitchRnd0", 0.0f, 12.0f)},
+              {srcModWheel, "cloudPitchRnd2", span("cloudPitchRnd2", 0.0f, 12.0f)},
+              {srcModWheel, "cloudMix0", 0.5f},
+              {srcModWheel, "cloudMix2", 0.5f}});
+        // the full organ; scene 2 shuts the wind off (the pipes starve within 45 s), scene 3 lets it run
+        // down over three minutes
+        makeFull(u8("205 Wind \xe2\x80\x93 Der Atem geht aus (Szenen)"),
+                 {{"stop1", 1},
+                  {"stop2", 1},
+                  {"stop3", 1},
+                  {"stop5", 1},
+                  {"stop7", 1},
+                  {"simOn", 1},
+                  {"master", -26.5f},
+                  {"windFade", 45.0f}},
+                 {{srcVelocity, pipe(tgtLevel), 0.2f}},
+                 {{}, {{"windOn", 0}}, {{"windOn", 0}, {"windFade", 180.0f}}}, false);
+        // a metal glockenspiel at 4' above the Gedackt, struck hard, standing where the Gedackt stands
+        make(u8("206 Glocken \xe2\x80\x93 Glockenspiel \xc3\xbc" "ber dem Gedackt"),
+             {{"master", -13.0f},
+              {"stop0", 0},
+              {"stop1", 1},
+              {"glkOn", 1},
+              {"glkMat", 1},
+              {"glkOct", 2},
+              {"glkPlace", 1},
+              {"glkHard", 0.8f},
+              {"glkDecay", 2.5f},
+              {"glkVol", -4.0f}},
+             {{srcVelocity, pipe(tgtLevel), 0.3f}});
+        // the held keys run upwards over two octaves in sixteenths; every note's grains fly off into the Saal
+        make(u8("207 Arpeggio \xe2\x80\x93 Funken im Raum"),
+             {{"master", -5.5f},
+              {"stop0", 0},
+              {"stop3", 1},
+              {"simOn", 1},
+              {"noteArp", 1},
+              {"noteArpRate", 4},
+              {"noteArpOct", 1},
+              {"noteArpGate", 0.5f},
+              {"cloudMix3", 0.6f},
+              {"cloudDens3", 60.0f},
+              {"cloudSize3", 60.0f},
+              {"cloudSpread3", 60.0f},
+              {"cloudAtt3", 0.05f},
+              {"cloudDec3", 0.4f},
+              {"cloudPitchRnd3", 0.2f},
+              {"cloudRoom3", 0.7f}},
+             {{srcVelocity, pipe(tgtLevel), 0.3f}});
     }
 
     marker.replaceWithText(juce::String(kFactoryVersion));

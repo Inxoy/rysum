@@ -1419,6 +1419,13 @@ again), 143 light trails, 144 twenty seconds (long exposure of jumping pipes), 1
 map (Tonnetz), 146 the map floats (Tonnetz + beats), 147 the tuning becomes space (everything on
 the mod wheel). Set 14 also re-issues 70: factory scenes used to
 store the routes at 0 %, so moving through the scenes switched the LFO off that moves them.
+Set 23 (199–207): the grain cloud's per-grain values – 199 an octave of grains over the
+Praestant (mod wheel: more of them), 200 glass rain (short, random grains from the edge, many
+thrown into the Saal), 201 the horizon (2D; the mod wheel draws the grains in), 202 a low choir
+an octave down, 203 clockwork (grains in strict time with hard edges, two paces), 204 the tuning
+crumbles (mod wheel: each grain up to an octave off); 205 the wind runs out (scene B: wind off,
+45 s; scene C: three minutes), 206 a metal glockenspiel over the Gedackt, 207 a note arpeggio
+whose grains fly off into the Saal.
 
 A patch made with the input on switches the input on when it loads; every other patch leaves
 the input as it is (on or off belongs to your setup, like MPE).
