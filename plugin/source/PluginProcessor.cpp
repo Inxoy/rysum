@@ -1631,6 +1631,49 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
             NormalisableRange<float>(0, 1), 0.0f,
             AudioParameterFloatAttributes().withStringFromValueFunction(
                 [](float v, int) { return String(roundToInt(v * 100.0f)) + " %"; })));
+    // the grain cloud per stop, drawn anew for every grain (as the IEM GranularEncoder): how much the
+    // time to the next grain and the grain's length vary, its pitch and how much that varies, the
+    // window's rise and fall, where in the spread the grains gather, and 2D
+    for (int s = 0; s < kNumStops; ++s)
+    {
+        const String name = prettyLabel(kStops[(size_t)s].label) + " Wolke ";
+        auto pctA = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String(roundToInt(v * 100.0f)) + " %"; });
+        auto pmA = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int)
+            {
+                const int k = roundToInt(v * 100.0f);
+                return (k > 0 ? "+" : "") + String(k) + " %";
+            });
+        auto stA = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int)
+            {
+                const float r = std::round(v * 10.0f) / 10.0f;
+                return (r > 0.0f ? "+" : "") + String(r, 1) + " st";
+            });
+        auto stA2 = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String::fromUTF8("\xc2\xb1") + String(v, 1) + " st"; });
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{cloudParamId("RateRnd", s), 1},
+                                                    name + String::fromUTF8("Dichte zuf\xc3\xa4llig"),
+                                                    NormalisableRange<float>(0, 1), 0.5f, pctA));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{cloudParamId("SizeRnd", s), 1},
+                                                    name + String::fromUTF8("Gr\xc3\xb6\xc3\x9f" "e zuf\xc3\xa4llig"),
+                                                    NormalisableRange<float>(0, 1), 0.3f, pctA));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{cloudParamId("Pitch", s), 1},
+                                                    name + String::fromUTF8("Tonh\xc3\xb6he"),
+                                                    NormalisableRange<float>(-12.0f, 12.0f, 0.01f), 0.0f, stA));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{cloudParamId("PitchRnd", s), 1},
+                                                    name + String::fromUTF8("Tonh\xc3\xb6he zuf\xc3\xa4llig"),
+                                                    NormalisableRange<float>(0.0f, 12.0f, 0.01f, 0.5f), 0.0f, stA2));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{cloudParamId("Att", s), 1}, name + "Anstieg",
+                                                    NormalisableRange<float>(0.0f, 0.5f), 0.5f, pctA));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{cloudParamId("Dec", s), 1}, name + "Abklingen",
+                                                    NormalisableRange<float>(0.0f, 0.5f), 0.5f, pctA));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{cloudParamId("Shape", s), 1}, name + "Verteilung",
+                                                    NormalisableRange<float>(-1.0f, 1.0f), 0.0f, pmA));
+        l.add(std::make_unique<AudioParameterBool>(ParameterID{cloudParamId("Flat", s), 1}, name + "Waagerecht",
+                                                   false));
+    }
     return l;
 }
 
@@ -1968,6 +2011,9 @@ RysumProcessor::RysumProcessor()
         for (int st = 0; st < kNumStops; ++st)
             ix.cloudRoom[(size_t)st] = I(cloudParamId("Room", st));
         for (int st = 0; st < kNumStops; ++st)
+            for (int k = 0; k < 8; ++k)
+                ix.cloudMore[(size_t)st][(size_t)k] = I(cloudParamId(kCloudMoreKeys[k], st));
+        for (int st = 0; st < kNumStops; ++st)
             for (int k = 0; k < 4; ++k)
                 ix.radiate[(size_t)st][(size_t)k] = I(pipeSndParamId(kRadiateKeys[k], st));
         for (int r = 0; r < rysum::kNumRooms; ++r)
@@ -2249,6 +2295,17 @@ EngineParams RysumProcessor::readParams(const float *vals) const
             c.sizeMs = C(3);
             c.scatterMs = C(4);
             c.room = V(ix.cloudRoom[(size_t)st]);
+            {
+                auto M = [&](int k) { return V(ix.cloudMore[(size_t)st][(size_t)k]); };
+                c.rateRnd = M(0);
+                c.sizeRnd = M(1);
+                c.pitch = M(2);
+                c.pitchRnd = M(3);
+                c.attack = M(4);
+                c.decay = M(5);
+                c.shape = M(6);
+                c.flat = M(7) >= 0.5f;
+            }
             auto Q = [&](int k) { return V(ix.pipeSnd[(size_t)st][(size_t)k]); };
             auto &q = p.pipeSnd[(size_t)st];
             q.attGain = Q(0);

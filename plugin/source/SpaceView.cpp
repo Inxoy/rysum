@@ -1005,10 +1005,11 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
     addAndMakeVisible(tabMotion);
     addAndMakeVisible(tabHall);
     addAndMakeVisible(tabCloud);
-    cloudAll.setTooltip(rysum::tr("Diese sechs Werte f\xc3\xbcr alle Register setzen"));
+    cloudAll.setTooltip(rysum::tr("Alle Werte der Wolke f\xc3\xbcr alle Register setzen"));
     cloudAll.onClick = [this]
     {
-        for (const char *k : {"Mix", "Dens", "Spread", "Size", "Scatter", "Room"})
+        for (const char *k : {"Mix", "Dens", "Spread", "Size", "Scatter", "Room", "RateRnd", "SizeRnd",
+                              "Pitch", "PitchRnd", "Att", "Dec", "Shape", "Flat"})
         {
             auto *src = proc.apvts.getParameter(RysumProcessor::cloudParamId(k, selected));
             if (src == nullptr)
@@ -1024,6 +1025,11 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
         }
     };
     addAndMakeVisible(cloudAll);
+    cloudFlat.setButtonText(rysum::tr("Waagerecht"));
+    cloudFlat.setClickingTogglesState(true);
+    cloudFlat.setTooltip(rysum::tr("Die K\xc3\xb6rner fliegen nur waagerecht um die Pfeife, auf ihrer "
+                                   "H\xc3\xb6he (2D): Streuung dann bis zu so viel nach links und rechts."));
+    addAndMakeVisible(cloudFlat);
 
     // room / impulse response
     addAndMakeVisible(irLoad);
@@ -1164,6 +1170,7 @@ void SpaceView::updateVisibility()
         if (r)
             r->setVisible(cloud);
     cloudAll.setVisible(cloud);
+    cloudFlat.setVisible(cloud);
     juce::Component *motionComps[]{&drawButton, &pathLoop,   &pathPing,   &pathEven,   &pathDrawnT,
                                    &jumpHard,   &ellForm[0], &ellForm[1], &ellForm[2], &ellForm[3]};
     for (auto *c : motionComps)
@@ -1250,13 +1257,7 @@ void SpaceView::selectStop(int s)
                     ellDirRow.get(), ellTiltRow.get()})
         addAndMakeVisible(*r);
     {
-        const char *names[]{"Menge (0 = Pfeife, 100 = nur Wolke)",
-                            "Dichte (K\xc3\xb6rner pro Sekunde und Pfeife)",
-                            "Streuung um die Pfeife",
-                            "Korngr\xc3\xb6\xc3\x9f"
-                            "e",
-                            "Zeitstreuung (wie weit zur\xc3\xbc"
-                            "ck)"};
+        const char *names[]{"Menge", "Dichte", "Streuung", "Korngr\xc3\xb6\xc3\x9f" "e", "Zeitstreuung"};
         const char *tips[]{"Wie weit sich die Pfeife in K\xc3\xb6rner aufl\xc3\xb6st (gleiche "
                            "Lautheit): bei 100 % ist nur noch die Wolke da.",
                            "Wie viele K\xc3\xb6rner jede klingende Pfeife pro Sekunde aussendet.",
@@ -1270,16 +1271,45 @@ void SpaceView::selectStop(int s)
         {
             cloudRows[(size_t)k] = std::make_unique<ParamRow>(
                 proc.apvts, RysumProcessor::cloudParamId(RysumProcessor::kCloudKeys[k], s),
-                rysum::tr(names[k]));
+                rysum::tr(names[k]), true);
             cloudRows[(size_t)k]->setTooltip(rysum::tr(tips[k]));
             addAndMakeVisible(*cloudRows[(size_t)k]);
         }
         cloudRows[5] = std::make_unique<ParamRow>(proc.apvts, RysumProcessor::cloudParamId("Room", s),
-                                                  rysum::tr("Im Raum"));
+                                                  rysum::tr("Im Raum"), true);
         cloudRows[5]->setTooltip(rysum::tr("So viele der K\xc3\xb6rner fliegen nicht um die Pfeife, sondern "
                                            "irgendwohin in den Raum: jedes an seinen eigenen Ort, nah lauter, "
                                            "fern leiser und sp\xc3\xa4ter."));
         addAndMakeVisible(*cloudRows[5]);
+        // drawn anew for every grain (as the IEM GranularEncoder)
+        const char *moreNames[]{"Dichte zuf\xc3\xa4llig", "Gr\xc3\xb6\xc3\x9f" "e zuf\xc3\xa4llig",
+                                "Tonh\xc3\xb6he",          "Tonh\xc3\xb6he zuf\xc3\xa4llig",
+                                "Anstieg",                 "Abklingen",
+                                "Verteilung"};
+        const char *moreTips[]{
+            "Wie unregelm\xc3\xa4\xc3\x9fig die K\xc3\xb6rner kommen: 0 % = in gleichem Abstand, "
+            "100 % = ganz zuf\xc3\xa4llig.",
+            "Wie verschieden lang die K\xc3\xb6rner sind: jedes bis zu so viel k\xc3\xbcrzer oder "
+            "l\xc3\xa4nger als die Korngr\xc3\xb6\xc3\x9f" "e.",
+            "Alle K\xc3\xb6rner h\xc3\xb6her oder tiefer, bis zu einer Oktave: sie lesen den Klang "
+            "der Pfeife schneller oder langsamer.",
+            "Jedes Korn bis zu so viel h\xc3\xb6her oder tiefer als die anderen: ein schimmernder Chor.",
+            "Wie weich ein Korn einsetzt, als Anteil seiner L\xc3\xa4nge: 0 % = hart, 50 % = ganz weich.",
+            "Wie weich ein Korn ausklingt, als Anteil seiner L\xc3\xa4nge: 0 % = abgerissen, 50 % = "
+            "ganz weich.",
+            "Wo in der Streuung die K\xc3\xb6rner liegen: + dicht um die Pfeife, \xe2\x88\x92 zum Rand "
+            "hin, 0 = gleichm\xc3\xa4\xc3\x9fig."};
+        for (int k = 0; k < 7; ++k)
+        {
+            auto &row = cloudRows[(size_t)(6 + k)];
+            row = std::make_unique<ParamRow>(
+                proc.apvts, RysumProcessor::cloudParamId(RysumProcessor::kCloudMoreKeys[k], s),
+                rysum::tr(moreNames[k]), true);
+            row->setTooltip(rysum::tr(moreTips[k]));
+            addAndMakeVisible(*row);
+        }
+        cloudFlatAttachment = rysum::ui::attachButton(proc.apvts, RysumProcessor::cloudParamId("Flat", s),
+                                                      cloudFlat);
     }
     {
         const char *names[]{"Ansprache (Chiff)",     "Ansprache Sch\xc3\xa4rfe",
@@ -1538,11 +1568,25 @@ void SpaceView::resized()
     tabMotion.setBounds(tabHall.getX() - 4 - 86, tabBox.getY() + 9, 86, 20);
     {
         auto cb = tabBox.withTrimmedTop(36);
-        // (six rows: they give up a little height before the button below loses its own)
-        const int rh = juce::jlimit(28, 34, (cb.getHeight() - 30) / 6);
-        for (auto &r : cloudRows)
-            if (r)
-                r->setBounds(cb.removeFromTop(rh));
+        // three columns as on the pipe tab: amount and time | the grain | pitch and place
+        // (five rows: they give up a little height before the button below loses its own)
+        const int rh = juce::jlimit(28, 34, (cb.getHeight() - 30) / 5);
+        auto cols = cb.removeFromTop(rh * 5);
+        const int cw = (cols.getWidth() - 2 * 14) / 3;
+        juce::Rectangle<int> col[3];
+        for (int c = 0; c < 3; ++c)
+        {
+            col[c] = cols.removeFromLeft(cw);
+            cols.removeFromLeft(14);
+        }
+        // amount, density and its randomness, time scatter, into the room | size and its randomness,
+        // attack, decay | pitch and its randomness, spread, its shape, 2D
+        static const int order[3][5]{{0, 1, 6, 4, 5}, {3, 7, 10, 11, -1}, {8, 9, 2, 12, -1}};
+        for (int c = 0; c < 3; ++c)
+            for (int k : order[c])
+                if (k >= 0 && cloudRows[(size_t)k])
+                    cloudRows[(size_t)k]->setBounds(col[c].removeFromTop(rh));
+        cloudFlat.setBounds(col[2].removeFromTop(rh).reduced(0, 4).withWidth(juce::jmin(130, col[2].getWidth())));
         cb.removeFromTop(4);
         cloudAll.setBounds(cb.removeFromTop(22).withWidth(220));
         cb.removeFromTop(6);

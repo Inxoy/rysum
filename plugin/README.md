@@ -503,13 +503,21 @@ outside the circle = below the horizon). Select a stop on the right, then
 sounding pipe of the stop scatters grains of its own sound over the sphere around it.
 *Menge* dissolves the pipe into the cloud (equal power: 100 % = only grains), *Dichte* grains per
 second and pipe, *Streuung* how far around the pipe (a few degrees = a shimmering spot, 180° =
-the whole sphere), *Korngröße* (Hann-windowed, ±30 %), *Zeitstreuung* how far back in the pipe's
+the whole sphere), *Korngröße*, *Zeitstreuung* how far back in the pipe's
 sound a grain reaches (up to 150 ms – smears attacks and movement). The cloud follows the pipe's
 motion. *Im Raum* throws that share of the grains not around the pipe but anywhere into the
 room: each to a point of its own in the Saal's box, louder near, softer far and as late as the
 sound takes from there. In the Saal the pipe goes into the reverb as faded as it sounds, and
 every grain goes in from its own direction (grains at the pipe also into its early reflections).
-*für alle Register übernehmen* copies the six values to every stop. Up to 64 pipes at once
+Drawn anew for every grain (as in the IEM GranularEncoder; the modulation matrix still moves the
+values themselves): *Dichte zufällig* how irregularly the grains come (0 % = evenly spaced, 100 % =
+anywhere between half and one and a half of the mean gap), *Größe zufällig* how much each grain's
+length varies (default ±30 %), *Tonhöhe* ±12 semitones for all grains (they read the pipe's sound
+faster or slower) and *Tonhöhe zufällig* up to ±12 semitones more per grain, *Anstieg* / *Abklingen*
+the window's rise and fall as shares of the grain (50 % / 50 % = Hann, 0 % = a hard edge),
+*Verteilung* where in the spread the grains gather (+ around the pipe, − towards the edge) and
+*Waagerecht* keeps them at the pipe's height, up to *Streuung* to the left and right (2D).
+*für alle Register übernehmen* copies all of these to every stop. Up to 64 pipes at once
 have a cloud (256 grains in all); more pipes stay whole.
 
 **How the pipes radiate** (Raum page, tab *Pfeife*, the last four rows, per stop, all off by

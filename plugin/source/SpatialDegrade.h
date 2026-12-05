@@ -38,6 +38,12 @@ struct CloudParams
     float scatterMs = 40.0f;   // how far back in the pipe's sound a grain may reach
     float room = 0.0f;         // share of the grains thrown into the room (anywhere in it, at their
                                // own distance) instead of around the pipe
+    // per grain, drawn anew for each (as the IEM GranularEncoder): how much the time to the next grain
+    // and the grain's length vary (0..1 = +-0..100 %), its pitch and how much that varies (semitones)
+    float rateRnd = 0.5f, sizeRnd = 0.3f, pitch = 0.0f, pitchRnd = 0.0f;
+    float attack = 0.5f, decay = 0.5f; // the grain's window: rise and fall, shares of its length (0..0.5)
+    float shape = 0.0f;  // where in the spread: -1 towards its edge .. 0 evenly .. +1 towards the pipe
+    bool flat = false;   // only around the horizon at the pipe's height (2D)
     bool on() const noexcept { return mix > 1.0e-4f; }
 };
 

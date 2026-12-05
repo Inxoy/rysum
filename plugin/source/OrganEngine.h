@@ -1835,6 +1835,8 @@ private:
         int ring = -1, len = 0, age = 0;
         uint32_t rp = 0, owner = 0;
         float fade = 1.0f;
+        float ratio = 1.0f, frac = 0.0f; // pitch: source samples per output sample, and where between two
+        float att = 0.5f, dec = 0.5f;    // the window's rise and fall (0.5 / 0.5 = Hann)
         std::array<float, kMaxAmbiChannels> g{};
         // into the room as the pipe goes there: the late reverb (send, its direction, the stop's
         // room) and the pipe's early reflections (its slot, the grain's level against the pipe)

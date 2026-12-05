@@ -221,7 +221,7 @@ void OrganEngine::prepare(double sampleRate, int maxBlockSize)
         g = Ghost{};
     {
         int rs = 1;
-        while (rs < (int)(0.16 * sr) + maxBlock + 8)
+        while (rs < (int)(1.0 * sr) + maxBlock + 8)
             rs <<= 1;
         ringSize = rs;
         ringMask = (uint32_t)(rs - 1);
@@ -5948,12 +5948,17 @@ void OrganEngine::cloudWrite(Voice &v, const float *buf, const float *bufH, int 
 
     // new grains: on average 'density' per second, each from a little earlier in the pipe's sound,
     // somewhere on the sphere around the pipe
-    v.cloudAcc += (double)cl.density * n / sr * (0.5 + cloudRng.uni());
+    const double rr = juce::jlimit(0.0, 1.0, (double)cl.rateRnd);
+    v.cloudAcc += (double)cl.density * n / sr * ((1.0 - rr) + 2.0 * rr * cloudRng.uni());
     const float sizeS = juce::jmax(0.005f, cl.sizeMs * 0.001f);
     const float wet =
         std::sin(0.5f * juce::MathConstants<float>::pi * juce::jlimit(0.0f, 1.0f, cl.mix));
-    // overlapping grains add up in energy; a Hann window keeps 3/8 of it
-    const float amp = wet * 1.633f / std::sqrt(juce::jmax(1.0f, cl.density * sizeS));
+    // overlapping grains add up in energy; a Hann window keeps 3/8 of it (rise and fall 3/8 each,
+    // the flat middle all of it)
+    const float attS = juce::jlimit(0.0f, 0.5f, cl.attack), decS = juce::jlimit(0.0f, 0.5f, cl.decay);
+    const bool hann = attS == 0.5f && decS == 0.5f;
+    const float winK = hann ? 1.633f : 1.0f / std::sqrt(juce::jmax(0.05f, 0.375f * (attS + decS) + (1.0f - attS - decS)));
+    const float amp = wet * winK / std::sqrt(juce::jmax(1.0f, cl.density * sizeS));
     const int maxDelay = ringSize - maxBlock - 4;
     while (v.cloudAcc >= 1.0)
     {
@@ -5989,15 +5994,31 @@ void OrganEngine::cloudWrite(Voice &v, const float *buf, const float *bufH, int 
         const float t2x = uy * t1z - uz * t1y, t2y = uz * t1x - ux * t1z, t2z = ux * t1y - uy * t1x;
         const float cosMax =
             std::cos(juce::degreesToRadians(juce::jlimit(0.0f, 180.0f, cl.spread)));
-        const float ct = 1.0f - cloudRng.uni() * (1.0f - cosMax),
-                    st = std::sqrt(juce::jmax(0.0f, 1.0f - ct * ct));
-        const float ph = juce::MathConstants<float>::twoPi * cloudRng.uni();
-        const float dx = ux * ct + st * (std::cos(ph) * t1x + std::sin(ph) * t2x);
-        const float dy = uy * ct + st * (std::cos(ph) * t1y + std::sin(ph) * t2y);
-        const float dz = uz * ct + st * (std::cos(ph) * t1z + std::sin(ph) * t2z);
+        // (Verteilung: the draw bent towards the pipe (+) or the spread's edge (-); 0 = evenly)
+        auto spreadDraw = [&]
+        {
+            const float u = cloudRng.uni();
+            return cl.shape == 0.0f ? u : std::pow(u, std::exp2(2.0f * juce::jlimit(-1.0f, 1.0f, cl.shape)));
+        };
         Pos gp;
-        gp.az = juce::radiansToDegrees(std::atan2(-dx, dy));
-        gp.el = juce::radiansToDegrees(std::asin(juce::jlimit(-1.0f, 1.0f, dz)));
+        if (cl.flat)
+        {
+            // (2D: along the horizon at the pipe's height, up to 'spread' to either side)
+            const float off = spreadDraw() * juce::jlimit(0.0f, 180.0f, cl.spread);
+            gp.az = wrapAz(v.spPos.az + (cloudRng.uni() < 0.5f ? -off : off));
+            gp.el = v.spPos.el;
+        }
+        else
+        {
+            const float ct = 1.0f - spreadDraw() * (1.0f - cosMax),
+                        st = std::sqrt(juce::jmax(0.0f, 1.0f - ct * ct));
+            const float ph = juce::MathConstants<float>::twoPi * cloudRng.uni();
+            const float dx = ux * ct + st * (std::cos(ph) * t1x + std::sin(ph) * t2x);
+            const float dy = uy * ct + st * (std::cos(ph) * t1y + std::sin(ph) * t2y);
+            const float dz = uz * ct + st * (std::cos(ph) * t1z + std::sin(ph) * t2z);
+            gp.az = juce::radiansToDegrees(std::atan2(-dx, dy));
+            gp.el = juce::radiansToDegrees(std::asin(juce::jlimit(-1.0f, 1.0f, dz)));
+        }
         gp.dist = v.spPos.dist;
         // "Im Raum": this grain lands anywhere in the room instead - a point in the hall's box
         // around the listener, at its own distance (louder near, softer far) and heard as late
@@ -6026,15 +6047,37 @@ void OrganEngine::cloudWrite(Voice &v, const float *buf, const float *bufH, int 
         g.room = juce::jlimit(0, kNumRooms - 1, p.stopRoom[(size_t)v.stop]);
         g.erSlot = inRoom ? -1 : v.erSlot;
         g.erAmp = amp;
-        const int delay = juce::jlimit(
+        int delay = juce::jlimit(
             1, maxDelay,
             1 + (int)(cloudRng.uni() * cl.scatterMs * 0.001f * (float)sr) + (int)(roomDelayS * (float)sr));
+        const float sr2 = juce::jlimit(0.0f, 1.0f, cl.sizeRnd);
+        int len = juce::jmax(32, (int)(sizeS * ((1.0f - sr2) + 2.0f * sr2 * cloudRng.uni()) * (float)sr));
+        // pitch: the grain reads its pipe's sound faster or slower; pitched up it must start far enough
+        // back not to overtake the present (and is shortened if the ring cannot hold that)
+        float ratio = 1.0f;
+        if (cl.pitch != 0.0f || cl.pitchRnd > 0.0f)
+        {
+            const float semis = juce::jlimit(-24.0f, 24.0f,
+                                             cl.pitch + (cl.pitchRnd > 0.0f ? cl.pitchRnd * (2.0f * cloudRng.uni() - 1.0f) : 0.0f));
+            ratio = std::exp2(semis / 12.0f);
+            if (ratio > 1.0f)
+            {
+                const int need = (int)std::ceil((float)len * (ratio - 1.0f)) + 2;
+                if (need > maxDelay)
+                    len = juce::jmax(32, (int)((float)(maxDelay - 2) / (ratio - 1.0f)));
+                delay = juce::jlimit(1, maxDelay, juce::jmax(delay, (int)std::ceil((float)len * (ratio - 1.0f)) + 2));
+            }
+        }
         g.on = true;
         g.dying = false;
         g.fade = 1.0f;
         g.ring = r;
         g.owner = v.age;
-        g.len = juce::jmax(32, (int)(sizeS * (0.7f + 0.6f * cloudRng.uni()) * (float)sr));
+        g.ratio = ratio;
+        g.frac = 0.0f;
+        g.att = attS;
+        g.dec = decS;
+        g.len = len;
         g.age = 0;
         g.rp = ringPos[(size_t)r] - (uint32_t)n -
                (uint32_t)delay; // this block's first sample, 'delay' earlier
@@ -6084,7 +6127,27 @@ void OrganEngine::renderCloud(float *const *outs, int start, int n) noexcept
                 ended = true;
                 break;
             }
-            float w = 0.5f - 0.5f * std::cos(twoPi * (float)g.age * inc);
+            float w;
+            if (g.att == 0.5f && g.dec == 0.5f)
+                w = 0.5f - 0.5f * std::cos(twoPi * (float)g.age * inc);
+            else
+            {
+                // rise (sin^2) over 'att' of the grain, fall (cos^2) over 'dec', flat between
+                const float t = (float)g.age * inc;
+                const float halfPi = 0.5f * juce::MathConstants<float>::pi;
+                if (t < g.att)
+                {
+                    const float s = std::sin(halfPi * t / g.att);
+                    w = s * s;
+                }
+                else if (t > 1.0f - g.dec)
+                {
+                    const float c = std::cos(halfPi * (t - (1.0f - g.dec)) / g.dec);
+                    w = c * c;
+                }
+                else
+                    w = 1.0f;
+            }
             if (g.dying)
             {
                 g.fade -= fadeStep;
@@ -6095,12 +6158,24 @@ void OrganEngine::renderCloud(float *const *outs, int start, int n) noexcept
                 }
                 w *= g.fade;
             }
-            y[m] = ring[(g.rp + (uint32_t)m) & ringMask] * w;
+            if (g.ratio == 1.0f)
+                y[m] = ring[(g.rp + (uint32_t)m) & ringMask] * w;
+            else
+            {
+                // (pitched: rp is where this block's reading starts, frac between two samples)
+                const float a = ring[g.rp & ringMask], b = ring[(g.rp + 1u) & ringMask];
+                y[m] = (a + (b - a) * g.frac) * w;
+                g.frac += g.ratio;
+                const int k = (int)g.frac;
+                g.rp += (uint32_t)k;
+                g.frac -= (float)k;
+            }
             ++g.age;
         }
         for (int i = m; i < n; ++i)
             y[i] = 0.0f;
-        g.rp += (uint32_t)n;
+        if (g.ratio == 1.0f)
+            g.rp += (uint32_t)n;
         if (m > 0)
         {
             mixInto(outs, start, usedChannels, y, nullptr, g.g.data(), nullptr, m);

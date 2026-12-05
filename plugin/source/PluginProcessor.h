@@ -768,6 +768,9 @@ public:
         return juce::String("cloud") + key + juce::String(s);
     }
     static constexpr const char *kCloudKeys[5]{"Mix", "Dens", "Spread", "Size", "Scatter"};
+    // (per grain, as the IEM GranularEncoder; appended after "Room")
+    static constexpr const char *kCloudMoreKeys[8]{"RateRnd", "SizeRnd", "Pitch", "PitchRnd",
+                                                   "Att",     "Dec",     "Shape", "Flat"};
     /** the sound of the pipe per stop (Raum page, tab "Pfeife"): key = Att Sharp Iso Rep Puff
      * HiFreq HiGain HiShape */
     static juce::String pipeSndParamId(const char *key, int s)
@@ -1019,6 +1022,7 @@ private:
         std::array<int, 7> spc{};
         std::array<std::array<int, 5>, rysum::kNumStops> cloud{};
         std::array<int, rysum::kNumStops> cloudRoom{};
+        std::array<std::array<int, 8>, rysum::kNumStops> cloudMore{};
         std::array<std::array<int, 8>, rysum::kNumStops> pipeSnd{};
         std::array<std::array<int, 4>, rysum::kNumStops> stopFx{}; // Trem, Crack, Leak, Spread
         int airInvert = -1, clickRes = -1, clickResDecay = -1, clickResBright = -1;

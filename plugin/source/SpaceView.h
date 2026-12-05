@@ -308,7 +308,10 @@ private:
     juce::TextButton pipeAll{juce::String::fromUTF8("f\xc3\xbcr alle Register \xc3\xbc"
                                                     "bernehmen")};
     // grain cloud of the selected stop
-    std::array<std::unique_ptr<ParamRow>, 6> cloudRows; // the five of kCloudKeys, then "Im Raum"
+    // the five of kCloudKeys, "Im Raum", then the seven sliders of kCloudMoreKeys (Flat is a button)
+    std::array<std::unique_ptr<ParamRow>, 13> cloudRows;
+    juce::TextButton cloudFlat{"Waagerecht"};
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> cloudFlatAttachment;
     juce::TextButton cloudAll{juce::String::fromUTF8("f\xc3\xbcr alle Register \xc3\xbc"
                                                      "bernehmen")};
     juce::Rectangle<int> cloudNote;

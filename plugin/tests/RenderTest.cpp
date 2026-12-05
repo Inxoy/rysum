@@ -8181,6 +8181,67 @@ int main(int argc, char **argv)
                 check(fin && rE0 > 0.8 && rE1 < 0.5 && std::abs(std::remainder(az1 - az0, 360.0)) > 30.0 && std::abs(lvl) < 8.0,
                       "cloud im Raum: the grains fly anywhere into the room, the pipe's direction is gone");
             }
+            { // per grain (as the IEM GranularEncoder): pitch, 2D, the spread's shape, the window
+                auto grains = [&](const std::function<void(CloudParams &)> &set)
+                {
+                    OrganEngine e;
+                    place(e, -50.0f, 0.0f);
+                    return run(
+                        [&](EngineParams &p)
+                        {
+                            auto &c = p.cloud[0];
+                            c.mix = 1.0f;
+                            c.spread = 90.0f;
+                            c.density = 60.0f;
+                            c.sizeMs = 80.0f;
+                            set(c);
+                        },
+                        3.0, -1, "", 16, &e);
+                };
+                auto energy = [&](const juce::AudioBuffer<float> &b, int ch, bool diff)
+                {
+                    double s = 0.0;
+                    for (int i = from + 1; i < b.getNumSamples(); ++i)
+                    {
+                        const double x = diff ? (double)b.getSample(ch, i) - b.getSample(ch, i - 1) : b.getSample(ch, i);
+                        s += x * x;
+                    }
+                    return s;
+                };
+                // (brightness: the energy of the slope against the energy; an octave up is about 4x)
+                auto bright = [&](const juce::AudioBuffer<float> &b) { return energy(b, 0, true) / (energy(b, 0, false) + 1e-30); };
+                auto zShare = [&](const juce::AudioBuffer<float> &b)
+                { return energy(b, 2, false) / (energy(b, 1, false) + energy(b, 3, false) + 1e-30); };
+                const auto base = grains([](CloudParams &) {});
+                const auto up = grains([](CloudParams &c) { c.pitch = 12.0f; });
+                const auto shimmer = grains([](CloudParams &c) { c.pitchRnd = 12.0f; c.rateRnd = 1.0f; c.sizeRnd = 1.0f; });
+                const auto rect = grains([](CloudParams &c) { c.attack = 0.0f; c.decay = 0.0f; });
+                const auto sphere = grains([](CloudParams &c) { c.spread = 180.0f; });
+                const auto flat = grains([](CloudParams &c) { c.spread = 180.0f; c.flat = true; });
+                const auto inner = grains([](CloudParams &c) { c.shape = 1.0f; });
+                const auto outer = grains([](CloudParams &c) { c.shape = -1.0f; });
+                double azB, rB, azI, rI, azO, rO;
+                direction(base, from, azB, rB);
+                direction(inner, from, azI, rI);
+                direction(outer, from, azO, rO);
+                const double br = bright(up) / bright(base);
+                const double lvlUp = 10.0 * std::log10(energy(up, 0, false) / energy(base, 0, false)),
+                             lvlRect = 10.0 * std::log10(energy(rect, 0, false) / energy(base, 0, false)),
+                             lvlSh = 10.0 * std::log10(energy(shimmer, 0, false) / energy(base, 0, false));
+                bool fin = true;
+                for (auto *b : {&up, &shimmer, &rect, &flat, &inner, &outer})
+                    for (int c = 0; c < 16; ++c)
+                        for (int i = 0; i < b->getNumSamples(); ++i)
+                            fin = fin && std::isfinite(b->getSample(c, i));
+                std::cout << "cloud per grain: +12 st brightness x" << br << ", level " << lvlUp
+                          << " dB; random pitch/rate/size level " << lvlSh << " dB; hard window level " << lvlRect
+                          << " dB; height share sphere " << zShare(sphere) << ", 2D " << zShare(flat)
+                          << "; rE towards the pipe " << rI << ", even " << rB << ", towards the edge " << rO << std::endl;
+                check(fin && br > 2.5 && std::abs(lvlUp) < 4.0 && std::abs(lvlSh) < 4.0 && std::abs(lvlRect) < 3.0,
+                      "cloud per grain: pitched an octave up it sounds an octave higher, at about the same level");
+                check(zShare(flat) < 0.25 * zShare(sphere), "cloud per grain: 2D keeps the grains at the pipe's height");
+                check(rI > rB + 0.05 && rB > rO + 0.05, "cloud per grain: the spread's shape gathers the grains at the pipe or its edge");
+            }
             { // the cloud in the room: the reverb gets the grains, not the whole pipe (room on minus
               // room off = what the room adds; the grains are drawn the same in both)
                 auto wetOf = [&](bool cloud, int harm, double cents = 0.0)
