@@ -318,8 +318,9 @@ def train(args):
     names = sorted(c['name'] for c in clicks)
     rnd.shuffle(names)
     held_clicks = set(names[:len(names) // 5])
-    tr = Pairs([p for p in pipes if not p['held']], [c for c in clicks if c['name'] not in held_clicks],
-               np.random.default_rng(1))
+    # (--final: every pipe and every click file to learn from; the held-out numbers are then seen data)
+    tr = Pairs([p for p in pipes if args.final or not p['held']],
+               [c for c in clicks if args.final or c['name'] not in held_clicks], np.random.default_rng(1))
     va = Pairs([p for p in pipes if p['held']], [c for c in clicks if c['name'] in held_clicks],
                np.random.default_rng(2))
     val = [va.make() for _ in range(48)]
@@ -411,6 +412,16 @@ def apply(args):
     model.load_state_dict(torch.load(args.model))
     model.eval()
     meta = json.load(open(lib / 'rysum_samples.json', encoding='utf-8'))
+    new_lib = None
+    if args.write_lib:
+        # a whole new library: everything copied (rysum_samples.json, noise, irs, ...), then each pipe's
+        # file replaced by its declicked version in the same format; the original stays untouched
+        import shutil
+        new_lib = Path(args.write_lib).resolve()
+        if new_lib == lib or lib in new_lib.parents or new_lib.exists():
+            raise SystemExit('--write-lib must be a new folder outside the sample library')
+        shutil.copytree(lib, new_lib)
+        args.all = True
     from scipy.signal import butter as bt
     sos_hi = bt(4, ar.SPLIT_HZ / (SR / 2), 'highpass', output='sos')
     sos_lo = bt(4, 200 / (SR / 2), 'lowpass', output='sos')
@@ -434,8 +445,18 @@ def apply(args):
                 m2 = run_model(model, torch.tensor(arc, dtype=torch.float32)[None])[0].double().numpy()
             hy = arc + w * (m2 - arc)
             stem = Path(p['file']).stem
+            if new_lib is not None:
+                info = sf.info(lib / p['file'])
+                peak = float(np.max(np.abs(hy)))
+                if peak > 0.999:
+                    print(f"  {p['file']}: peak {peak:.3f}, clipped", flush=True)
+                z = np.clip(hy, -1.0, 1.0)
+                sf.write(new_lib / p['file'], z if info.channels == 1 else np.repeat(z[:, None], info.channels, 1),
+                         info.samplerate, subtype=info.subtype)
+            # (the versions side by side to listen to; with a new library only its declicked files)
             for tag, z in (('before', y), ('learned', dl), ('ar', arc), ('hybrid', hy), ('removed_hybrid', y - hy)):
-                sf.write(out / st['id'] / f'{stem}_{tag}.wav', z, SR, subtype='PCM_16')
+                if new_lib is None:
+                    sf.write(out / st['id'] / f'{stem}_{tag}.wav', z, SR, subtype='PCM_16')
             # measures: spikes in the windows (as the AR report); the low band (thump) in the first 0.5 s
             # after the onset; the high band of the attack outside spike frames (dulling); the loop untouched
             wf = warc[::int(ar.FRAME * SR)] > 0.5
@@ -484,6 +505,7 @@ def main():
     t.add_argument('--lr', type=float, default=1e-3)
     t.add_argument('--every', type=int, default=100)
     t.add_argument('--threads', type=int, default=6)
+    t.add_argument('--final', action='store_true', help='train on all pipes and clicks (no held-out data)')
     e = sub.add_parser('score')
     e.add_argument('--lib', required=True)
     e.add_argument('--model', required=True)
@@ -492,6 +514,7 @@ def main():
     a.add_argument('--model', required=True)
     a.add_argument('--out', required=True)
     a.add_argument('--all', action='store_true')
+    a.add_argument('--write-lib', help='a new sample library: a copy of --lib with every pipe declicked (hybrid)')
     a.add_argument('--threads', type=int, default=6)
     args = ap.parse_args()
     if args.cmd == 'score':

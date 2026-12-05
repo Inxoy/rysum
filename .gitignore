@@ -37,6 +37,7 @@ PaperDoc/*
 # the organ's recordings and everything made from them stay with the author, never in this repository
 rysum-samples/
 samples/
+samples_declicked/
 output_notes*/
 raw_unprocessed_files/
 october30_samples/
