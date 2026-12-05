@@ -1,4 +1,4 @@
-Rysum - technical documentation (LaTeX), version 20 of 27 November 2026
+Rysum - technical documentation (LaTeX), version 21 of 5 December 2026
 
 Build (XeLaTeX is required for the plug-in's fonts):
    latexmk -xelatex main.tex
@@ -27,7 +27,7 @@ tests/          the logs of the test runs (Windows, Ryzen 5 2600X):
                 passed), uisnapshot.log (85 checks + all 181 patches of the folder, all passed), walk.log (48 checks,
                 47 passed: the walking check read this computer's pace x2.5), concert.log (20 checks, 19 passed: an
                 intermittent timing check of the input, passed in two reruns)
-main.pdf        compiled version (154 pages)
+main.pdf        compiled version (168 pages)
 
 New in version 12: the second recording session (30 October), the unstable wind's new mouth tone, several
 cores and the graphics card, built-in impulse responses, MIDI buttons, the dataset sampler, the 3D Saal as a
@@ -46,6 +46,14 @@ function (tuning, encoder, motion and layouts, the voice, degradation, partition
 room and its rotation per pipe, MagLS, crosstalk cancellation, AllRAD, the simulated room, Lucier, the output stage,
 modulation and the Verlauf, the living organ, spatial degradation, photographic operations, bodies and knocks, beats,
 echoes, the grain cloud, the reference tone, the Vox humana's glue and the clocks of Konzert), read off commit bfc83f3.
+
+New in version 21: declicking the library (autoregressive repair plus a learned deep filter, the hybrid that
+makes samples_declicked), the click pools tidied at load, the wind switched on and off (the blower coasts down,
+the reservoir sinks, the pipes give up one after another), the plain-pipe fast path (1.21x), the grain cloud's
+values per grain after the IEM GranularEncoder (rate and size randomness, pitch, window, distribution, 2D,
+grains in the room and into the reverb), the Glocken (a struck register by modal synthesis), the note
+arpeggio, the MPE bend range from one cent, LinnStrument pressure and Y, the photographic effects kept within
+the buffer, and factory sets 23 and 24 (patches 199-217, Appendix B).
 
 New in version 20: lanes per note on a stop's controls and on timed paths (every pipe from its own key press),
 the wind chests, open Saele (courtyard, ruin, pavilion, field), painting materials onto the surfaces, shadows on the

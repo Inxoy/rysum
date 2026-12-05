@@ -1,25 +1,43 @@
 % ---------------------------------------------------------------------
 \subsection{The grain cloud (\fn{cloudWrite}, \fn{renderCloud})}
 \label{sec:math-cloud}
-A pipe with a \ui{Wolke} writes its finished signal into a ring buffer of its own. Grains are started as a random
-process with the mean rate $\lambda$ (\ui{Dichte}) per second: an accumulator grows by $\lambda N/f_s\cdot U(0.5,1.5)$
-per block and every whole unit starts a grain. A grain reads the ring from a random time up to \ui{Zeitstreuung} back,
-with a Hann window of length $T_g\cdot U(0.7,1.3)$, and comes from a direction uniformly distributed in the spherical cap
-of half-angle $\psi$ (\ui{Streuung}) around the pipe: with the pipe's direction $\mathbf u$ and two tangents
-$\mathbf t_1, \mathbf t_2$,
+A pipe with a \ui{Wolke} writes its finished signal into a ring buffer of its own (one second long). Grains are started
+as a random process with the mean rate $\lambda$ (\ui{Dichte}) per second: an accumulator grows by
+$\lambda N/f_s\cdot\bigl((1-r_\lambda) + 2r_\lambda U\bigr)$ per block, $U\sim U(0,1)$, and every whole unit starts a
+grain; \ui{Dichte zufällig} $r_\lambda$ goes from a fixed pace (0) to fully random gaps (1; 0.5 is the former
+$U(0.5,1.5)$). A grain reads the ring from a random time up to \ui{Zeitstreuung} back and lasts
+$T_g\bigl((1-r_T) + 2r_TU\bigr)$ with \ui{Größe zufällig} $r_T$ (0.3: the former $U(0.7,1.3)$). It comes from a direction in
+the spherical cap of half-angle $\psi$ (\ui{Streuung}) around the pipe: with the pipe's direction $\mathbf u$ and two
+tangents $\mathbf t_1, \mathbf t_2$,
 \begin{equation}
   \mathbf d = \cos\theta\,\mathbf u + \sin\theta(\cos\phi\,\mathbf t_1 + \sin\phi\,\mathbf t_2),\qquad
-  \cos\theta \sim U(\cos\psi, 1),\quad \phi\sim U(0,2\pi),
+  \cos\theta = 1 - U^{\,2^{2\kappa}}(1-\cos\psi),\quad \phi\sim U(0,2\pi).
 \end{equation}
-which is uniform on the cap because the area of a spherical zone is proportional to its height (Archimedes again).
-Grains overlap randomly, so they add in energy, not in amplitude; a Hann window keeps $3/8$ of the energy of a
-rectangular one, so the expected power of the cloud is $\lambda T_g\cdot\tfrac38 A^2$ times that of the pipe, and the
-grain amplitude
+For \ui{Verteilung} $\kappa=0$ this is uniform on the cap, because the area of a spherical zone is proportional to its
+height (Archimedes again); $\kappa>0$ bends the draw towards the pipe, $\kappa<0$ towards the edge. With \ui{Waagerecht} the
+grain stays at the pipe's elevation and its azimuth is the pipe's $\pm\,U^{2^{2\kappa}}\psi$.
+
+\paragraph{Pitch.} A grain of $s$ semitones (\ui{Tonhöhe} plus \ui{Tonhöhe zufällig}$\cdot(2U-1)$) reads the ring with the
+step $\rho = 2^{s/12}$, linearly interpolated. Pitched up, it must not overtake the present, so it starts at least
+$T_g(\rho-1)+2$ samples back, and is shortened if the ring cannot hold that.
+
+\paragraph{Window and level.} The window rises over the share $a$ (\ui{Anstieg}) of the grain as $\sin^2$, falls over the
+share $b$ (\ui{Abklingen}) as $\cos^2$ and is flat between; $a=b=\tfrac12$ is the Hann window. Its mean power is
+$\tfrac38(a+b) + (1-a-b)$ (Hann: $\tfrac38$). Grains overlap randomly, so they add in energy, not in amplitude: the
+expected power of the cloud is $\lambda T_g$ times the window's mean power times $A^2$ that of the pipe, and the grain
+amplitude
 \begin{equation}
-  A = \frac{\sin(\tfrac\pi2 c)}{\sqrt{\tfrac38\lambda T_g}} = \frac{1.633\,\sin(\tfrac\pi2c)}{\sqrt{\lambda T_g}}
+  A = \frac{\sin(\tfrac\pi2 c)}{\sqrt{\lambda T_g\bigl(\tfrac38(a+b) + 1 - a - b\bigr)}}
+  \qquad\Bigl(\text{Hann: } \frac{1.633\,\sin(\tfrac\pi2c)}{\sqrt{\lambda T_g}}\Bigr)
 \end{equation}
-keeps the cloud as loud as the pipe at any density and grain size, while the dry pipe keeps $\cos(\tfrac\pi2c)$
-(\S\ref{sec:math-voice}): an equal-power crossfade by the amount $c$.
+keeps the cloud as loud as the pipe at any density, grain size and window, while the dry pipe keeps $\cos(\tfrac\pi2c)$
+(\S\ref{sec:math-voice}): an equal-power crossfade by the amount $c$. At the defaults every draw and every formula reduces
+to the former ones, sample for sample.
+
+\paragraph{In the room.} A grain thrown \ui{Im Raum} is placed at a uniformly random point of the Saal's box; its gain is
+the distance law's ratio of that point's distance to the pipe's, and it is delayed by the propagation time from there. Every
+grain is also sent to the room: into the circular-harmonic room sends of its direction (\S\ref{sec:math-saal}) and, round the
+pipe, into the pipe's early-reflection ring, while the pipe's own send is faded by $\cos(\tfrac\pi2c)$.
 
 % ---------------------------------------------------------------------
 \subsection{The reference tone (\fn{DsfOscillator.h})}

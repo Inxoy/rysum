@@ -93,7 +93,7 @@
 \author{\textsc{Christoffer Schöne}\\[0.2em]
   \small Sound als mediale Inszenierung \textperiodcentered{} Dr.\ Gerriet Sharma \\
   \small Technische Universität Berlin \textperiodcentered{} 3rd semester}
-\date{25 November 2026}
+\date{5 December 2026}
 
 \begin{document}
 \maketitle
@@ -421,6 +421,48 @@ After cutting, each pipe is cleaned moderately (this can be switched off with \c
         \SI{0.35}{s} instead of being cut.
 \end{itemize}
 
+\subsection{Declicking}
+\label{sec:declick}
+The pipes were recorded with the action working: at key-down the pallet's crack and a low thump of
+\SIrange{0.4}{0.6}{s}, at key-up again a knock. In the plug-in these come once more as the separate key clicks
+(\S\ref{sec:actionnoise}), so in the samples they are doubled. Two scripts take them out of a copy of the library; the
+original stays untouched, and the result is a second library (\fn{samples\_declicked}) that is loaded like the first.
+Both work only in two windows per pipe -- from the start to \SI{0.6}{s} after the onset and from \SI{0.15}{s} before
+the release to the end, with \SI{20}{ms} crossfades -- and never within 2048 samples of the loop, so the loop is
+bit-identical and every length is kept.
+
+\paragraph{Repair (\fn{scripts/declick\_pipes.py}).} A click is a \SI{1}{ms} frame whose energy above \SI{2}{kHz}
+stands \SI{8}{dB} out of the \SI{41}{ms} around it, or a burst of prediction error eight times its robust spread. Each
+is replaced over the full band by least-squares autoregressive interpolation \citep{godsill1998}: one stable
+predictor of order 64 from both sides, driven by noise at the prediction-error level of the context so that the wind
+carries on through the gap. A rebuild louder or brighter than its surroundings is refused. Stretches up to
+\SI{12}{ms} are rebuilt at once, longer ones in pieces up to \SI{48}{ms}, in two passes. This takes the crack away
+(on four pipes per stop the click frames fell from 34 to 0 and 19 to 0, the worst spike from \SIrange{30}{88}{dB} to
+about \SI{8}{dB} over its surroundings) but leaves the thump, which is too long and too low for an interpolation.
+
+\paragraph{A learned filter (\fn{scripts/declick\_learned.py}).} The thump is taken by a network that learns an
+adaptive filter in the short-time spectrum (STFT 1024, hop 256, \SI{48}{kHz}), after the deep-filtering approach of
+\citet{schroeter2022deepfilternet}. For every frame it predicts a real gain per bin, from 64 bands spread over the
+bins by a fixed matrix, and a complex filter over the frames $-2\dots2$ of every bin, added with a weight of 0.05,
+so that it can also reshape what it does not simply turn down. Its input is the log magnitude relative to the median
+of each bin over the crop (a click stands out of the steady tone) and the absolute log magnitude; a two-dimensional
+convolutional encoder and a bidirectional GRU over time (3.76~M parameters) make the estimate. The pairs it learns
+from are made from the library itself: steady stretches of the pipes as the clean target, with real clicks of the
+click recordings (259 files) added where an attack would be. The loss is the error-to-signal ratio in dB on crops
+that contain a click, a mild penalty on changing click-free crops, and 0.05 of a multi-resolution spectral loss
+(AdamW, one-cycle schedule to $10^{-3}$, batches of 16 crops of \SI{0.5}{s}, 3000 steps, about 70 minutes on the
+processor). Held out by pipe (every sixth of each stop) and by click (a fifth of the files), the gain is
+\SI{3.4}{dB} on known pipes with new clicks but only up to \SI{1}{dB} on new pipes: the filter learns the clicks
+better than it generalises over pipes, so the final model was trained on all 286 pipes and all clicks.
+
+\paragraph{The hybrid and the result.} The repair runs first, then the learned filter on its output: the crack is
+gone before the filter sees the thump. Over the whole library (287 files) the spikes in the windows fell from 1716 to
+193 (the repair alone 190, the filter alone 1632), the low band in the first half second after the onset by
+\SI{0.8}{dB} (median), while the band above \SI{2}{kHz} in the attack -- the chiff -- changed by \SI{-0.1}{dB}; nothing
+clipped. Heard, the clicks are much weaker but not gone in every pipe. The library of the release of 5~December is
+the declicked one; the engine tests run on it as on the original (one check, the energy that \ui{Ansprache
+wiederholen} adds, is tuned to the original attacks and gives \SI{5.0}{dB} against \SI{6.2}{dB}).
+
 \subsection{Noise layer}
 Key clicks are detected as short events in the click recording and paired into key-down and key-up
 events (174 click files in total, sorted into \code{down}, \code{up} and \code{other}). Fifteen stop-pull
@@ -669,6 +711,16 @@ the Saal with third-order reflections from 68--69\,\% to 48\,\%. With the graphi
 glows behind walls are still computed on the message thread; above 1000 triangles the helper threads share this work (\SI{4.4}{ms} $\rightarrow$
 \SI{1.0}{ms} per frame with a model of 3600 triangles).
 
+\paragraph{Plain pipes.} A pipe is computed per sample, with a long chain of optional stages (wear, glide, starving
+wind, chiff repeats, freeze, Doppler, \dots). On 4~December the common case got a path of its own: a pipe with none of
+the per-sample effects at work in the slice runs in a loop of its own with its state in registers, the samples each
+pipe will read in the slice are prefetched before the first pipe is computed, the sample reader is inlined, and
+coefficients that depend only on the sample rate are computed once per slice. The arithmetic is the same and in the
+same order, so the output is bit-identical (all 24 reproducible \fn{RysumBench} scenarios); a second step brought worn,
+fading, gliding and timed pipes onto this path too, which most pipes of the 3D scenes had missed. The sum over all
+scenarios fell from 655\,\% to 542\,\% of real time (1.21$\times$): stereo dry from 14.8\,\% to 10.1\,\%, the third-order
+Saal from 29.6\,\% to 23.3\,\%, the 3D scenes from 41--44\,\% to 35--39\,\%.
+
 \subsection{Signal flow}
 Figure~\ref{fig:signalflow} shows the signal path. The engine always renders into an internal
 Ambisonics bus of the selected order (or a stereo pair), in slices of 64 samples
@@ -745,7 +797,7 @@ only gain entries at the end, because projects and patches store indices. Patche
 with the extension \fn{.rysum} in \fn{Documents/Rysum/Patches}. A patch contains everything that makes
 the sound -- stops, all sliders, pipe layouts and positions, muted pipes, modulation routings, drawn
 paths, Scala files and the path of a loaded impulse response -- but not the output format, the headphone
-settings or the samples folder, which belong to the session. A factory set (version~21, 198 patches,
+settings or the samples folder, which belong to the session. A factory set (version~24, 217 patches,
 Appendix~\ref{app:patches}) is written on first start; deleted factory patches stay deleted until a
 newer set is shipped. The room model of the 3D view belongs to the project, not to patches, with one exception: a patch saved
 while one of the seven built-in rooms is loaded remembers that room and whether the light is off, and loading it loads the room
@@ -797,6 +849,7 @@ The \emph{Praestant 16′} reads the Praestant 8′ samples at half speed; every
 (\S\ref{sec:control}) behave exactly like held keys.
 
 \subsection{Action and wind noise}
+\label{sec:actionnoise}
 \paragraph{Key clicks.} On every key-down a click is chosen from the \code{down} pool (never the same as
 last time) and played, on key-up one from the \code{up} pool. MIDI velocity $v\in[0,1]$ controls level
 and brightness of the click, also on release:
@@ -808,6 +861,11 @@ where $f_c$ is the corner of a one-pole low-pass. The clicks come from the conso
 parameter \ui{Klick $\rightarrow$ ins Anschlagen} blends them towards the mean position of the
 sounding pipes, so that part of the click appears inside the attack of the pipes, where in reality
 the pallet noise is heard through the pipe foot. The pools hold the clicks of both sessions (\S\ref{sec:recording}).
+The cutting paired the events by their timing only, so the pools also held recordings of the noise floor and late
+events, and from one key to the next the click varied by \SI{45}{dB}. When the library loads, clicks more than
+\SI{18}{dB} under the median peak of their kind, with a crest factor under \SI{15}{dB} or with their peak after
+\SI{150}{ms} are left out (69 of 86 key-downs, 67 of 101 key-ups and 45 of 72 others remain), and the rest are brought
+to within \SI{6}{dB} of the median; key-ups stay the quieter kind. The spread fell to \SI{9.5}{dB} and \SI{10.7}{dB}.
 
 \paragraph{Key-click resonance.} With \ui{Klick-Resonanz} (tab \ui{Resonanz} in the \ui{Traktur} section) every key
 click also excites a bank of up to six two-pole resonators tuned to the harmonics $hf_0$ ($h=1\dots6$, below
@@ -826,6 +884,26 @@ placed in a tetrahedron so that the blower surrounds the listener. Above about 3
 (global)} also makes the wind supply unstable: a shared gust signal (one value per 16 samples, the same
 for all pipes, since they share a wind chest) modulates pitch and level of every pipe, increasingly
 wildly towards 100\,\%.
+
+\paragraph{Wind on and off.}\label{sec:windoff} \ui{Wind} on the console (above \ui{Testton}, on by default) switches the
+organ's wind supply. Off, the blower coasts down -- its speed $m$ falls to 0 in $\min(30, 15r)$ seconds, its noise with
+it -- and the reservoir sinks: its volume $V$ is fed by $0.35m^2$, loses 0.25 to its own leaks and the demand of the
+sounding pipes (each by its stop's wind, its pallet and $\sqrt{261.6\,\mathrm{Hz}/f}$, so the big pipes take more),
+all divided by $8r$ times the size of the bellows. Its weights keep the pressure up for a while: the pressure follows
+$V^{0.8}$ with a time constant of \SI{60}{ms}, a long and even sag. The run-down $r$ is \ui{Auslauf}$/\SI{60}{s}$, the
+slider (\SIrange{10}{600}{s}, logarithmic, \SI{60}{s} by default) giving about the time a held chord lasts. Each pipe gets
+the pressure $P$ in its own way: it speaks fully above $h$ and not below $l$, with a smooth step between,
+\begin{equation}
+  l = 0.12 + 0.03\,u_1 + 0.04\,\beta,\qquad h = l + 0.4 + 0.06\,u_2,\qquad
+  \beta = \operatorname{clip}\bigl(\log_2(\SI{523}{Hz}/f)/5,\ 0,\ 1\bigr),
+\end{equation}
+with $u_1,u_2\in[0,1)$ fixed per pipe, and follows it with its own delay through the trunks ($\tau = 0.1 + 0.3u_3 +
+0.1\beta$ seconds). So the pipes give up close together, the big ones slightly first, and the starving of the stop wind
+(\S\ref{sec:stopwind}) makes each flatter, unsteady, duller and quieter before it falls silent. Wind chests and leaks
+follow the pressure. On again, the blower comes up to speed in \SI{1.5}{s} and the pipes speak again. With the wind on
+nothing changes (\fn{RysumBench}: all 24 reproducible scenarios bit-identical). The render test holds a chord with the
+wind switched off: it stays for the first seconds, the pipes fall silent one after another, close together, and come
+back when it is switched on.
 
 \paragraph{Tremulant.} A tremulant periodically interrupts the wind. It is modelled as a slightly
 asymmetric wave shared by all pipes that modulates pitch and level, with a small amount of added wind
@@ -959,6 +1037,46 @@ With \ui{Freeze} on (also CC66), released notes do not stop but turn into a clou
 grains read from the pipe's sustain. \ui{Verwischen} sets grain length ($\SI{60}{ms}+\SI{500}{ms}\cdot
 s$) and random detune ($\pm25\,s$ cents). Switching \ui{Freeze} off fades the frozen notes over
 \ui{Ausklang}.
+
+\subsection{A struck register (\ui{Glocken})}
+\label{sec:glocken}
+\ui{Glocken} (the knob after the \ui{Vox humana} on the console, \fn{OrganModal.cpp}) is a register made by modal
+synthesis, for bright transient sounds that place well in the room. Every note is a body ringing in its own modes,
+struck by a mallet. Five bodies are tabulated as ratios to the fundamental with a gain and a relative decay: a church
+bell (hum 0.5, prime 1, minor third 1.183, fifth 1.506, nominal 2 and seven above, after Rayleigh; the strike note sounds
+at the prime), a metal bar free at both ends (1, 2.756, 5.404, 8.933, \dots, as in a glockenspiel), a tuned wooden bar
+(1, 3.99, 9.14, \dots: the marimba's first overtone two octaves up), a thin plate of sides $1:1.4$ ($f\propto m^2 +
+(n/1.4)^2$, 14 modes) and a singing bowl (few long modes, every one a beating pair). Each mode is a complex one-pole
+resonator, $z \leftarrow z\,\rho\,e^{i\omega} + x$, whose imaginary part is the output, with $\rho = e^{-6.91/(T_{60}f_s)}$.
+
+The mallet is a raised-cosine pulse of contact time
+\begin{equation}
+  t_c = \SI{5}{ms}\cdot 0.024^{\,h}\,(1.6 - 0.9v),
+\end{equation}
+\SI{5}{ms} down to \SI{0.12}{ms} with \ui{Schlegelhärte} $h$ and velocity $v$: the shorter the pulse, the more upper
+modes it reaches, so a hard stroke is brighter. Its level grows as $0.08 + 0.92v^{1.6}$, and \ui{Schlag} adds the
+mallet's own knock, noise low-passed at $1.2/t_c$. Where it strikes (\ui{Anschlagstelle} $s$, the point
+$x_s = 0.05 + 0.45s$ along the body) weights mode $i$ by $0.25 + 0.75\,|\sin(\pi(i+1)x_s)|$. Mode $i$ of frequency
+$f_i$ rings for
+\begin{equation}
+  T_{60,i} = D\,\mu\,t_i\,\min(1, f_1/f_i)^{0.8d}\cdot\bigl(\SI{3}{kHz}/f_i\bigr)^{0.6+0.8d}\ \text{above \SI{3}{kHz}},
+\end{equation}
+with \ui{Nachklang} $D$ (\SIrange{0.05}{30}{s}), the body's own factor $\mu$ and \ui{Dämpfung der Höhen} $d$.
+\ui{Schimmer} $\sigma$ splits every mode into a beating pair a relative $\delta + 0.006\sigma^2$ apart ($\delta$ is the
+bell's and the bowl's own split) and detunes the modes by up to $0.3\sigma$\,\%. \ui{Dämpfer} shortens the ring at key-up
+(0: it rings on like a bell, 100\,\%: stopped like a vibraphone with its pedal), the sustain pedal holds it. The modes are
+normalised to unit energy, so a full stroke of the middle c$'$ is about as loud as one pipe; a mode below
+\SI{-110}{dB} is dropped.
+
+Every note is a source of its own: it stands where the pipe of a chosen stop (\ui{Ort}) stands for its key, moves with
+that stop, sounds in its Saal with its own early reflections and reverb send (\ui{Hall-Anteil}), and \ui{Teiltöne
+verteilen} moves the upper modes, in two groups, up to $\pm\SI{70}{\degree}$ to both sides of the note. \ui{Lage} puts the
+register from 16$'$ to 1$'$. It plays on every MIDI note, not only the organ's 41 keys, in every tuning (free tunings,
+31-EDO, Scala, MTS-ESP); an MPE bend retunes a ringing note without a new stroke; a note struck again hits the moving
+body; every stroke starts at its own sample. Up to 48 notes ring at once, the quietest gives way. The render test checks
+that it is silent when off, that the onset falls on the note-on's sample, the pitch on the keys, beyond the organ and in
+31-EDO, the MPE bend, that it brightens with velocity and frees its voices; a 1/64 arpeggio costs about
+5\,\% of a core.
 
 \subsection{Degradation (\ui{Verfall})}
 \label{sec:degrade}
@@ -1207,7 +1325,10 @@ each touch becomes an MPE note on its own channel, bent to the pitch interpolate
 slide into the next cell carries the note on instead of striking a new one (switch \ui{Gleiten} on the page; off, every cell
 is struck as a note of its own). With \ui{Stufen} the bend rests on the note of the tuning nearest the interpolated pitch and
 moves to the next only when the finger is nearer to it by a fifth of the step (hysteresis), so a slide is a glissando through the
-tuning's exact steps, still one note. The LEDs are sent at four cells per \SI{10}{ms}, every colour twice (the device confirms nothing, and one lost column or
+tuning's exact steps, still one note. The finger's Y position (CC $64+c$) and pressure (polyphonic aftertouch on note $c$) are switched
+on too -- entering User Firmware Mode turns slide, X, Y and Z off, so CC~9--12 are set to 1 for every row -- and reach the modulation
+as the note's slide (CC~74) and pressure on its MPE channel; a new touch sends both before its note-on, so the first block already
+has them, a slide into the next cell takes that cell's values, and a lifted finger leaves no pressure behind. The LEDs are sent at four cells per \SI{10}{ms}, every colour twice (the device confirms nothing, and one lost column or
 row message would light the neighbouring cell), and red is reserved for the tonic. Its LEDs have eleven colours: the tonic is red, every other degree's colour takes the LED colour of Hexatone's hand-made
 table of its screen colours (or of the nearest entry in okLab), dark ones stay unlit; with a LinnStrument as the controller the page
 draws the hexagons in these colours, so screen and device agree. After the first
@@ -1477,15 +1598,33 @@ takes \SI{5}{dB} of it, and the paths and impacts are the same at block sizes 64
 \label{sec:cloud}
 On the \ui{Raum} page a third tab (next to \ui{Bewegung} and \ui{Hall}) gives every stop a \emph{grain cloud}.
 Every sounding pipe of the stop scatters grains of its own sound over the sphere around the pipe's position
-(\fn{CloudParams}): \ui{Menge} (mix, equal power: at 100\,\% only grains are left), \ui{Dichte} (30 grains per
-second and pipe by default), \ui{Streuung} (the angle around the pipe: a few degrees give a shimmering spot,
-$\SI{180}{\degree}$ the whole sphere), \ui{Korngröße} (Hann-windowed, $\pm30\,\%$, \SI{80}{ms} by default) and
-\ui{Zeitstreuung} (how far back in the pipe's own sound a grain may reach, up to \SI{150}{ms}, which smears attacks
-and movement). The cloud follows the pipe's motion; the grains are not sent to the room separately, the pipe's room
-send is unchanged. Up to 64 pipes at a time have a cloud (256 grains in all), more stay whole.
-\ui{für alle Register übernehmen} copies the five values to every stop. This part is described from the
-source code and README; the render test of 15~November checks that the cloud spreads the energy over the sphere (the length of the
-energy vector $r_E$ falls from 1 to 0.11 for the whole sphere and stays 0.98 at \SI{15}{\degree}) at an unchanged level.
+(\fn{CloudParams}). The tab has three columns. Amount and time: \ui{Menge} (mix, equal power: at 100\,\% only grains are
+left), \ui{Dichte} (30 grains per second and pipe by default), \ui{Dichte zufällig} (how irregularly they come),
+\ui{Zeitstreuung} (how far back in the pipe's own sound a grain may reach, up to \SI{150}{ms}, which smears attacks and
+movement) and \ui{Im Raum}. The grain: \ui{Korngröße} (\SI{80}{ms} by default), \ui{Größe zufällig} (how much each grain's
+length varies, $\pm30\,\%$ by default), \ui{Anstieg} and \ui{Abklingen} (the window's rise and fall as shares of the
+grain; 50\,\% each is the Hann window, 0 a hard edge). Pitch and place: \ui{Tonhöhe} ($\pm12$ semitones for all grains,
+which read the pipe's sound faster or slower), \ui{Tonhöhe zufällig} (up to $\pm12$ semitones more per grain),
+\ui{Streuung} (the angle around the pipe: a few degrees give a shimmering spot, $\SI{180}{\degree}$ the whole sphere),
+\ui{Verteilung} (where in that angle the grains gather: $+$ round the pipe, $-$ towards the edge) and \ui{Waagerecht}
+(only along the horizon at the pipe's height, up to \ui{Streuung} to either side: 2D). The values drawn per grain follow
+the IEM \emph{GranularEncoder} \citep{iemsuite}; the modulation matrix can still move the values themselves per pipe
+(\S\ref{sec:modulation}), which a draw per grain cannot replace. At the defaults the cloud is bit for bit what it was before
+these were added.
+
+\ui{Im Raum} throws that share of the grains not round the pipe but to a point anywhere in the Saal's box: each grain is
+then a source of its own, louder near and softer far by the distance law of \S\ref{sec:distance}, and as late as the
+sound takes from there. The cloud follows the pipe's motion. In the Saal the pipe goes into the reverb as faded as it
+sounds (by $\cos(\tfrac\pi2c)$ for the amount $c$), and every grain is sent into it from its own direction, grains at
+the pipe also into its early reflections, so the room rings with the cloud and not with the whole pipe (before
+4~December the unfaded pipe was sent, and the reverb drowned the cloud). Up to 64 pipes at a time have a cloud (256 grains
+in all), more stay whole. \ui{für alle Register übernehmen} copies all of the values to every stop. The render test checks
+that the cloud spreads the energy over the sphere (the length of the energy vector $r_E$ falls from 1 to 0.11 for the whole
+sphere and stays 0.98 at \SI{15}{\degree}) at an unchanged level; that \ui{Im Raum} takes the pipe's direction away
+($r_E$ 0.98 $\rightarrow$ 0.38); that the room part of a cloud correlates with the grains, not with the pipe; and, per grain,
+that $+12$ semitones make the cloud an octave higher at the same level, that \ui{Waagerecht} leaves no height
+(the share of the vertical channel 0 against 0.47) and that \ui{Verteilung} gathers the grains ($r_E$ 0.78 towards the
+pipe, 0.46 evenly, 0.19 towards the edge).
 
 \subsection{How the pipes radiate (\ui{Ausdehnung}, \ui{Abstrahlung}, \ui{Drehung})}
 \label{sec:radiate}
@@ -2626,7 +2765,10 @@ $(2l+1)/24$). Every direction keeps what passes through it in its own comb filte
 every direction, so the trails have no common pitch) with damped feedback $g=10^{-3L/(T f_s)}$ for a \SI{-60}{dB} time $T$
 (\ui{Belichtungszeit}, \SIrange{0.2}{60}{s}), a low-pass in the loop between \SI{700}{Hz} and \SI{16}{kHz}
 (\ui{Helligkeit der Spuren}) and two diffusing all-passes; the 24 trails are encoded again and added. A pipe that moves
-leaves a trail behind it, fast ones paint arcs and rings. Up to third order.
+leaves a trail behind it, fast ones paint arcs and rings. Up to third order. Both effects stay within the channels the
+buffer has: a track narrower than the chosen order gets its lower orders only (until 5~December they took the channel
+count from the output format alone and, with such a track or while a long trail was still ringing, wrote past the
+buffer and could take the host down; a render test now renders third order into two channels with both on).
 
 \subsection{The living organ (\ui{Lebendige Orgel})}
 \label{sec:live}
@@ -2995,14 +3137,23 @@ moment it is played: the lowest held note on the first stop, the next above on t
 that has that pipe, and pulling a stop while notes are held does not add them to it.
 
 The \ui{Register-Arpeggio} (same panel, tab \ui{Arpeggio}) brings the pulled stops in one after another while a chord is
-held. The steps are a note value $\ell$ in beats (1/1 \ldots{} 1/16 and triplets) at the host tempo, counted from the chord's
+held. The steps are a note value $\ell$ in beats (1/1 \ldots{} 1/64 and triplets) at the host tempo, counted from the chord's
 first note: step $i = \lfloor b/\ell \rfloor$ for the beats $b$ since then. With the $n$ pulled stops in an order (the console's,
 the lowest by footage first or last, or shuffled per chord), step $i$ sounds the first $c$ of them: \ui{aufbauen} $c = \min(i+1, n)$,
 \ui{auf und ab} $c = j+1$ for $j < n$ and $2n-1-j$ otherwise, with $j = i \bmod (2n-2)$, \ui{im Kreis} $c = (i \bmod n) + 1$;
 \ui{einzeln wandern} sounds the $(i \bmod n)$-th alone. A stop that comes in starts on every held key, one that leaves lets go;
 with \ui{Töne verteilen} a note's own stop sounds throughout. In the test, a chord held over four stops at 120\,BPM in quarters
 sounds 1, 2, 3, 4, 4, \ldots{} stops when building up, 1, 2, 3, 4, 3, 2, 1, 2 up and down, and from high to low starts on the
-Octave 4′.
+Octave 4′. It works in every tuning and with MPE (until 3~December any tuning but the original turned it off).
+
+\paragraph{Note arpeggio.} The \ui{Noten-Arpeggio} (same tab, \fn{applyNoteArp}) plays the held keys one after another at
+the host tempo, before anything reaches the engine: \ui{aufwärts}, \ui{abwärts}, \ui{auf und ab}, \ui{wie gespielt}
+(in the order the keys came), \ui{zufällig} and \ui{Akkord} (all together on every step), over 1--4 octaves, with a step
+of 1/1 to 1/64 (and triplets) and a note length of 5--100\,\% of the step. Step $i$ plays element
+$i \bmod N$ of the sequence of the $N$ held keys times the octaves (\ui{auf und ab} without repeating the ends). Switched
+on, it takes over the keys already held; switched off, its notes let go and the keys still held sound as they are. The
+sustain pedal holds the keys, MPE notes keep their channels, the \ui{Glocken} play along, and in a \ui{Konzert} the
+listeners get the arpeggio's notes. With both arpeggios on, the stop arpeggio goes on through the gaps between the notes.
 
 \subsection{MPE}
 \label{sec:mpe}
@@ -3010,7 +3161,7 @@ MPE (MIDI Polyphonic Expression, used by controllers such as the Lumatone, LinnS
 Osmose) gives every note its own MIDI channel. With \ui{MPE} switched on (\ui{Klang} page), each note on
 channels 2--16 is bent, pressed and slid on its own. A pitch bend moves only its note: the bend
 $b\in[-1,1]$ of the note's channel is multiplied by the bend range \ui{MPE-Beugung} (default 48 semitones, as
-most controllers send, up to 96) and smoothed per slice. The pipe that plays the note is shifted, not replaced,
+most controllers send; a logarithmic slider from one cent to 96 semitones, shown in cents below a semitone) and smoothed per slice. The pipe that plays the note is shifted, not replaced,
 so a long slide sounds like a pipe being pitched rather than like a sequence of pipes. Channel pressure,
 polyphonic aftertouch and MPE pressure are sources per note, and the slide (CC~74) is a second one; both can
 be routed on the Modulation page. Channel~1 remains the instrument as a whole: its pitch wheel is the
@@ -3749,6 +3900,47 @@ inside narrows long before its tip), the Mixtur from the second spike over to th
 sounds along it, and as a pipe glows when it sounds, the route lights up where the music is. The three stops stand for the three tracks of
 Varèse's tape and the rows for the ``sound routes'' of the 350 loudspeakers \cite{zouhar2005varese,tuberlinvep}; where the real routes ran
 is not known in detail, so these three are made up after the descriptions (\fn{RoomModels.cpp}, \fn{pavilionRoute}).
+
+\begin{table}[ht]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}r>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+199 & Wolke – Oktavschimmer & an octave of grains over the Praestant, gathered round each pipe; the mod wheel adds more \\
+200 & Wolke – Glasregen & short grains random in time, length and pitch, from the edge of the sphere, many thrown into the Saal \\
+201 & Wolke – Horizont (2D) & the Gedackt's grains along the horizon only; the mod wheel draws them in to the pipe \\
+202 & Wolke – Tiefer Chor & the Trompete an octave down in long, slow grains a little apart in pitch \\
+203 & Wolke – Uhrwerk & grains in strict time with hard edges: the Mixtur ticks from its sphere's edge, the Gedackt knocks along the horizon \\
+204 & Wolke – Zerfallende Stimmung & the mod wheel lets every grain stray up to an octave and dissolves the pipes \\
+205 & Wind – Der Atem geht aus & the full organ; scene B shuts the wind off (\SI{45}{s}), scene C lets it run down over three minutes \\
+206 & Glocken – Glockenspiel über dem Gedackt & a metal glockenspiel at 4$'$, struck hard, where the Gedackt stands \\
+207 & Arpeggio – Funken im Raum & held keys run up two octaves in sixteenths, every note's grains fly into the Saal \\
+\bottomrule
+\end{tabularx}
+\caption{Factory patches of set 23 (199--207): the grain cloud's values per grain (\S\ref{sec:cloud}), the wind switched off
+(\S\ref{sec:windoff}), the \ui{Glocken} (\S\ref{sec:glocken}) and the note arpeggio.}
+\label{tab:patches7}
+\end{table}
+
+\begin{table}[ht]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}r>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+208 & Abendlied – atmende Flöten (MPE) & tremulant, wind chest and sympathetic pipes; pressure opens the tone, the slide lets an octave of grains bloom \\
+209 & Kathedrale im Nebel & released chords stay as a smeared freeze, a long exposure layers them; the mod wheel adds more of the past \\
+210 & Vox humana – Chor im Seitenschiff & a drifting Vox humana choir over a soft Gedackt; the mod wheel deepens the tremulant \\
+211 & Glocken und Schwebungen & bells over a Praestant that tunes itself pure, beats sway, difference tones below; the mod wheel lets the bells shimmer \\
+212 & Gläserne Mixtur – Doppelbelichtung & bright partials and short grains; the mod wheel turns the double exposure round the room \\
+213 & Trompete im Sturm & velocity barks, pressure brightens; the pipes turn slowly and the Doppler draws the tone \\
+214 & Zerbrechliche Stille & a quiet Gedackt that whispers, crackles and leaks over a rustling chest; the mod wheel wears it further \\
+215 & Wolkenorgel – drei Wolken (MPE) & three stops, three clouds at three pitches; pressure dissolves a note, the slide widens it \\
+216 & Reine Stimmung blüht auf & held chords tune themselves pure, pure pipes draw together; the mod wheel tunes purer and faster \\
+217 & Nachtregen & a random arpeggio with wooden bells, grains into the room and an echo turned in it \\
+\bottomrule
+\end{tabularx}
+\caption{Factory patches of set 24 (208--217): expressive patches, each played with the hands and bringing several effects
+together. Like the other sets they are levelled to about \SI{-20}{dB} RMS in the omnidirectional channel.}
+\label{tab:patches8}
+\end{table}
 
 \section{Building and installing}
 \begin{small}
