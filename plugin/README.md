@@ -1072,6 +1072,19 @@ Steam Link through SteamVR work as well. The scene is built as often as the head
 the headset yet: the Klangfeld, rays and trails, the outline of a model's room and depth of field. What the
 runtime said is written to `%APPDATA%\Rysum\vr-log.txt`. Built with Khronos' OpenXR loader 1.1.65
 (Apache 2.0, linked in statically; `-DRYSUM_VR=OFF` leaves it out).
+**VR-Taumel** (the button beside *VR*) makes the headset unsettling on purpose: what the eyes see no
+longer agrees with what the head and body feel. Thirteen controls, each also on a MIDI controller (group
+*VR* in the MIDI map), modulation and the *Verlauf*: *Augen verzerrt* (each eye its own size, tilt and
+height, slowly changing), *Ein Auge wandert* (the left eye looks and moves on its own), *Ruckeln*
+(pictures held for 1–7 frames at random and moving with the head), *Verzögerung* (the picture up to
+0.4 s late, the Saal swims after the head), *Ein Auge verspätet* (the right eye up to 150 ms behind the
+left), *Augenabstand* (1 = real; more: the Saal a model; 0: flat; below 0: the eyes swapped, near and far
+reversed), *Kopfdrehung* (the view turns up to 3× as far as the head, or the other way), *Welt
+schaukelt* (rolls, pitches and heaves like a ship), *Welt dreht sich* (up to 30°/s around you), *Blick
+atmet* (the view widens and narrows), *Ein Auge dunkel* (the right eye darker: the Pulfrich effect),
+*Tempo*, and *Gesamt*, which scales them all. A controller's jump glides in over about 0.2 s. The window's
+view stays calm. **All off at once:** press the right stick (on Vive wands the right trackpad), **U**,
+or *Alles ruhig* – each sets *Gesamt* to 0. Use it seated; nothing flickers.
 *Raummodell laden …* takes an OBJ file (with its MTL colours, up to 80,000 triangles) as the
 room you see; *Meter / Zentimeter / …* and *Z oben* (Z instead of Y as the up axis) fix the
 import. The model is seen, walked (its walls stop you, steps up to 45 cm are climbed) and –
