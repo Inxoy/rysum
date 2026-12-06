@@ -23,6 +23,8 @@ juce::String paramGroup(const juce::String &id)
         return juce::String::fromUTF8("Hall");
     if (id.startsWith("fx"))
         return juce::String::fromUTF8("Effekte");
+    if (id.startsWith("vrs"))
+        return "VR";
     if (id.startsWith("sim"))
         return "Saal";
     if (id.startsWith("bin"))
@@ -92,6 +94,7 @@ void MidiMapPanel::fillParamMenu(juce::PopupMenu &menu, RysumProcessor &proc)
                                    "Saal",
                                    juce::String::fromUTF8("Effekte"),
                                    "Modulation",
+                                   "VR",
                                    juce::String::fromUTF8("Kopfh\xc3\xb6rer")};
     for (auto &grp : groups)
     {

@@ -47,6 +47,7 @@ struct Pad
     float turnX = 0.0f, turnY = 0.0f;            // the right one: turning
     bool run = false, up = false, down = false;  // left stick pressed; right A (jump / rise), right B (sink)
     uint32_t flyPresses = 0, noclipPresses = 0;  // left X, left Y
+    uint32_t calmPresses = 0;                    // right stick pressed: every unsettling effect off at once
 };
 
 struct Located

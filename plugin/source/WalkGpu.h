@@ -48,6 +48,9 @@ struct VrFrame
     GpuFrame eye[2];
     vr::View used[2];
     bool valid = false;
+    // (unsettling on purpose: the pictures are old or late, and are shown as if seen from where the head is now -
+    // the runtime cannot set them right)
+    bool claimNow = false;
 };
 
 /** The 3D view's picture drawn by the graphics card (OpenGL 3.2). The processor still prepares the triangles;

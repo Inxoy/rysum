@@ -1687,6 +1687,41 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         l.add(std::make_unique<AudioParameterBool>(ParameterID{cloudParamId("Flat", s), 1}, name + "Waagerecht",
                                                    false));
     }
+    // VR on purpose unsettling (the headset only; the window's view stays calm): each eye bent its own way, one eye
+    // wandering, the pictures stuttering or late, the eyes apart or swapped, the head turning too far, the world
+    // rocking and spinning, the view breathing, one eye darker. "gesamt" scales them all (0 = all calm)
+    {
+        auto vPct = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String(roundToInt(v * 100.0f)) + " %"; });
+        auto vTimes = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String(v, 2) + String::fromUTF8(" \xc3\x97"); });
+        auto vMs = [](float most)
+        {
+            return AudioParameterFloatAttributes().withStringFromValueFunction(
+                [most](float v, int) { return String(roundToInt(v * most)) + " ms"; });
+        };
+        auto spin = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String(roundToInt(v * 30.0f)) + String::fromUTF8(" \xc2\xb0/s"); });
+        auto vF = [&](const char *id, const char *name, float lo, float hi, float def, AudioParameterFloatAttributes a)
+        {
+            l.add(std::make_unique<AudioParameterFloat>(ParameterID{id, 1}, String::fromUTF8(name),
+                                                        NormalisableRange<float>(lo, hi), def, a));
+        };
+        vF("vrsAll", "VR-Taumel gesamt", 0, 1, 1, vPct);
+        vF("vrsWarp", "VR-Taumel Augen verzerrt", 0, 1, 0, vPct);
+        vF("vrsOneEye", "VR-Taumel ein Auge wandert", 0, 1, 0, vPct);
+        vF("vrsStutter", "VR-Taumel Ruckeln", 0, 1, 0, vPct);
+        vF("vrsLatency", "VR-Taumel Verz\xc3\xb6gerung", 0, 1, 0, vMs(400.0f));
+        vF("vrsEyeLag", "VR-Taumel ein Auge versp\xc3\xa4tet", 0, 1, 0, vMs(150.0f));
+        vF("vrsStereo", "VR-Taumel Augenabstand", -1, 4, 1, vTimes);
+        vF("vrsGain", "VR-Taumel Kopfdrehung", -1, 3, 1, vTimes);
+        vF("vrsSway", "VR-Taumel Welt schaukelt", 0, 1, 0, vPct);
+        vF("vrsSpin", "VR-Taumel Welt dreht sich", -1, 1, 0, spin);
+        vF("vrsZoom", "VR-Taumel Blick atmet", 0, 1, 0, vPct);
+        vF("vrsDark", "VR-Taumel ein Auge dunkel", 0, 1, 0, vPct);
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"vrsSpeed", 1}, "VR-Taumel Tempo",
+                                                    NormalisableRange<float>(0.1f, 4.0f, 0.0f, 0.5f), 1.0f, vTimes));
+    }
     return l;
 }
 

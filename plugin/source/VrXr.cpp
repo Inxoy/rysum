@@ -72,11 +72,11 @@ struct Session::Impl
     // the controllers
     XrActionSet actions = XR_NULL_HANDLE;
     XrAction aMove = XR_NULL_HANDLE, aTurn = XR_NULL_HANDLE, aTrigger = XR_NULL_HANDLE, aSqueeze = XR_NULL_HANDLE, aAim = XR_NULL_HANDLE;
-    XrAction aRun = XR_NULL_HANDLE, aUp = XR_NULL_HANDLE, aDown = XR_NULL_HANDLE, aFly = XR_NULL_HANDLE, aNoclip = XR_NULL_HANDLE;
+    XrAction aRun = XR_NULL_HANDLE, aUp = XR_NULL_HANDLE, aDown = XR_NULL_HANDLE, aFly = XR_NULL_HANDLE, aNoclip = XR_NULL_HANDLE, aCalm = XR_NULL_HANDLE;
     XrPath hands[2] { XR_NULL_PATH, XR_NULL_PATH };
     XrSpace aimSpace[2] { XR_NULL_HANDLE, XR_NULL_HANDLE };
     Pad pad;
-    bool flyWas = false, noclipWas = false;
+    bool flyWas = false, noclipWas = false, calmWas = false;
     FILE* file = nullptr;
     uint64_t serial = 0;
 };
@@ -278,9 +278,9 @@ void Session::end()
     for (auto& s : m.aimSpace) { if (s != XR_NULL_HANDLE) xrDestroySpace (s); s = XR_NULL_HANDLE; }
     if (m.actions != XR_NULL_HANDLE) xrDestroyActionSet (m.actions);       // (its actions go with it)
     m.actions = XR_NULL_HANDLE;
-    m.aMove = m.aTurn = m.aTrigger = m.aSqueeze = m.aAim = m.aRun = m.aUp = m.aDown = m.aFly = m.aNoclip = XR_NULL_HANDLE;
+    m.aMove = m.aTurn = m.aTrigger = m.aSqueeze = m.aAim = m.aRun = m.aUp = m.aDown = m.aFly = m.aNoclip = m.aCalm = XR_NULL_HANDLE;
     m.pad = {};
-    m.flyWas = m.noclipWas = false;
+    m.flyWas = m.noclipWas = m.calmWas = false;
     for (auto& im : m.images) im.clear();
     if (m.viewSpace != XR_NULL_HANDLE) xrDestroySpace (m.viewSpace);
     if (m.space != XR_NULL_HANDLE) xrDestroySpace (m.space);
@@ -530,6 +530,7 @@ void Session::makeActions()
     make (m.aDown, "sink", "Sink", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
     make (m.aFly, "fly", "Fly", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
     make (m.aNoclip, "walls", "Through walls", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
+    make (m.aCalm, "calm", "All effects off", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
 
     // the bindings, per kind of controller (one that is refused does not stop the others)
     struct B { XrAction a; const char* p; };
@@ -555,7 +556,8 @@ void Session::makeActions()
                             { m.aAim, "/user/hand/left/input/aim/pose" }, { m.aAim, "/user/hand/right/input/aim/pose" },
                             { m.aRun, "/user/hand/left/input/thumbstick/click" },
                             { m.aUp, "/user/hand/right/input/a/click" }, { m.aDown, "/user/hand/right/input/b/click" },
-                            { m.aFly, "/user/hand/left/input/x/click" }, { m.aNoclip, "/user/hand/left/input/y/click" } });
+                            { m.aFly, "/user/hand/left/input/x/click" }, { m.aNoclip, "/user/hand/left/input/y/click" },
+                            { m.aCalm, "/user/hand/right/input/thumbstick/click" } });
     };
     if (m.focus3Ext) sticks ("/interaction_profiles/htc/vive_focus3_controller", "click");
     // (Meta Quest Pro's and Quest 3's controllers: the same sticks and buttons as Touch)
@@ -569,14 +571,15 @@ void Session::makeActions()
                { m.aAim, "/user/hand/left/input/aim/pose" }, { m.aAim, "/user/hand/right/input/aim/pose" },
                { m.aRun, "/user/hand/left/input/thumbstick/click" },
                { m.aUp, "/user/hand/right/input/a/click" }, { m.aDown, "/user/hand/right/input/b/click" },
-               { m.aFly, "/user/hand/left/input/a/click" }, { m.aNoclip, "/user/hand/left/input/b/click" } });
+               { m.aFly, "/user/hand/left/input/a/click" }, { m.aNoclip, "/user/hand/left/input/b/click" },
+               { m.aCalm, "/user/hand/right/input/thumbstick/click" } });
     suggest ("/interaction_profiles/htc/vive_controller",
              { { m.aMove, "/user/hand/left/input/trackpad" }, { m.aTurn, "/user/hand/right/input/trackpad" },
                { m.aTrigger, "/user/hand/left/input/trigger/value" }, { m.aTrigger, "/user/hand/right/input/trigger/value" },
                { m.aSqueeze, "/user/hand/left/input/squeeze/click" }, { m.aSqueeze, "/user/hand/right/input/squeeze/click" },
                { m.aAim, "/user/hand/left/input/aim/pose" }, { m.aAim, "/user/hand/right/input/aim/pose" },
                { m.aRun, "/user/hand/left/input/trackpad/click" }, { m.aFly, "/user/hand/left/input/menu/click" },
-               { m.aNoclip, "/user/hand/right/input/menu/click" } });
+               { m.aNoclip, "/user/hand/right/input/menu/click" }, { m.aCalm, "/user/hand/right/input/trackpad/click" } });
     suggest ("/interaction_profiles/khr/simple_controller",
              { { m.aTrigger, "/user/hand/left/input/select/click" }, { m.aTrigger, "/user/hand/right/input/select/click" },
                { m.aAim, "/user/hand/left/input/aim/pose" }, { m.aAim, "/user/hand/right/input/aim/pose" },
@@ -653,6 +656,9 @@ void Session::readActions (Located& loc)
     if (fly && ! m.flyWas) ++pd.flyPresses;
     if (noclip && ! m.noclipWas) ++pd.noclipPresses;
     m.flyWas = fly; m.noclipWas = noclip;
+    const bool calm = held (m.aCalm);
+    if (calm && ! m.calmWas) ++pd.calmPresses;
+    m.calmWas = calm;
     loc.pad = pd;
     for (int h = 0; h < 2; ++h)
     {

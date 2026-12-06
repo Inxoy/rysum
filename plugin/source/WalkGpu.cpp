@@ -792,7 +792,10 @@ void GpuPicture::vrStep()
         xr.release (e);
         rw[e] = w; rh[e] = h;
     }
-    if (ok) xr.endFrame (vrDrawing.used, rw, rh);
+    vr::View used[2] { vrDrawing.used[0], vrDrawing.used[1] };
+    if (vrDrawing.claimNow && fr.views.valid)
+        for (int e = 0; e < 2; ++e) used[e].pose = fr.views.eye[e].pose;
+    if (ok) xr.endFrame (used, rw, rh);
     else xr.endFrame (nullptr, nullptr, nullptr);
     // (after the runtime had its turn: it may change what is bound)
     glBindFramebuffer (GL_FRAMEBUFFER, (GLuint) prevFbo);
