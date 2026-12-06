@@ -1,4 +1,5 @@
 #include "WalkView.h"
+#include "FieldView.h"
 #include "MeshAcoustics.h"
 #include "RoomSim.h"
 #include "RoomModels.h"
@@ -133,8 +134,34 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
         addAndMakeVisible (b);
     }
     back.onClick = [this] { if (onBack) onBack(); };
-    toField.setTooltip (rysum::tr ("Der Saal und sein Klangfeld als abstraktes Bild: Wellen, Wellenfronten und Spiegelquellen, Nachhall als Dunst, Licht und Korn. Man kreist um den Raum oder geht hinein (W, A, S, D): die Ohren gehen mit."));
-    toField.onClick = [this] { if (onField) onField(); };
+    toField.setTooltip (rysum::tr ("Der Saal und sein Klangfeld als abstraktes Bild: Wellen, Wellenfronten und Spiegelquellen, Nachhall als Dunst, Licht und Korn. "
+                                   "Gehen, Schauen, Greifen und Klopfen bleiben wie im Saal; seine Regler in der Atmosph\xc3\xa4re."));
+    toField.setClickingTogglesState (true);
+    toField.onClick = [this]
+    {
+        if (auto* prm = proc.apvts.getParameter ("fieldOn")) prm->setValueNotifyingHost (toField.getToggleState() ? 1.0f : 0.0f);
+        syncField();
+        grabKeyboardFocus();
+    };
+    fieldOutside.setWantsKeyboardFocus (false);
+    fieldOutside.setClickingTogglesState (true);
+    fieldOutside.setTooltip (rysum::tr ("Das Klangfeld von au\xc3\x9f" "en: der Blick kreist um den Raum, Umherschauen dreht ihn. Du gehst weiter, wo du bist (der Ring sind deine Ohren)."));
+    fieldOutside.onClick = [this]
+    {
+        if (auto* prm = proc.apvts.getParameter ("fieldOutside")) prm->setValueNotifyingHost (fieldOutside.getToggleState() ? 1.0f : 0.0f);
+        grabKeyboardFocus();
+    };
+    addChildComponent (fieldOutside);
+    fieldR = std::make_unique<FieldView> (proc);
+    for (int i = 0; i < FieldView::kRows; ++i)
+    {
+        const auto& info = FieldView::rows()[(size_t) i];
+        auto row = std::make_unique<ParamRow> (proc.apvts, info.id, rysum::tr (info.name), true);
+        row->setTooltip (rysum::tr (info.tip));
+        row->setWantsKeyboardFocus (false);
+        addChildComponent (*row);
+        fieldRows[(size_t) i] = std::move (row);
+    }
     immerse.setTooltip (rysum::tr("Nur das Bild, \xc3\xbc" "ber das ganze Fenster: keine Kn\xc3\xb6pfe, keine Schrift, keine Karte. Die Maus schaut sich um, "
                            "ohne dass eine Taste gehalten wird (der Zeiger ist versteckt). Esc oder I: zur\xc3\xbc" "ck."));
     immerse.onClick = [this] { toggleImmersive(); };
@@ -376,9 +403,11 @@ void WalkView::applyLookPreset (int index)
 void WalkView::showLook (bool on)
 {
     actLook.setToggleState (on, juce::dontSendNotification);
-    for (auto& r : lookRows) if (r != nullptr) r->setVisible (on);
-    actChoreo.setVisible (on);
-    lookPreset.setVisible (on);
+    const bool fm = fieldOn();
+    for (auto& r : lookRows) if (r != nullptr) r->setVisible (on && ! fm);
+    for (auto& r : fieldRows) if (r != nullptr) r->setVisible (on && fm);
+    actChoreo.setVisible (on && ! fm);
+    lookPreset.setVisible (on && ! fm);
     resized();
     repaint();
 }
@@ -415,8 +444,8 @@ void WalkView::resized()
     r.removeFromLeft (6);
     actPano.setBounds (r.removeFromLeft (112));
     // (the abstract view: over the map in the corner, which is drawn 190 x 150 at 206 / 186 from the corner)
-    toField.setBounds (getWidth() - 206, getHeight() - 186 - 30, 190, 24);
-    if (onField == nullptr) toField.setVisible (false);
+    toField.setBounds (getWidth() - 206, getHeight() - 186 - 30, 104, 24);
+    fieldOutside.setBounds (getWidth() - 206 + 110, getHeight() - 186 - 30, 80, 24);
     {
         // the hands: a row above the hints at the bottom
         auto h = getLocalBounds().reduced (18, 0).withTrimmedBottom (26).removeFromBottom (22);
@@ -455,6 +484,9 @@ void WalkView::resized()
             if (lookRows[(size_t) i] != nullptr)
                 lookRows[(size_t) i]->setBounds (area.getX() + col * (cw + 20), area.getY() + rw * 34, cw, 32);
         }
+        for (int i = 0; i < (int) fieldRows.size(); ++i)
+            if (fieldRows[(size_t) i] != nullptr)
+                fieldRows[(size_t) i]->setBounds (area.getX() + (i / 7) * (cw + 20), area.getY() + (i % 7) * 34, cw, 32);
         actChoreo.setBounds (area.getX() + 3 * (cw + 20), area.getY() + 6 * 34 + 4, 80, 24);
         lookPreset.setBounds (area.getX() + 3 * (cw + 20) + 88, area.getY() + 6 * 34 + 4, juce::jmax (60, juce::jmin (cw - 88, 240)), 24);
     }
@@ -736,8 +768,19 @@ void WalkView::timerCallback()
     }
     if (proc.pano360.state() != Pano360Recorder::State::idle || actPano.getToggleState() || proc.pano360.finishedCount() != panoFinishedSeen) updatePanoLabel();
     updateGpu();
-    if (! gpuOn()) { overWasCard = false; repaint(); return; }
-    buildScene ((float) gpu->renderingScale());
+    syncField();
+    if (fieldShown)
+    {
+        // the Klangfeld: the scene's bookkeeping as always (the cross, the hands, the map), its picture instead
+        buildScene (gpuOn() ? (float) gpu->renderingScale() : 1.0f);
+        renderField (dt);
+        if (! (gpuOn() && gpu->fieldReady())) { overWasCard = false; repaint(); return; }
+    }
+    else
+    {
+        if (! gpuOn()) { overWasCard = false; repaint(); return; }
+        buildScene ((float) gpu->renderingScale());
+    }
     // The card draws the picture every frame; what JUCE paints over it (writing, controls, the map) is kept as
     // a picture of its own and only painted again where it changes - painting all of it 60 times a second would
     // keep one core busy.
@@ -836,7 +879,7 @@ bool WalkView::shownWhileListening (juce::Component* c) const
     if (c == &back) return ! alwaysSpectator;
     if (c == &immerse || c == &home || c == &actJump || c == &controlsButton || c == &actLight || c == &actPano || c == &actLook) return true;
     if (c == &actClap) return true;
-    if (c == &toField) return onField != nullptr;
+    if (c == &toField || c == &fieldOutside) return true;
     if (c == &actShock) return handsMay (1);
     if (c == &actGrab || c == &actHome) return handsMay (2);
     return false;
@@ -853,13 +896,13 @@ void WalkView::refreshSpectator()
     for (auto* c : getChildren())
         c->setVisible (! sp || shownWhileListening (c));
     // (the Atmosphaere's controls only while its panel is open; the abstract view only where it can be opened)
-    if (! actLook.getToggleState())
     {
-        for (auto& row : lookRows) if (row != nullptr) row->setVisible (false);
-        actChoreo.setVisible (false);
-        lookPreset.setVisible (false);
+        const bool on = actLook.getToggleState(), fm = fieldOn();
+        for (auto& row : lookRows) if (row != nullptr && (! on || fm)) row->setVisible (false);
+        for (auto& row : fieldRows) if (row != nullptr && (! on || ! fm)) row->setVisible (false);
+        if (! on || fm) { actChoreo.setVisible (false); lookPreset.setVisible (false); }
+        if (! fm) fieldOutside.setVisible (false);
     }
-    if (onField == nullptr) toField.setVisible (false);
     if (sp && ! handsMay (2))
     {
         heldStop = heldKey = -1;
@@ -1208,31 +1251,58 @@ V3 WalkView::eyeNow() const
     return { hp.x + px, hp.y + py, hp.z + fz };
 }
 
-void WalkView::walkFromField (bool on)
+bool WalkView::fieldOn() const
 {
-    if (on)
-    {
-        // (as when this page is shown: stand where the last walk stopped)
-        px = proc.walkPose[0].load(); py = proc.walkPose[1].load(); yaw = proc.walkPose[2].load(); pitch = proc.walkPose[3].load();
-        yawT = yaw; pitchT = pitch; vx = vy = vz = turnV = 0.0f; fz = 0.0f; onGround = true;
-        keepInside();
-        proc.engine.viewWalkOn = true;
-        pushPose();
-    }
-    else if (! isVisible())
-    {
-        // (back to the orbit, or away: the engine hears from the listener's place again; walking here again takes up the pose)
-        proc.engine.viewWalkOn = false;
-        proc.engine.viewZ = 0.0f;
-    }
+    const auto* v = proc.apvts.getRawParameterValue ("fieldOn");
+    return v != nullptr && v->load() > 0.5f;
 }
 
-void WalkView::fieldLook (float dx, float dy)
+void WalkView::syncField()
 {
-    const auto cs = controls();
-    yawT = wrapAz (yawT - dx * 0.22f * cs.mouse);
-    pitchT = juce::jlimit (-85.0f, 85.0f, pitchT - dy * 0.22f * cs.mouse * (cs.invertY ? -1.0f : 1.0f));
+    const bool fm = fieldOn();
+    if (fm == fieldShown) return;
+    fieldShown = fm;
+    toField.setToggleState (fm, juce::dontSendNotification);
+    if (const auto* v = proc.apvts.getRawParameterValue ("fieldOutside")) fieldOutside.setToggleState (v->load() > 0.5f, juce::dontSendNotification);
+    if (! immersive)
+    {
+        fieldOutside.setVisible (fm);
+        showLook (actLook.getToggleState());
+    }
+    repaint();
 }
+
+void WalkView::renderField (double dt)
+{
+    if (fieldR == nullptr) return;
+    if (const auto* v = proc.apvts.getRawParameterValue ("fieldOutside"))
+        if (fieldOutside.getToggleState() != (v->load() > 0.5f)) fieldOutside.setToggleState (v->load() > 0.5f, juce::dontSendNotification);
+    // the camera exactly as the scene's renderer has it (so the cross points at what is drawn)
+    FieldView::Drive d;
+    const float ya = juce::degreesToRadians (fieldCam.yaw), pa = juce::degreesToRadians (juce::jlimit (-89.0f, 89.0f, fieldCam.pitch));
+    d.fwd = { -std::sin (ya) * std::cos (pa), std::cos (ya) * std::cos (pa), std::sin (pa) };
+    d.right = { std::cos (ya), std::sin (ya), 0.0f };
+    d.up = cross (d.right, d.fwd);
+    d.eye = fieldCam.eye;
+    d.ears = earsAway ? earEye : fieldCam.eye;
+    d.focalPerWidth = rast.focalPerWidth();
+    d.viewW = juce::jmax (1, getWidth()); d.viewH = juce::jmax (1, getHeight());
+    d.outside = fieldOutside.getToggleState();
+    d.lookYawDeg = yaw; d.lookPitchDeg = pitch;
+    const bool card = gpuOn() && gpu->fieldReady();
+    fieldR->render (dt, d, card);
+    if (card) gpu->submitField (fieldR->cardFrame());
+}
+
+void WalkView::fieldFrameForTest (double dt)
+{
+    syncField();
+    buildScene (1.0f);
+    renderField (dt);
+}
+
+const juce::Image& WalkView::fieldPictureForTest() const { return fieldR->picture(); }
+float WalkView::fieldMsForTest() const { return fieldR->frameMs(); }
 
 V3 WalkView::lookDir() const
 {
@@ -2701,6 +2771,18 @@ V3 WalkView::pipeAt (const RoomParams& r, V3 homeP, Pos pos, int stop, int key) 
 
 void WalkView::paint (juce::Graphics& g)
 {
+    if (fieldOn())
+    {
+        // (the Klangfeld's picture: from the card, or from the processor here; the scene was built by the timer)
+        if (! (gpuOn() && gpu->fieldReady()) && fieldR->picture().isValid())
+        {
+            juce::Graphics::ScopedSaveState ss (g);
+            g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+            g.drawImage (fieldR->picture(), getLocalBounds().toFloat());
+        }
+        drawOver (g);
+        return;
+    }
     if (! gpuOn()) buildScene (juce::jlimit (1.0f, 2.5f, g.getInternalContext().getPhysicalPixelScaleFactor()));
     drawOver (g);
 }
@@ -2762,10 +2844,12 @@ void WalkView::buildScene (float phys)
         }
     }
     const bool compareNow = testStep >= 0 && (gpuFrames - 90) % 60 == 0;
-    const float sc = compareNow ? phys : (card ? 0.5f : juce::jlimit (0.4f, 2.5f, phys * resScale));
+    const bool fieldNow = fieldOn();
+    const float sc = compareNow ? phys : (card || fieldNow ? (fieldNow ? 0.35f : 0.5f) : juce::jlimit (0.4f, 2.5f, phys * resScale));
     const double t0 = juce::Time::getMillisecondCounterHiRes();
     rast.setSize (juce::roundToInt ((float) area.getWidth() * sc), juce::roundToInt ((float) area.getHeight() * sc));
     rast.setCamera (eye, yaw + shakeYaw + swayYaw, pitch + shakePitch, fov);
+    fieldCam.eye = eye; fieldCam.yaw = yaw + shakeYaw + swayYaw; fieldCam.pitch = pitch + shakePitch;
     // the time of day: where the light comes from (before the triangles: it shapes their light) and its colour
     Look look;
     {
@@ -3192,7 +3276,12 @@ void WalkView::buildScene (float phys)
         panoCapturing = false;
     }
     geoMs = (float) (juce::Time::getMillisecondCounterHiRes() - t0);
-    if (card)
+    if (fieldNow)
+    {
+        rast.finishDepth();
+        veils.clear();
+    }
+    else if (card)
     {
         gpuFrame.dark = rast.darkNow();
         gpuFrame.ambient = rast.ambientNow();
@@ -3264,7 +3353,7 @@ void WalkView::buildScene (float phys)
     if (! pickPipe (area.getCentre().toFloat(), 9.0f, aimStop, aimKey)) aimStop = aimKey = -1;
     const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
     lastFrameMs = (float) ms;
-    if (! testMode && ! card)
+    if (! testMode && ! card && ! fieldNow)
     {
         // the resolution in fixed steps, decided by the part that depends on it (drawing the pixels, not the
         // geometry): down after a few slow frames, up when the next step would still be quick, a while later
@@ -3295,7 +3384,7 @@ void WalkView::drawOver (juce::Graphics& g)
     const auto area = getLocalBounds();
     juce::ignoreUnused (A, params, homeP, eye);
 
-    if (! gpuOn())          // (the card's picture lies under this component already)
+    if (! gpuOn() && ! fieldOn())          // (the card's picture lies under this component already; the Klangfeld's is drawn by paint)
     {
         juce::Graphics::ScopedSaveState ss (g);
         g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
@@ -3304,7 +3393,7 @@ void WalkView::drawOver (juce::Graphics& g)
     const float isc = (float) area.getWidth() / (float) rast.width();
 
     // bands of light: the rays and the trails (added to the light)
-    if (! gpuOn() && ! veils.empty())
+    if (! gpuOn() && ! fieldOn() && ! veils.empty())
     {
         for (const auto& v : veils)
         {
@@ -3319,7 +3408,7 @@ void WalkView::drawOver (juce::Graphics& g)
     // the sounding pipes shine (where they are not hidden behind a wall)
     for (const auto& gw : glows)
     {
-        if (gpuOn()) break;          // (the card draws them)
+        if (gpuOn() || fieldOn()) break;          // (the card draws them; the Klangfeld has its own)
         float sx, sy, d;
         if (! rast.project (gw.at, sx, sy, d)) continue;
         const float zd = rast.depthAt ((int) sx, (int) sy);

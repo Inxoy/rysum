@@ -496,15 +496,6 @@ public:
                         juce::String(fv.cardPointsForTest()) + " points and discs), drawing it here: " + juce::String(cpuMs / 10.0f, 1) + " ms",
                     fv.cardPointsForTest() > 5000 && cardMs < cpuMs);
                 fv.stepForTest(4, 1.0 / 60.0);
-                // immersive: only the picture, and everything back afterwards
-                fv.setImmersive(true);
-                int shown = 0;
-                for (auto *c : fv.getChildren()) shown += c->isVisible() ? 1 : 0;
-                fv.setImmersive(false);
-                int back = 0;
-                for (auto *c : fv.getChildren()) back += c->isVisible() ? 1 : 0;
-                say("Klangfeld immersive: " + juce::String(shown) + " controls shown while on, " + juce::String(back) + " after",
-                    shown == 0 && back == 4);
             }
             play(3);
             const double moving = differ(chord, fv.pictureForTest());
@@ -535,56 +526,81 @@ public:
             say("Klangfeld controls: Spiegelquellen 0 leaves " + juce::String(noImages) + " mirror images; no waves or trails: brightness " +
                     juce::String(mPlain, 1) + ", all up: " + juce::String(mWild, 1),
                 noImages == 0 && mWild > mPlain + 3.0);
+            // Schwarzweiss: no colour left
+            setReal("fieldMono", 1.0f);
+            play(10);
+            double mMono, cMono;
+            stats(fv.pictureForTest(), mMono, cMono);
+            fshot("field_mono.png");
+            setReal("fieldMono", 0.0f);
+            say("Klangfeld Schwarzweiss: colour " + juce::String(cMono, 2) + " (in colour " + juce::String(cWild, 1) + "), brightness " +
+                    juce::String(mMono, 1),
+                cMono < 1.0 && cWild > 5.0 && mMono > 8.0);
             // another room shape, another angle; the controls shown
             setReal(RysumProcessor::roomParamId(0, "Shape"), 6.0f);
             fv.setOrbitForTest(-40.0f, 60.0f, 1.3f);
             play(30);
             fshot("field_shape6_above.png");
-            fv.showControlsForTest(true);
-            play(2);
-            fshot("field_controls.png");
-            fv.showControlsForTest(false);
             {
-                // going inside: the walking body of the 3D Saal moves, and the ears with it
+                // the switch in the 3D Saal: its walking, the cross and the hands as always, the Klangfeld's picture
                 setReal(RysumProcessor::roomParamId(0, "Shape"), 0.0f);
-                fv.walker = &wv;
+                setReal("fieldOn", 1.0f);
                 wv.setPoseForTest(0.0f, 0.0f, 0.0f);
-                fv.setInside(true);
-                play(2);
-                const auto e0 = fv.eyeForTest();
+                run(1, {48, 55, 60, 64, 67});
+                for (int i = 0; i < 20; ++i)
+                {
+                    run(1, {});
+                    wv.fieldFrameForTest(1.0 / 30.0);
+                }
+                double mSaal, cSaal;
+                stats(wv.fieldPictureForTest(), mSaal, cSaal);
+                shot("field_saal.png");
+                // the cross finds a sounding pipe in the Klangfeld too, and a click knocks on it
+                int aimed = -1;
+                float aimYaw = 0.0f;
+                for (int step = 0; step < 72 && aimed < 0; ++step)
+                    for (float pitchDeg : {0.0f, 12.0f, 25.0f, -10.0f})
+                    {
+                        wv.setPoseForTest(0.0f, 0.0f, (float)step * 5.0f);
+                        wv.setPitchForTest(pitchDeg);
+                        wv.fieldFrameForTest(1.0 / 60.0);
+                        if (wv.aimStopForTest() >= 0)
+                        {
+                            aimed = wv.aimStopForTest();
+                            aimYaw = (float)step * 5.0f;
+                            break;
+                        }
+                    }
+                const uint32_t knocks0 = proc->engine.impactCount.load();
+                const bool hit = aimed >= 0 && wv.strikeAt(wv.getLocalBounds().getCentre().toFloat());
+                run(4, {});
+                const uint32_t knocks1 = proc->engine.impactCount.load();
+                shot("field_saal_aim.png");
+                // walking: the eyes (the Klangfeld's camera) and the ears go along
+                wv.setPitchForTest(0.0f);
+                const auto e0 = wv.eyeForTest();
                 const float vx0 = proc->engine.viewX.load(), vy0 = proc->engine.viewY.load();
-                fv.walkForTest(1.5, true, false, false, false);
-                const auto e1 = fv.eyeForTest();
+                wv.advanceForTest(1.5, true, false, false, false, false);
+                wv.fieldFrameForTest(1.0 / 60.0);
+                const auto e1 = wv.eyeForTest();
                 const float walked = std::sqrt((e1.x - e0.x) * (e1.x - e0.x) + (e1.y - e0.y) * (e1.y - e0.y));
                 const float heard = std::sqrt((proc->engine.viewX.load() - vx0) * (proc->engine.viewX.load() - vx0) +
                                               (proc->engine.viewY.load() - vy0) * (proc->engine.viewY.load() - vy0));
-                const bool earsOn = proc->engine.viewWalkOn.load();
-                fv.walkForTest(0.6, false, false, false, false, 1.0f);       // (turning left)
-                run(1, {48, 55, 60, 64, 67});
-                play(30);
-                double mIn, cIn;
-                stats(fv.pictureForTest(), mIn, cIn);
-                fshot("field_inside.png");
-                fv.walkForTest(2.0, false, false, false, false, 1.0f);       // (looking back the other way)
-                play(10);
-                fshot("field_inside_turned.png");
-                // into a wall for long: held inside, as in walking
-                fv.walkForTest(25.0, true, false, false, false);
-                const auto e2 = fv.eyeForTest();
-                const float W = proc->engine.heard[0].W.load(), L = proc->engine.heard[0].L.load();
-                const bool held = e2.x > 0.0f && e2.y > 0.0f && e2.x < W && e2.y < L;
-                say("Klangfeld inside: walked " + juce::String(walked, 2) + " m, the ears moved " + juce::String(heard, 2) +
-                        " m (engine hears from the walk: " + juce::String((int)earsOn) + "), brightness " + juce::String(mIn, 1) +
-                        ", held inside the walls: " + juce::String((int)held) + " (" + juce::String(e2.x, 1) + ", " +
-                        juce::String(e2.y, 1) + " in " + juce::String(W, 1) + " x " + juce::String(L, 1) + ")",
-                    fv.isInside() && walked > 1.0f && std::abs(heard - walked) < 0.05f && earsOn && mIn > mSilent + 2.0 && held);
-                fv.setInside(false);
-                play(2);
-                const auto e3 = fv.eyeForTest();
-                say("Klangfeld: out again, the camera circles outside",
-                    ! fv.isInside() && (e3.x < 0.0f || e3.y < 0.0f || e3.x > W || e3.y > L || e3.z > proc->engine.heard[0].H.load()));
+                say("Klangfeld in the 3D Saal: brightness " + juce::String(mSaal, 1) + ", " + juce::String(wv.fieldMsForTest(), 1) +
+                        " ms a frame (and the scene " + juce::String(wv.frameMs(), 1) + " ms); the cross on stop " + juce::String(aimed) +
+                        " (looking " + juce::String(aimYaw, 0) + " degrees), a click: " + juce::String((int)(knocks1 - knocks0)) +
+                        " knock; walked " + juce::String(walked, 2) + " m, the ears " + juce::String(heard, 2) + " m",
+                    mSaal > mSilent + 2.0 && aimed >= 0 && hit && knocks1 == knocks0 + 1 && walked > 1.0f && std::abs(heard - walked) < 0.05f);
+                // from outside: the camera leaves the eyes
+                setReal("fieldOutside", 1.0f);
+                for (int i = 0; i < 10; ++i) wv.fieldFrameForTest(1.0 / 30.0);
+                shot("field_saal_outside.png");
+                setReal("fieldOutside", 0.0f);
+                // off: the Saal's own picture again
+                setReal("fieldOn", 0.0f);
                 wv.setPoseForTest(0.0f, 0.0f, 0.0f);
-                fv.walker = nullptr;
+                wv.frameForTest();
+                shot("field_saal_off.png");
             }
             for (auto id : {"fieldWaves", "fieldTrails", "fieldGrain", "fieldColour", "fieldSlow"})
                 if (auto *q = proc->apvts.getParameter(id))

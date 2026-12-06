@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Walk3D.h"
+#include "FieldGpu.h"
 #include <juce_opengl/juce_opengl.h>
 
 namespace rysum
@@ -69,6 +70,11 @@ public:
 
     /** the next frame to draw (message thread); its memory is swapped with the one drawn before */
     void submit (GpuFrame& frame);
+    /** the Klangfeld instead of the scene (its passes in this context: FieldGpu); a scene submitted afterwards
+        takes the picture back */
+    void submitField (FieldGpuFrame& frame);
+    /** the Klangfeld's passes compiled (else the processor draws the Klangfeld) */
+    bool fieldReady() const noexcept { return fieldOk.load(); }
     float drawMs() const noexcept { return lastMs.load(); }
     /** pictures the card has drawn per second (measured over the last second) */
     float framesPerSecond() const noexcept { return fps.load(); }
@@ -96,6 +102,11 @@ private:
     GpuFrame pending, drawing;                   // (pending: under the lock)
     bool havePending = false;
     std::atomic<bool> ready { false }, failed { false };
+    FieldGpu field;
+    FieldGpuFrame fieldPending, fieldDrawing;    // (fieldPending: under the lock)
+    bool fieldHavePending = false;
+    std::atomic<bool> fieldMode { false }, fieldOk { false };
+    void renderField (double t0);
     std::atomic<float> lastMs { 0.0f }, fps { 0.0f };
     int fpsCount = 0;
     double fpsSince = 0.0;

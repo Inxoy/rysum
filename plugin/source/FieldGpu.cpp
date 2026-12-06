@@ -64,6 +64,7 @@ in vec2 vUv;
 uniform sampler2D uImg;
 uniform vec2 uSize;
 uniform vec3 uFinish;    // fringe, grain, seed
+uniform float uMono;     // Schwarzweiss
 out vec4 colour;
 // (the processor's hash: integers, so it is the same on every card)
 float hash (vec2 p)
@@ -83,6 +84,7 @@ void main()
     vec3 v = vec3 (texture (uImg, vec2 (at.x + off, at.y) / uSize).r,
                    texture (uImg, at / uSize).g,
                    texture (uImg, vec2 (at.x - off, at.y) / uSize).b);
+    v = mix (v, vec3 (dot (v, vec3 (0.2126, 0.7152, 0.0722))), uMono);
     // (the grain belongs to the small picture's pixels, softened between them as the processor's picture is when scaled up)
     vec2 g = vec2 (px, py), gi = floor (g), gf = g - gi;
     float n = mix (mix (hash (gi), hash (gi + vec2 (1.0, 0.0)), gf.x), mix (hash (gi + vec2 (0.0, 1.0)), hash (gi + vec2 (1.0, 1.0)), gf.x), gf.y);
@@ -112,67 +114,23 @@ void FieldGpuFrame::addDisc (float x, float y, float rad, float r, float g, floa
         discs.insert (discs.end(), { x + k[0] * rad, y + k[1] * rad, k[0], k[1], r, g, b });
 }
 
-FieldGpu::FieldGpu()
+bool FieldGpu::create (juce::OpenGLContext& context, juce::String& err)
 {
-    context.setOpenGLVersionRequired (juce::OpenGLContext::openGL3_2);
-    context.setRenderer (this);
-    context.setComponentPaintingEnabled (true);
-    context.setContinuousRepainting (false);
-}
-
-FieldGpu::~FieldGpu() { detach(); }
-
-void FieldGpu::attachTo (juce::Component& c)
-{
-    if (! context.isAttached()) context.attachTo (c);
-}
-
-void FieldGpu::detach()
-{
-    if (context.isAttached()) context.detach();
-    ready = false;
-}
-
-juce::String FieldGpu::failure() const { const juce::ScopedLock l (lock); return failText; }
-juce::String FieldGpu::cardName() const { const juce::ScopedLock l (lock); return card; }
-
-void FieldGpu::submit (FieldGpuFrame& f)
-{
-    {
-        const juce::ScopedLock l (lock);
-        std::swap (pending, f);
-        havePending = true;
-    }
-    context.triggerRepaint();
-}
-
-void FieldGpu::newOpenGLContextCreated()
-{
-    juce::String err;
     light = makeProgram (context, kLightVertex, kLightFragment, { "aPos", "aUv", "aCol" }, err);
     if (light != nullptr) fall = makeProgram (context, kQuadVertex, kFallFragment, { "aPos" }, err);
     if (fall != nullptr) show = makeProgram (context, kQuadVertex, kShowFragment, { "aPos" }, err);
     if (light == nullptr || fall == nullptr || show == nullptr)
     {
         light.reset(); fall.reset(); show.reset();
-        const juce::ScopedLock l (lock);
-        failText = "Shader: " + err;
-        failed = true;
-        return;
+        return false;
     }
     glGenVertexArrays (1, &vao);
     glGenBuffers (1, &vbo);
-    {
-        const juce::ScopedLock l (lock);
-        const auto* name = (const char*) glGetString (GL_RENDERER);
-        card = name != nullptr ? juce::String::fromUTF8 (name) : juce::String();
-    }
-    ready = true;
+    return true;
 }
 
-void FieldGpu::openGLContextClosing()
+void FieldGpu::release()
 {
-    ready = false;
     if (vbo != 0) glDeleteBuffers (1, &vbo);
     if (vao != 0) glDeleteVertexArrays (1, &vao);
     vbo = vao = 0;
@@ -216,18 +174,9 @@ bool FieldGpu::ensurePictures (int w, int h)
     return ok;
 }
 
-void FieldGpu::renderOpenGL()
+bool FieldGpu::render (const FieldGpuFrame& f, bool fresh, int screen, const int* vp)
 {
-    if (light == nullptr || vao == 0) return;
-    const double t0 = juce::Time::getMillisecondCounterHiRes();
-    bool fresh = false;
-    {
-        const juce::ScopedLock l (lock);
-        if (havePending) { std::swap (drawing, pending); havePending = false; fresh = true; }
-    }
-    GLint vp[4] { 0, 0, 1, 1 }, screen = 0;
-    glGetIntegerv (GL_VIEWPORT, vp);
-    glGetIntegerv (GL_FRAMEBUFFER_BINDING, &screen);
+    if (light == nullptr || vao == 0) return false;
     glDisable (GL_DEPTH_TEST);
     glDisable (GL_CULL_FACE);
     glDisable (GL_SCISSOR_TEST);
@@ -241,60 +190,57 @@ void FieldGpu::renderOpenGL()
         glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, (GLsizei) (2 * sizeof (float)), (const void*) 0);
         glDrawArrays (GL_TRIANGLE_STRIP, 0, 4);
     };
-
-    if (fresh && drawing.w > 0 && drawing.h > 0)
+    bool ok = true;
+    if (fresh && f.w > 0 && f.h > 0)
     {
-        if (! ensurePictures (drawing.w, drawing.h))
+        if (! ensurePictures (f.w, f.h)) ok = false;
+        else
         {
-            const juce::ScopedLock l (lock);
-            failText = "kein Gleitkomma-Bild";
-            failed = true;
-            return;
+            const int dst = 1 - cur;
+            glBindFramebuffer (GL_FRAMEBUFFER, fbo[dst]);
+            glViewport (0, 0, picW, picH);
+            glDisable (GL_BLEND);
+            // the last picture, fallen back
+            fall->use();
+            glActiveTexture (GL_TEXTURE0);
+            glBindTexture (GL_TEXTURE_2D, tex[cur]);
+            fall->setUniform ("uPrev", 0);
+            fall->setUniform ("uSize", (float) picW, (float) picH);
+            fall->setUniform ("uFall", f.decay, f.zoom, f.rot, f.rise);
+            drawQuad();
+            glBindTexture (GL_TEXTURE_2D, 0);
+            // the new light, added
+            glEnable (GL_BLEND);
+            glBlendFunc (GL_ONE, GL_ONE);
+            light->use();
+            light->setUniform ("uSize", (float) picW, (float) picH);
+            const auto stride7 = (GLsizei) (7 * sizeof (float)), stride5 = (GLsizei) (5 * sizeof (float));
+            if (! f.discs.empty())
+            {
+                light->setUniform ("uDisc", 1);
+                glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (f.discs.size() * sizeof (float)), f.discs.data(), GL_STREAM_DRAW);
+                glEnableVertexAttribArray (0); glEnableVertexAttribArray (1); glEnableVertexAttribArray (2);
+                glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, stride7, (const void*) 0);
+                glVertexAttribPointer (1, 2, GL_FLOAT, GL_FALSE, stride7, (const void*) (2 * sizeof (float)));
+                glVertexAttribPointer (2, 3, GL_FLOAT, GL_FALSE, stride7, (const void*) (4 * sizeof (float)));
+                glDrawArrays (GL_TRIANGLES, 0, (GLsizei) (f.discs.size() / 7));
+            }
+            if (! f.points.empty())
+            {
+                light->setUniform ("uDisc", 0);
+                glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (f.points.size() * sizeof (float)), f.points.data(), GL_STREAM_DRAW);
+                glEnableVertexAttribArray (0); glDisableVertexAttribArray (1); glEnableVertexAttribArray (2);
+                glVertexAttrib2f (1, 0.0f, 0.0f);
+                glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, stride5, (const void*) 0);
+                glVertexAttribPointer (2, 3, GL_FLOAT, GL_FALSE, stride5, (const void*) (2 * sizeof (float)));
+                glDrawArrays (GL_POINTS, 0, (GLsizei) (f.points.size() / 5));
+            }
+            glDisableVertexAttribArray (1);
+            glDisableVertexAttribArray (2);
+            glDisable (GL_BLEND);
+            cur = dst;
+            haveFrame = true;
         }
-        const int dst = 1 - cur;
-        glBindFramebuffer (GL_FRAMEBUFFER, fbo[dst]);
-        glViewport (0, 0, picW, picH);
-        glDisable (GL_BLEND);
-        // the last picture, fallen back
-        fall->use();
-        glActiveTexture (GL_TEXTURE0);
-        glBindTexture (GL_TEXTURE_2D, tex[cur]);
-        fall->setUniform ("uPrev", 0);
-        fall->setUniform ("uSize", (float) picW, (float) picH);
-        fall->setUniform ("uFall", drawing.decay, drawing.zoom, drawing.rot, drawing.rise);
-        drawQuad();
-        glBindTexture (GL_TEXTURE_2D, 0);
-        // the new light, added
-        glEnable (GL_BLEND);
-        glBlendFunc (GL_ONE, GL_ONE);
-        light->use();
-        light->setUniform ("uSize", (float) picW, (float) picH);
-        const auto stride7 = (GLsizei) (7 * sizeof (float)), stride5 = (GLsizei) (5 * sizeof (float));
-        if (! drawing.discs.empty())
-        {
-            light->setUniform ("uDisc", 1);
-            glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (drawing.discs.size() * sizeof (float)), drawing.discs.data(), GL_STREAM_DRAW);
-            glEnableVertexAttribArray (0); glEnableVertexAttribArray (1); glEnableVertexAttribArray (2);
-            glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, stride7, (const void*) 0);
-            glVertexAttribPointer (1, 2, GL_FLOAT, GL_FALSE, stride7, (const void*) (2 * sizeof (float)));
-            glVertexAttribPointer (2, 3, GL_FLOAT, GL_FALSE, stride7, (const void*) (4 * sizeof (float)));
-            glDrawArrays (GL_TRIANGLES, 0, (GLsizei) (drawing.discs.size() / 7));
-        }
-        if (! drawing.points.empty())
-        {
-            light->setUniform ("uDisc", 0);
-            glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (drawing.points.size() * sizeof (float)), drawing.points.data(), GL_STREAM_DRAW);
-            glEnableVertexAttribArray (0); glDisableVertexAttribArray (1); glEnableVertexAttribArray (2);
-            glVertexAttrib2f (1, 0.0f, 0.0f);
-            glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, stride5, (const void*) 0);
-            glVertexAttribPointer (2, 3, GL_FLOAT, GL_FALSE, stride5, (const void*) (2 * sizeof (float)));
-            glDrawArrays (GL_POINTS, 0, (GLsizei) (drawing.points.size() / 5));
-        }
-        glDisableVertexAttribArray (1);
-        glDisableVertexAttribArray (2);
-        glDisable (GL_BLEND);
-        cur = dst;
-        haveFrame = true;
     }
 
     // onto the screen (also without a new frame: the window was painted again)
@@ -313,7 +259,8 @@ void FieldGpu::renderOpenGL()
         glBindTexture (GL_TEXTURE_2D, tex[cur]);
         show->setUniform ("uImg", 0);
         show->setUniform ("uSize", (float) picW, (float) picH);
-        show->setUniform ("uFinish", drawing.fringe, drawing.grain, drawing.seed);
+        show->setUniform ("uFinish", f.fringe, f.grain, f.seed);
+        show->setUniform ("uMono", f.mono);
         drawQuad();
         glBindTexture (GL_TEXTURE_2D, 0);
     }
@@ -321,16 +268,6 @@ void FieldGpu::renderOpenGL()
     glBindBuffer (GL_ARRAY_BUFFER, 0);
     glBindVertexArray (0);
     glUseProgram (0);
-    lastMs = (float) (juce::Time::getMillisecondCounterHiRes() - t0);
-    if (fresh)
-    {
-        ++fpsCount;
-        if (t0 - fpsSince > 1000.0)
-        {
-            fps = (float) (fpsCount * 1000.0 / juce::jmax (1.0, t0 - fpsSince));
-            fpsCount = 0;
-            fpsSince = t0;
-        }
-    }
+    return ok;
 }
 } // namespace rysum

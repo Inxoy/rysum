@@ -2398,11 +2398,13 @@ in the test tool, \textbf{J} took a hovering pipe from $42^\circ$ to $102^\circ$
 in the dark each lights the room around it like a sounding pipe and shows a small flame (one lantern on the floor raised the mean brightness of a
 silent dark room from 0.121 to 0.164). \textbf{Shift+K} takes the nearest away, \textbf{Ctrl+K} all of them. The light and the lanterns are saved with the project.
 
-\paragraph{Klangfeld.} A second view of the same Saal (\fn{FieldView.cpp}, the button over the map) is an
-abstract picture of the room and its sound field. The camera circles the room's middle by itself (and with the mouse), or, with
-\ui{Hineingehen}, is carried by the walking body of the 3D Saal: the same steps, walls and jumps, and the ears go along, so the engine
-hears from where the eyes are and the field shown is the one heard there (the plane then lies \SI{0.9}{m} below the eyes, a point fades in over
-the first \SI{0.7}{m} in front of them, and the focal length is shortened to a view about $90^\circ$ wide); everything is points
+\paragraph{Klangfeld.} A switch of the 3D Saal (\fn{FieldView.cpp}, the parameter \fn{fieldOn}) replaces its picture by an
+abstract one of the room and its sound field. Everything else of the walk stays: the steps, walls and jumps, looking, the cross, grabbing and
+knocking, the map, \ui{Immersiv}, and the ears go wherever you walk, so the field shown is the one heard there. The Saal's scene is still built
+every frame for that bookkeeping, but only its depths are drawn, at a third of the view's size (under \SI{1}{ms}), and the Klangfeld's camera is
+exactly the renderer's (eye with sway and shake, the same basis and focal length per pixel), so the cross points at the pipe drawn under it.
+The wave plane lies \SI{0.9}{m} below the eyes, and a point fades in over the first \SI{0.7}{m} in front of them. \ui{Von au\ss en} puts the
+camera on a circle around the room's middle instead, turned further by looking around, while you keep walking; everything is points
 and soft discs added into a floating-point picture of 560 pixels' width that feeds back into itself. The \emph{field} at a point $\mathbf x$
 is the sum over the sounding pipes $i$ (the 40 strongest, each at the place the 3D Saal shows it, with its level $a_i$ as it glows there) and,
 with \ui{Spiegelquellen} $m$, over the first-order mirror images of the ten strongest in every wall, the floor and the ceiling (level
@@ -2425,10 +2427,12 @@ fringes), luminance-weighted film grain from a hash per pixel and frame (\ui{Kor
 takes about \SI{20}{ms} on the processor; where the graphics card can (\fn{FieldGpu.cpp}, OpenGL 3.2), the processor only evaluates the
 field and projects the points and discs (about \SI{6}{ms} for some 16\,600 of them), and the card adds them into a half-float picture, lets
 the last one fall back into it (two pictures in turn, the same zoom, turn, rise and decay) and does the last pass over the whole view, with the
-same integer hash for the grain. \ui{Immersiv} shows only the picture over the whole window, the mouse held in its middle. The snapshot test plays a chord: 15 sources, 60 mirror images and 105 wavefronts; the picture
+same integer hash for the grain; these passes run inside the 3D Saal's own OpenGL context. \ui{Schwarzwei\ss} mixes each pixel towards its
+luminance $0.2126R + 0.7152G + 0.0722B$ after the colour fringes (in the test the colour measure falls from 12.8 to 0). The snapshot test plays a chord: 15 sources, 60 mirror images and 105 wavefronts; the picture
 grows brighter (mean 6.3 to 16.2 of 255) and coloured, a third of it changes in a tenth of a second, \ui{Spiegelquellen} at 0 leaves no mirror
-image, and all controls up give a brighter, wilder picture than waves and trails off (27.2 against 12.5). Inside, walking forward
-for \SI{1.5}{s} moves the eyes and the engine's listener alike (by \SI{1.88}{m}), and 25 seconds against a wall leave them inside it.
+image, and all controls up give a brighter, wilder picture than waves and trails off (27.2 against 12.5). In the 3D Saal with the switch on, the
+cross finds a sounding pipe and a click knocks on it, and walking forward for \SI{1.5}{s} moves the eyes and the engine's listener alike
+(by \SI{2.03}{m}).
 \paragraph{Rendering.} The renderer is a software rasteriser of its own: triangles are transformed, clipped and binned into bands of rows, which
 are drawn on several threads at the full resolution of the screen; when a frame takes too long the view lowers its resolution by itself. Since
 14~November the graphics card fills the pixels instead (\fn{WalkGpu.*}, OpenGL~3.2, which the built-in graphics of laptops of the last decade

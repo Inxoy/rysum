@@ -7,6 +7,7 @@
 
 namespace rysum::ui
 {
+class FieldView;
 /** "Begehen": the Saal in 3D, walked with WASD and the mouse (and a jump). The camera is the listener: where you
     stand and where you look is what you hear (the pipes float where Ambisonics places them). A room model (OBJ)
     can be loaded: it is seen, its walls stop you and its floors carry you, and - unless switched off - it is heard
@@ -35,17 +36,13 @@ public:
 
     std::function<void()> onBack;
     /** set by the editor: the abstract view of the Saal and its sound field ("Klangfeld") */
-    std::function<void()> onField;
-    /** the Klangfeld walks with this body while its page is shown instead of this one: the ears go along (the engine
-        hears from where it stands), and Begehen takes up where it stopped */
-    void walkFromField (bool on);
-    void fieldAdvance (double dt, bool fwd, bool bwd, bool left, bool right, float turnKeys, bool fast, bool jump) { advance (dt, fwd, bwd, left, right, turnKeys, fast, jump); }
-    /** a drag of the mouse in the Klangfeld (pixels): looking around */
-    void fieldLook (float dx, float dy);
-    /** where the eyes are (metres in the Saal) and where they look (degrees) */
-    V3 fieldEye() const { return eyeNow(); }
-    float yawNow() const noexcept { return yaw; }
-    float pitchNow() const noexcept { return pitch; }
+    /** "Klangfeld" (the parameter fieldOn): the picture is the abstract one of the sound field (FieldView) instead
+        of the Saal's; walking, looking, the cross, the hands and the map stay as they are */
+    bool fieldOn() const;
+    /** tests: one frame of the Klangfeld from the processor (the scene's bookkeeping as well); its picture */
+    void fieldFrameForTest (double dt);
+    const juce::Image& fieldPictureForTest() const;
+    float fieldMsForTest() const;
     /** Konzert: listening to someone, one only walks and looks - the hands, the room model and the
         Saal's settings are the player's (on while listening; always in the listener app) */
     bool isSpectator() const noexcept;
@@ -359,7 +356,13 @@ private:
                      actClap { "C Klatschen" }, actMat { "M Material" };
     HoldButton actGrab { "Q Greifen" }, actFreeze { "F Anhalten" }, actJump { "Springen" };
     juce::TextButton actLight { "L Licht aus" };
-    juce::TextButton toField { "Klangfeld" };
+    juce::TextButton toField { "Klangfeld" }, fieldOutside { juce::String::fromUTF8 ("Von au\xc3\x9f" "en") };
+    std::unique_ptr<FieldView> fieldR;                  // (draws the Klangfeld; not a child: this view shows its picture)
+    std::array<std::unique_ptr<ParamRow>, 9> fieldRows; // (its controls, in the Atmosphaere panel while it is on)
+    bool fieldShown = false;
+    struct { V3 eye; float yaw = 0.0f, pitch = 0.0f; } fieldCam;    // (the camera of the last scene, sway and shake included)
+    void renderField (double dt);
+    void syncField();
     // "Publikum": the audience's phones as hands (a QR code in the corner leads them to the page)
     juce::TextButton actAudience { "Publikum" };
     // the 360° recording (Pano360.h): the frame's triangles, recorded while the view builds them

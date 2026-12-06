@@ -2319,3 +2319,8 @@
 {"W A S D: gehen \xc2\xb7 Ziehen: umherschauen \xc2\xb7 Umschalt: laufen \xc2\xb7 Escape: von au\xc3\x9f" "en", "W A S D: walk \xc2\xb7 drag: look around \xc2\xb7 Shift: run \xc2\xb7 Escape: from outside"},
 {"Ziehen: um den Raum drehen \xc2\xb7 Rad: n\xc3\xa4her, ferner \xc2\xb7 W A S D: hineingehen", "Drag: turn around the room \xc2\xb7 wheel: closer, further \xc2\xb7 W A S D: go inside"},
 {"Nur das Bild, \xc3\xbc" "ber das ganze Fenster: keine Kn\xc3\xb6pfe, keine Schrift. Die Maus schaut sich um (au\xc3\x9f" "en: dreht den Raum). I oder Escape: zur\xc3\xbc" "ck.", "Only the picture, over the whole window: no buttons, no writing. The mouse looks around (outside: turns the room). I or Escape: back."},
+
+{"Der Saal und sein Klangfeld als abstraktes Bild: Wellen, Wellenfronten und Spiegelquellen, Nachhall als Dunst, Licht und Korn. " "Gehen, Schauen, Greifen und Klopfen bleiben wie im Saal; seine Regler in der Atmosph\xc3\xa4re.", "The Saal and its sound field as an abstract picture: waves, wavefronts and mirror sources, the reverb as haze, light and grain. Walking, looking, grabbing and knocking stay as in the Saal; its controls are in the Atmosphere panel."},
+{"Das Klangfeld von au\xc3\x9f" "en: der Blick kreist um den Raum, Umherschauen dreht ihn. Du gehst weiter, wo du bist (der Ring sind deine Ohren).", "The sound field from outside: the view circles the room, looking around turns it. You keep walking where you are (the ring is your ears)."},
+{"Schwarzwei\xc3\x9f", "Black and white"},
+{"Das Klangfeld ohne Farbe: 100 % ist schwarzwei\xc3\x9f, dazwischen blasser.", "The sound field without colour: 100 % is black and white, in between paler."},

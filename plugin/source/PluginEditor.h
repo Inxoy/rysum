@@ -14,7 +14,6 @@
 #include "VerlaufView.h"
 #include "Theme.h"
 #include "WalkView.h"
-#include "FieldView.h"
 
 /** the full-screen toggle in the header: four corner marks (outwards = go full screen, inwards =
  * back) */
@@ -279,7 +278,6 @@ private:
     rysum::ui::VerlaufView verlauf{proc}; // view 9: automation over time
     rysum::ui::HoerschuleView hoer{proc};  // view 10: learning to hear the directions (from the Klang page)
     rysum::ui::HexView hexv{proc};         // view 11: the tuning on a hexagonal keyboard (from the Klang page)
-    rysum::ui::FieldView field{proc};      // view 12: the Saal and its sound field, abstract (from the 3D view)
     rysum::ui::ButtonLearnOverlay learnOverlay{proc, *this};
     bool immersive = false;     // the 3D view fills the whole window
     bool immersiveFull = false; // ... and went to the full screen for it

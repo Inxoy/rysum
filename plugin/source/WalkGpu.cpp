@@ -348,8 +348,40 @@ void GpuPicture::submit (GpuFrame& frame)
         const juce::ScopedLock l (lock);
         std::swap (pending, frame);
         havePending = true;
+        fieldMode = false;
     }
     context.triggerRepaint();
+}
+
+void GpuPicture::submitField (FieldGpuFrame& frame)
+{
+    {
+        const juce::ScopedLock l (lock);
+        std::swap (fieldPending, frame);
+        fieldHavePending = true;
+        fieldMode = true;
+    }
+    context.triggerRepaint();
+}
+
+void GpuPicture::renderField (double t0)
+{
+    bool fresh = false;
+    {
+        const juce::ScopedLock l (lock);
+        if (fieldHavePending) { std::swap (fieldDrawing, fieldPending); fieldHavePending = false; fresh = true; }
+    }
+    GLint vp[4] { 0, 0, 1, 1 }, screen = 0;
+    glGetIntegerv (GL_VIEWPORT, vp);
+    glGetIntegerv (GL_FRAMEBUFFER_BINDING, &screen);
+    field.render (fieldDrawing, fresh, (int) screen, vp);
+    lastMs = (float) (juce::Time::getMillisecondCounterHiRes() - t0);
+    ++fpsCount;
+    if (t0 - fpsSince >= 1000.0)
+    {
+        fps = fpsSince > 0.0 ? (float) (1000.0 * fpsCount / (t0 - fpsSince)) : 0.0f;
+        fpsSince = t0; fpsCount = 0;
+    }
 }
 
 void GpuPicture::newOpenGLContextCreated()
@@ -429,12 +461,19 @@ void GpuPicture::newOpenGLContextCreated()
         const auto* name = (const char*) glGetString (GL_RENDERER);
         card = name != nullptr ? juce::String::fromUTF8 (name) : juce::String();
     }
+    {
+        // (the Klangfeld's passes: without them the processor draws it)
+        juce::String e;
+        fieldOk = field.create (context, e);
+    }
     ready = true;
 }
 
 void GpuPicture::openGLContextClosing()
 {
     ready = false;
+    fieldOk = false;
+    field.release();
     if (vbo != 0) glDeleteBuffers (1, &vbo);
     if (vao != 0) glDeleteVertexArrays (1, &vao);
     if (overVbo != 0) glDeleteBuffers (1, &overVbo);
@@ -453,6 +492,7 @@ void GpuPicture::renderOpenGL()
 {
     if (program == nullptr || vao == 0) return;
     const double t0 = juce::Time::getMillisecondCounterHiRes();
+    if (fieldMode.load() && fieldOk.load()) { renderField (t0); return; }
     bool fresh = false;
     {
         const juce::ScopedLock l (lock);

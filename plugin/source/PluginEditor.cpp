@@ -25,10 +25,6 @@ RysumContent::RysumContent(RysumProcessor &p)
     addChildComponent(hexv);
     klang.onOpenHex = [this] { showView(11); };
     hexv.onBack = [this] { showView(3); };
-    addChildComponent(field);
-    walk.onField = [this] { showView(12); };
-    field.onBack = [this] { showView(8); };
-    field.walker = &walk; // (going inside the Klangfeld walks with the 3D Saal's body)
     // the Raum page's timetables are lanes of the Verlauf page (and its undo)
     space.onTimetable = [this](int stop, bool exists)
     {
@@ -54,9 +50,6 @@ RysumContent::RysumContent(RysumProcessor &p)
         return true;
     };
     walk.onImmersive = [this](bool on) { immersiveChanged(on, walk); };
-    // the Klangfeld's immersive view: the same
-    field.prepareImmersive = walk.prepareImmersive;
-    field.onImmersive = [this](bool on) { immersiveChanged(on, field); };
     outInfoButton.setTooltip(rysum::tr("Lautsprecher einrichten (AllRAD)"));
     outInfoButton.setAlpha(0.0f);
     outInfoButton.onClick = [this] { showView(current == 7 ? viewBeforeOrgan : 7); };
@@ -196,7 +189,7 @@ RysumContent::RysumContent(RysumProcessor &p)
         const std::pair<juce::Component *, const char *> named[]{
             {&console, "spieltisch"},  {&space, "raum"},         {&saal, "saal"},
             {&klang, "klang"},         {&fx, "effekte"},         {&mod, "modulation"}, {&verlauf, "verlauf"},
-            {&organ, "orgel"},         {&speakers, "lautsprecher"}, {&walk, "begehen"}, {&field, "klangfeld"},
+            {&organ, "orgel"},         {&speakers, "lautsprecher"}, {&walk, "begehen"},
             {&outInfoButton, "ausgabe-info"}, {&logoButton, "logo"}, {&diceButton, "zufall"},
             {&keysButton, "tastatur"}, {&latchButton, "halten"}, {&fullButton, "vollbild"},
             {&langButton, "sprache"},
@@ -555,14 +548,19 @@ void RysumContent::immersiveChanged(bool on, juce::Component &view)
                     safe->onToggleFullscreen();
                 if (safe->walk.isShowing())
                     safe->walk.grabKeyboardFocus();
-                else if (safe->field.isShowing())
-                    safe->field.grabKeyboardFocus();
             });
     }
 }
 
 void RysumContent::showView(int v)
 {
+    if (v == 12)
+    {
+        // (the Klangfeld was a page of its own for a while: now it is the 3D Saal's switch)
+        if (auto *prm = proc.apvts.getParameter("fieldOn"))
+            prm->setValueNotifyingHost(1.0f);
+        v = 8;
+    }
     if ((v == 6 || v == 7) && current != 6 && current != 7 && current != 8)
         viewBeforeOrgan = current;
     if (v == 8 && current != 8)
@@ -580,18 +578,12 @@ void RysumContent::showView(int v)
     verlauf.setVisible(v == 9);
     hoer.setVisible(v == 10);
     hexv.setVisible(v == 11);
-    field.setVisible(v == 12);
     for (int i = 0; i < kNumTabs; ++i)
         tabs[(size_t)i].setToggleState(tabView(i) == v, juce::dontSendNotification);
     if (v == 8)
     {
         if (walk.isShowing())
             walk.grabKeyboardFocus();
-    }
-    else if (v == 12)
-    {
-        if (field.isShowing())
-            field.grabKeyboardFocus();
     }
     else if (v == 9 && !proc.computerKeys)
         verlauf.grabKeyboardFocus();
@@ -609,12 +601,11 @@ void RysumContent::resized()
     verlauf.setBounds(body);
     hoer.setBounds(body);
     hexv.setBounds(body);
-    field.setBounds(immersive && current == 12 ? getLocalBounds() : body);
     fx.setBounds(body);
     saal.setBounds(body);
     organ.setBounds(body);
     speakers.setBounds(body);
-    walk.setBounds(immersive && current == 8 ? getLocalBounds() : body);
+    walk.setBounds(immersive ? getLocalBounds() : body);
     learnOverlay.setBounds(getLocalBounds());
     outInfoButton.setBounds(kOutX + kOutW + 2, 8, kFullX - 5 - (kOutX + kOutW + 2), kHeader - 16);
     logoButton.setBounds(24, 6, 116, 44);
@@ -1613,8 +1604,6 @@ void RysumContent::updateStats()
                     << juce::String(walk.geometryMs(), 1) << "), " << walk.renderStats() << ", "
                     << walk.renderSize() << "   Blick " << juce::String(proc.walkPose[2].load(), 1)
                     << "   Bild: " << walk.pictureInfo();
-    if (current == 12) // the Klangfeld: who draws it, and what is left for the processor
-        stats.shown << "\nKlangfeld: " << juce::String(field.frameMs(), 1) << " ms   Bild: " << field.pictureInfo();
     walk.overText = stats.shown; // (shown by the view itself while the graphics card draws)
     paintStatsFile().appendText(juce::Time::getCurrentTime().toString(false, true, true, true) +
                                 "  " + stats.shown.replace("\n", "  |  ") + "\n");

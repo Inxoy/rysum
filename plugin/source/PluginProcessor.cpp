@@ -1477,6 +1477,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         F01("fieldColour", "Klangfeld Farbrausch", 0.5f);
         F01("fieldSlow", "Klangfeld Zeitlupe", 0.5f);
         F01("fieldDrift", "Klangfeld Kamerafahrt", 0.3f);
+        F01("fieldMono", "Klangfeld Schwarzweiss", 0.0f);
+        F01("fieldOn", "Klangfeld an", 0.0f);         // (the 3D Saal shows the Klangfeld instead of itself)
+        F01("fieldOutside", "Klangfeld von aussen", 0.0f);
     }
     {
         // the wind chests rush (Effekte, Windlecks), the leaks follow the bellows; a Saal can be open to the sky
