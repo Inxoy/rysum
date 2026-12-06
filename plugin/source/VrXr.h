@@ -31,12 +31,32 @@ struct View
 };
 
 /** where the eyes and the head are (at the time the next picture will be shown) */
+/** a controller: where it points (its aim pose), the trigger and the grip (0 .. 1) */
+struct Hand
+{
+    bool active = false;         // held and tracked
+    Pose aim;
+    float trigger = 0.0f, squeeze = 0.0f;
+};
+
+/** the controllers' sticks and buttons (0 = left hand, 1 = right). Presses that switch something are counted, so
+    that none is lost between the headset's frames and the Saal's */
+struct Pad
+{
+    float moveX = 0.0f, moveY = 0.0f;            // the left stick (or pad): walking
+    float turnX = 0.0f, turnY = 0.0f;            // the right one: turning
+    bool run = false, up = false, down = false;  // left stick pressed; right A (jump / rise), right B (sink)
+    uint32_t flyPresses = 0, noclipPresses = 0;  // left X, left Y
+};
+
 struct Located
 {
     bool valid = false;
     bool floor = false;          // y is the height above the floor (else 0 is where the head was at the start)
     View eye[2];
     Pose head;
+    Hand hand[2];
+    Pad pad;
     uint64_t serial = 0;         // counts up with every new location
 };
 
@@ -99,5 +119,7 @@ private:
     mutable std::mutex lock;
     Located last;
     void log (const std::string&);
+    void makeActions();
+    void readActions (Located&);
 };
 } // namespace rysum::vr

@@ -67,7 +67,15 @@ struct Session::Impl
     XrSessionState state = XR_SESSION_STATE_UNKNOWN;
     XrFrameState frame { XR_TYPE_FRAME_STATE };
     int64_t format = 0;
-    bool floor = false, frameOpen = false, localFloorExt = false;
+    bool floor = false, frameOpen = false, localFloorExt = false, focus3Ext = false;
+    // the controllers
+    XrActionSet actions = XR_NULL_HANDLE;
+    XrAction aMove = XR_NULL_HANDLE, aTurn = XR_NULL_HANDLE, aTrigger = XR_NULL_HANDLE, aSqueeze = XR_NULL_HANDLE, aAim = XR_NULL_HANDLE;
+    XrAction aRun = XR_NULL_HANDLE, aUp = XR_NULL_HANDLE, aDown = XR_NULL_HANDLE, aFly = XR_NULL_HANDLE, aNoclip = XR_NULL_HANDLE;
+    XrPath hands[2] { XR_NULL_PATH, XR_NULL_PATH };
+    XrSpace aimSpace[2] { XR_NULL_HANDLE, XR_NULL_HANDLE };
+    Pad pad;
+    bool flyWas = false, noclipWas = false;
     FILE* file = nullptr;
     uint64_t serial = 0;
 };
@@ -123,19 +131,22 @@ bool Session::prepare (std::string& why, const std::string& logPath)
         return fail ("No OpenXR runtime found (" + resultName (XR_NULL_HANDLE, r) + "). Start SteamVR or VIVE Hub and make it the OpenXR runtime.");
     std::vector<XrExtensionProperties> ext (n, { XR_TYPE_EXTENSION_PROPERTIES });
     xrEnumerateInstanceExtensionProperties (nullptr, n, &n, ext.data());
-    bool gl = false, localFloor = false;
+    bool gl = false, localFloor = false, focus3 = false;
     std::string list;
     for (const auto& e : ext)
     {
         list += std::string (" ") + e.extensionName;
         if (std::string (e.extensionName) == XR_KHR_OPENGL_ENABLE_EXTENSION_NAME) gl = true;
         if (std::string (e.extensionName) == XR_EXT_LOCAL_FLOOR_EXTENSION_NAME) localFloor = true;
+        if (std::string (e.extensionName) == "XR_HTC_vive_focus3_controller_interaction") focus3 = true;
     }
     log ("extensions:" + list);
     if (! gl) return fail ("The OpenXR runtime cannot draw with OpenGL (no XR_KHR_opengl_enable).");
     std::vector<const char*> want { XR_KHR_OPENGL_ENABLE_EXTENSION_NAME };
     if (localFloor) want.push_back (XR_EXT_LOCAL_FLOOR_EXTENSION_NAME);
+    if (focus3) want.push_back ("XR_HTC_vive_focus3_controller_interaction");
     m.localFloorExt = localFloor;
+    m.focus3Ext = focus3;
     XrInstanceCreateInfo ici { XR_TYPE_INSTANCE_CREATE_INFO };
     std::snprintf (ici.applicationInfo.applicationName, XR_MAX_APPLICATION_NAME_SIZE, "%s", "Rysum");
     ici.applicationInfo.applicationVersion = 1;
@@ -239,6 +250,7 @@ bool Session::open (std::string& why)
     if (m.format == 0) return fail ("The runtime offers no picture format.");
     isSrgb = m.format == kSrgb8Alpha8 || m.format == kSrgb8;
     log (std::string ("format: ") + (isSrgb ? "sRGB" : "linear (the picture may look pale)"));
+    makeActions();
     return true;
 }
 
@@ -254,6 +266,12 @@ void Session::end()
     }
     m.frameOpen = false;
     for (auto& s : m.sc) { if (s != XR_NULL_HANDLE) xrDestroySwapchain (s); s = XR_NULL_HANDLE; }
+    for (auto& s : m.aimSpace) { if (s != XR_NULL_HANDLE) xrDestroySpace (s); s = XR_NULL_HANDLE; }
+    if (m.actions != XR_NULL_HANDLE) xrDestroyActionSet (m.actions);       // (its actions go with it)
+    m.actions = XR_NULL_HANDLE;
+    m.aMove = m.aTurn = m.aTrigger = m.aSqueeze = m.aAim = m.aRun = m.aUp = m.aDown = m.aFly = m.aNoclip = XR_NULL_HANDLE;
+    m.pad = {};
+    m.flyWas = m.noclipWas = false;
     for (auto& im : m.images) im.clear();
     if (m.viewSpace != XR_NULL_HANDLE) xrDestroySpace (m.viewSpace);
     if (m.space != XR_NULL_HANDLE) xrDestroySpace (m.space);
@@ -359,6 +377,7 @@ bool Session::wait (Frame& f)
             loc.head.pz = 0.5f * (loc.eye[0].pose.pz + loc.eye[1].pose.pz);
         }
         loc.serial = ++m.serial;
+        readActions (loc);
 
         // the swapchains, once the views are known: big enough for the symmetric view around each eye's
         // own (the Saal is drawn so, with square pixels), at the pixel density the runtime recommends
@@ -467,6 +486,163 @@ void Session::endFrame (const View* used, const int* rectW, const int* rectH)
     m.frameOpen = false;
 }
 
+// ---------------------------------------------------------------------------
+// the controllers: one set of actions, suggested for the controllers OpenXR names (the runtime maps others)
+// ---------------------------------------------------------------------------
+void Session::makeActions()
+{
+    auto& m = *impl;
+    auto path = [&] (const char* s) { XrPath p = XR_NULL_PATH; xrStringToPath (m.instance, s, &p); return p; };
+    XrActionSetCreateInfo si { XR_TYPE_ACTION_SET_CREATE_INFO };
+    std::snprintf (si.actionSetName, XR_MAX_ACTION_SET_NAME_SIZE, "%s", "saal");
+    std::snprintf (si.localizedActionSetName, XR_MAX_LOCALIZED_ACTION_SET_NAME_SIZE, "%s", "3D Saal");
+    if (XR_FAILED (xrCreateActionSet (m.instance, &si, &m.actions))) { log ("no controllers: the action set was refused"); return; }
+    m.hands[0] = path ("/user/hand/left");
+    m.hands[1] = path ("/user/hand/right");
+    auto make = [&] (XrAction& a, const char* name, const char* shown, XrActionType type, bool perHand)
+    {
+        XrActionCreateInfo ci { XR_TYPE_ACTION_CREATE_INFO };
+        std::snprintf (ci.actionName, XR_MAX_ACTION_NAME_SIZE, "%s", name);
+        std::snprintf (ci.localizedActionName, XR_MAX_LOCALIZED_ACTION_NAME_SIZE, "%s", shown);
+        ci.actionType = type;
+        ci.countSubactionPaths = perHand ? 2u : 0u;
+        ci.subactionPaths = perHand ? m.hands : nullptr;
+        const auto r = xrCreateAction (m.actions, &ci, &a);
+        if (XR_FAILED (r)) log (std::string ("action ") + name + ": " + resultName (m.instance, r));
+    };
+    make (m.aMove, "walk", "Walk", XR_ACTION_TYPE_VECTOR2F_INPUT, false);
+    make (m.aTurn, "turn", "Turn", XR_ACTION_TYPE_VECTOR2F_INPUT, false);
+    make (m.aTrigger, "knock", "Knock", XR_ACTION_TYPE_FLOAT_INPUT, true);
+    make (m.aSqueeze, "grab", "Grab", XR_ACTION_TYPE_FLOAT_INPUT, true);
+    make (m.aAim, "point", "Point", XR_ACTION_TYPE_POSE_INPUT, true);
+    make (m.aRun, "run", "Run", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
+    make (m.aUp, "jump", "Jump / rise", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
+    make (m.aDown, "sink", "Sink", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
+    make (m.aFly, "fly", "Fly", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
+    make (m.aNoclip, "walls", "Through walls", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
+
+    // the bindings, per kind of controller (one that is refused does not stop the others)
+    struct B { XrAction a; const char* p; };
+    auto suggest = [&] (const char* profile, std::initializer_list<B> list)
+    {
+        std::vector<XrActionSuggestedBinding> b;
+        for (const auto& x : list)
+            if (x.a != XR_NULL_HANDLE) b.push_back ({ x.a, path (x.p) });
+        XrInteractionProfileSuggestedBinding sb { XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING };
+        sb.interactionProfile = path (profile);
+        sb.countSuggestedBindings = (uint32_t) b.size();
+        sb.suggestedBindings = b.data();
+        const auto r = xrSuggestInteractionProfileBindings (m.instance, &sb);
+        log (std::string ("controllers ") + profile + ": " + (XR_SUCCEEDED (r) ? "ok" : resultName (m.instance, r)));
+    };
+    // (VIVE Focus 3 / Focus Vision, Meta Touch and their kind: sticks, A B X Y)
+    auto sticks = [&] (const char* profile, const char* squeeze)
+    {
+        const std::string sl = std::string ("/user/hand/left/input/squeeze/") + squeeze, sr = std::string ("/user/hand/right/input/squeeze/") + squeeze;
+        suggest (profile, { { m.aMove, "/user/hand/left/input/thumbstick" }, { m.aTurn, "/user/hand/right/input/thumbstick" },
+                            { m.aTrigger, "/user/hand/left/input/trigger/value" }, { m.aTrigger, "/user/hand/right/input/trigger/value" },
+                            { m.aSqueeze, sl.c_str() }, { m.aSqueeze, sr.c_str() },
+                            { m.aAim, "/user/hand/left/input/aim/pose" }, { m.aAim, "/user/hand/right/input/aim/pose" },
+                            { m.aRun, "/user/hand/left/input/thumbstick/click" },
+                            { m.aUp, "/user/hand/right/input/a/click" }, { m.aDown, "/user/hand/right/input/b/click" },
+                            { m.aFly, "/user/hand/left/input/x/click" }, { m.aNoclip, "/user/hand/left/input/y/click" } });
+    };
+    if (m.focus3Ext) sticks ("/interaction_profiles/htc/vive_focus3_controller", "click");
+    sticks ("/interaction_profiles/oculus/touch_controller", "value");
+    suggest ("/interaction_profiles/valve/index_controller",
+             { { m.aMove, "/user/hand/left/input/thumbstick" }, { m.aTurn, "/user/hand/right/input/thumbstick" },
+               { m.aTrigger, "/user/hand/left/input/trigger/value" }, { m.aTrigger, "/user/hand/right/input/trigger/value" },
+               { m.aSqueeze, "/user/hand/left/input/squeeze/value" }, { m.aSqueeze, "/user/hand/right/input/squeeze/value" },
+               { m.aAim, "/user/hand/left/input/aim/pose" }, { m.aAim, "/user/hand/right/input/aim/pose" },
+               { m.aRun, "/user/hand/left/input/thumbstick/click" },
+               { m.aUp, "/user/hand/right/input/a/click" }, { m.aDown, "/user/hand/right/input/b/click" },
+               { m.aFly, "/user/hand/left/input/a/click" }, { m.aNoclip, "/user/hand/left/input/b/click" } });
+    suggest ("/interaction_profiles/htc/vive_controller",
+             { { m.aMove, "/user/hand/left/input/trackpad" }, { m.aTurn, "/user/hand/right/input/trackpad" },
+               { m.aTrigger, "/user/hand/left/input/trigger/value" }, { m.aTrigger, "/user/hand/right/input/trigger/value" },
+               { m.aSqueeze, "/user/hand/left/input/squeeze/click" }, { m.aSqueeze, "/user/hand/right/input/squeeze/click" },
+               { m.aAim, "/user/hand/left/input/aim/pose" }, { m.aAim, "/user/hand/right/input/aim/pose" },
+               { m.aRun, "/user/hand/left/input/trackpad/click" }, { m.aFly, "/user/hand/left/input/menu/click" },
+               { m.aNoclip, "/user/hand/right/input/menu/click" } });
+    suggest ("/interaction_profiles/khr/simple_controller",
+             { { m.aTrigger, "/user/hand/left/input/select/click" }, { m.aTrigger, "/user/hand/right/input/select/click" },
+               { m.aAim, "/user/hand/left/input/aim/pose" }, { m.aAim, "/user/hand/right/input/aim/pose" },
+               { m.aFly, "/user/hand/left/input/menu/click" } });
+
+    XrSessionActionSetsAttachInfo ai { XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO };
+    ai.countActionSets = 1;
+    ai.actionSets = &m.actions;
+    if (XR_FAILED (xrAttachSessionActionSets (m.session, &ai))) { log ("no controllers: the actions could not be attached"); return; }
+    for (int h = 0; h < 2; ++h)
+    {
+        XrActionSpaceCreateInfo ci { XR_TYPE_ACTION_SPACE_CREATE_INFO };
+        ci.action = m.aAim;
+        ci.subactionPath = m.hands[h];
+        ci.poseInActionSpace.orientation.w = 1.0f;
+        xrCreateActionSpace (m.session, &ci, &m.aimSpace[h]);
+    }
+}
+
+void Session::readActions (Located& loc)
+{
+    auto& m = *impl;
+    loc.pad = m.pad;
+    if (m.actions == XR_NULL_HANDLE || m.state != XR_SESSION_STATE_FOCUSED) return;
+    XrActiveActionSet active { m.actions, XR_NULL_PATH };
+    XrActionsSyncInfo sync { XR_TYPE_ACTIONS_SYNC_INFO };
+    sync.countActiveActionSets = 1;
+    sync.activeActionSets = &active;
+    if (XR_FAILED (xrSyncActions (m.session, &sync))) return;
+    auto info = [] (XrAction a, XrPath sub) { XrActionStateGetInfo g { XR_TYPE_ACTION_STATE_GET_INFO }; g.action = a; g.subactionPath = sub; return g; };
+    auto vec = [&] (XrAction a, float& x, float& y)
+    {
+        x = y = 0.0f;
+        if (a == XR_NULL_HANDLE) return;
+        XrActionStateVector2f st { XR_TYPE_ACTION_STATE_VECTOR2F };
+        const auto g = info (a, XR_NULL_PATH);
+        if (XR_SUCCEEDED (xrGetActionStateVector2f (m.session, &g, &st)) && st.isActive) { x = st.currentState.x; y = st.currentState.y; }
+    };
+    auto value = [&] (XrAction a, XrPath sub)
+    {
+        if (a == XR_NULL_HANDLE) return 0.0f;
+        XrActionStateFloat st { XR_TYPE_ACTION_STATE_FLOAT };
+        const auto g = info (a, sub);
+        return XR_SUCCEEDED (xrGetActionStateFloat (m.session, &g, &st)) && st.isActive ? st.currentState : 0.0f;
+    };
+    auto held = [&] (XrAction a)
+    {
+        if (a == XR_NULL_HANDLE) return false;
+        XrActionStateBoolean st { XR_TYPE_ACTION_STATE_BOOLEAN };
+        const auto g = info (a, XR_NULL_PATH);
+        return XR_SUCCEEDED (xrGetActionStateBoolean (m.session, &g, &st)) && st.isActive && st.currentState == XR_TRUE;
+    };
+    auto& pd = m.pad;
+    vec (m.aMove, pd.moveX, pd.moveY);
+    vec (m.aTurn, pd.turnX, pd.turnY);
+    pd.run = held (m.aRun);
+    pd.up = held (m.aUp);
+    pd.down = held (m.aDown);
+    const bool fly = held (m.aFly), noclip = held (m.aNoclip);
+    if (fly && ! m.flyWas) ++pd.flyPresses;
+    if (noclip && ! m.noclipWas) ++pd.noclipPresses;
+    m.flyWas = fly; m.noclipWas = noclip;
+    loc.pad = pd;
+    for (int h = 0; h < 2; ++h)
+    {
+        auto& hd = loc.hand[h];
+        hd.trigger = value (m.aTrigger, m.hands[h]);
+        hd.squeeze = value (m.aSqueeze, m.hands[h]);
+        if (m.aimSpace[h] == XR_NULL_HANDLE) continue;
+        XrSpaceLocation sl { XR_TYPE_SPACE_LOCATION };
+        if (XR_SUCCEEDED (xrLocateSpace (m.aimSpace[h], m.space, m.frame.predictedDisplayTime, &sl))
+            && (sl.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) != 0 && (sl.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) != 0)
+        {
+            hd.active = true;
+            hd.aim = toPose (sl.pose);
+        }
+    }
+}
+
 Located Session::latest() const
 {
     const std::lock_guard<std::mutex> l (lock);
@@ -490,6 +666,8 @@ unsigned Session::acquire (int, int& w, int& h) { w = h = 0; return 0; }
 void Session::release (int) {}
 void Session::endFrame (const View*, const int*, const int*) {}
 Located Session::latest() const { return {}; }
+void Session::makeActions() {}
+void Session::readActions (Located&) {}
 
 #endif
 } // namespace rysum::vr
