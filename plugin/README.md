@@ -1064,7 +1064,11 @@ stick walks (pressed: runs), the right one turns in steps of 30° (or, with a pi
 nearer and further); each hand shows a thin ray, brighter on a pipe; the trigger knocks the pipe it
 points at, the grip takes it and letting go throws it with the hand's swing; A jumps (rises while
 flying), B sinks, X switches flying, Y *Durch Wände*. Bindings are suggested for VIVE Focus 3 / Focus
-Vision, Meta Touch, Valve Index, Vive wands and simple controllers (the runtime maps others). Not in
+Vision, Meta Touch, Touch Plus (Quest 3) and Touch Pro, Valve Index, Vive wands and simple controllers
+(the runtime maps others). **Meta Quest:** connect it with Link (cable) or Air Link, and in the Meta
+Quest Link app on the PC set it as the active OpenXR runtime (Settings > General); Virtual Desktop or
+Steam Link through SteamVR work as well. The scene is built as often as the headset shows pictures
+(72, 90 or 120 a second, as the runtime says; 90 if it does not). Not in
 the headset yet: the Klangfeld, rays and trails, the outline of a model's room and depth of field. What the
 runtime said is written to `%APPDATA%\Rysum\vr-log.txt`. Built with Khronos' OpenXR loader 1.1.65
 (Apache 2.0, linked in statically; `-DRYSUM_VR=OFF` leaves it out).

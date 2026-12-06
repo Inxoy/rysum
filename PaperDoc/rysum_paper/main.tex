@@ -2258,7 +2258,10 @@ sounding pipes go along where the window's view sees them unhidden; veils, the o
 Klangfeld stay in the window.
 
 The controllers (\fn{WalkVr.cpp}) are one OpenXR action set, with bindings suggested for the VIVE Focus~3 (and Focus Vision), Meta
-Touch, Valve Index, Vive and simple controllers. They are read on the OpenGL thread with the views and handed over with them; presses that
+Touch, Touch Plus (Quest~3) and Touch Pro (their extensions enabled where the runtime has them), Valve Index, Vive and simple
+controllers. A Meta Quest is reached through Meta's own runtime (Link or Air Link) or through SteamVR; where the runtime tells the
+headset's refresh rate (\fn{XR\_FB\_display\_refresh\_rate}: 72, 90 or \SI{120}{Hz}) the Saal builds its frames as often, else 90 times a
+second. They are read on the OpenGL thread with the views and handed over with them; presses that
 switch something are counted there, so none is lost between the headset's frames and the Saal's. The left stick walks (past a dead zone
 of 0.35) and runs when pressed, the right turns the body in steps of $30^\circ$ (it re-arms below 0.3), as turning smoothly in a headset
 is hard on the stomach. Each hand's aim pose enters the Saal as the head's does; its ray meets the first pipe whose axis passes within
