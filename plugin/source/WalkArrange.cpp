@@ -348,7 +348,8 @@ void WalkView::drawHelp (juce::Graphics& g, juce::Rectangle<int> area)
     struct Group { const char* title; std::vector<Line> lines; };
     const std::vector<Group> all {
         { "Gehen", { { "W A S D", "gehen" }, { "\xe2\x86\x90 \xe2\x86\x92", "drehen" }, { "Maus ziehen", "schauen" }, { "Leertaste", "springen" },
-                     { "Shift", "schneller" }, { "Rad", "Blickwinkel" }, { "Shift + Rad", "Gehtempo" } } },
+                     { "Shift", "schneller" }, { "Rad", "Blickwinkel" }, { "Shift + Rad", "Gehtempo" },
+                     { "V", "fliegen (Leertaste hoch, X runter)" }, { "N", "durch W\xc3\xa4nde" } } },
         { "H\xc3\xa4nde", { { "Klick", "anschlagen (Shift: st\xc3\xa4rker)" }, { "Klick halten", "die Pfeife klingt, solange gehalten" },
                             { "Alt + ziehen", "\xc3\xbc" "ber die Pfeifen streichen" }, { "Q halten", "greifen, loslassen: werfen" },
                             { "Rechte Taste", "Magnet (Shift: weg, Rad: Abstand)" }, { "Rechts + Q", "die Pfeife in der Hand abstellen" },

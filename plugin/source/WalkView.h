@@ -65,6 +65,10 @@ public:
     void setPitchForTest (float pitchDeg) { pitch = pitchT = pitchDeg; pushPose(); }
     /** tests: the smooth walk of the timer for dt seconds with these keys held */
     void advanceForTest (double dt, bool fwd, bool bwd, bool left, bool right, bool jump, bool fast = false) { advance (dt, fwd, bwd, left, right, 0.0f, fast, jump); }
+    /** tests: flying and through the walls; X held (down while flying); the feet's height */
+    void setFlyingForTest (bool on) { setFlying (on); }
+    void setNoclipForTest (bool on) { setNoclip (on); }
+    void setDownForTest (bool on) { downHeld = on; }
     float heightForTest() const noexcept { return fz; }
     float lookYawForTest() const noexcept { return yawT; }
     /** tests: the surface the cross points at (-1 = none), and M */
@@ -235,7 +239,13 @@ private:
     float yawT = 0.0f, pitchT = 0.0f, turnV = 0.0f;            // where to look; turning speed from the keys (degrees/s)
     float bobPhase = 0.0f, bobAmt = 0.0f, landDip = 0.0f;      // the steps, and giving in the knees after a jump
     bool onGround = true;
-    int aimSurf = -1;                                          // the Saal's surface under the cross (kSurfFloor ...)
+    // "Fliegen" (V): no weight, the view's direction is the way forward, Space up and X down; "Durch Waende" (N):
+    // the Saal's walls, its floor and ceiling and the model stop nothing (the engine still hears from inside the room)
+    bool flying = false, noclip = false, downHeld = false;
+    juce::TextButton actFly { "Fliegen" }, actNoclip { juce::String::fromUTF8 ("Durch W\xc3\xa4nde") };
+    void setFlying (bool on);
+    void fly (float dt, bool fwd, bool bwd, bool left, bool right, bool fast, bool up);
+    void setNoclip (bool on);    int aimSurf = -1;                                          // the Saal's surface under the cross (kSurfFloor ...)
     // the player's actions
     struct Shown { V3 c; float len = 0.0f, rad = 0.0f; bool on = false; };
     std::array<std::array<Shown, kNumKeys>, kNumStops> shown {};   // the pipes as the last frame drew them

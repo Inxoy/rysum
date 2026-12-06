@@ -1399,6 +1399,44 @@ public:
                 juce::String(proc->engine.viewZ.load(), 2) + " m",
             top > 0.6f && top < 1.2f && frames < 80 && wv.heightForTest() == 0.0f &&
                 proc->engine.viewZ.load() == 0.0f);
+        // ---- flying: Space rises, X sinks, letting go of flying falls back to the floor
+        {
+            wv.setPoseForTest(0, 0, 0);
+            wv.setFlyingForTest(true);
+            for (int i = 0; i < 60; ++i)
+                wv.advanceForTest(1.0 / 60.0, false, false, false, false, true);
+            const float up = wv.heightForTest();
+            for (int i = 0; i < 60; ++i)
+                wv.advanceForTest(1.0 / 60.0, false, false, false, false, false);
+            const float hover = wv.heightForTest();
+            wv.setDownForTest(true);
+            for (int i = 0; i < 30; ++i)
+                wv.advanceForTest(1.0 / 60.0, false, false, false, false, false);
+            wv.setDownForTest(false);
+            const float sunk = wv.heightForTest();
+            wv.setFlyingForTest(false);
+            for (int i = 0; i < 180; ++i)
+                wv.advanceForTest(1.0 / 60.0, false, false, false, false, false);
+            const float landed = wv.heightForTest();
+            say("fly: 1 s of Space " + juce::String(up, 2) + " m up, hovering at " + juce::String(hover, 2) +
+                    " m, X down to " + juce::String(sunk, 2) + " m, walking again " + juce::String(landed, 2) + " m",
+                up > 1.5f && hover >= up && sunk < hover - 0.5f && landed == 0.0f);
+        }
+        // ---- through the walls: walking on and on goes out of the Saal; switched off, back inside
+        {
+            const float L = proc->engine.heard[0].L.load();
+            wv.setPoseForTest(0, 0, 0);
+            wv.setNoclipForTest(true);
+            for (int i = 0; i < 60 * 12; ++i)
+                wv.advanceForTest(1.0 / 60.0, true, false, false, false, false, true);
+            const float outY = wv.eyeForTest().y;
+            wv.setNoclipForTest(false);
+            const float backY = wv.eyeForTest().y;
+            say("noclip: the Saal " + juce::String(L, 1) + " m long, walked to y " + juce::String(outY, 1) +
+                    " m, walls back on: " + juce::String(backY, 1) + " m",
+                outY > L + 2.0f && backY < L);
+            wv.setPoseForTest(0, 0, 0);
+        }
         // ---- a material for one wall: point at the right wall, M -> stone ... ; the reverb follows
         wv.setPoseForTest(0, 0, -90);
         run(4, {});

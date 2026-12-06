@@ -1046,6 +1046,12 @@ camera is the listener: walking moves the listener of the room simulation and th
 headphones (binaural, transaural) only; with the Ambisonics or loudspeaker outputs the field
 stays still. A small map (bottom right) is turned with your view. While the view has the keyboard
 the walking keys do not play notes: play over MIDI, or hold a chord with *Halten*.
+*Fliegen* (**V**, button above the map) takes the weight away: forward goes where you look, up and
+down with it, **Space** rises, **X** sinks, **Shift** is faster; switched off you fall back to the
+floor. Without *Durch Wände* the floor, the ceiling and the walls still hold you. *Durch Wände*
+(**N**) lets you walk or fly through the walls, floor, ceiling and the room model, up to 40 m around
+the Saal; the engine keeps hearing from the nearest place inside the room, so outside you hear the
+Saal as from its wall. Switched off, you are put back inside.
 *Raummodell laden …* takes an OBJ file (with its MTL colours, up to 80,000 triangles) as the
 room you see; *Meter / Zentimeter / …* and *Z oben* (Z instead of Y as the up axis) fix the
 import. The model is seen, walked (its walls stop you, steps up to 45 cm are climbed) and –

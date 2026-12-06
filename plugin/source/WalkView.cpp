@@ -152,6 +152,17 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
         grabKeyboardFocus();
     };
     addChildComponent (fieldOutside);
+    for (auto* b : { &actFly, &actNoclip })
+    {
+        b->setWantsKeyboardFocus (false);
+        b->setClickingTogglesState (true);
+        addAndMakeVisible (*b);
+    }
+    actFly.setTooltip (rysum::tr ("Fliegen (V): kein Gewicht, vorw\xc3\xa4rts geht es, wohin du schaust; Leertaste hoch, X runter, Shift schneller."));
+    actFly.onClick = [this] { setFlying (actFly.getToggleState()); grabKeyboardFocus(); };
+    actNoclip.setTooltip (rysum::tr ("Durch W\xc3\xa4nde (N): W\xc3\xa4nde, Boden, Decke und das Modell halten dich nicht auf. "
+                                     "Geh\xc3\xb6rt wird weiter im Saal, an der n\xc3\xa4" "chsten Stelle drinnen."));
+    actNoclip.onClick = [this] { setNoclip (actNoclip.getToggleState()); grabKeyboardFocus(); };
     fieldR = std::make_unique<FieldView> (proc);
     for (int i = 0; i < FieldView::kRows; ++i)
     {
@@ -446,6 +457,8 @@ void WalkView::resized()
     // (the abstract view: over the map in the corner, which is drawn 190 x 150 at 206 / 186 from the corner)
     toField.setBounds (getWidth() - 206, getHeight() - 186 - 30, 104, 24);
     fieldOutside.setBounds (getWidth() - 206 + 110, getHeight() - 186 - 30, 80, 24);
+    actFly.setBounds (getWidth() - 206, getHeight() - 186 - 60, 80, 24);
+    actNoclip.setBounds (getWidth() - 206 + 86, getHeight() - 186 - 60, 104, 24);
     {
         // the hands: a row above the hints at the bottom
         auto h = getLocalBounds().reduced (18, 0).withTrimmedBottom (26).removeFromBottom (22);
@@ -567,6 +580,13 @@ void WalkView::moveBy (float dx, float dy)
     const auto homeP = listenerPos (r);
     float x = homeP.x + px, y = homeP.y + py;
     float tx = x + dx, ty = y + dy;
+    if (noclip)
+    {
+        // (through everything - but not out into nowhere: 40 m around the Saal at most)
+        px = juce::jlimit (-40.0f - homeP.x, r.W() + 40.0f - homeP.x, tx - homeP.x);
+        py = juce::jlimit (-40.0f - homeP.y, r.L() + 40.0f - homeP.y, ty - homeP.y);
+        return;
+    }
     // a loaded model: its walls stop you (what is lower than a step - 45 cm - is climbed, see groundAt). Two
     // rays a body's width ahead, at the height of the shins and of the chest; blocked: along the wall instead.
     if (const auto ac = proc.getWalkAcoustics())
@@ -639,6 +659,8 @@ void WalkView::advance (double dtD, bool fwd, bool bwd, bool left, bool right, f
     yaw = wrapAz (yaw + wrapAz (yawT - yaw) * ease (0.035f));
     pitch += (pitchT - pitch) * ease (0.035f);
 
+    if (flying) { fly (dt, fwd, bwd, left, right, fast, jump); return; }
+
     // ---- walking: the speed builds up and dies away (in the air there is little to push against)
     const float ya = juce::degreesToRadians (yaw);
     const float fx = -std::sin (ya), fy = std::cos (ya), rx = std::cos (ya), ry = std::sin (ya);
@@ -701,8 +723,83 @@ void WalkView::advance (double dtD, bool fwd, bool bwd, bool left, bool right, f
     pushPose();
 }
 
+/** flying: no weight; forward is where the view looks (up and down with it), Space rises, X sinks; the speed
+    builds up and dies away more softly than walking. Without "Durch Waende" the floor, the ceiling (the Saal's, or
+    the higher model's) and the walls hold you as always. */
+void WalkView::fly (float dt, bool fwd, bool bwd, bool left, bool right, bool fast, bool up)
+{
+    auto ease = [dt] (float tau) { return 1.0f - std::exp (-dt / tau); };
+    const float ya = juce::degreesToRadians (yaw), pa = juce::degreesToRadians (juce::jlimit (-89.0f, 89.0f, pitch));
+    const V3 f { -std::sin (ya) * std::cos (pa), std::cos (ya) * std::cos (pa), std::sin (pa) };
+    const V3 rt { std::cos (ya), std::sin (ya), 0.0f };
+    V3 d { 0.0f, 0.0f, 0.0f };
+    if (fwd) d = d + f;
+    if (bwd) d = d - f;
+    if (right) d = d + rt;
+    if (left) d = d - rt;
+    if (up) d.z += 1.0f;
+    if (downHeld) d.z -= 1.0f;
+    const float l = std::sqrt (dot (d, d));
+    const float speed = (fast ? 9.0f : 3.0f) * controls().walk;
+    const V3 tv = l > 0.0f ? d * (speed / l) : V3 { 0.0f, 0.0f, 0.0f };
+    const float k = ease (l > 0.0f ? 0.25f : 0.35f);
+    vx += (tv.x - vx) * k; vy += (tv.y - vy) * k; vz += (tv.z - vz) * k;
+    if (l == 0.0f && vx * vx + vy * vy + vz * vz < 0.0004f) vx = vy = vz = 0.0f;
+    if (vx != 0.0f || vy != 0.0f)
+    {
+        const float x0 = px, y0 = py;
+        moveBy (vx * dt, vy * dt);
+        const float ax = (px - x0) / dt, ay = (py - y0) / dt;
+        if (std::abs (ax - vx) > 0.02f || std::abs (ay - vy) > 0.02f) { vx = ax; vy = ay; }
+    }
+    fz += vz * dt;
+    const auto r = roomNow();
+    const float ear = listenerHeight (r);
+    if (noclip)
+        fz = juce::jlimit (-ear - 30.0f, r.H() + 40.0f, fz);                // (far below the floor, far above the roof: no further)
+    else
+    {
+        const auto ac = proc.getWalkAcoustics();
+        const float homeX = listenerPos (r).x + px, homeY = listenerPos (r).y + py;
+        const float ground = groundAt (homeX, homeY);
+        const float top = juce::jmax (r.H(), ac != nullptr ? ac->size.z : 0.0f) - 0.2f - ear;
+        if (fz < ground) { fz = ground; vz = juce::jmax (vz, 0.0f); }
+        if (fz > top) { fz = juce::jmax (ground, top); vz = juce::jmin (vz, 0.0f); }
+    }
+    onGround = false;
+    bobAmt *= std::exp (-dt / 0.15f);
+    landDip *= std::exp (-dt / 0.09f);
+    pushPose();
+}
+
+void WalkView::setFlying (bool on)
+{
+    flying = on;
+    actFly.setToggleState (on, juce::dontSendNotification);
+    if (! on) { onGround = false; vz = juce::jmin (vz, 0.0f); }        // (landing: falling down to what is below)
+    say (on ? rysum::tr ("Fliegen: Leertaste hoch, X runter") : rysum::tr ("Gehen"), 1500);
+    repaint();
+}
+
+void WalkView::setNoclip (bool on)
+{
+    noclip = on;
+    actNoclip.setToggleState (on, juce::dontSendNotification);
+    if (! on)
+    {
+        // (back inside the walls, and above the floor)
+        keepInside();
+        if (fz < 0.0f) fz = 0.0f;
+        if (! flying) onGround = false;
+        pushPose();
+    }
+    say (on ? rysum::tr ("Durch W\xc3\xa4nde") : rysum::tr ("W\xc3\xa4nde halten wieder"), 1500);
+    repaint();
+}
+
 void WalkView::keepInside()
 {
+    if (noclip) return;
     const auto r = roomNow();
     const auto homeP = listenerPos (r);
     float x = homeP.x + px, y = homeP.y + py;
@@ -748,6 +845,7 @@ void WalkView::timerCallback()
         if (down (juce::KeyPress::leftKey)) turn += 90.0f * (float) dt;
         if (down (juce::KeyPress::rightKey)) turn -= 90.0f * (float) dt;
         const bool fast = juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown();
+        downHeld = down ('X') || down ('x');
         advance (dt, f, b, l, r, turn / (90.0f * (float) juce::jmax (1.0e-4, dt)), fast, down (juce::KeyPress::spaceKey) || jumpHeld);
         if (isSpectator()) updateActions (handsMay (2) && (down ('Q') || down ('q') || grabHeld), false);
         else updateActions (down ('Q') || down ('q') || grabHeld, down ('F') || down ('f') || freezeHeld);
@@ -760,6 +858,7 @@ void WalkView::timerCallback()
     }
     else
     {
+        downHeld = false;
         advance (dt, false, false, false, false, 0.0f, false, jumpHeld);      // (keys let go by losing the focus: coming to rest, landing)
         updateActions (grabHeld, freezeHeld);
         if (helpHeld) { helpHeld = false; repaint(); }
@@ -879,7 +978,7 @@ bool WalkView::shownWhileListening (juce::Component* c) const
     if (c == &back) return ! alwaysSpectator;
     if (c == &immerse || c == &home || c == &actJump || c == &controlsButton || c == &actLight || c == &actPano || c == &actLook) return true;
     if (c == &actClap) return true;
-    if (c == &toField || c == &fieldOutside) return true;
+    if (c == &toField || c == &fieldOutside || c == &actFly || c == &actNoclip) return true;
     if (c == &actShock) return handsMay (1);
     if (c == &actGrab || c == &actHome) return handsMay (2);
     return false;
@@ -936,6 +1035,9 @@ bool WalkView::keyPressed (const juce::KeyPress& k)
         const bool hard = juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown();
         if (c == 'e' && handsMay (1)) { shock (hard ? 1.7f : 1.0f); return true; }
         if (c == 'c') { clap(); return true; }      // (clapping always: everyone hears it)
+        if (c == 'v' && ! ctrlKey) { setFlying (! flying); return true; }
+        if (c == 'n' && ! ctrlKey) { setNoclip (! noclip); return true; }
+        if (c == 'x') return true;                  // (held: down while flying)
         if (c == 'r' && ! ctrlKey && handsMay (2)) { callHome(); return true; }
         if (c == 't' && ! ctrlKey && handsMay (2)) { whirl (hard ? 1.7f : 1.0f); return true; }
         // (the other keys are taken, so none of them plays the computer keyboard's notes)
@@ -996,6 +1098,9 @@ bool WalkView::keyPressed (const juce::KeyPress& k)
     if (c == 'e') { shock (hard ? 1.7f : 1.0f); return true; }
     if (c == 'r') { callHome(); return true; }
     if (c == 'c') { clap(); return true; }
+    if (c == 'v' && ! k.getModifiers().isCtrlDown() && ! k.getModifiers().isCommandDown()) { setFlying (! flying); return true; }
+    if (c == 'n' && ! k.getModifiers().isCtrlDown() && ! k.getModifiers().isCommandDown()) { setNoclip (! noclip); return true; }
+    if (c == 'x') return true;                      // (held: down while flying)
     if (c == 'w' || c == 'a' || c == 's' || c == 'd' || c == 'q' || c == 'f' || c == ' ') return true;
     const int code = k.getKeyCode();
     if (code == juce::KeyPress::spaceKey) return true;
@@ -2812,7 +2917,7 @@ void WalkView::buildScene (float phys)
     const float swayMore = 1.0f + 3.0f * lk.sway;
     const float breath = lk.sway * 0.012f * (float) std::sin (lookClock * 1.1);
     const float sway = 0.022f * bobAmt * swayMore * std::sin (bobPhase) + breath - landDip;
-    const V3 eye { homeP.x + px, homeP.y + py, juce::jmax (0.25f, homeP.z + fz + sway) };
+    const V3 eye { homeP.x + px, homeP.y + py, noclip ? homeP.z + fz + sway : juce::jmax (0.25f, homeP.z + fz + sway) };
     // (Kamera bebt: a hard knock shakes the view, dying away fast)
     shakeEnv *= std::exp (-7.0f * lookDt);
     const float shakeYaw = shakeEnv * 1.6f * (float) (std::sin (lookClock * 57.0) + 0.6 * std::sin (lookClock * 91.0 + 1.3));
