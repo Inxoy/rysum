@@ -102,6 +102,8 @@ public:
     vr::Located vrLatest() const { return xr.latest(); }
     /** the size of each eye's picture */
     int vrWidth() const noexcept { return vrW.load(); }
+    /** the headset's pictures per second (0 = not known) */
+    float vrRefresh() const noexcept { return vrHz.load(); }
     int vrHeight() const noexcept { return vrH.load(); }
     /** the next frame for the headset (message thread; swapped like submit) */
     void submitVr (VrFrame& frame);
@@ -134,6 +136,7 @@ private:
     vr::Session xr;
     std::atomic<bool> vrWant { false }, vrRunning { false }, vrFail { false };
     std::atomic<int> vrW { 0 }, vrH { 0 };
+    std::atomic<float> vrHz { 0.0f };
     bool vrGaveUp = false, vrSwapOff = false;
     // (starting the runtime can take seconds, and this thread may hold the message thread's lock: on a thread of its own)
     std::thread vrPrep;

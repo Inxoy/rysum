@@ -68,6 +68,7 @@ struct Session::Impl
     XrFrameState frame { XR_TYPE_FRAME_STATE };
     int64_t format = 0;
     bool floor = false, frameOpen = false, localFloorExt = false, focus3Ext = false;
+    bool touchProExt = false, touchPlusExt = false, refreshExt = false;     // (Meta Quest: Touch Pro, Touch Plus, its refresh rate)
     // the controllers
     XrActionSet actions = XR_NULL_HANDLE;
     XrAction aMove = XR_NULL_HANDLE, aTurn = XR_NULL_HANDLE, aTrigger = XR_NULL_HANDLE, aSqueeze = XR_NULL_HANDLE, aAim = XR_NULL_HANDLE;
@@ -128,10 +129,10 @@ bool Session::prepare (std::string& why, const std::string& logPath)
     uint32_t n = 0;
     XrResult r = xrEnumerateInstanceExtensionProperties (nullptr, 0, &n, nullptr);
     if (XR_FAILED (r))
-        return fail ("No OpenXR runtime found (" + resultName (XR_NULL_HANDLE, r) + "). Start SteamVR or VIVE Hub and make it the OpenXR runtime.");
+        return fail ("No OpenXR runtime found (" + resultName (XR_NULL_HANDLE, r) + "). Start Meta Quest Link, SteamVR or VIVE Hub and make it the OpenXR runtime.");
     std::vector<XrExtensionProperties> ext (n, { XR_TYPE_EXTENSION_PROPERTIES });
     xrEnumerateInstanceExtensionProperties (nullptr, n, &n, ext.data());
-    bool gl = false, localFloor = false, focus3 = false;
+    bool gl = false, localFloor = false, focus3 = false, touchPro = false, touchPlus = false, refresh = false;
     std::string list;
     for (const auto& e : ext)
     {
@@ -139,12 +140,19 @@ bool Session::prepare (std::string& why, const std::string& logPath)
         if (std::string (e.extensionName) == XR_KHR_OPENGL_ENABLE_EXTENSION_NAME) gl = true;
         if (std::string (e.extensionName) == XR_EXT_LOCAL_FLOOR_EXTENSION_NAME) localFloor = true;
         if (std::string (e.extensionName) == "XR_HTC_vive_focus3_controller_interaction") focus3 = true;
+        if (std::string (e.extensionName) == "XR_FB_touch_controller_pro") touchPro = true;
+        if (std::string (e.extensionName) == "XR_META_touch_controller_plus") touchPlus = true;
+        if (std::string (e.extensionName) == "XR_FB_display_refresh_rate") refresh = true;
     }
     log ("extensions:" + list);
     if (! gl) return fail ("The OpenXR runtime cannot draw with OpenGL (no XR_KHR_opengl_enable).");
     std::vector<const char*> want { XR_KHR_OPENGL_ENABLE_EXTENSION_NAME };
     if (localFloor) want.push_back (XR_EXT_LOCAL_FLOOR_EXTENSION_NAME);
     if (focus3) want.push_back ("XR_HTC_vive_focus3_controller_interaction");
+    if (touchPro) want.push_back ("XR_FB_touch_controller_pro");
+    if (touchPlus) want.push_back ("XR_META_touch_controller_plus");
+    if (refresh) want.push_back ("XR_FB_display_refresh_rate");
+    m.touchProExt = touchPro; m.touchPlusExt = touchPlus; m.refreshExt = refresh;
     m.localFloorExt = localFloor;
     m.focus3Ext = focus3;
     XrInstanceCreateInfo ici { XR_TYPE_INSTANCE_CREATE_INFO };
@@ -251,6 +259,7 @@ bool Session::open (std::string& why)
     isSrgb = m.format == kSrgb8Alpha8 || m.format == kSrgb8;
     log (std::string ("format: ") + (isSrgb ? "sRGB" : "linear (the picture may look pale)"));
     makeActions();
+    readRefreshRate();
     return true;
 }
 
@@ -306,6 +315,7 @@ bool Session::poll()
     while (xrPollEvent (m.instance, &ev) == XR_SUCCESS)
     {
         if (ev.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) { log ("the runtime is going away"); return false; }
+        if (ev.type == XR_TYPE_EVENT_DATA_DISPLAY_REFRESH_RATE_CHANGED_FB) readRefreshRate();
         if (ev.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED)
         {
             const auto& sc = *reinterpret_cast<const XrEventDataSessionStateChanged*> (&ev);
@@ -548,6 +558,9 @@ void Session::makeActions()
                             { m.aFly, "/user/hand/left/input/x/click" }, { m.aNoclip, "/user/hand/left/input/y/click" } });
     };
     if (m.focus3Ext) sticks ("/interaction_profiles/htc/vive_focus3_controller", "click");
+    // (Meta Quest Pro's and Quest 3's controllers: the same sticks and buttons as Touch)
+    if (m.touchProExt) sticks ("/interaction_profiles/facebook/touch_controller_pro", "value");
+    if (m.touchPlusExt) sticks ("/interaction_profiles/meta/touch_controller_plus", "value");
     sticks ("/interaction_profiles/oculus/touch_controller", "value");
     suggest ("/interaction_profiles/valve/index_controller",
              { { m.aMove, "/user/hand/left/input/thumbstick" }, { m.aTurn, "/user/hand/right/input/thumbstick" },
@@ -580,6 +593,20 @@ void Session::makeActions()
         ci.subactionPath = m.hands[h];
         ci.poseInActionSpace.orientation.w = 1.0f;
         xrCreateActionSpace (m.session, &ci, &m.aimSpace[h]);
+    }
+}
+
+void Session::readRefreshRate()
+{
+    auto& m = *impl;
+    if (! m.refreshExt || m.session == XR_NULL_HANDLE) return;
+    PFN_xrGetDisplayRefreshRateFB get = nullptr;
+    xrGetInstanceProcAddr (m.instance, "xrGetDisplayRefreshRateFB", (PFN_xrVoidFunction*) &get);
+    float r = 0.0f;
+    if (get != nullptr && XR_SUCCEEDED (get (m.session, &r)) && r > 0.0f)
+    {
+        hz = r;
+        log ("refresh rate: " + std::to_string ((int) std::lround (r)) + " Hz");
     }
 }
 
@@ -667,6 +694,7 @@ void Session::release (int) {}
 void Session::endFrame (const View*, const int*, const int*) {}
 Located Session::latest() const { return {}; }
 void Session::makeActions() {}
+void Session::readRefreshRate() {}
 void Session::readActions (Located&) {}
 
 #endif

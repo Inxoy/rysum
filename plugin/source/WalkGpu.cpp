@@ -749,6 +749,7 @@ void GpuPicture::vrStep()
     if (! xr.wait (fr)) return;
     vrRunning = true;
     vrW = xr.width(); vrH = xr.height();
+    vrHz = xr.refreshRate();
     {
         const juce::ScopedLock l (lock);
         if (vrHave) { std::swap (vrDrawing, vrPending); vrHave = false; }

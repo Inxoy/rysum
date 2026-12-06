@@ -163,7 +163,7 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
     actFly.onClick = [this] { setFlying (actFly.getToggleState()); grabKeyboardFocus(); };
     actVr.setWantsKeyboardFocus (false);
     actVr.setClickingTogglesState (true);
-    actVr.setTooltip (rysum::tr ("VR: der Saal in der Brille (OpenXR: SteamVR, VIVE Hub ...). Der Kopf schaut und h\xc3\xb6rt, "
+    actVr.setTooltip (rysum::tr ("VR: der Saal in der Brille (OpenXR: Meta Quest Link, SteamVR, VIVE Hub ...). Der Kopf schaut und h\xc3\xb6rt, "
                                  "W A S D gehen dorthin, wohin er schaut, Maus und Pfeiltasten drehen den K\xc3\xb6rper. Controller: linker Stick geht, "
                                  "rechter dreht, Abzug klopft, Griff greift und wirft, A springt, B sinkt, X fliegt, Y durch W\xc3\xa4nde. "
                                  "Braucht die Grafikkarte (G)."));
@@ -980,8 +980,9 @@ void WalkView::timerCallback()
         }
     }
     {
-        // (the headset shows up to 90 pictures a second: the scene is built as often)
-        const int hz = vrNow ? 90 : 60;
+        // (the headset shows 72 to 120 pictures a second, as many as it says - else 90: the scene is built as often)
+        const float said = gpu != nullptr ? gpu->vrRefresh() : 0.0f;
+        const int hz = vrNow ? juce::jlimit (60, 120, said > 0.0f ? juce::roundToInt (said) : 90) : 60;
         if (hz != timerHz) { timerHz = hz; startTimerHz (hz); }
     }
     syncField();

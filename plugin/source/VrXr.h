@@ -98,6 +98,8 @@ public:
 
     /** the swapchains' size (the whole texture) */
     int width() const noexcept { return swW; }
+    /** the headset's pictures per second (Meta: 72, 90, 120 ...; 0 = the runtime does not say) */
+    float refreshRate() const noexcept { return hz; }
     int height() const noexcept { return swH; }
     /** the pixels per unit of tangent the runtime recommends */
     float pixelsPerTan() const noexcept { return pxPerTan; }
@@ -114,7 +116,8 @@ private:
     uint64_t session = 0;
     bool began = false, isSrgb = false, instanceMade = false;
     int swW = 0, swH = 0;
-    float pxPerTan = 500.0f;
+    float pxPerTan = 500.0f, hz = 0.0f;
+    void readRefreshRate();
     std::string runtimeName;
     mutable std::mutex lock;
     Located last;
