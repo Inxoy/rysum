@@ -53,29 +53,10 @@ RysumContent::RysumContent(RysumProcessor &p)
         onToggleFullscreen();
         return true;
     };
-    walk.onImmersive = [this](bool on)
-    {
-        immersive = on;
-        resized();
-        if (on)
-            walk.toFront(true);
-        else if (immersiveFull)
-        {
-            // back to the window it came from
-            immersiveFull = false;
-            juce::Component::SafePointer<RysumContent> safe(this);
-            juce::MessageManager::callAsync(
-                [safe]
-                {
-                    if (safe == nullptr)
-                        return;
-                    if (safe->fullButton.active && safe->onToggleFullscreen)
-                        safe->onToggleFullscreen();
-                    if (safe->walk.isShowing())
-                        safe->walk.grabKeyboardFocus();
-                });
-        }
-    };
+    walk.onImmersive = [this](bool on) { immersiveChanged(on, walk); };
+    // the Klangfeld's immersive view: the same
+    field.prepareImmersive = walk.prepareImmersive;
+    field.onImmersive = [this](bool on) { immersiveChanged(on, field); };
     outInfoButton.setTooltip(rysum::tr("Lautsprecher einrichten (AllRAD)"));
     outInfoButton.setAlpha(0.0f);
     outInfoButton.onClick = [this] { showView(current == 7 ? viewBeforeOrgan : 7); };
@@ -553,6 +534,33 @@ void ButtonLearnOverlay::paint(juce::Graphics &g)
 }
 } // namespace rysum::ui
 
+/** the 3D Saal or the Klangfeld fills the whole window (and went to the full screen for it), or goes back */
+void RysumContent::immersiveChanged(bool on, juce::Component &view)
+{
+    immersive = on;
+    resized();
+    if (on)
+        view.toFront(true);
+    else if (immersiveFull)
+    {
+        // back to the window it came from
+        immersiveFull = false;
+        juce::Component::SafePointer<RysumContent> safe(this);
+        juce::MessageManager::callAsync(
+            [safe]
+            {
+                if (safe == nullptr)
+                    return;
+                if (safe->fullButton.active && safe->onToggleFullscreen)
+                    safe->onToggleFullscreen();
+                if (safe->walk.isShowing())
+                    safe->walk.grabKeyboardFocus();
+                else if (safe->field.isShowing())
+                    safe->field.grabKeyboardFocus();
+            });
+    }
+}
+
 void RysumContent::showView(int v)
 {
     if ((v == 6 || v == 7) && current != 6 && current != 7 && current != 8)
@@ -580,6 +588,11 @@ void RysumContent::showView(int v)
         if (walk.isShowing())
             walk.grabKeyboardFocus();
     }
+    else if (v == 12)
+    {
+        if (field.isShowing())
+            field.grabKeyboardFocus();
+    }
     else if (v == 9 && !proc.computerKeys)
         verlauf.grabKeyboardFocus();
     else if (proc.computerKeys)
@@ -596,12 +609,12 @@ void RysumContent::resized()
     verlauf.setBounds(body);
     hoer.setBounds(body);
     hexv.setBounds(body);
-    field.setBounds(body);
+    field.setBounds(immersive && current == 12 ? getLocalBounds() : body);
     fx.setBounds(body);
     saal.setBounds(body);
     organ.setBounds(body);
     speakers.setBounds(body);
-    walk.setBounds(immersive ? getLocalBounds() : body);
+    walk.setBounds(immersive && current == 8 ? getLocalBounds() : body);
     learnOverlay.setBounds(getLocalBounds());
     outInfoButton.setBounds(kOutX + kOutW + 2, 8, kFullX - 5 - (kOutX + kOutW + 2), kHeader - 16);
     logoButton.setBounds(24, 6, 116, 44);
@@ -1600,6 +1613,8 @@ void RysumContent::updateStats()
                     << juce::String(walk.geometryMs(), 1) << "), " << walk.renderStats() << ", "
                     << walk.renderSize() << "   Blick " << juce::String(proc.walkPose[2].load(), 1)
                     << "   Bild: " << walk.pictureInfo();
+    if (current == 12) // the Klangfeld: who draws it, and what is left for the processor
+        stats.shown << "\nKlangfeld: " << juce::String(field.frameMs(), 1) << " ms   Bild: " << field.pictureInfo();
     walk.overText = stats.shown; // (shown by the view itself while the graphics card draws)
     paintStatsFile().appendText(juce::Time::getCurrentTime().toString(false, true, true, true) +
                                 "  " + stats.shown.replace("\n", "  |  ") + "\n");

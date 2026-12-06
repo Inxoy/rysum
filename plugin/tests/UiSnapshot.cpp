@@ -485,6 +485,27 @@ public:
                     juce::String(fv.frameMs(), 1) + " ms a frame",
                 silentSources == 0 && fv.sourcesForTest() >= 10 && fv.imagesForTest() >= 30 && shellsEarly >= 10 &&
                     mChord > mSilent + 4.0 && cChord > cSilent + 3.0);
+            {
+                // the graphics card's frames: what is left for the processor (here no card draws them)
+                float cpuMs = 0.0f, cardMs = 0.0f;
+                for (int i = 0; i < 10; ++i) { fv.stepForTest(1, 1.0 / 60.0); cpuMs += fv.frameMs(); }
+                fv.setCardFramesForTest(true);
+                for (int i = 0; i < 10; ++i) { fv.stepForTest(1, 1.0 / 60.0); cardMs += fv.frameMs(); }
+                fv.setCardFramesForTest(false);
+                say("Klangfeld for the card: " + juce::String(cardMs / 10.0f, 1) + " ms a frame on the processor (" +
+                        juce::String(fv.cardPointsForTest()) + " points and discs), drawing it here: " + juce::String(cpuMs / 10.0f, 1) + " ms",
+                    fv.cardPointsForTest() > 5000 && cardMs < cpuMs);
+                fv.stepForTest(4, 1.0 / 60.0);
+                // immersive: only the picture, and everything back afterwards
+                fv.setImmersive(true);
+                int shown = 0;
+                for (auto *c : fv.getChildren()) shown += c->isVisible() ? 1 : 0;
+                fv.setImmersive(false);
+                int back = 0;
+                for (auto *c : fv.getChildren()) back += c->isVisible() ? 1 : 0;
+                say("Klangfeld immersive: " + juce::String(shown) + " controls shown while on, " + juce::String(back) + " after",
+                    shown == 0 && back == 4);
+            }
             play(3);
             const double moving = differ(chord, fv.pictureForTest());
             say("Klangfeld: it moves (" + juce::String(moving, 1) + " % of the picture changes in 0.1 s)", moving > 2.0);

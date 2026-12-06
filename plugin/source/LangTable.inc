@@ -2318,3 +2318,4 @@
 {"Von au\xc3\x9f" "en", "From outside"},
 {"W A S D: gehen \xc2\xb7 Ziehen: umherschauen \xc2\xb7 Umschalt: laufen \xc2\xb7 Escape: von au\xc3\x9f" "en", "W A S D: walk \xc2\xb7 drag: look around \xc2\xb7 Shift: run \xc2\xb7 Escape: from outside"},
 {"Ziehen: um den Raum drehen \xc2\xb7 Rad: n\xc3\xa4her, ferner \xc2\xb7 W A S D: hineingehen", "Drag: turn around the room \xc2\xb7 wheel: closer, further \xc2\xb7 W A S D: go inside"},
+{"Nur das Bild, \xc3\xbc" "ber das ganze Fenster: keine Kn\xc3\xb6pfe, keine Schrift. Die Maus schaut sich um (au\xc3\x9f" "en: dreht den Raum). I oder Escape: zur\xc3\xbc" "ck.", "Only the picture, over the whole window: no buttons, no writing. The mouse looks around (outside: turns the room). I or Escape: back."},

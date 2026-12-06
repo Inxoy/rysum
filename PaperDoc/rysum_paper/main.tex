@@ -2422,7 +2422,10 @@ turned slightly and moved up by $0.2 + 0.8D$ pixels (\ui{Kamerafahrt} $D$), and 
 any frame rate. Colours turn around the grey axis (Rodrigues' rotation, faster with \ui{Farbrausch}), and three soft patches of light wander
 through the frame. The picture is shown as $1 - e^{-1.5v}$, with red and blue taken a few pixels apart towards the edges (colour
 fringes), luminance-weighted film grain from a hash per pixel and frame (\ui{Korn}), and a vignette; it is then scaled up to the window. A frame
-takes about \SI{20}{ms} on the processor. The snapshot test plays a chord: 15 sources, 60 mirror images and 105 wavefronts; the picture
+takes about \SI{20}{ms} on the processor; where the graphics card can (\fn{FieldGpu.cpp}, OpenGL 3.2), the processor only evaluates the
+field and projects the points and discs (about \SI{6}{ms} for some 16\,600 of them), and the card adds them into a half-float picture, lets
+the last one fall back into it (two pictures in turn, the same zoom, turn, rise and decay) and does the last pass over the whole view, with the
+same integer hash for the grain. \ui{Immersiv} shows only the picture over the whole window, the mouse held in its middle. The snapshot test plays a chord: 15 sources, 60 mirror images and 105 wavefronts; the picture
 grows brighter (mean 6.3 to 16.2 of 255) and coloured, a third of it changes in a tenth of a second, \ui{Spiegelquellen} at 0 leaves no mirror
 image, and all controls up give a brighter, wilder picture than waves and trails off (27.2 against 12.5). Inside, walking forward
 for \SI{1.5}{s} moves the eyes and the engine's listener alike (by \SI{1.88}{m}), and 25 seconds against a wall leave them inside it.

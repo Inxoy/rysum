@@ -1,5 +1,6 @@
 #include "FieldView.h"
 #include "WalkView.h"
+#include "WalkGpu.h"
 
 namespace rysum::ui
 {
@@ -30,7 +31,7 @@ constexpr int kShellPoints = 420;
 
 FieldView::FieldView (RysumProcessor& p) : proc (p)
 {
-    setOpaque (true);
+    setOpaque (false);           // (the graphics card's picture lies under what JUCE paints; without it paint() fills black)
     setWantsKeyboardFocus (true);
     back.setWantsKeyboardFocus (false);
     controlsBtn.setWantsKeyboardFocus (false);
@@ -41,6 +42,11 @@ FieldView::FieldView (RysumProcessor& p) : proc (p)
                                      "Escape oder Doppelklick: wieder von au\xc3\x9f" "en."));
     insideBtn.onClick = [this] { setInside (insideBtn.getToggleState()); };
     addAndMakeVisible (insideBtn);
+    immerseBtn.setWantsKeyboardFocus (false);
+    immerseBtn.setTooltip (rysum::tr ("Nur das Bild, \xc3\xbc" "ber das ganze Fenster: keine Kn\xc3\xb6pfe, keine Schrift. Die Maus schaut sich um "
+                                      "(au\xc3\x9f" "en: dreht den Raum). I oder Escape: zur\xc3\xbc" "ck."));
+    immerseBtn.onClick = [this] { toggleImmersive(); };
+    addAndMakeVisible (immerseBtn);
     back.setTooltip (rysum::tr ("Zur\xc3\xbc" "ck in den begehbaren Saal"));
     back.onClick = [this] { if (onBack) onBack(); };
     addAndMakeVisible (back);
@@ -89,6 +95,8 @@ void FieldView::resized()
     controlsBtn.setBounds (r.removeFromRight (90));
     r.removeFromRight (8);
     insideBtn.setBounds (r.removeFromRight (120));
+    r.removeFromRight (8);
+    immerseBtn.setBounds (r.removeFromRight (90));
     const int pw = juce::jmin (560, getWidth() - 24), ph = 4 * 34 + 16;
     panelArea = { 12, getHeight() - ph - 12, pw, ph };
     auto a = panelArea.reduced (10, 8);
@@ -100,19 +108,117 @@ void FieldView::resized()
 
 void FieldView::visibilityChanged()
 {
-    if (isShowing() && ! testMode)
+    if (isVisible() && ! testMode)
     {
         lastStamp = 0.0;
-        startTimerHz (50);
+        startTimerHz (60);
+        if (isShowing()) grabKeyboardFocus();
         if (inside && walker != nullptr) walker->walkFromField (true);      // (stand where the last walk stopped)
-        if (inside) grabKeyboardFocus();
+        if (inside && isShowing()) grabKeyboardFocus();
     }
     else
     {
         stopTimer();
+        gpu.reset();
+        setImmersive (false);
         if (inside && walker != nullptr) walker->walkFromField (false);
     }
 }
+
+void FieldView::updateGpu()
+{
+    if (gpu != nullptr && gpu->hasFailed())
+    {
+        // the card or its driver cannot do it: the processor draws from now on
+        gpuNote = gpu->failure().upToFirstOccurrenceOf ("\n", false, false).substring (0, 70).trim();
+        gpuGaveUp = true;
+        gpu.reset();
+        repaint();
+        return;
+    }
+    const bool want = WalkView::gpuWanted() && ! testMode && ! gpuGaveUp && isShowing() && getPeer() != nullptr;
+    if (! want) { if (gpu != nullptr) { gpu.reset(); repaint(); } gpuWaiting = 0; return; }
+    if (gpu == nullptr) { gpu = std::make_unique<rysum::FieldGpu>(); gpuWaiting = 0; repaint(); }
+    gpu->attachTo (*this);
+    rysum::GpuPicture::letInputThrough (*this);
+    if (! gpu->isReady() && ++gpuWaiting > 240)
+    {
+        gpuNote = rysum::tr ("kein OpenGL 3.2");
+        gpuGaveUp = true;
+        gpu.reset();
+        repaint();
+    }
+}
+
+juce::String FieldView::pictureInfo() const
+{
+    if (gpuOn()) return rysum::tr ("Grafikkarte (") + gpu->cardName() + "), " + juce::String (gpu->framesPerSecond(), 0) + rysum::tr (" Bilder/s");
+    return rysum::tr ("Prozessor") + (gpuNote.isNotEmpty() ? rysum::tr (" (Grafikkarte: ") + gpuNote + ")" : juce::String());
+}
+
+void FieldView::toggleImmersive()
+{
+    if (immersive) { setImmersive (false); return; }
+    if (! isShowing() && ! testMode) return;
+    if (prepareImmersive && prepareImmersive())
+        juce::Timer::callAfterDelay (160, [safe = juce::Component::SafePointer<FieldView> (this)] {
+            if (safe == nullptr) return;
+            if (safe->isShowing()) safe->setImmersive (true);
+            else if (safe->onImmersive) safe->onImmersive (false);
+        });
+    else
+        setImmersive (true);
+}
+
+void FieldView::setImmersive (bool on)
+{
+    if (on == immersive) return;
+    if (on && ! isShowing() && ! testMode) return;
+    immersive = on;
+    if (on) for (auto* c : getChildren()) c->setVisible (false);
+    else
+    {
+        back.setVisible (true); controlsBtn.setVisible (true); insideBtn.setVisible (true); immerseBtn.setVisible (true);
+        showControls (controlsBtn.getToggleState());
+    }
+    setMouseCursor (on && ! testMode ? juce::MouseCursor::NoCursor : juce::MouseCursor::NormalCursor);
+    lockFresh = true;
+    unfocused = 0;
+    if (onImmersive) onImmersive (on);
+    if (on && isShowing()) grabKeyboardFocus();
+    repaint();
+}
+
+void FieldView::pollLockedMouse()
+{
+    if (! immersive || testMode || ! hasKeyboardFocus (false)) return;
+    // the pointer's way since the last look (on the screen); hidden, and put back to the middle before it leaves
+    auto mouse = juce::Desktop::getInstance().getMainMouseSource();
+    const auto now = mouse.getScreenPosition();
+    if (! lockFresh)
+    {
+        const auto d = now - lockRef;
+        if (std::abs (d.x) + std::abs (d.y) > 0.01f)
+        {
+            if (inside && walker != nullptr) walker->fieldLook (d.x * 0.68f, d.y * 0.68f);
+            else
+            {
+                orbitYaw -= d.x * 0.004f;
+                orbitPitch = juce::jlimit (-0.2f, 1.45f, orbitPitch + d.y * 0.003f);
+            }
+        }
+    }
+    lockFresh = false;
+    lockRef = now;
+    const auto centre = getScreenBounds().getCentre().toFloat();
+    if (now.getDistanceFrom (centre) > 60.0f)
+    {
+        mouse.setScreenPosition (centre);
+        lockRef = mouse.getScreenPosition();
+    }
+}
+
+void FieldView::mouseMove (const juce::MouseEvent&) { pollLockedMouse(); }
 
 void FieldView::setInside (bool on)
 {
@@ -138,7 +244,13 @@ void FieldView::walkForTest (double dt, bool fwd, bool bwd, bool left, bool righ
 
 bool FieldView::keyPressed (const juce::KeyPress& k)
 {
+    if (k == juce::KeyPress::escapeKey && immersive) { setImmersive (false); return true; }
     if (k == juce::KeyPress::escapeKey && inside) { setInside (false); return true; }
+    if ((k.getKeyCode() == 'I' || k.getKeyCode() == 'i') && ! k.getModifiers().isCtrlDown() && ! k.getModifiers().isCommandDown())
+    {
+        toggleImmersive();
+        return true;
+    }
     const int c = k.getKeyCode();
     const bool walkKey = c == 'W' || c == 'A' || c == 'S' || c == 'D' || c == 'w' || c == 'a' || c == 's' || c == 'd'
                          || c == juce::KeyPress::upKey || c == juce::KeyPress::downKey || c == juce::KeyPress::leftKey
@@ -149,12 +261,21 @@ bool FieldView::keyPressed (const juce::KeyPress& k)
 
 void FieldView::timerCallback()
 {
-    if (! isShowing()) { stopTimer(); return; }
+    if (! isShowing()) { lastStamp = 0.0; return; }        // (visible, but its window is not on the screen yet)
     const double now = juce::Time::getMillisecondCounterHiRes();
     const double dt = lastStamp > 0.0 ? juce::jlimit (0.0, 0.1, (now - lastStamp) / 1000.0) : 1.0 / 50.0;
     lastStamp = now;
+    if (immersive)
+    {
+        // without the keyboard the mouse is let go: the view goes back a moment later
+        if (hasKeyboardFocus (false)) { unfocused = 0; pollLockedMouse(); }
+        else if (++unfocused > 3) setImmersive (false);
+    }
+    updateGpu();
     frame (dt);
-    repaint();
+    if (! gpuOn()) repaint();
+    else if ((int) (now / 1000.0) != (int) ((now - dt * 1000.0) / 1000.0) && ! immersive)
+        repaint (getLocalBounds().removeFromBottom (32));          // (once a second: the line that says who draws)
 }
 
 void FieldView::stepForTest (int frames, double dt)
@@ -370,6 +491,12 @@ bool FieldView::project (V3 p, float& x, float& y, float& depth) const
 
 void FieldView::splat (float x, float y, float r, float g, float b)
 {
+    if (toCard)
+    {
+        if (x < 0.0f || y < 0.0f || x >= (float) (bw - 1) || y >= (float) (bh - 1)) return;
+        cardFrame.points.insert (cardFrame.points.end(), { x, y, r, g, b });
+        return;
+    }
     const int ix = (int) std::floor (x), iy = (int) std::floor (y);
     if (ix < 0 || iy < 0 || ix >= bw - 1 || iy >= bh - 1) return;
     const float fx = x - (float) ix, fy = y - (float) iy;
@@ -384,6 +511,12 @@ void FieldView::splat (float x, float y, float r, float g, float b)
 void FieldView::blob (float x, float y, float rad, float r, float g, float b)
 {
     rad = juce::jlimit (1.0f, 60.0f, rad);
+    if (toCard)
+    {
+        if (x + rad < 0.0f || y + rad < 0.0f || x - rad > (float) bw || y - rad > (float) bh) return;
+        cardFrame.addDisc (x, y, rad, r, g, b);
+        return;
+    }
     const int x0 = juce::jmax (0, (int) (x - rad)), x1 = juce::jmin (bw - 1, (int) (x + rad) + 1);
     const int y0 = juce::jmax (0, (int) (y - rad)), y1 = juce::jmin (bh - 1, (int) (y + rad) + 1);
     const float inv = 1.0f / (rad * rad);
@@ -483,11 +616,20 @@ void FieldView::frame (double dt)
     std::copy (cm, cm + 12, cam);
 
     // ---- the picture falls back into itself: a little zoomed and turned, drifting up like smoke, fading
+    toCard = gpuOn() || cardFramesTest;
     {
         const float decay = std::pow (0.45f + 0.52f * lk.trails, (float) dt * 60.0f);
         const float zoomFb = 1.0f + (0.002f + 0.01f * lk.drift) * (float) dt * 60.0f;
         const float rot = (0.0015f + 0.004f * lk.drift) * std::sin ((float) clock * 0.23f) * (float) dt * 60.0f;
         const float rise = (0.2f + 0.8f * lk.drift) * (float) dt * 60.0f;
+        if (toCard)
+        {
+            cardFrame.clear();
+            cardFrame.w = bw; cardFrame.h = bh;
+            cardFrame.decay = decay; cardFrame.zoom = zoomFb; cardFrame.rot = rot; cardFrame.rise = rise;
+        }
+        else
+        {
         const float cx = 0.5f * (float) bw, cy = 0.5f * (float) bh, cr = std::cos (rot), sr = std::sin (rot);
         std::swap (acc, prev);
         for (int y = 0; y < bh; ++y)
@@ -506,6 +648,7 @@ void FieldView::frame (double dt)
                 for (int ch = 0; ch < 3; ++ch)
                     o[ch] = decay * ((a[ch] * (1 - fx) + b[ch] * fx) * (1 - fy) + (c[ch] * (1 - fx) + d[ch] * fx) * fy);
             }
+        }
     }
     // (new light: as much as fades, so the picture keeps its level however long it glows on)
     const float fresh = (1.0f - std::pow (0.45f + 0.52f * lk.trails, (float) dt * 60.0f)) / (1.0f - std::pow (0.73f, (float) dt * 60.0f));
@@ -705,7 +848,17 @@ void FieldView::frame (double dt)
         }
     }
 
-    // ---- into the picture: tone, colour fringes, grain, the dark edges
+    // ---- into the picture: tone, colour fringes, grain, the dark edges (on the card: its last pass)
+    if (toCard)
+    {
+        cardFrame.fringe = (0.8f + 3.5f * lk.grain) * (0.5f + 0.5f * lk.colour);
+        cardFrame.grain = 0.03f + 0.16f * lk.grain;
+        cardFrame.seed = (float) ((uint32_t) (clock * 997.0) & 0xffffffu);
+        lastCardPoints = (int) (cardFrame.points.size() / 5 + cardFrame.discs.size() / 42);
+        if (gpuOn()) gpu->submit (cardFrame);
+        toCard = false;
+    }
+    else
     {
         juce::Image::BitmapData bd (picture, juce::Image::BitmapData::writeOnly);
         const float cx = 0.5f * (float) bw, cy = 0.5f * (float) bh;
@@ -745,12 +898,17 @@ void FieldView::frame (double dt)
 
 void FieldView::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colours::black);
-    if (picture.isValid())
+    if (immersive && gpuOn()) return;
+    if (! gpuOn()) g.fillAll (juce::Colours::black);
+    if (! gpuOn() && picture.isValid())
     {
         g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
         g.drawImage (picture, getLocalBounds().toFloat());
     }
+    if (immersive) return;
+    g.setColour (col::ink.withAlpha (0.35f));
+    g.setFont (Assets::get().sansFont (11.5f));
+    g.drawText (pictureInfo(), getLocalBounds().reduced (14, 10).removeFromBottom (20), juce::Justification::centredLeft);
     g.setColour (col::ink.withAlpha (0.75f));
     g.setFont (Assets::get().romanFont (22.0f));
     g.drawText (rysum::tr ("Klangfeld"), getLocalBounds().reduced (124, 8).removeFromTop (30), juce::Justification::centredLeft);

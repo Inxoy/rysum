@@ -283,6 +283,7 @@ private:
     rysum::ui::ButtonLearnOverlay learnOverlay{proc, *this};
     bool immersive = false;     // the 3D view fills the whole window
     bool immersiveFull = false; // ... and went to the full screen for it
+    void immersiveChanged(bool on, juce::Component &view);
     juce::TextButton outInfoButton;        // over the channel info in the top bar: opens it
     /** the "Rysum" in the top bar opens the page about the organ (and goes back) */
     struct LogoButton : juce::Button

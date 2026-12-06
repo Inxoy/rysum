@@ -1189,8 +1189,14 @@ front is the part inside the room. The late reverb is a haze drifting through th
 the tail is loud. Each pipe is a bloom of its stop's colour, and the ears are a small ring with dotted
 lines to the loudest pipes. Everything leaves trails (the picture falls back into itself, a little
 zoomed and turned and drifting up), patches of coloured light wander through it, and it is grainy,
-with colour fringes and dark edges. It is drawn by the processor into a small picture (560 pixels
-wide) that is scaled up – the grain is part of the look; about 20 ms a frame. Drag to turn around the
+with colour fringes and dark edges. The light is gathered in a small picture (560 pixels wide) that
+is scaled up – the grain is part of the look. The graphics card draws it where it can (OpenGL 3.2, the
+same choice as the 3D Saal's, *G* there): the processor only works out the field and where its points
+and discs fall (about 6 ms a frame), the card gathers them, lets the picture fall back into itself and
+puts tone, fringes and grain on it over the whole view. Without a card the processor draws all of it
+(about 20–30 ms a frame); the line at the bottom left says which. *Immersiv* (or *I*) shows only the
+picture over the whole window, and the mouse looks around without a button (outside it turns the room);
+*I* or Escape go back. Drag to turn around the
 room, the wheel to come closer, a double click to start again; the view also circles by itself.
 *Hineingehen* (or W, A, S, D) takes you into the picture: you walk with the 3D Saal's body (the same keys,
 Shift to run, Space to jump, dragging to look around; the walls hold you), and the ears go along – the

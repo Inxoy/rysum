@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "Theme.h"
 #include "Walk3D.h"
+#include "FieldGpu.h"
 
 namespace rysum::ui
 {
@@ -31,6 +32,7 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
     bool keyPressed (const juce::KeyPress&) override;
     bool keyStateChanged (bool) override { return inside; }
 
@@ -38,6 +40,19 @@ public:
     WalkView* walker = nullptr;
     bool isInside() const noexcept { return inside; }
     void setInside (bool on);
+
+    /** "Immersiv": only the picture, over the whole window; the mouse looks around (or turns the room) by itself */
+    void toggleImmersive();
+    void setImmersive (bool on);
+    bool isImmersive() const noexcept { return immersive; }
+    /** set by the editor: makes room first (the full screen; true = the window changes, the view starts a moment
+        later), and is told when the view fills the window and when not */
+    std::function<bool()> prepareImmersive;
+    std::function<void (bool)> onImmersive;
+
+    /** the graphics card draws the picture right now (else the processor) */
+    bool gpuOn() const noexcept { return gpu != nullptr && gpu->isReady() && ! gpu->hasFailed(); }
+    juce::String pictureInfo() const;
 
     std::function<void()> onBack;
 
@@ -55,6 +70,10 @@ public:
     /** tests: walk inside for dt seconds with these keys held (the frame is drawn after it) */
     void walkForTest (double dt, bool fwd, bool bwd, bool left, bool right, float turnKeys = 0.0f);
     V3 eyeForTest() const noexcept { return { cam[9], cam[10], cam[11] }; }
+    /** tests: build the frames for the graphics card (without a card: nothing is drawn), to measure what is left
+        for the processor; the points and discs of the last frame */
+    void setCardFramesForTest (bool on) { cardFramesTest = on; }
+    int cardPointsForTest() const noexcept { return lastCardPoints; }
 
 private:
     void timerCallback() override;
@@ -99,6 +118,18 @@ private:
     float focal = 500.0f;
     bool project (V3 p, float& x, float& y, float& depth) const;
     void splat (float x, float y, float r, float g, float b);
+    // ---- the graphics card: the new light goes into its frame instead of the picture above
+    std::unique_ptr<rysum::FieldGpu> gpu;
+    rysum::FieldGpuFrame cardFrame;
+    bool toCard = false, cardFramesTest = false, gpuGaveUp = false;
+    int gpuWaiting = 0, lastCardPoints = 0;
+    juce::String gpuNote;
+    void updateGpu();
+    // ---- immersive
+    bool immersive = false, lockFresh = false;
+    int unfocused = 0;
+    juce::Point<float> lockRef;
+    void pollLockedMouse();
     void blob (float x, float y, float rad, float r, float g, float b);
     void point (V3 p, float r, float g, float b, float size = 1.0f);
     float hueMat[9] {};                 // the colour wandering: a turn around the grey axis
@@ -116,7 +147,7 @@ private:
     float tailLin = 0.0f;
     float hueTurn = 0.0f;
 
-    juce::TextButton back { juce::String::fromUTF8 ("\xe2\x86\x90 Begehen") }, controlsBtn { "Regler" }, insideBtn { "Hineingehen" };
+    juce::TextButton back { juce::String::fromUTF8 ("\xe2\x86\x90 Begehen") }, controlsBtn { "Regler" }, insideBtn { "Hineingehen" }, immerseBtn { "Immersiv" };
     static constexpr int kRows = 8;
     std::array<std::unique_ptr<ParamRow>, kRows> rows;
     juce::Rectangle<int> panelArea;
