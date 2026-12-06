@@ -164,7 +164,9 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
     actVr.setWantsKeyboardFocus (false);
     actVr.setClickingTogglesState (true);
     actVr.setTooltip (rysum::tr ("VR: der Saal in der Brille (OpenXR: SteamVR, VIVE Hub ...). Der Kopf schaut und h\xc3\xb6rt, "
-                                 "W A S D gehen dorthin, wohin er schaut, Maus und Pfeiltasten drehen den K\xc3\xb6rper. Braucht die Grafikkarte (G)."));
+                                 "W A S D gehen dorthin, wohin er schaut, Maus und Pfeiltasten drehen den K\xc3\xb6rper. Controller: linker Stick geht, "
+                                 "rechter dreht, Abzug klopft, Griff greift und wirft, A springt, B sinkt, X fliegt, Y durch W\xc3\xa4nde. "
+                                 "Braucht die Grafikkarte (G)."));
     actVr.onClick = [this] { setVr (actVr.getToggleState()); grabKeyboardFocus(); };
     addChildComponent (actVr);
     actVr.setVisible (juce::JUCEApplicationBase::isStandaloneApp() && vr::available());
