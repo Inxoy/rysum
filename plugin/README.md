@@ -1059,8 +1059,13 @@ graphics card (*G*) must be on. Your head looks and listens: the ears turn with 
 move with it when you step or lean. **W A S D** still walk, towards where the head looks, and the mouse
 and arrow keys turn the body; flying and *Durch Wände* work as before. Each eye gets its own picture of
 the same frame (the processor projects the frame's triangles once more per eye, about 1.5 ms for both;
-the card fills them at the headset's resolution, up to 90 frames a second). Not in the headset yet: the
-Klangfeld, rays and trails, the outline of a model's room, depth of field and the controllers. What the
+the card fills them at the headset's resolution, up to 90 frames a second). The controllers: the left
+stick walks (pressed: runs), the right one turns in steps of 30° (or, with a pipe in the hand, brings it
+nearer and further); each hand shows a thin ray, brighter on a pipe; the trigger knocks the pipe it
+points at, the grip takes it and letting go throws it with the hand's swing; A jumps (rises while
+flying), B sinks, X switches flying, Y *Durch Wände*. Bindings are suggested for VIVE Focus 3 / Focus
+Vision, Meta Touch, Valve Index, Vive wands and simple controllers (the runtime maps others). Not in
+the headset yet: the Klangfeld, rays and trails, the outline of a model's room and depth of field. What the
 runtime said is written to `%APPDATA%\Rysum\vr-log.txt`. Built with Khronos' OpenXR loader 1.1.65
 (Apache 2.0, linked in statically; `-DRYSUM_VR=OFF` leaves it out).
 *Raummodell laden …* takes an OBJ file (with its MTL colours, up to 80,000 triangles) as the

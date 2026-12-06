@@ -2255,7 +2255,19 @@ $\max(-l, r)$ and $\max(-d, u)$; the half width is not limited to $60^\circ$ her
 card draws them into the runtime's sRGB pictures, sized at the runtime's recommended density for that symmetric view, and each eye is
 handed over with the pose and view it was drawn from, so the runtime turns it to where the head is when it is shown. The glows of
 sounding pipes go along where the window's view sees them unhidden; veils, the outline of a model's room, depth of field and the
-Klangfeld stay in the window. Not yet tried on a headset; in the test the eye's projection agrees with the headset's to
+Klangfeld stay in the window.
+
+The controllers (\fn{WalkVr.cpp}) are one OpenXR action set, with bindings suggested for the VIVE Focus~3 (and Focus Vision), Meta
+Touch, Valve Index, Vive and simple controllers. They are read on the OpenGL thread with the views and handed over with them; presses that
+switch something are counted there, so none is lost between the headset's frames and the Saal's. The left stick walks (past a dead zone
+of 0.35) and runs when pressed, the right turns the body in steps of $30^\circ$ (it re-arms below 0.3), as turning smoothly in a headset
+is hard on the stomach. Each hand's aim pose enters the Saal as the head's does; its ray meets the first pipe whose axis passes within
+$\max(1.5\,r, \SI{8}{cm})$ of it, up to \SI{12}{m} away. The trigger knocks that pipe (with strength $0.6 + 0.6\,t$ for the trigger's travel
+$t$ as it catches, hysteresis 0.75/0.45), the grip takes it at its distance and letting go throws it with the hand's swing (its speed
+smoothed over two frames, $\times 1.3$) plus the body's; meanwhile the right stick brings it nearer or further. A, B, X and Y jump or rise,
+sink, fly and go through walls. In the headset a thin ray of light leaves each hand, brighter on a pipe, with a small block where the hand
+is; these are triangles added to the frame for the eyes only. In the test, a held stick turns once by $30^\circ$ and a second push by
+$60^\circ$ in all, X and A rise and X again lands at \SI{0}{m}, and a hand pointed at a pipe finds it, takes it and throws it. Not yet tried on a headset; in the test the eye's projection agrees with the headset's to
 $5\cdot10^{-5}$ of the view, a head turned \SI{90}{\degree} turns the ears and the way of walking with it, the eyes see the scene shifted
 against each other, and both eyes cost \SI{1.5}{ms} of processor time.
 
