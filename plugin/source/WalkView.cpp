@@ -815,6 +815,7 @@ void WalkView::setVr (bool on)
 void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, float fogTone, float fogDist, float grain, float areaW)
 {
     const double t0 = juce::Time::getMillisecondCounterHiRes();
+    addVrPointers (vrCalls);
     const float fpwC = juce::jmax (1.0e-4f, rast.focalPerWidth());
     for (int e = 0; e < 2; ++e)
     {
@@ -921,19 +922,20 @@ void WalkView::timerCallback()
         if (hasKeyboardFocus (false)) { unfocused = 0; pollLockedMouse(); }
         else if (++unfocused > 3) setImmersive (false);
     }
+    const auto pad = readVrPad();               // (VR: the controllers, with or without the keyboard)
     if (hasKeyboardFocus (false))
     {
         auto down = [] (int code) { return juce::KeyPress::isKeyCurrentlyDown (code); };
-        const bool f = down ('W') || down ('w') || down (juce::KeyPress::upKey);
-        const bool b = down ('S') || down ('s') || down (juce::KeyPress::downKey);
-        const bool l = down ('A') || down ('a');
-        const bool r = down ('D') || down ('d');
+        const bool f = down ('W') || down ('w') || down (juce::KeyPress::upKey) || pad.f;
+        const bool b = down ('S') || down ('s') || down (juce::KeyPress::downKey) || pad.b;
+        const bool l = down ('A') || down ('a') || pad.l;
+        const bool r = down ('D') || down ('d') || pad.r;
         float turn = 0.0f;
         if (down (juce::KeyPress::leftKey)) turn += 90.0f * (float) dt;
         if (down (juce::KeyPress::rightKey)) turn -= 90.0f * (float) dt;
-        const bool fast = juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown();
-        downHeld = down ('X') || down ('x');
-        advance (dt, f, b, l, r, turn / (90.0f * (float) juce::jmax (1.0e-4, dt)), fast, down (juce::KeyPress::spaceKey) || jumpHeld);
+        const bool fast = juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown() || pad.fast;
+        downHeld = down ('X') || down ('x') || pad.down;
+        advance (dt, f, b, l, r, turn / (90.0f * (float) juce::jmax (1.0e-4, dt)), fast, down (juce::KeyPress::spaceKey) || jumpHeld || pad.up);
         if (isSpectator()) updateActions (handsMay (2) && (down ('Q') || down ('q') || grabHeld), false);
         else updateActions (down ('Q') || down ('q') || grabHeld, down ('F') || down ('f') || freezeHeld);
         { const bool tab = down (juce::KeyPress::tabKey); if (tab != helpHeld) { helpHeld = tab; repaint(); } }
@@ -945,13 +947,14 @@ void WalkView::timerCallback()
     }
     else
     {
-        downHeld = false;
-        advance (dt, false, false, false, false, 0.0f, false, jumpHeld);      // (keys let go by losing the focus: coming to rest, landing)
+        downHeld = pad.down;
+        advance (dt, pad.f, pad.b, pad.l, pad.r, 0.0f, pad.fast, jumpHeld || pad.up);      // (keys let go by losing the focus: coming to rest, landing)
         updateActions (grabHeld, freezeHeld);
         if (helpHeld) { helpHeld = false; repaint(); }
         setSlow (false);
         if (magnet != 0) setMagnet (0);
     }
+    vrHandsStep (dt);
     if (proc.pano360.state() != Pano360Recorder::State::idle || actPano.getToggleState() || proc.pano360.finishedCount() != panoFinishedSeen) updatePanoLabel();
     updateGpu();
     if (gpu != nullptr && gpu->vrWanted() != (vrOn && gpuOn())) gpu->setVr (vrOn && gpuOn());
@@ -1718,7 +1721,8 @@ void WalkView::updateActions (bool qDown, bool fDown)
     if (heldStop >= 0)
     {
         // the hand: ahead of the eyes (the pipe is taken as soon as it is a body in the Saal)
-        const V3 eye = eyeNow(), d = lookDir();
+        const bool hand = vrGrabHand >= 0 && vrHands[vrGrabHand].ok;
+        const V3 eye = hand ? vrHands[vrGrabHand].ray.eye : eyeNow(), d = hand ? vrHands[vrGrabHand].ray.fwd : lookDir();
         en.grabX = eye.x + d.x * holdDist; en.grabY = eye.y + d.y * holdDist; en.grabZ = juce::jmax (0.3f, eye.z + d.z * holdDist);
         Vec3f b;
         if (en.grabStop.load() < 0 && en.bodyAt (heldStop, heldKey, b)) { en.grabKey = heldKey; en.grabStop = heldStop; }
@@ -3080,6 +3084,7 @@ void WalkView::buildScene (float phys)
             vrNow = vrView.valid;
         }
         else if (vrTestView.valid) { vrView = vrTestView; vrNow = true; }
+        if (vrNow) vrLoc = vrView;
         if (vrNow)
         {
             if (! vrAnchored)

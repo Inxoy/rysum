@@ -1529,6 +1529,105 @@ public:
                     juce::String(ms, 2) + " ms; head turned left: the ears at " + juce::String(earYaw, 1) +
                     " deg, walking went " + juce::String(moved, 2) + " m along x",
                 nL > 100 && nR > 100 && mx[0] > mx[1] && std::abs(earYaw - 90.0f) < 1.0f && moved < -0.8f && ms < 40.0f);
+
+            // the controllers: the right stick turns in steps, the left one walks, X flies and A rises
+            {
+                auto v = located(0.0f);
+                wv.setVrViewForTest(xv::Located{});
+                wv.frameForTest();
+                wv.setPoseForTest(0, 0, 0);
+                wv.setVrViewForTest(v);
+                wv.frameForTest();
+                const float yaw0 = wv.yawForTest();
+                v.pad.turnX = 1.0f;
+                wv.setVrViewForTest(v); wv.frameForTest();
+                for (int i = 0; i < 10; ++i) wv.vrPadForTest(1.0 / 60.0);           // (held: one step only)
+                const float yaw1 = wv.yawForTest();
+                v.pad.turnX = 0.0f;
+                wv.setVrViewForTest(v); wv.frameForTest();
+                wv.vrPadForTest(1.0 / 60.0);
+                v.pad.turnX = 1.0f;
+                wv.setVrViewForTest(v); wv.frameForTest();
+                wv.vrPadForTest(1.0 / 60.0);
+                const float yaw2 = wv.yawForTest();
+                v.pad.turnX = 0.0f;
+                wv.setPoseForTest(0, 0, 0);
+                v.pad.moveY = 1.0f;
+                wv.setVrViewForTest(v); wv.frameForTest();
+                const float y0 = proc->walkPose[1].load();
+                for (int i = 0; i < 60; ++i) wv.vrPadForTest(1.0 / 60.0);
+                const float walked = proc->walkPose[1].load() - y0;
+                v.pad.moveY = 0.0f;
+                for (int i = 0; i < 60; ++i) wv.vrPadForTest(1.0 / 60.0);
+                v.pad.flyPresses = 1;
+                v.pad.up = true;
+                wv.setVrViewForTest(v); wv.frameForTest();
+                for (int i = 0; i < 30; ++i) wv.vrPadForTest(1.0 / 60.0);
+                const float rose = wv.heightForTest();
+                v.pad.up = false;
+                v.pad.flyPresses = 2;
+                wv.setVrViewForTest(v); wv.frameForTest();
+                for (int i = 0; i < 240; ++i) wv.vrPadForTest(1.0 / 60.0);
+                const float landed = wv.heightForTest();
+                say("vr sticks: turned " + juce::String(yaw1 - yaw0, 1) + " deg held, " + juce::String(yaw2 - yaw0, 1) +
+                        " deg after a second push; walked " + juce::String(walked, 2) + " m in 1 s; X and A: " +
+                        juce::String(rose, 2) + " m up, X again: back at " + juce::String(landed, 2) + " m",
+                    std::abs(juce::jmax(yaw1 - yaw0, yaw0 - yaw1) - 30.0f) < 0.01f && std::abs(std::abs(yaw2 - yaw0) - 60.0f) < 0.01f &&
+                        walked > 0.5f && rose > 0.5f && landed == 0.0f);
+
+                // a hand pointing at a pipe: it is found, the trigger knocks it, the grip takes it, letting go throws it
+                wv.setPoseForTest(0, 0, 0);
+                v = located(0.0f);
+                wv.setVrViewForTest(v);
+                for (int i = 0; i < 3; ++i) wv.frameForTest();
+                const auto motion0 = RysumProcessor::motionParamId(0);
+                const float motionWas = proc->apvts.getRawParameterValue(motion0)->load();
+                V3 pc;
+                const int ps = wv.anyPipeForTest(pc, xv::toSaal(v.head, wv.vrAnchorForTest()).eye);
+                bool found = false, held = false, gone = false;
+                if (ps >= 0)
+                {
+                    // the hand 30 cm below the eyes, pointing at the pipe: its pose in the headset's space
+                    const auto an = wv.vrAnchorForTest();
+                    const auto head = xv::toSaal(v.head, an);
+                    const V3 hand = head.eye - V3{0.0f, 0.0f, 0.3f};
+                    const V3 dS = normalised(pc - hand);
+                    const float back = -(an.yaw - an.refYaw);
+                    const V3 rel = xv::turnZ(hand - an.feet, back), dl = xv::turnZ(dS, back);
+                    xv::Hand hd;
+                    hd.active = true;
+                    hd.aim.px = rel.x + an.refX; hd.aim.py = rel.z - an.lift; hd.aim.pz = -rel.y + an.refZ;
+                    // (the turn that brings -z onto the direction: half way between them)
+                    const float vx = dl.x, vy = dl.z, vz = -dl.y;
+                    float hx = vx + 0.0f, hy = vy + 0.0f, hz = vz - 1.0f;
+                    const float hl = std::sqrt(hx * hx + hy * hy + hz * hz);
+                    hx /= hl; hy /= hl; hz /= hl;
+                    // q = (cross(a, h), dot(a, h)) with a = (0, 0, -1)
+                    hd.aim.qx = 0.0f * hz - (-1.0f) * hy; hd.aim.qy = (-1.0f) * hx - 0.0f * hz; hd.aim.qz = 0.0f; hd.aim.qw = -hz;
+                    v.hand[1] = hd;
+                    wv.setVrViewForTest(v); wv.frameForTest();
+                    wv.vrPadForTest(1.0 / 60.0);
+                    found = wv.vrHandStopForTest(1) >= 0;
+                    v.hand[1].trigger = 1.0f;
+                    wv.setVrViewForTest(v); wv.frameForTest();
+                    wv.vrPadForTest(1.0 / 60.0);
+                    v.hand[1].trigger = 0.0f;
+                    v.hand[1].squeeze = 1.0f;
+                    wv.setVrViewForTest(v); wv.frameForTest();
+                    for (int i = 0; i < 5; ++i) wv.vrPadForTest(1.0 / 60.0);
+                    held = wv.heldStopForTest() >= 0;
+                    v.hand[1].squeeze = 0.0f;
+                    wv.setVrViewForTest(v); wv.frameForTest();
+                    wv.vrPadForTest(1.0 / 60.0);
+                    gone = wv.heldStopForTest() < 0;
+                }
+                setReal(motion0, motionWas);         // (the grip made the stop hover: as it was for the tests after)
+                proc->engine.playerAct(OrganEngine::Act::Home);
+                run(20, {});
+                say("vr hands: a pipe of stop " + juce::String(ps) + " pointed at " + juce::String(found ? "found" : "missed") +
+                        ", the grip " + juce::String(held ? "took it" : "took nothing") + ", let go " + juce::String(gone ? "it flew" : "it stayed"),
+                    ps >= 0 && found && held && gone);
+            }
             wv.setVrViewForTest(xv::Located{});
             wv.frameForTest();
             wv.setPoseForTest(0, 0, 0);

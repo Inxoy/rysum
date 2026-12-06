@@ -76,6 +76,26 @@ public:
     float vrEyesMsForTest() const noexcept { return vrEyesMs; }
     float vrYawForTest() const noexcept { return vrYaw; }
     float vrPitchForTest() const noexcept { return vrPitch; }
+    /** tests: one frame of the controllers (as the timer reads them); a hand's pipe; what the hand holds */
+    void vrPadForTest (double dt) { const auto p = readVrPad(); advance (dt, p.f, p.b, p.l, p.r, 0.0f, p.fast, p.up); vrHandsStep (dt); updateActions (false, false); }
+    int vrHandStopForTest (int h) const noexcept { return vrHands[h].stop; }
+    int heldStopForTest() const noexcept { return heldStop; }
+    float yawForTest() const noexcept { return yaw; }
+    vr::Anchor vrAnchorForTest() const noexcept { return vrAnchor; }
+    /** the pipe drawn in the last frame nearest to a point (its middle; the stop, -1 = none) */
+    int anyPipeForTest (V3& c, V3 near) const
+    {
+        int found = -1;
+        float best = 1.0e30f;
+        for (int s = 0; s < kNumStops; ++s)
+            for (int k = 0; k < kNumKeys; ++k)
+            {
+                const auto& sh = shown[(size_t) s][(size_t) k];
+                const float d = dot (sh.c - near, sh.c - near);
+                if (sh.on && d < best) { best = d; c = sh.c; found = s; }
+            }
+        return found;
+    }
     float heightForTest() const noexcept { return fz; }
     float lookYawForTest() const noexcept { return yawT; }
     /** tests: the surface the cross points at (-1 = none), and M */
@@ -266,6 +286,27 @@ private:
     void setVr (bool on);
     void buildVrEyes (const vr::Located& v, const Look& look, bool dark, float fogTone, float fogDist, float grain, float glowScale);
     /** where walking, the cross and the map look: the head's direction in VR, else the view's */
+    // the controllers (WalkVr.cpp)
+    vr::Located vrLoc;                           // the headset's latest, as this frame used it
+    struct VrHandNow
+    {
+        bool ok = false;
+        vr::Cam ray;                             // where the hand is and points, in the Saal
+        V3 prev, vel;                            // (its swing, for throwing)
+        bool trigWas = false, gripWas = false;
+        int stop = -1, key = -1;                 // the pipe pointed at
+        float len = 12.0f;                       // the ray's length (to that pipe)
+    };
+    VrHandNow vrHands[2];
+    int vrGrabHand = -1;                         // the hand holding a pipe
+    uint32_t vrFlySeen = 0, vrNoclipSeen = 0;
+    bool vrPadSeen = false, vrTurnArmed = true;
+    struct VrPadNow { bool f = false, b = false, l = false, r = false, fast = false, up = false, down = false; };
+    VrPadNow readVrPad();
+    void vrHandsStep (double dt);
+    void vrLetGo (bool throwIt);
+    bool pickPipeRay (V3 from, V3 dir, float maxDist, int& stop, int& key, float& along) const;
+    void addVrPointers (std::vector<Raster::Call>& calls) const;
     float viewYawNow() const noexcept { return vrNow ? vrYaw : yaw; }
     float viewPitchNow() const noexcept { return vrNow ? vrPitch : pitch; }
     juce::TextButton actFly { "Fliegen" }, actNoclip { juce::String::fromUTF8 ("Durch W\xc3\xa4nde") };
