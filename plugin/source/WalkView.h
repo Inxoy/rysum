@@ -5,6 +5,7 @@
 #include "Walk3D.h"
 #include "WalkGpu.h"
 #include "VrMath.h"
+#include <deque>
 
 namespace rysum::ui
 {
@@ -82,6 +83,14 @@ public:
     int heldStopForTest() const noexcept { return heldStop; }
     float yawForTest() const noexcept { return yaw; }
     vr::Anchor vrAnchorForTest() const noexcept { return vrAnchor; }
+    /** tests: the unsettling effects on a clock of their own (ms; < 0 = the real one); each eye's camera and view
+        (tangent of half its width) as last drawn; the calm switch; the panel */
+    void setSickClockForTest (double ms) { sickClock = ms; }
+    vr::Cam vrEyeCamForTest (int e) const noexcept { return vrEyeCam[e]; }
+    float vrEyeTanForTest (int e) const noexcept { return vrEyeTan[e]; }
+    void vrCalmForTest() { sickCalm(); }
+    void setSickOpenForTest (bool on) { showSick (on); }
+    bool sickOpenForTest() const noexcept { return sickOpen; }
     /** the pipe drawn in the last frame nearest to a point (its middle; the stop, -1 = none) */
     int anyPipeForTest (V3& c, V3 near) const
     {
@@ -284,6 +293,35 @@ private:
     int timerHz = 60;
     juce::TextButton actVr { "VR" };
     void setVr (bool on);
+    // ---- VR, unsettling on purpose (WalkSick.cpp): the "vrs" controls (MIDI, modulation, the Verlauf), eased, bend
+    //      each eye's camera; the window's view stays calm. The right stick pressed, U or "Alles ruhig": all off
+    struct SickNow
+    {
+        float warp = 0.0f, oneEye = 0.0f, stutter = 0.0f, latency = 0.0f, eyeLag = 0.0f, stereo = 1.0f, gain = 1.0f;
+        float sway = 0.0f, spin = 0.0f, zoom = 0.0f, dark = 0.0f, speed = 1.0f;
+    };
+    SickNow sick;                                // (as the eyes get it now: scaled by "gesamt", eased)
+    double sickT = 0.0, sickLastMs = -1.0, sickClock = -1.0;
+    float sickSpin = 0.0f;                       // how far the world has turned (degrees)
+    int sickHold = 0;                            // frames the stuttering picture still stands
+    uint32_t vrCalmSeen = 0;
+    juce::Random sickRand { 7 };
+    std::deque<std::pair<double, vr::Located>> vrPast;   // the headset's views of the last moments (late pictures)
+    vr::Cam vrEyeCam[2];
+    float vrEyeTan[2] {};
+    bool sickOpen = false;
+    juce::TextButton actSick { "VR-Taumel" }, actCalm { "Alles ruhig" };
+    static constexpr int kSickRows = 13;
+    std::array<std::unique_ptr<ParamRow>, kSickRows> sickRows;
+    double sickNowMs() const;
+    float paramNow (const char* id, float def) const;
+    void sickStep (const vr::Located& v);
+    bool sickBuildNow();
+    void sickEye (int e, const vr::Located& v, vr::Cam& c, float& th, float& tv, float& dim) const;
+    bool sickLate() const noexcept;
+    void sickCalm();
+    void showSick (bool on);
+    void makeSickPanel();
     void buildVrEyes (const vr::Located& v, const Look& look, bool dark, float fogTone, float fogDist, float grain, float glowScale);
     /** where walking, the cross and the map look: the head's direction in VR, else the view's */
     // the controllers (WalkVr.cpp)

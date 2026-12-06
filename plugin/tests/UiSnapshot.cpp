@@ -1628,6 +1628,91 @@ public:
                         ", the grip " + juce::String(held ? "took it" : "took nothing") + ", let go " + juce::String(gone ? "it flew" : "it stayed"),
                     ps >= 0 && found && held && gone);
             }
+            // VR-Taumel: all calm = each eye's camera as the headset has it and nothing claimed; an effect bends the
+            // eye's camera but not what the headset is told; late pictures come from the older view; calm stops all
+            {
+                wv.setVrViewForTest(xv::Located{});
+                wv.frameForTest();
+                wv.setPoseForTest(0, 0, 0);
+                double clock = 1000.0;
+                auto step = [&](const xv::Located& v, int n, double ms) {
+                    for (int i = 0; i < n; ++i)
+                    {
+                        clock += ms;
+                        wv.setSickClockForTest(clock);
+                        wv.setVrViewForTest(v);
+                        wv.frameForTest();
+                    }
+                };
+                auto settle = [&](const xv::Located& v) { step(v, 12, 250.0); };   // (the eased controls arrive)
+                auto camErr = [&](const xv::Located& v) {
+                    const auto an = wv.vrAnchorForTest();
+                    float err = 0.0f;
+                    for (int e = 0; e < 2; ++e)
+                    {
+                        const auto c = wv.vrEyeCamForTest(e), w = xv::toSaal(v.eye[e].pose, an);
+                        float th, tv;
+                        xv::enclosing(v.eye[e].fov, th, tv);
+                        auto len = [](V3 d) { return std::sqrt(dot(d, d)); };
+                        err = juce::jmax(err, len(c.eye - w.eye), len(c.fwd - w.fwd), len(c.right - w.right));
+                        err = juce::jmax(err, std::abs(wv.vrEyeTanForTest(e) - th));
+                    }
+                    return err;
+                };
+                auto toldTrue = [&](const xv::Located& v) {
+                    const auto& f = wv.vrFrameForTest();
+                    for (int e = 0; e < 2; ++e)
+                        if (f.used[e].pose.qw != v.eye[e].pose.qw || f.used[e].pose.px != v.eye[e].pose.px) return false;
+                    return true;
+                };
+                const auto v0 = located(0.0f), v1 = located(40.0f);
+                settle(v0);
+                const float calm0 = camErr(v0);
+                const bool claim0 = wv.vrFrameForTest().claimNow;
+                // the eyes swapped: the left eye's camera on the right
+                setReal("vrsStereo", -1.0f);
+                settle(v0);
+                const auto head = xv::toSaal(v0.head, wv.vrAnchorForTest());
+                const float swapped = dot(wv.vrEyeCamForTest(0).eye - wv.vrEyeCamForTest(1).eye, head.right);
+                setReal("vrsStereo", 1.0f);
+                // each eye bent its own way
+                setReal("vrsWarp", 1.0f);
+                settle(v0);
+                const float warped = camErr(v0);
+                const bool warpTold = toldTrue(v0);
+                setReal("vrsWarp", 0.0f);
+                settle(v0);
+                // 0.4 s late: the head turned 40 degrees 55 ms ago - the eyes still look ahead, and say so as now
+                setReal("vrsLatency", 1.0f);
+                settle(v0);
+                step(v1, 5, 11.0);
+                const float lateYaw = xv::yawOf(wv.vrEyeCamForTest(0).fwd);
+                const bool lateClaim = wv.vrFrameForTest().claimNow;
+                settle(v1);
+                const float caughtYaw = xv::yawOf(wv.vrEyeCamForTest(0).fwd);
+                setReal("vrsLatency", 0.0f);
+                // calm: the world rocking and the head turning three times as far - all off at once
+                setReal("vrsSway", 1.0f);
+                setReal("vrsGain", 3.0f);
+                settle(v1);
+                const float rocked = camErr(v1);
+                wv.vrCalmForTest();
+                step(v1, 1, 11.0);
+                const float calmed = camErr(v1);
+                const float allNow = proc->apvts.getRawParameterValue("vrsAll")->load();
+                setReal("vrsSway", 0.0f);
+                setReal("vrsGain", 1.0f);
+                setReal("vrsAll", 1.0f);
+                settle(v1);
+                wv.setSickClockForTest(-1.0);
+                say("vr vertigo: calm " + juce::String(calm0, 6) + (claim0 ? " (claimed)" : "") + ", swapped eyes " +
+                        juce::String(swapped, 3) + " m, warped " + juce::String(warped, 3) + (warpTold ? " (headset told the truth)" : " (headset told wrong)") +
+                        ", late: " + juce::String(lateYaw, 1) + " deg, then " + juce::String(caughtYaw, 1) + " deg" +
+                        (lateClaim ? " (claimed as now)" : "") + ", rocked " + juce::String(rocked, 3) + " then calm " +
+                        juce::String(calmed, 6) + " (gesamt " + juce::String(allNow, 2) + ")",
+                    calm0 < 1.0e-5f && ! claim0 && swapped > 0.05f && warped > 1.0e-3f && warpTold && std::abs(lateYaw) < 1.0f &&
+                        std::abs(std::abs(caughtYaw) - 40.0f) < 1.0f && lateClaim && rocked > 0.01f && calmed < 1.0e-5f && allNow == 0.0f);
+            }
             wv.setVrViewForTest(xv::Located{});
             wv.frameForTest();
             wv.setPoseForTest(0, 0, 0);

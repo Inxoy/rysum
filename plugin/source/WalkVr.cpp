@@ -23,7 +23,7 @@ WalkView::VrPadNow WalkView::readVrPad()
     if (! vrPadSeen)
     {
         // (presses from before VR began, or before this session, switch nothing)
-        vrFlySeen = pd.flyPresses; vrNoclipSeen = pd.noclipPresses;
+        vrFlySeen = pd.flyPresses; vrNoclipSeen = pd.noclipPresses; vrCalmSeen = pd.calmPresses;
         vrPadSeen = true;
     }
     const float dead = 0.35f;
@@ -46,6 +46,7 @@ WalkView::VrPadNow WalkView::readVrPad()
     else if (std::abs (pd.turnX) < 0.3f) vrTurnArmed = true;
     if (pd.flyPresses != vrFlySeen) { vrFlySeen = pd.flyPresses; setFlying (! flying); }
     if (pd.noclipPresses != vrNoclipSeen) { vrNoclipSeen = pd.noclipPresses; setNoclip (! noclip); }
+    if (pd.calmPresses != vrCalmSeen) { vrCalmSeen = pd.calmPresses; sickCalm(); }
     return p;
 }
 

@@ -170,6 +170,7 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
     actVr.onClick = [this] { setVr (actVr.getToggleState()); grabKeyboardFocus(); };
     addChildComponent (actVr);
     actVr.setVisible (juce::JUCEApplicationBase::isStandaloneApp() && vr::available());
+    makeSickPanel();
     actNoclip.setTooltip (rysum::tr ("Durch W\xc3\xa4nde (N): W\xc3\xa4nde, Boden, Decke und das Modell halten dich nicht auf. "
                                      "Geh\xc3\xb6rt wird weiter im Saal, an der n\xc3\xa4" "chsten Stelle drinnen."));
     actNoclip.onClick = [this] { setNoclip (actNoclip.getToggleState()); grabKeyboardFocus(); };
@@ -423,6 +424,7 @@ void WalkView::applyLookPreset (int index)
 
 void WalkView::showLook (bool on)
 {
+    if (on && sickOpen) showSick (false);
     actLook.setToggleState (on, juce::dontSendNotification);
     const bool fm = fieldOn();
     for (auto& r : lookRows) if (r != nullptr) r->setVisible (on && ! fm);
@@ -470,6 +472,7 @@ void WalkView::resized()
     actFly.setBounds (getWidth() - 206, getHeight() - 186 - 60, 80, 24);
     actNoclip.setBounds (getWidth() - 206 + 86, getHeight() - 186 - 60, 104, 24);
     actVr.setBounds (getWidth() - 206, getHeight() - 186 - 90, 80, 24);
+    actSick.setBounds (getWidth() - 206 + 86, getHeight() - 186 - 90, 104, 24);
     {
         // the hands: a row above the hints at the bottom
         auto h = getLocalBounds().reduced (18, 0).withTrimmedBottom (26).removeFromBottom (22);
@@ -512,6 +515,11 @@ void WalkView::resized()
             if (fieldRows[(size_t) i] != nullptr)
                 fieldRows[(size_t) i]->setBounds (area.getX() + (i / 7) * (cw + 20), area.getY() + (i % 7) * 34, cw, 32);
         actChoreo.setBounds (area.getX() + 3 * (cw + 20), area.getY() + 6 * 34 + 4, 80, 24);
+        // ("VR-Taumel": in the same place, four to a row)
+        for (int i = 0; i < kSickRows; ++i)
+            if (sickRows[(size_t) i] != nullptr)
+                sickRows[(size_t) i]->setBounds (area.getX() + (i % 4) * (cw + 20), area.getY() + (i / 4) * 34, cw, 32);
+        actCalm.setBounds (area.getX() + (cw + 20), area.getY() + 3 * 34 + 4, 104, 24);
         lookPreset.setBounds (area.getX() + 3 * (cw + 20) + 88, area.getY() + 6 * 34 + 4, juce::jmax (60, juce::jmin (cw - 88, 240)), 24);
     }
     home.setBounds (r.removeFromRight (82));
@@ -823,14 +831,18 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
     {
         if (vrRast[e] == nullptr) vrRast[e] = std::make_unique<Raster>();
         auto& R = *vrRast[e];
-        float th, tv;
-        vr::enclosing (v.eye[e].fov, th, tv);
+        float th0, tv0;
+        vr::enclosing (v.eye[e].fov, th0, tv0);
         // (only the triangles are wanted, no pixels: a small picture of the right shape)
-        const int W = 512, H = juce::jmax (8, juce::roundToInt ((float) W * tv / th));
+        const int W = 512, H = juce::jmax (8, juce::roundToInt ((float) W * tv0 / th0));
+        // (the eye's camera, bent on purpose if so wanted; the headset is told the eye's own view all the same)
+        float th = th0, tv = tv0, dim = 1.0f;
+        vr::Cam c;
+        sickEye (e, v, c, th, tv, dim);
+        vrEyeCam[e] = c; vrEyeTan[e] = th;
         R.setSize (W, H);
         R.setMaterials (rast.materials());
         R.setLightDir (rast.lightDirNow());
-        const auto c = vr::toSaal (v.eye[e].pose, vrAnchor);
         R.setCameraTan (c.eye, c.right, c.fwd, th);
         R.begin (fogTone, fogDist, grain, frame);
         R.setLamps (lamps, dark ? kDarkRest : 1.0f);
@@ -845,6 +857,12 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
         R.lookForGpu (g.tint, g.look, g.ripples.data());
         g.focus[0] = 0.1f; g.focus[1] = 0.0f;
         g.sky = R.skyNow();
+        if (dim < 1.0f)
+        {
+            // (one eye darker: what moves seems nearer or further than it is)
+            for (auto& t : g.tint) t = (1.0f + t) * dim - 1.0f;
+            g.sky *= dim;
+        }
         g.fogTone = R.fogToneNow(); g.fogInv = R.fogInvNow();
         g.grain = grain; g.frameNo = frame;
         g.glows.clear(); g.lines.clear(); g.veils.clear(); g.compareWith = {};
@@ -861,12 +879,13 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
                                            : juce::jlimit (6.0f, 260.0f, (0.6f + 0.35f * gw.size) / d * 0.5f * areaW);
             const float ndcC = 2.0f * rad / juce::jmax (1.0f, areaW);
             const float k = ndcC / (2.0f * fpwC);
-            g.addGlow (x, y, k / th, k / tv, juce::jlimit (0.0f, 1.0f, gw.amount));
+            g.addGlow (x, y, k / th, k / tv, juce::jlimit (0.0f, 1.0f, gw.amount) * dim);
         }
         vrFrame.used[e].pose = v.eye[e].pose;
-        vrFrame.used[e].fov = { -th, th, -tv, tv };
+        vrFrame.used[e].fov = { -th0, th0, -tv0, tv0 };
     }
     vrFrame.valid = true;
+    vrFrame.claimNow = sickLate();
     vrEyesMs = (float) (juce::Time::getMillisecondCounterHiRes() - t0);
     if (gpu != nullptr && vrOn) gpu->submitVr (vrFrame);
 }
@@ -1097,7 +1116,7 @@ bool WalkView::shownWhileListening (juce::Component* c) const
     if (c == &back) return ! alwaysSpectator;
     if (c == &immerse || c == &home || c == &actJump || c == &controlsButton || c == &actLight || c == &actPano || c == &actLook) return true;
     if (c == &actClap) return true;
-    if (c == &toField || c == &fieldOutside || c == &actFly || c == &actNoclip || c == &actVr) return true;
+    if (c == &toField || c == &fieldOutside || c == &actFly || c == &actNoclip || c == &actVr || c == &actSick || c == &actCalm) return true;
     if (c == &actShock) return handsMay (1);
     if (c == &actGrab || c == &actHome) return handsMay (2);
     return false;
@@ -1120,6 +1139,10 @@ void WalkView::refreshSpectator()
         for (auto& row : fieldRows) if (row != nullptr && (! on || ! fm)) row->setVisible (false);
         if (! on || fm) { actChoreo.setVisible (false); lookPreset.setVisible (false); }
         if (! fm) fieldOutside.setVisible (false);
+        for (auto& row : sickRows) if (row != nullptr && ! sickOpen) row->setVisible (false);
+        if (! sickOpen) actCalm.setVisible (false);
+        const bool vrHere = juce::JUCEApplicationBase::isStandaloneApp() && vr::available();
+        if (! vrHere) { actVr.setVisible (false); actSick.setVisible (false); }
     }
     if (sp && ! handsMay (2))
     {
@@ -1148,6 +1171,7 @@ bool WalkView::keyPressed (const juce::KeyPress& k)
         const bool ctrlKey = k.getModifiers().isCtrlDown() || k.getModifiers().isCommandDown();
         if (c == 'i' && ! ctrlKey) { toggleImmersive(); return true; }
         if (c == 'l') { setDark (! proc.walkDark); return true; }
+        if (c == 'u' && ! ctrlKey) { sickCalm(); return true; }
         if (c == 'h' && ! ctrlKey) { leaveEars (! earsAway); return true; }
         if (c == 'g' && ! ctrlKey) { setGpuWanted (! gpuWanted()); gpuGaveUp = false; gpuNote = {}; return true; }
         // the hands, as far as the player allows
@@ -1206,6 +1230,7 @@ bool WalkView::keyPressed (const juce::KeyPress& k)
     if (c == 'i' && ! k.getModifiers().isCtrlDown() && ! k.getModifiers().isCommandDown()) { toggleImmersive(); return true; }
     if (c == 'm') { cycleMaterial(); return true; }
     if (c == 'l') { setDark (! proc.walkDark); return true; }
+    if (c == 'u' && ! k.getModifiers().isCtrlDown() && ! k.getModifiers().isCommandDown()) { sickCalm(); return true; }
     if (c == 'g' && ! k.getModifiers().isCtrlDown() && ! k.getModifiers().isCommandDown())
     {
         // the picture from the graphics card or from the processor
@@ -3079,7 +3104,7 @@ void WalkView::buildScene (float phys)
         const bool was = vrNow;
         vrNow = false;
         const bool live = vrOn && card && gpu->vrLive();
-        if (live && ! vrWasLive) vrAnchored = false;           // (a new session: a new place to start from)
+        if (live && ! vrWasLive) { vrAnchored = false; vrPast.clear(); sickSpin = 0.0f; }   // (a new session: a new place to start from)
         vrWasLive = live;
         if (live)
         {
@@ -3616,7 +3641,11 @@ void WalkView::buildScene (float phys)
         rast.finish();
         buildVeils ((float) area.getWidth() / (float) rast.width());
     }
-    if (vrNow) buildVrEyes (vrView, look, dark, rast.fogToneNow(), fogDistNow, grainAmt, (float) area.getWidth());
+    if (vrNow)
+    {
+        sickStep (vrView);
+        if (sickBuildNow()) buildVrEyes (vrView, look, dark, rast.fogToneNow(), fogDistNow, grainAmt, (float) area.getWidth());
+    }
     // the pipe under the cross (Q takes it)
     if (! pickPipe (area.getCentre().toFloat(), 9.0f, aimStop, aimKey)) aimStop = aimKey = -1;
     const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
@@ -3730,7 +3759,7 @@ void WalkView::drawOver (juce::Graphics& g)
         g.setFont (A.monoFont (10.0f));
         g.drawFittedText (overText, box.reduced (6, 3), juce::Justification::topLeft, 9);
     }
-    if (actLook.getToggleState() && ! immersive)
+    if ((actLook.getToggleState() || sickOpen) && ! immersive)
     {
         g.setColour (col::bg.withAlpha (0.82f));
         g.fillRect (lookArea);
