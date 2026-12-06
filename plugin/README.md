@@ -1052,6 +1052,17 @@ floor. Without *Durch Wände* the floor, the ceiling and the walls still hold yo
 (**N**) lets you walk or fly through the walls, floor, ceiling and the room model, up to 40 m around
 the Saal; the engine keeps hearing from the nearest place inside the room, so outside you hear the
 Saal as from its wall. Switched off, you are put back inside.
+*VR* (standalone app only, Windows; the button above *Fliegen*) shows the Saal in a headset through
+OpenXR, so any runtime works that speaks it (SteamVR, VIVE Hub / VIVE Streaming, Meta's, ...). Start
+the headset's PC software first, click into the 3D Saal so it has the keyboard, then press *VR*; the
+graphics card (*G*) must be on. Your head looks and listens: the ears turn with it (yaw and pitch) and
+move with it when you step or lean. **W A S D** still walk, towards where the head looks, and the mouse
+and arrow keys turn the body; flying and *Durch Wände* work as before. Each eye gets its own picture of
+the same frame (the processor projects the frame's triangles once more per eye, about 1.5 ms for both;
+the card fills them at the headset's resolution, up to 90 frames a second). Not in the headset yet: the
+Klangfeld, rays and trails, the outline of a model's room, depth of field and the controllers. What the
+runtime said is written to `%APPDATA%\Rysum\vr-log.txt`. Built with Khronos' OpenXR loader 1.1.65
+(Apache 2.0, linked in statically; `-DRYSUM_VR=OFF` leaves it out).
 *Raummodell laden …* takes an OBJ file (with its MTL colours, up to 80,000 triangles) as the
 room you see; *Meter / Zentimeter / …* and *Z oben* (Z instead of Y as the up axis) fix the
 import. The model is seen, walked (its walls stop you, steps up to 45 cm are climbed) and –

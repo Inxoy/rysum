@@ -2,7 +2,9 @@
 
 #include "Walk3D.h"
 #include "FieldGpu.h"
+#include "VrXr.h"
 #include <juce_opengl/juce_opengl.h>
+#include <thread>
 
 namespace rysum
 {
@@ -37,6 +39,15 @@ struct GpuFrame
     // a test: the same frame as the processor drew it - the card's picture is read back and compared
     juce::Image compareWith;
     juce::File compareDir;
+};
+
+/** a frame for the headset: each eye's picture, prepared as the window's is (seen from that eye, in the
+    symmetric view around its own), and the views they were seen from */
+struct VrFrame
+{
+    GpuFrame eye[2];
+    vr::View used[2];
+    bool valid = false;
 };
 
 /** The 3D view's picture drawn by the graphics card (OpenGL 3.2). The processor still prepares the triangles;
@@ -76,6 +87,24 @@ public:
     /** the Klangfeld's passes compiled (else the processor draws the Klangfeld) */
     bool fieldReady() const noexcept { return fieldOk.load(); }
     float drawMs() const noexcept { return lastMs.load(); }
+
+    // ---- VR (OpenXR): the session lives on this context's thread; while it runs, the headset sets the pace
+    /** wanted on (the session is started by the next frame) or off */
+    void setVr (bool on);
+    bool vrWanted() const noexcept { return vrWant.load(); }
+    /** the headset takes pictures */
+    bool vrLive() const noexcept { return vrRunning.load(); }
+    /** it could not start, or it ended (vrStatus says why) */
+    bool vrFailed() const noexcept { return vrFail.load(); }
+    /** what happened last (an error, or the runtime's name) */
+    juce::String vrStatus() const;
+    /** where the eyes and the head are (for the next picture) */
+    vr::Located vrLatest() const { return xr.latest(); }
+    /** the size of each eye's picture */
+    int vrWidth() const noexcept { return vrW.load(); }
+    int vrHeight() const noexcept { return vrH.load(); }
+    /** the next frame for the headset (message thread; swapped like submit) */
+    void submitVr (VrFrame& frame);
     /** pictures the card has drawn per second (measured over the last second) */
     float framesPerSecond() const noexcept { return fps.load(); }
     /** frames whose comparison (GpuFrame::compareWith) has been written */
@@ -97,7 +126,25 @@ private:
     unsigned int fbo = 0, fboTex = 0, fboDepth = 0;
     int fboW = 0, fboH = 0;
     bool ensureFbo (int w, int h);
-    void drawOver();
+    void drawOver (const GpuFrame&);
+    /** one picture into the framebuffer bound now (w x h), without what goes over it (drawOver); depth of field
+        only for the window's */
+    void drawScene (const GpuFrame& f, int w, int h, bool allowDof);
+    void vrStep();
+    vr::Session xr;
+    std::atomic<bool> vrWant { false }, vrRunning { false }, vrFail { false };
+    std::atomic<int> vrW { 0 }, vrH { 0 };
+    bool vrGaveUp = false, vrSwapOff = false;
+    // (starting the runtime can take seconds, and this thread may hold the message thread's lock: on a thread of its own)
+    std::thread vrPrep;
+    std::atomic<int> vrPrepState { 0 };          // 0 = not begun, 1 = running, 2 = done well, 3 = failed
+    std::string vrPrepWhy;
+    void vrJoinPrep();
+    VrFrame vrPending, vrDrawing;                // (vrPending: under the lock)
+    bool vrHave = false;
+    juce::String vrMsg;                          // (under the lock)
+    unsigned int vrFbo = 0, vrDepth = 0;
+    int vrDepthW = 0, vrDepthH = 0;
     juce::CriticalSection lock;
     GpuFrame pending, drawing;                   // (pending: under the lock)
     bool havePending = false;

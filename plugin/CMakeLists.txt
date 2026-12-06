@@ -24,6 +24,32 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
+# VR (Windows): the 3D Saal in a headset through OpenXR. Khronos' loader (Apache 2.0) is downloaded once and
+# linked in statically; the headset's own runtime (SteamVR, VIVE Hub, ...) is found when VR is switched on.
+# Turn off with -DRYSUM_VR=OFF.
+# ---------------------------------------------------------------------------
+option(RYSUM_VR "The 3D Saal in a VR headset (OpenXR, Windows)" ON)
+if(WIN32 AND RYSUM_VR)
+    include(FetchContent)
+    set(DYNAMIC_LOADER OFF CACHE BOOL "" FORCE)
+    set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(BUILD_API_LAYERS OFF CACHE BOOL "" FORCE)
+    set(BUILD_CONFORMANCE_TESTS OFF CACHE BOOL "" FORCE)
+    set(BUILD_SDK_TESTS OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(OpenXR
+        URL https://github.com/KhronosGroup/OpenXR-SDK/archive/refs/tags/release-1.1.65.zip
+        URL_HASH SHA256=6271009b5295563eaf290a09e7deefe1a31d04357154e36e4e8ee067be263b45
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    FetchContent_MakeAvailable(OpenXR)
+endif()
+add_library(rysum_vr STATIC source/VrXr.cpp)
+target_compile_features(rysum_vr PUBLIC cxx_std_17)
+if(WIN32 AND RYSUM_VR)
+    target_compile_definitions(rysum_vr PRIVATE RYSUM_HAS_OPENXR=1)
+    target_link_libraries(rysum_vr PRIVATE OpenXR::openxr_loader opengl32)
+endif()
+
+# ---------------------------------------------------------------------------
 # Plugin
 # ---------------------------------------------------------------------------
 # A second, independent copy for trying out new versions next to the stable one:
@@ -216,6 +242,7 @@ function(rysum_setup_plugin target)
             rysum_mysofa
             rysum_mtsesp
             rysum_pffft
+            rysum_vr
             juce::juce_audio_utils juce::juce_opengl
             juce::juce_audio_processors
             juce::juce_audio_formats
@@ -290,7 +317,7 @@ if(RYSUM_BUILD_KONZERT)
     if(WIN32 AND RYSUM_ASIO)
         target_compile_definitions(RysumKonzert PRIVATE JUCE_ASIO=1)
     endif()
-    target_link_libraries(RysumKonzert PRIVATE RysumData rysum_mysofa rysum_mtsesp rysum_pffft
+    target_link_libraries(RysumKonzert PRIVATE RysumData rysum_mysofa rysum_mtsesp rysum_pffft rysum_vr
         juce::juce_audio_utils juce::juce_opengl juce::juce_audio_processors juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
     if(MSVC)
@@ -420,7 +447,7 @@ if(RYSUM_BUILD_TESTS)
     target_compile_definitions(RysumUiSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Build_Standalone=0
         JucePlugin_Name="Rysum" JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0
         JucePlugin_IsMidiEffect=0 JucePlugin_EditorRequiresKeyboardFocus=0)
-    target_link_libraries(RysumUiSnapshot PRIVATE RysumData rysum_mysofa rysum_mtsesp rysum_pffft
+    target_link_libraries(RysumUiSnapshot PRIVATE RysumData rysum_mysofa rysum_mtsesp rysum_pffft rysum_vr
         juce::juce_audio_utils juce::juce_opengl juce::juce_audio_processors juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
@@ -438,7 +465,7 @@ if(RYSUM_BUILD_TESTS)
     target_compile_definitions(RysumVoxRender PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Build_Standalone=0
         JucePlugin_Name="Rysum" JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0
         JucePlugin_IsMidiEffect=0 JucePlugin_EditorRequiresKeyboardFocus=0)
-    target_link_libraries(RysumVoxRender PRIVATE RysumData rysum_mysofa rysum_mtsesp rysum_pffft
+    target_link_libraries(RysumVoxRender PRIVATE RysumData rysum_mysofa rysum_mtsesp rysum_pffft rysum_vr
         juce::juce_audio_utils juce::juce_opengl juce::juce_audio_processors juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
     if(MSVC)
@@ -459,7 +486,7 @@ if(RYSUM_BUILD_BENCH)
     target_compile_definitions(RysumBench PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Build_Standalone=0
         JucePlugin_Name="Rysum" JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0
         JucePlugin_IsMidiEffect=0 JucePlugin_EditorRequiresKeyboardFocus=0)
-    target_link_libraries(RysumBench PRIVATE RysumData rysum_mysofa rysum_mtsesp rysum_pffft
+    target_link_libraries(RysumBench PRIVATE RysumData rysum_mysofa rysum_mtsesp rysum_pffft rysum_vr
         juce::juce_audio_utils juce::juce_opengl juce::juce_audio_processors juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
     if(MSVC)
@@ -481,7 +508,7 @@ if(RYSUM_BUILD_DATASET)
     target_compile_definitions(RysumDataset PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Build_Standalone=0
         JucePlugin_Name="Rysum" JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0
         JucePlugin_IsMidiEffect=0 JucePlugin_EditorRequiresKeyboardFocus=0)
-    target_link_libraries(RysumDataset PRIVATE RysumData rysum_mysofa rysum_mtsesp rysum_pffft
+    target_link_libraries(RysumDataset PRIVATE RysumData rysum_mysofa rysum_mtsesp rysum_pffft rysum_vr
         juce::juce_audio_utils juce::juce_opengl juce::juce_audio_processors juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
     if(MSVC)

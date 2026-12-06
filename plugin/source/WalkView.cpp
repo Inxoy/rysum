@@ -1,5 +1,6 @@
 #include "WalkView.h"
 #include "FieldView.h"
+#include "VrMath.h"
 #include "MeshAcoustics.h"
 #include "RoomSim.h"
 #include "RoomModels.h"
@@ -160,6 +161,13 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
     }
     actFly.setTooltip (rysum::tr ("Fliegen (V): kein Gewicht, vorw\xc3\xa4rts geht es, wohin du schaust; Leertaste hoch, X runter, Shift schneller."));
     actFly.onClick = [this] { setFlying (actFly.getToggleState()); grabKeyboardFocus(); };
+    actVr.setWantsKeyboardFocus (false);
+    actVr.setClickingTogglesState (true);
+    actVr.setTooltip (rysum::tr ("VR: der Saal in der Brille (OpenXR: SteamVR, VIVE Hub ...). Der Kopf schaut und h\xc3\xb6rt, "
+                                 "W A S D gehen dorthin, wohin er schaut, Maus und Pfeiltasten drehen den K\xc3\xb6rper. Braucht die Grafikkarte (G)."));
+    actVr.onClick = [this] { setVr (actVr.getToggleState()); grabKeyboardFocus(); };
+    addChildComponent (actVr);
+    actVr.setVisible (juce::JUCEApplicationBase::isStandaloneApp() && vr::available());
     actNoclip.setTooltip (rysum::tr ("Durch W\xc3\xa4nde (N): W\xc3\xa4nde, Boden, Decke und das Modell halten dich nicht auf. "
                                      "Geh\xc3\xb6rt wird weiter im Saal, an der n\xc3\xa4" "chsten Stelle drinnen."));
     actNoclip.onClick = [this] { setNoclip (actNoclip.getToggleState()); grabKeyboardFocus(); };
@@ -459,6 +467,7 @@ void WalkView::resized()
     fieldOutside.setBounds (getWidth() - 206 + 110, getHeight() - 186 - 30, 80, 24);
     actFly.setBounds (getWidth() - 206, getHeight() - 186 - 60, 80, 24);
     actNoclip.setBounds (getWidth() - 206 + 86, getHeight() - 186 - 60, 104, 24);
+    actVr.setBounds (getWidth() - 206, getHeight() - 186 - 90, 80, 24);
     {
         // the hands: a row above the hints at the bottom
         auto h = getLocalBounds().reduced (18, 0).withTrimmedBottom (26).removeFromBottom (22);
@@ -556,9 +565,10 @@ void WalkView::pushPose()
 {
     proc.walkPose[0] = px; proc.walkPose[1] = py; proc.walkPose[2] = yaw; proc.walkPose[3] = pitch;
     // (the ears left behind with H: the engine hears from there while you walk on)
-    proc.engine.viewX = earsAway ? earPose[0] : px; proc.engine.viewY = earsAway ? earPose[1] : py;
-    proc.engine.viewYaw = earsAway ? earPose[2] : yaw;
-    proc.engine.viewPitch = earsAway ? 0.0f : pitch;           // (the ears left behind look straight ahead)
+    proc.engine.viewX = earsAway ? earPose[0] : px + (vrNow ? vrHeadOff.x : 0.0f);
+    proc.engine.viewY = earsAway ? earPose[1] : py + (vrNow ? vrHeadOff.y : 0.0f);
+    proc.engine.viewYaw = earsAway ? earPose[2] : viewYawNow();
+    proc.engine.viewPitch = earsAway ? 0.0f : viewPitchNow();  // (the ears left behind look straight ahead)
     proc.engine.viewZ = earsAway ? earPose[3] : fz;          // (a jump, a step of the model: the ears go up with it)
 }
 
@@ -662,7 +672,7 @@ void WalkView::advance (double dtD, bool fwd, bool bwd, bool left, bool right, f
     if (flying) { fly (dt, fwd, bwd, left, right, fast, jump); return; }
 
     // ---- walking: the speed builds up and dies away (in the air there is little to push against)
-    const float ya = juce::degreesToRadians (yaw);
+    const float ya = juce::degreesToRadians (viewYawNow());
     const float fx = -std::sin (ya), fy = std::cos (ya), rx = std::cos (ya), ry = std::sin (ya);
     float dx = 0.0f, dy = 0.0f;
     if (fwd)   { dx += fx; dy += fy; }
@@ -729,7 +739,7 @@ void WalkView::advance (double dtD, bool fwd, bool bwd, bool left, bool right, f
 void WalkView::fly (float dt, bool fwd, bool bwd, bool left, bool right, bool fast, bool up)
 {
     auto ease = [dt] (float tau) { return 1.0f - std::exp (-dt / tau); };
-    const float ya = juce::degreesToRadians (yaw), pa = juce::degreesToRadians (juce::jlimit (-89.0f, 89.0f, pitch));
+    const float ya = juce::degreesToRadians (viewYawNow()), pa = juce::degreesToRadians (juce::jlimit (-89.0f, 89.0f, viewPitchNow()));
     const V3 f { -std::sin (ya) * std::cos (pa), std::cos (ya) * std::cos (pa), std::sin (pa) };
     const V3 rt { std::cos (ya), std::sin (ya), 0.0f };
     V3 d { 0.0f, 0.0f, 0.0f };
@@ -779,6 +789,83 @@ void WalkView::setFlying (bool on)
     if (! on) { onGround = false; vz = juce::jmin (vz, 0.0f); }        // (landing: falling down to what is below)
     say (on ? rysum::tr ("Fliegen: Leertaste hoch, X runter") : rysum::tr ("Gehen"), 1500);
     repaint();
+}
+
+void WalkView::setVr (bool on)
+{
+    vrOn = on;
+    actVr.setToggleState (on, juce::dontSendNotification);
+    vrAnchored = false;
+    vrShownMsg = {};
+    if (on && (gpuGaveUp || ! gpuWanted()))
+    {
+        vrOn = false;
+        actVr.setToggleState (false, juce::dontSendNotification);
+        say (rysum::tr ("VR braucht die Grafikkarte (G)"), 4000);
+        return;
+    }
+    if (gpu != nullptr) gpu->setVr (on);
+    if (on) say (rysum::tr ("VR: die Brille wird gesucht ..."), 3000);
+    else { vrNow = false; pushPose(); }
+    repaint();
+}
+
+/** the frame once more for each eye: its triangles (kept as the window's view was built) seen from the eye, in the
+    symmetric view around the eye's own; the glows that the window's view sees unhidden go along */
+void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, float fogTone, float fogDist, float grain, float areaW)
+{
+    const double t0 = juce::Time::getMillisecondCounterHiRes();
+    const float fpwC = juce::jmax (1.0e-4f, rast.focalPerWidth());
+    for (int e = 0; e < 2; ++e)
+    {
+        if (vrRast[e] == nullptr) vrRast[e] = std::make_unique<Raster>();
+        auto& R = *vrRast[e];
+        float th, tv;
+        vr::enclosing (v.eye[e].fov, th, tv);
+        // (only the triangles are wanted, no pixels: a small picture of the right shape)
+        const int W = 512, H = juce::jmax (8, juce::roundToInt ((float) W * tv / th));
+        R.setSize (W, H);
+        R.setMaterials (rast.materials());
+        R.setLightDir (rast.lightDirNow());
+        const auto c = vr::toSaal (v.eye[e].pose, vrAnchor);
+        R.setCameraTan (c.eye, c.right, c.fwd, th);
+        R.begin (fogTone, fogDist, grain, frame);
+        R.setLamps (lamps, dark ? kDarkRest : 1.0f);
+        R.setLook (look);
+        for (const auto& k : vrCalls) R.triangle (k.a, k.b, k.c, k.slot, k.tone, k.emissive);
+        auto& g = vrFrame.eye[e];
+        g.dark = R.darkNow();
+        g.ambient = R.ambientNow();
+        g.focalPerWidth = R.focalPerWidth();
+        g.lamps = R.lampsInView();
+        R.exportGpu (g.verts, g.mats);
+        R.lookForGpu (g.tint, g.look, g.ripples.data());
+        g.focus[0] = 0.1f; g.focus[1] = 0.0f;
+        g.sky = R.skyNow();
+        g.fogTone = R.fogToneNow(); g.fogInv = R.fogInvNow();
+        g.grain = grain; g.frameNo = frame;
+        g.glows.clear(); g.lines.clear(); g.veils.clear(); g.compareWith = {};
+        for (const auto& gw : scene.glows)
+        {
+            float sx, sy, d;
+            if (! rast.project (gw.at, sx, sy, d)) continue;
+            const float zd = rast.depthAt ((int) sx, (int) sy);
+            if (zd > 0.0f && zd < d * 0.95f - 0.4f) continue;
+            float x, y;
+            if (! vr::project (c, th, tv, gw.at, x, y)) continue;
+            // (as wide in the room as in the window's view)
+            const float rad = gw.px > 0.0f ? juce::jlimit (0.8f, 5.0f, gw.px * 4.0f / d)
+                                           : juce::jlimit (6.0f, 260.0f, (0.6f + 0.35f * gw.size) / d * 0.5f * areaW);
+            const float ndcC = 2.0f * rad / juce::jmax (1.0f, areaW);
+            const float k = ndcC / (2.0f * fpwC);
+            g.addGlow (x, y, k / th, k / tv, juce::jlimit (0.0f, 1.0f, gw.amount));
+        }
+        vrFrame.used[e].pose = v.eye[e].pose;
+        vrFrame.used[e].fov = { -th, th, -tv, tv };
+    }
+    vrFrame.valid = true;
+    vrEyesMs = (float) (juce::Time::getMillisecondCounterHiRes() - t0);
+    if (gpu != nullptr && vrOn) gpu->submitVr (vrFrame);
 }
 
 void WalkView::setNoclip (bool on)
@@ -867,6 +954,31 @@ void WalkView::timerCallback()
     }
     if (proc.pano360.state() != Pano360Recorder::State::idle || actPano.getToggleState() || proc.pano360.finishedCount() != panoFinishedSeen) updatePanoLabel();
     updateGpu();
+    if (gpu != nullptr && gpu->vrWanted() != (vrOn && gpuOn())) gpu->setVr (vrOn && gpuOn());
+    if (vrOn)
+    {
+        // (while the card's window is made anew - full screen, immersive - it is only waiting)
+        if (gpuGaveUp || ! gpuWanted()) { setVr (false); say (rysum::tr ("VR braucht die Grafikkarte (G)"), 4000); }
+        else if (! gpuOn()) {}
+        else if (const auto m = gpu->vrStatus(); m != vrShownMsg || gpu->vrFailed())
+        {
+            vrShownMsg = m;
+            if (m.isNotEmpty()) say (rysum::tr (m), 6000);
+            if (gpu->vrFailed())
+            {
+                // (it could not start or it ended: the button goes off, the message stays a while)
+                vrOn = false;
+                actVr.setToggleState (false, juce::dontSendNotification);
+                gpu->setVr (false);
+                vrAnchored = false;
+            }
+        }
+    }
+    {
+        // (the headset shows up to 90 pictures a second: the scene is built as often)
+        const int hz = vrNow ? 90 : 60;
+        if (hz != timerHz) { timerHz = hz; startTimerHz (hz); }
+    }
     syncField();
     if (fieldShown)
     {
@@ -892,7 +1004,8 @@ void WalkView::timerCallback()
     {
         const auto area = getLocalBounds();
         if (cross != overCross) repaint (juce::Rectangle<int> (48, 48).withCentre (area.getCentre()));
-        if (overTick % 6 == 0 && ! immersive)
+        // (in VR less often: while the window is painted, the headset's wait holds up the message thread)
+        if (overTick % (vrNow ? 18 : 6) == 0 && ! immersive)
         {
             repaint (area.withTrimmedTop (80).removeFromTop (48));                                     // the lines that say where you are and what happened
             repaint (area.withTrimmedBottom (56).removeFromBottom (22));                               // the hint about what is heard
@@ -978,7 +1091,7 @@ bool WalkView::shownWhileListening (juce::Component* c) const
     if (c == &back) return ! alwaysSpectator;
     if (c == &immerse || c == &home || c == &actJump || c == &controlsButton || c == &actLight || c == &actPano || c == &actLook) return true;
     if (c == &actClap) return true;
-    if (c == &toField || c == &fieldOutside || c == &actFly || c == &actNoclip) return true;
+    if (c == &toField || c == &fieldOutside || c == &actFly || c == &actNoclip || c == &actVr) return true;
     if (c == &actShock) return handsMay (1);
     if (c == &actGrab || c == &actHome) return handsMay (2);
     return false;
@@ -1411,7 +1524,7 @@ float WalkView::fieldMsForTest() const { return fieldR->frameMs(); }
 
 V3 WalkView::lookDir() const
 {
-    const float ya = juce::degreesToRadians (yaw), pa = juce::degreesToRadians (juce::jlimit (-89.0f, 89.0f, pitch));
+    const float ya = juce::degreesToRadians (viewYawNow()), pa = juce::degreesToRadians (juce::jlimit (-89.0f, 89.0f, viewPitchNow()));
     return { -std::sin (ya) * std::cos (pa), std::cos (ya) * std::cos (pa), std::sin (pa) };
 }
 
@@ -1902,7 +2015,7 @@ void WalkView::addDoorView (const RoomParams& r, const DoorCut& door, float open
 /** the Saal's surface the middle of the view points at (kSurfFloor, kSurfCeiling, kSurfWall0 + wall), -1 = none */
 int WalkView::surfaceAhead (const RoomParams& r, V3 eye) const
 {
-    const float ya = juce::degreesToRadians (yaw), pa = juce::degreesToRadians (juce::jlimit (-89.0f, 89.0f, pitch));
+    const float ya = juce::degreesToRadians (viewYawNow()), pa = juce::degreesToRadians (juce::jlimit (-89.0f, 89.0f, viewPitchNow()));
     const V3 d { -std::sin (ya) * std::cos (pa), std::cos (ya) * std::cos (pa), std::sin (pa) };
     float best = 1.0e30f;
     int surf = -1;
@@ -1949,7 +2062,7 @@ juce::String WalkView::surfaceName (const RoomParams& r, int surf) const
     and ceiling), v up (y) */
 bool WalkView::surfaceHit (const RoomParams& r, V3 eye, int& surf, float& u, float& v) const
 {
-    const float ya = juce::degreesToRadians (yaw), pa = juce::degreesToRadians (juce::jlimit (-89.0f, 89.0f, pitch));
+    const float ya = juce::degreesToRadians (viewYawNow()), pa = juce::degreesToRadians (juce::jlimit (-89.0f, 89.0f, viewPitchNow()));
     const V3 d { -std::sin (ya) * std::cos (pa), std::cos (ya) * std::cos (pa), std::sin (pa) };
     float best = 1.0e30f;
     surf = -1;
@@ -2917,7 +3030,7 @@ void WalkView::buildScene (float phys)
     const float swayMore = 1.0f + 3.0f * lk.sway;
     const float breath = lk.sway * 0.012f * (float) std::sin (lookClock * 1.1);
     const float sway = 0.022f * bobAmt * swayMore * std::sin (bobPhase) + breath - landDip;
-    const V3 eye { homeP.x + px, homeP.y + py, noclip ? homeP.z + fz + sway : juce::jmax (0.25f, homeP.z + fz + sway) };
+    V3 eye { homeP.x + px, homeP.y + py, noclip ? homeP.z + fz + sway : juce::jmax (0.25f, homeP.z + fz + sway) };
     // (Kamera bebt: a hard knock shakes the view, dying away fast)
     shakeEnv *= std::exp (-7.0f * lookDt);
     const float shakeYaw = shakeEnv * 1.6f * (float) (std::sin (lookClock * 57.0) + 0.6 * std::sin (lookClock * 91.0 + 1.3));
@@ -2953,8 +3066,47 @@ void WalkView::buildScene (float phys)
     const float sc = compareNow ? phys : (card || fieldNow ? (fieldNow ? 0.35f : 0.5f) : juce::jlimit (0.4f, 2.5f, phys * resScale));
     const double t0 = juce::Time::getMillisecondCounterHiRes();
     rast.setSize (juce::roundToInt ((float) area.getWidth() * sc), juce::roundToInt ((float) area.getHeight() * sc));
-    rast.setCamera (eye, yaw + shakeYaw + swayYaw, pitch + shakePitch, fov);
-    fieldCam.eye = eye; fieldCam.yaw = yaw + shakeYaw + swayYaw; fieldCam.pitch = pitch + shakePitch;
+    // VR: the headset is the eyes (anchored where the walk stands and looked when it began); no sway, no shake
+    vr::Located vrView;
+    {
+        const bool was = vrNow;
+        vrNow = false;
+        const bool live = vrOn && card && gpu->vrLive();
+        if (live && ! vrWasLive) vrAnchored = false;           // (a new session: a new place to start from)
+        vrWasLive = live;
+        if (live)
+        {
+            vrView = gpu->vrLatest();
+            vrNow = vrView.valid;
+        }
+        else if (vrTestView.valid) { vrView = vrTestView; vrNow = true; }
+        if (vrNow)
+        {
+            if (! vrAnchored)
+            {
+                vrAnchor.refX = vrView.head.px; vrAnchor.refZ = vrView.head.pz;
+                vrAnchor.refYaw = vr::headYaw (vrView.head);
+                vrAnchored = true;
+            }
+            vrAnchor.yaw = yaw;
+            vrAnchor.lift = vrView.floor ? 0.0f : homeP.z;
+            vrAnchor.feet = { homeP.x + px, homeP.y + py, fz };
+            const auto head = vr::toSaal (vrView.head, vrAnchor);
+            vrYaw = vr::yawOf (head.fwd);
+            vrPitch = vr::pitchOf (head.fwd);
+            vrHeadOff = { head.eye.x - vrAnchor.feet.x, head.eye.y - vrAnchor.feet.y, 0.0f };
+            eye = head.eye;
+            rast.setCameraBasis (eye, head.right, head.fwd, fov);
+            fieldCam.eye = eye; fieldCam.yaw = vrYaw; fieldCam.pitch = vrPitch;
+            pushPose();
+        }
+        else
+        {
+            if (was) pushPose();
+            rast.setCamera (eye, yaw + shakeYaw + swayYaw, pitch + shakePitch, fov);
+            fieldCam.eye = eye; fieldCam.yaw = yaw + shakeYaw + swayYaw; fieldCam.pitch = pitch + shakePitch;
+        }
+    }
     // the time of day: where the light comes from (before the triangles: it shapes their light) and its colour
     Look look;
     {
@@ -3006,7 +3158,8 @@ void WalkView::buildScene (float phys)
         panoCapturing = panoForce || (on && ! compareNow && rec.wantsScene());
         panoCalls.clear();
         panoStatic = 0;
-        rast.setRecording (panoCapturing ? &panoCalls : nullptr);
+        vrCalls.clear();
+        rast.setRecording (panoCapturing ? &panoCalls : (vrNow ? &vrCalls : nullptr));
     }
 
     // the surfaces from the Saal's absorption, scatter and high damping
@@ -3363,6 +3516,7 @@ void WalkView::buildScene (float phys)
         // the 360° frame: its triangles, materials, light and glows to the renderer's thread
         rast.setRecording (nullptr);
         PanoJob job;
+        if (vrNow) vrCalls = panoCalls;
         job.calls = std::move (panoCalls);
         panoCalls = {};
         job.staticCount = panoStatic;
@@ -3454,6 +3608,7 @@ void WalkView::buildScene (float phys)
         rast.finish();
         buildVeils ((float) area.getWidth() / (float) rast.width());
     }
+    if (vrNow) buildVrEyes (vrView, look, dark, rast.fogToneNow(), fogDistNow, grainAmt, (float) area.getWidth());
     // the pipe under the cross (Q takes it)
     if (! pickPipe (area.getCentre().toFloat(), 9.0f, aimStop, aimKey)) aimStop = aimKey = -1;
     const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
@@ -3660,7 +3815,7 @@ void WalkView::drawMap (juce::Graphics& g, juce::Rectangle<float> box, const Roo
     const auto c = box.getCentre();
     const float scale = juce::jmin (box.getWidth(), box.getHeight()) * 0.9f / juce::jmax (W, L) * 1.4f;
     const float ex = homeP.x + px, ey = homeP.y + py;
-    const float ya = juce::degreesToRadians (yaw);
+    const float ya = juce::degreesToRadians (viewYawNow());
     auto P = [&] (float x, float y)
     {
         const float dx = x - ex, dy = y - ey;

@@ -4,6 +4,7 @@
 #include "Theme.h"
 #include "Walk3D.h"
 #include "WalkGpu.h"
+#include "VrMath.h"
 
 namespace rysum::ui
 {
@@ -69,6 +70,12 @@ public:
     void setFlyingForTest (bool on) { setFlying (on); }
     void setNoclipForTest (bool on) { setNoclip (on); }
     void setDownForTest (bool on) { downHeld = on; }
+    /** tests: VR without a headset - these views stand for it (valid = false: off again); what the eyes got */
+    void setVrViewForTest (const vr::Located& v) { if (! vrTestView.valid || ! v.valid) vrAnchored = false; vrTestView = v; if (! v.valid) { vrNow = false; pushPose(); } }
+    const VrFrame& vrFrameForTest() const noexcept { return vrFrame; }
+    float vrEyesMsForTest() const noexcept { return vrEyesMs; }
+    float vrYawForTest() const noexcept { return vrYaw; }
+    float vrPitchForTest() const noexcept { return vrPitch; }
     float heightForTest() const noexcept { return fz; }
     float lookYawForTest() const noexcept { return yawT; }
     /** tests: the surface the cross points at (-1 = none), and M */
@@ -242,6 +249,25 @@ private:
     // "Fliegen" (V): no weight, the view's direction is the way forward, Space up and X down; "Durch Waende" (N):
     // the Saal's walls, its floor and ceiling and the model stop nothing (the engine still hears from inside the room)
     bool flying = false, noclip = false, downHeld = false;
+    // ---- VR (the standalone app, OpenXR): the headset is the eyes and the ears; the body (yaw, the walk) stays
+    //      the keys' and the mouse's. Each frame is built once more for each eye (the frame's triangles kept)
+    bool vrOn = false, vrNow = false, vrAnchored = false, vrWasLive = false;
+    float vrYaw = 0.0f, vrPitch = 0.0f;          // where the head looks (Saal's degrees)
+    V3 vrHeadOff;                                // the head's place beside the feet (for the ears)
+    vr::Anchor vrAnchor;
+    std::unique_ptr<Raster> vrRast[2];
+    std::vector<Raster::Call> vrCalls;
+    VrFrame vrFrame;
+    juce::String vrShownMsg;
+    vr::Located vrTestView;
+    float vrEyesMs = 0.0f;
+    int timerHz = 60;
+    juce::TextButton actVr { "VR" };
+    void setVr (bool on);
+    void buildVrEyes (const vr::Located& v, const Look& look, bool dark, float fogTone, float fogDist, float grain, float glowScale);
+    /** where walking, the cross and the map look: the head's direction in VR, else the view's */
+    float viewYawNow() const noexcept { return vrNow ? vrYaw : yaw; }
+    float viewPitchNow() const noexcept { return vrNow ? vrPitch : pitch; }
     juce::TextButton actFly { "Fliegen" }, actNoclip { juce::String::fromUTF8 ("Durch W\xc3\xa4nde") };
     void setFlying (bool on);
     void fly (float dt, bool fwd, bool bwd, bool left, bool right, bool fast, bool up);

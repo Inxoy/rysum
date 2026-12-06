@@ -134,6 +134,9 @@ public:
     void setAllAround (bool on) noexcept { allAround = on; }
     /** a camera by its axes (any direction, straight up and down too); fov over the width */
     void setCameraBasis (V3 eye, V3 right, V3 fwd, float fovDeg);
+    /** the same by the tangent of half the view's width, without the usual limits (a headset's eye, which may be
+        wider than 120 degrees); the view's height follows from the picture's size */
+    void setCameraTan (V3 eye, V3 right, V3 fwd, float tanHalfWidth);
     /** one face of a panorama: no vignette, fog by the true distance, the dark vault by the ray's elevation
         (so the six faces meet without a seam) */
     void setPanoFace (bool on) noexcept { panoFace = on; }

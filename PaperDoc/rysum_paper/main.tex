@@ -2242,6 +2242,23 @@ so from outside one hears the Saal from its nearest inner point. Switched off, o
 \textbf{Space} rises to the ceiling, \textbf{X} sinks again, and landing ends at exactly \SI{0}{m}; with \ui{Durch W\"ande} a \SI{28}{m} long
 Saal is left to the \SI{40}{m} limit, and switching it off brings one back inside.
 
+\paragraph{VR.} The standalone app can show the Saal in a headset through OpenXR (\fn{VrXr.cpp}, \fn{VrMath.h}; Khronos' loader
+1.1.65, linked statically, so any runtime that speaks OpenXR with OpenGL serves). The session lives on the 3D Saal's own OpenGL thread
+and is bound to its context; starting the runtime, which may take seconds, runs on a thread of its own, since JUCE holds the message
+thread's lock while the window's controls are painted, and while VR runs they are painted a third as often. The headset's poses
+(OpenXR: $x$ right, $y$ up, $-z$ forward) enter the Saal as $(x, -z, y)$, turned about the vertical by the body's yaw minus the head's
+yaw when VR began, and shifted by the head's place then, so the view starts where the walk looked. The head's direction becomes the
+direction of walking and the ears' (yaw and pitch for the engine, and the head's place beside the feet), while the mouse and keys turn
+the body. The frame is still built once, for the window, seen from the head; its triangles are kept (as for the 360° film) and given to
+two more rasterisers, one per eye, each with the eye's own pose and the symmetric view that holds the runtime's (tangents
+$\max(-l, r)$ and $\max(-d, u)$; the half width is not limited to $60^\circ$ here). Their pixels are never filled on the processor; the
+card draws them into the runtime's sRGB pictures, sized at the runtime's recommended density for that symmetric view, and each eye is
+handed over with the pose and view it was drawn from, so the runtime turns it to where the head is when it is shown. The glows of
+sounding pipes go along where the window's view sees them unhidden; veils, the outline of a model's room, depth of field and the
+Klangfeld stay in the window. Not yet tried on a headset; in the test the eye's projection agrees with the headset's to
+$5\cdot10^{-5}$ of the view, a head turned \SI{90}{\degree} turns the ears and the way of walking with it, the eyes see the scene shifted
+against each other, and both eyes cost \SI{1.5}{ms} of processor time.
+
 \paragraph{Immersive view.} \ui{Immersiv} (button or \textbf{I}) leaves nothing but the picture: the window goes to full screen and comes back
 afterwards, buttons, writing and map disappear, and only the small cross in the middle stays. The mouse looks around without a button
 held: the pointer is hidden and kept inside the view. A click knocks on the pipe under the cross, and all the hands below act at the cross.

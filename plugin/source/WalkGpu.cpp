@@ -471,6 +471,16 @@ void GpuPicture::newOpenGLContextCreated()
 
 void GpuPicture::openGLContextClosing()
 {
+    // (VR: the session is bound to this context; the next context starts it anew)
+    vrJoinPrep();
+    vrPrepState = 0;
+    xr.end();
+    vrRunning = false;
+    vrGaveUp = false;
+    vrSwapOff = false;
+    if (vrFbo != 0) glDeleteFramebuffers (1, &vrFbo);
+    if (vrDepth != 0) glDeleteRenderbuffers (1, &vrDepth);
+    vrFbo = vrDepth = 0; vrDepthW = vrDepthH = 0;
     ready = false;
     fieldOk = false;
     field.release();
@@ -491,27 +501,53 @@ void GpuPicture::openGLContextClosing()
 void GpuPicture::renderOpenGL()
 {
     if (program == nullptr || vao == 0) return;
+    vrStep();
     const double t0 = juce::Time::getMillisecondCounterHiRes();
     if (fieldMode.load() && fieldOk.load()) { renderField (t0); return; }
-    bool fresh = false;
     {
         const juce::ScopedLock l (lock);
         if (havePending)
         {
             std::swap (drawing, pending);
             havePending = false;
-            fresh = true;
         }
     }
     GLint vp[4] { 0, 0, 1, 1 };
     glGetIntegerv (GL_VIEWPORT, vp);
     const int w = juce::jmax (1, vp[2]), h = juce::jmax (1, vp[3]);
+    drawScene (drawing, w, h, true);
+    if (drawing.compareWith.isValid())
+    {
+        compare (drawing, w, h);
+        drawing.compareWith = {};
+    }
+    drawOver (drawing);
 
+    // (as JUCE's own drawing expects it)
+    glDisable (GL_DEPTH_TEST);
+    glDisableVertexAttribArray (0);
+    glDisableVertexAttribArray (1);
+    glDisableVertexAttribArray (2);
+    glDisableVertexAttribArray (3);
+    glBindBuffer (GL_ARRAY_BUFFER, 0);
+    glBindVertexArray (0);
+    glUseProgram (0);
+    lastMs = (float) (juce::Time::getMillisecondCounterHiRes() - t0);
+    ++fpsCount;
+    if (t0 - fpsSince >= 1000.0)
+    {
+        fps = fpsSince > 0.0 ? (float) (1000.0 * fpsCount / (t0 - fpsSince)) : 0.0f;
+        fpsSince = t0; fpsCount = 0;
+    }
+}
+
+void GpuPicture::drawScene (const GpuFrame& f, int w, int h, bool allowDof)
+{
     // depth of field: the scene into a picture of its own first, then blurred onto the screen
     GLint screenFbo = 0;
     glGetIntegerv (GL_FRAMEBUFFER_BINDING, &screenFbo);
     const float maxR = Raster::kDofMaxR * (float) w;
-    const bool dof = drawing.focus[1] > 0.0f && dofProgram != nullptr && overVao != 0 && ensureFbo (w, h);
+    const bool dof = allowDof && f.focus[1] > 0.0f && dofProgram != nullptr && overVao != 0 && ensureFbo (w, h);
     if (dof) glBindFramebuffer (GL_FRAMEBUFFER, fbo);
     glDisable (GL_BLEND);
     glDisable (GL_CULL_FACE);
@@ -522,38 +558,38 @@ void GpuPicture::renderOpenGL()
     glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     program->use();
-    glUniform4fv (uMat, 32, drawing.mats.data());
-    glUniform4f (uFog, drawing.fogTone, drawing.fogInv, drawing.grain, 0.0f);
+    glUniform4fv (uMat, 32, f.mats.data());
+    glUniform4f (uFog, f.fogTone, f.fogInv, f.grain, 0.0f);
     glUniform2f (uView, (float) w, (float) h);
-    glUniform2i (uFrame, (GLint) (drawing.frameNo * 7919u), (GLint) (drawing.frameNo * 104729u));
+    glUniform2i (uFrame, (GLint) (f.frameNo * 7919u), (GLint) (f.frameNo * 104729u));
     {
         // the lamps (light off)
-        const int nl = juce::jmin (24, (int) drawing.lamps.size() / 8);
+        const int nl = juce::jmin (24, (int) f.lamps.size() / 8);
         float lp[24 * 4] {}, lr[24] {}, lc[24 * 3] {};
         for (int i = 0; i < nl; ++i)
         {
-            for (int c = 0; c < 4; ++c) lp[4 * i + c] = drawing.lamps[(size_t) (8 * i + c)];
-            lr[i] = drawing.lamps[(size_t) (8 * i + 4)];
-            for (int c = 0; c < 3; ++c) lc[3 * i + c] = drawing.lamps[(size_t) (8 * i + 5 + c)];
+            for (int c = 0; c < 4; ++c) lp[4 * i + c] = f.lamps[(size_t) (8 * i + c)];
+            lr[i] = f.lamps[(size_t) (8 * i + 4)];
+            for (int c = 0; c < 3; ++c) lc[3 * i + c] = f.lamps[(size_t) (8 * i + 5 + c)];
         }
-        glUniform3f (uDark, drawing.dark ? 1.0f : 0.0f, drawing.ambient, drawing.focalPerWidth);
+        glUniform3f (uDark, f.dark ? 1.0f : 0.0f, f.ambient, f.focalPerWidth);
         glUniform4fv (uLamp, 24, lp);
         glUniform1fv (uLampR, 24, lr);
         glUniform3fv (uLampC, 24, lc);
         glUniform1i (uLampN, nl);
         // the look: the light's colour, wear, dissolving, ripples
-        glUniform3f (uTint, drawing.tint[0], drawing.tint[1], drawing.tint[2]);
-        glUniform4f (uLook, drawing.look[0], drawing.look[1], drawing.look[2], drawing.look[3]);
+        glUniform3f (uTint, f.tint[0], f.tint[1], f.tint[2]);
+        glUniform4f (uLook, f.look[0], f.look[1], f.look[2], f.look[3]);
         float rp[16] {}, rs[4] {};
         for (int i = 0; i < 4; ++i)
         {
-            for (int c = 0; c < 4; ++c) rp[4 * i + c] = drawing.ripples[(size_t) (5 * i + c)];
-            rs[i] = drawing.ripples[(size_t) (5 * i + 4)];
+            for (int c = 0; c < 4; ++c) rp[4 * i + c] = f.ripples[(size_t) (5 * i + c)];
+            rs[i] = f.ripples[(size_t) (5 * i + 4)];
         }
         glUniform4fv (uRip, 4, rp);
         glUniform1fv (uRipS, 4, rs);
-        glUniform3f (uFocus, drawing.focus[0], dof ? drawing.focus[1] : 0.0f, maxR);
-        glUniform1f (uSky, drawing.sky);
+        glUniform3f (uFocus, f.focus[0], dof ? f.focus[1] : 0.0f, maxR);
+        glUniform1f (uSky, f.sky);
     }
 
     glBindVertexArray (vao);
@@ -574,12 +610,11 @@ void GpuPicture::renderOpenGL()
         glVertexAttribPointer (3, 3, GL_FLOAT, GL_FALSE, stride, (const void*) (9 * sizeof (float)));
     };
     const size_t skyFloats = sizeof (sky) / sizeof (float);
-    juce::ignoreUnused (fresh);
     // (one buffer: the vault first, the scene after it)
-    glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) ((skyFloats + drawing.verts.size()) * sizeof (float)), nullptr, GL_STREAM_DRAW);
+    glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) ((skyFloats + f.verts.size()) * sizeof (float)), nullptr, GL_STREAM_DRAW);
     glBufferSubData (GL_ARRAY_BUFFER, 0, (GLsizeiptr) sizeof (sky), sky);
-    if (! drawing.verts.empty())
-        glBufferSubData (GL_ARRAY_BUFFER, (GLintptr) sizeof (sky), (GLsizeiptr) (drawing.verts.size() * sizeof (float)), drawing.verts.data());
+    if (! f.verts.empty())
+        glBufferSubData (GL_ARRAY_BUFFER, (GLintptr) sizeof (sky), (GLsizeiptr) (f.verts.size() * sizeof (float)), f.verts.data());
     layout();
     glDisable (GL_DEPTH_TEST);
     glDepthMask (GL_FALSE);
@@ -587,8 +622,8 @@ void GpuPicture::renderOpenGL()
     glEnable (GL_DEPTH_TEST);
     glDepthFunc (GL_LESS);
     glDepthMask (GL_TRUE);
-    if (! drawing.verts.empty())
-        glDrawArrays (GL_TRIANGLES, 6, (GLsizei) (drawing.verts.size() / (size_t) kFloats));
+    if (! f.verts.empty())
+        glDrawArrays (GL_TRIANGLES, 6, (GLsizei) (f.verts.size() / (size_t) kFloats));
 
     if (dof)
     {
@@ -611,36 +646,161 @@ void GpuPicture::renderOpenGL()
         glBindTexture (GL_TEXTURE_2D, 0);
         glDepthMask (GL_TRUE);
     }
-    if (drawing.compareWith.isValid())
-    {
-        compare (drawing, w, h);
-        drawing.compareWith = {};
-    }
     glDisableVertexAttribArray (2);
     glDisableVertexAttribArray (3);
-    drawOver();
-
-    // (as JUCE's own drawing expects it)
-    glDisable (GL_DEPTH_TEST);
-    glDisableVertexAttribArray (0);
-    glDisableVertexAttribArray (1);
-    glDisableVertexAttribArray (2);
-    glDisableVertexAttribArray (3);
-    glBindBuffer (GL_ARRAY_BUFFER, 0);
-    glBindVertexArray (0);
-    glUseProgram (0);
-    lastMs = (float) (juce::Time::getMillisecondCounterHiRes() - t0);
-    ++fpsCount;
-    if (t0 - fpsSince >= 1000.0)
-    {
-        fps = fpsSince > 0.0 ? (float) (1000.0 * fpsCount / (t0 - fpsSince)) : 0.0f;
-        fpsSince = t0; fpsCount = 0;
-    }
 }
 
-void GpuPicture::drawOver()
+// ---------------------------------------------------------------------------
+// VR: the session on this thread; each frame waits for the headset, draws both eyes into its pictures and
+// hands them over with the views they were seen from (the runtime turns them to where the head is by then)
+// ---------------------------------------------------------------------------
+void GpuPicture::setVr (bool on)
 {
-    if (overProgram == nullptr || overVao == 0 || (drawing.glows.empty() && drawing.lines.empty() && drawing.veils.empty())) return;
+    vrWant = on;
+    context.setContinuousRepainting (on);
+    context.triggerRepaint();
+}
+
+juce::String GpuPicture::vrStatus() const { const juce::ScopedLock l (lock); return vrMsg; }
+
+void GpuPicture::vrJoinPrep()
+{
+    if (vrPrep.joinable()) vrPrep.join();
+}
+
+void GpuPicture::submitVr (VrFrame& frame)
+{
+    const juce::ScopedLock l (lock);
+    std::swap (vrPending, frame);
+    vrHave = true;
+}
+
+void GpuPicture::vrStep()
+{
+    const bool want = vrWant.load();
+    auto say = [this] (const juce::String& m) { const juce::ScopedLock l (lock); vrMsg = m; };
+    auto stop = [this]
+    {
+        vrJoinPrep();
+        vrPrepState = 0;
+        xr.end();
+        vrRunning = false;
+        vrW = 0; vrH = 0;
+        if (vrSwapOff) { context.setSwapInterval (1); vrSwapOff = false; }
+    };
+    if (! want)
+    {
+        if (xr.alive()) { stop(); say ({}); }
+        vrGaveUp = false;
+        vrFail = false;
+        return;
+    }
+    if (! xr.alive())
+    {
+        if (vrGaveUp) return;
+        const int ps = vrPrepState.load();
+        if (ps == 0)
+        {
+            auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Rysum");
+            dir.createDirectory();
+            const auto logPath = dir.getChildFile ("vr-log.txt").getFullPathName().toStdString();
+            vrPrepState = 1;
+            vrPrep = std::thread ([this, logPath]
+            {
+                std::string why;
+                const bool ok = xr.prepare (why, logPath);
+                vrPrepWhy = why;
+                vrPrepState = ok ? 2 : 3;
+            });
+            return;
+        }
+        if (ps == 1) { juce::Thread::sleep (12); return; }
+        vrJoinPrep();
+        std::string why = vrPrepWhy;
+        vrPrepState = 0;
+        if (ps == 3 || ! xr.open (why))
+        {
+            vrGaveUp = true;
+            say (juce::String::fromUTF8 (why.c_str()));
+            vrFail = true;
+            return;
+        }
+        // (the headset sets the pace: the window's own wait for the screen would halve it)
+        context.setSwapInterval (0);
+        vrSwapOff = true;
+        say ("VR: " + juce::String::fromUTF8 (xr.runtime().c_str()));
+    }
+    if (! xr.poll())
+    {
+        stop();
+        vrGaveUp = true;
+        vrFail = true;
+        say (juce::String::fromUTF8 ("VR beendet (die Brille oder ihr Programm hat aufgeh\xc3\xb6rt)"));
+        return;
+    }
+    if (! xr.running())
+    {
+        // (waiting for the headset: the window's frames without the screen's pace would race)
+        vrRunning = false;
+        juce::Thread::sleep (12);
+        return;
+    }
+    vr::Session::Frame fr;
+    if (! xr.wait (fr)) return;
+    vrRunning = true;
+    vrW = xr.width(); vrH = xr.height();
+    {
+        const juce::ScopedLock l (lock);
+        if (vrHave) { std::swap (vrDrawing, vrPending); vrHave = false; }
+    }
+    if (! fr.render || ! vrDrawing.valid) { xr.endFrame (nullptr, nullptr, nullptr); return; }
+
+    GLint prevFbo = 0, vp[4] {};
+    glGetIntegerv (GL_FRAMEBUFFER_BINDING, &prevFbo);
+    glGetIntegerv (GL_VIEWPORT, vp);
+    const int sw = xr.width(), sh = xr.height();
+    if (vrFbo == 0) glGenFramebuffers (1, &vrFbo);
+    if (vrDepth == 0) glGenRenderbuffers (1, &vrDepth);
+    if (vrDepthW != sw || vrDepthH != sh)
+    {
+        glBindRenderbuffer (GL_RENDERBUFFER, vrDepth);
+        glRenderbufferStorage (GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, sw, sh);
+        glBindRenderbuffer (GL_RENDERBUFFER, 0);
+        vrDepthW = sw; vrDepthH = sh;
+    }
+    int rw[2] {}, rh[2] {};
+    bool ok = true;
+    for (int e = 0; e < 2; ++e)
+    {
+        int w = 0, h = 0;
+        const unsigned tex = xr.acquire (e, w, h);
+        if (tex == 0) { ok = false; continue; }
+        glBindFramebuffer (GL_FRAMEBUFFER, vrFbo);
+        glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+        glFramebufferRenderbuffer (GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, vrDepth);
+        if (glCheckFramebufferStatus (GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
+        {
+            glViewport (0, 0, w, h);
+            // (the picture's tones go in as they are: an sRGB picture is read as sRGB by the headset)
+            glDisable (GL_FRAMEBUFFER_SRGB);
+            drawScene (vrDrawing.eye[e], w, h, false);
+            drawOver (vrDrawing.eye[e]);
+        }
+        else ok = false;
+        glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+        xr.release (e);
+        rw[e] = w; rh[e] = h;
+    }
+    if (ok) xr.endFrame (vrDrawing.used, rw, rh);
+    else xr.endFrame (nullptr, nullptr, nullptr);
+    // (after the runtime had its turn: it may change what is bound)
+    glBindFramebuffer (GL_FRAMEBUFFER, (GLuint) prevFbo);
+    glViewport (vp[0], vp[1], vp[2], vp[3]);
+}
+
+void GpuPicture::drawOver (const GpuFrame& f)
+{
+    if (overProgram == nullptr || overVao == 0 || (f.glows.empty() && f.lines.empty() && f.veils.empty())) return;
     glDisable (GL_DEPTH_TEST);
     glDepthMask (GL_FALSE);
     glEnable (GL_BLEND);
@@ -649,36 +809,36 @@ void GpuPicture::drawOver()
     glBindVertexArray (overVao);
     glBindBuffer (GL_ARRAY_BUFFER, overVbo);
     glEnableVertexAttribArray (0);
-    if (! drawing.lines.empty())
+    if (! f.lines.empty())
     {
         glUniform1i (uOverMode, 1);
-        glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (drawing.lines.size() * sizeof (float)), drawing.lines.data(), GL_STREAM_DRAW);
+        glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (f.lines.size() * sizeof (float)), f.lines.data(), GL_STREAM_DRAW);
         glDisableVertexAttribArray (1);
         glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, (GLsizei) (2 * sizeof (float)), (const void*) 0);
-        glDrawArrays (GL_LINES, 0, (GLsizei) (drawing.lines.size() / 2));
+        glDrawArrays (GL_LINES, 0, (GLsizei) (f.lines.size() / 2));
     }
-    if (! drawing.veils.empty())
+    if (! f.veils.empty())
     {
         // the bands of light (rays, trails): added to the light
         glBlendFunc (GL_SRC_ALPHA, GL_ONE);
         glUniform1i (uOverMode, 2);
-        glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (drawing.veils.size() * sizeof (float)), drawing.veils.data(), GL_STREAM_DRAW);
+        glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (f.veils.size() * sizeof (float)), f.veils.data(), GL_STREAM_DRAW);
         glDisableVertexAttribArray (1);
         glEnableVertexAttribArray (2);
         glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, (GLsizei) (6 * sizeof (float)), (const void*) 0);
         glVertexAttribPointer (2, 4, GL_FLOAT, GL_FALSE, (GLsizei) (6 * sizeof (float)), (const void*) (2 * sizeof (float)));
-        glDrawArrays (GL_TRIANGLES, 0, (GLsizei) (drawing.veils.size() / 6));
+        glDrawArrays (GL_TRIANGLES, 0, (GLsizei) (f.veils.size() / 6));
         glDisableVertexAttribArray (2);
         glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
-    if (! drawing.glows.empty())
+    if (! f.glows.empty())
     {
         glUniform1i (uOverMode, 0);
-        glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (drawing.glows.size() * sizeof (float)), drawing.glows.data(), GL_STREAM_DRAW);
+        glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (f.glows.size() * sizeof (float)), f.glows.data(), GL_STREAM_DRAW);
         glEnableVertexAttribArray (1);
         glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, (GLsizei) (5 * sizeof (float)), (const void*) 0);
         glVertexAttribPointer (1, 3, GL_FLOAT, GL_FALSE, (GLsizei) (5 * sizeof (float)), (const void*) (2 * sizeof (float)));
-        glDrawArrays (GL_TRIANGLES, 0, (GLsizei) (drawing.glows.size() / 5));
+        glDrawArrays (GL_TRIANGLES, 0, (GLsizei) (f.glows.size() / 5));
     }
     glDisable (GL_BLEND);
     glDepthMask (GL_TRUE);

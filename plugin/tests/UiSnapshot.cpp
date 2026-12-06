@@ -1437,6 +1437,102 @@ public:
                 outY > L + 2.0f && backY < L);
             wv.setPoseForTest(0, 0, 0);
         }
+        // ---- VR: the headset's poses in the Saal's terms, the eyes' views as the renderer projects them, and a
+        //      headset that is only pretended (no runtime is started here)
+        {
+            namespace xv = rysum::vr;
+            auto quat = [](float ax, float ay, float az, float deg) {
+                const float h = juce::degreesToRadians(deg) * 0.5f;
+                xv::Pose p;
+                p.qx = ax * std::sin(h); p.qy = ay * std::sin(h); p.qz = az * std::sin(h); p.qw = std::cos(h);
+                return p;
+            };
+            xv::Anchor an;
+            const auto c0 = xv::toSaal(xv::Pose{}, an);
+            const bool idOk = std::abs(c0.fwd.y - 1.0f) < 1.0e-5f && std::abs(c0.up.z - 1.0f) < 1.0e-5f &&
+                              std::abs(c0.right.x - 1.0f) < 1.0e-5f;
+            const float left90 = xv::headYaw(quat(0, 1, 0, 90.0f));
+            const float up30 = xv::pitchOf(xv::toSaal(quat(1, 0, 0, 30.0f), an).fwd);
+            xv::Anchor turned;
+            turned.yaw = 90.0f;
+            xv::Pose ahead;
+            ahead.pz = -0.5f;
+            const auto c1 = xv::toSaal(ahead, turned);
+            // the eye's symmetric view: the renderer's projection and the headset's must agree
+            xv::Pose eyeP = quat(0.3f, 0.9f, 0.3f, 25.0f);
+            eyeP.px = 0.03f; eyeP.py = 1.6f;
+            const auto ce = xv::toSaal(eyeP, an);
+            const float th = 1.3f, tv = 1.1f;
+            rysum::Raster R;
+            R.setSize(512, juce::roundToInt(512.0f * tv / th));
+            R.setCameraTan(ce.eye, ce.right, ce.fwd, th);
+            float worst = 0.0f;
+            for (int i = 0; i < 20; ++i)
+            {
+                const V3 p = ce.eye + ce.fwd * (2.0f + (float)i * 0.3f) + ce.right * (0.15f * (float)(i % 7) - 0.4f) +
+                             ce.up * (0.1f * (float)(i % 5) - 0.2f);
+                float sx, sy, d, x, y;
+                if (!R.project(p, sx, sy, d) || !xv::project(ce, th, tv, p, x, y)) { worst = 1.0f; break; }
+                worst = juce::jmax(worst, std::abs(sx / (float)R.width() * 2.0f - 1.0f - x),
+                                   std::abs(1.0f - sy / (float)R.height() * 2.0f - y));
+            }
+            say("vr maths: straight ahead " + juce::String(idOk ? "ok" : "wrong") + ", head turned left " +
+                    juce::String(left90, 1) + " deg, up " + juce::String(up30, 1) + " deg, a step ahead with the body at 90 deg -> (" +
+                    juce::String(c1.eye.x, 2) + ", " + juce::String(c1.eye.y, 2) + "), eye view vs renderer " +
+                    juce::String(worst, 6),
+                idOk && std::abs(left90 - 90.0f) < 0.01f && std::abs(up30 - 30.0f) < 0.01f &&
+                    std::abs(c1.eye.x + 0.5f) < 1.0e-4f && std::abs(c1.eye.y) < 1.0e-4f && worst < 1.0e-4f);
+
+            // a pretended headset: standing 1.6 m tall, eyes 6.4 cm apart, looking ahead
+            auto located = [&](float headYawDeg) {
+                xv::Located v;
+                v.valid = true;
+                v.floor = true;
+                v.head = quat(0, 1, 0, headYawDeg);
+                v.head.py = 1.6f;
+                for (int e = 0; e < 2; ++e)
+                {
+                    v.eye[e].pose = v.head;
+                    float ox, oy, oz;
+                    xv::rotate(v.head, e == 0 ? -0.032f : 0.032f, 0.0f, 0.0f, ox, oy, oz);
+                    v.eye[e].pose.px += ox; v.eye[e].pose.py += oy; v.eye[e].pose.pz += oz;
+                    v.eye[e].fov = { -1.2f, e == 0 ? 1.0f : 1.2f, -1.15f, 1.05f };
+                    if (e == 1) v.eye[e].fov.l = -1.0f;
+                }
+                return v;
+            };
+            wv.setPoseForTest(0, 0, 0);
+            wv.setVrViewForTest(located(0.0f));
+            for (int i = 0; i < 3; ++i) wv.frameForTest();
+            const auto& vf = wv.vrFrameForTest();
+            const size_t nL = vf.eye[0].verts.size() / 12, nR = vf.eye[1].verts.size() / 12;
+            double mx[2] {};
+            for (int e = 0; e < 2; ++e)
+            {
+                const auto& v = vf.eye[e].verts;
+                for (size_t i = 0; i < v.size(); i += 12) mx[e] += v[i];
+                mx[e] /= juce::jmax((size_t)1, v.size() / 12);
+            }
+            const float ms = wv.vrEyesMsForTest();
+            // the head turned 90 degrees to the left: the ears follow, and walking goes that way
+            wv.setVrViewForTest(located(90.0f));
+            wv.frameForTest();
+            const float earYaw = proc->engine.viewYaw.load();
+            const float x0 = proc->walkPose[0].load();
+            for (int i = 0; i < 60; ++i)
+            {
+                wv.advanceForTest(1.0 / 60.0, true, false, false, false, false);
+            }
+            const float moved = proc->walkPose[0].load() - x0;
+            say("vr eyes: " + juce::String((int)nL) + " / " + juce::String((int)nR) + " triangles, the left eye's middle " +
+                    juce::String(mx[0], 3) + " right of the right eye's " + juce::String(mx[1], 3) + ", both eyes " +
+                    juce::String(ms, 2) + " ms; head turned left: the ears at " + juce::String(earYaw, 1) +
+                    " deg, walking went " + juce::String(moved, 2) + " m along x",
+                nL > 100 && nR > 100 && mx[0] > mx[1] && std::abs(earYaw - 90.0f) < 1.0f && moved < -0.8f && ms < 40.0f);
+            wv.setVrViewForTest(xv::Located{});
+            wv.frameForTest();
+            wv.setPoseForTest(0, 0, 0);
+        }
         // ---- a material for one wall: point at the right wall, M -> stone ... ; the reverb follows
         wv.setPoseForTest(0, 0, -90);
         run(4, {});

@@ -456,6 +456,16 @@ void Raster::setCameraBasis (V3 e, V3 r, V3 f, float fovDeg)
     lightDir = sunDir;
 }
 
+void Raster::setCameraTan (V3 e, V3 r, V3 f, float tanHalfWidth)
+{
+    eye = e;
+    fwd = normalised (f);
+    right = normalised (r - fwd * dot (r, fwd));
+    up = cross (right, fwd);
+    focal = 0.5f * (float) w / juce::jlimit (0.05f, 20.0f, tanHalfWidth);
+    lightDir = sunDir;
+}
+
 void Raster::setLook (const Look& l)
 {
     look = l;
