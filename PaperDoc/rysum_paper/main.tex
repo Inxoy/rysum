@@ -1349,7 +1349,10 @@ moves to the next only when the finger is nearer to it by a fifth of the step (h
 tuning's exact steps, still one note. The finger's Y position (CC $64+c$) and pressure (polyphonic aftertouch on note $c$) are switched
 on too -- entering User Firmware Mode turns slide, X, Y and Z off, so CC~9--12 are set to 1 for every row -- and reach the modulation
 as the note's slide (CC~74) and pressure on its MPE channel; a new touch sends both before its note-on, so the first block already
-has them, a slide into the next cell takes that cell's values, and a lifted finger leaves no pressure behind. The LEDs are sent at four cells per \SI{10}{ms}, every colour twice (the device confirms nothing, and one lost column or
+has them, a slide into the next cell takes that cell's values, and a lifted finger leaves no pressure behind. The X position also
+feeds \ui{Gleiten X} directly, as the way from where the touch struck in cells over five (independent of the bend range, of \ui{Stufen}
+and of \ui{Gleiten} being on): in the test it is 0 at the first X, $+0.5$ after 2.5 cells, $-0.5$ at 2.5 cells to the left, $0.2$ with
+glide off, and the engine's source reads the same. The LEDs are sent at four cells per \SI{10}{ms}, every colour twice (the device confirms nothing, and one lost column or
 row message would light the neighbouring cell), and red is reserved for the tonic. Its LEDs have eleven colours: the tonic is red, every other degree's colour takes the LED colour of Hexatone's hand-made
 table of its screen colours (or of the nearest entry in okLab), dark ones stay unlit; with a LinnStrument as the controller the page
 draws the hexagons in these colours, so screen and device agree. After the first
@@ -3268,7 +3271,7 @@ moment it is played: the lowest held note on the first stop, the next above on t
 that has that pipe, and pulling a stop while notes are held does not add them to it.
 
 The \ui{Register-Arpeggio} (same panel, tab \ui{Arpeggio}) brings the pulled stops in one after another while a chord is
-held. The steps are a note value $\ell$ in beats (1/1 \ldots{} 1/64 and triplets) at the host tempo, counted from the chord's
+held. The steps are a note value $\ell$ in beats (1/1 \ldots{} 1/64 and triplets) at the tempo (the host's, or \ui{Tempo}), counted from the chord's
 first note: step $i = \lfloor b/\ell \rfloor$ for the beats $b$ since then. With the $n$ pulled stops in an order (the console's,
 the lowest by footage first or last, or shuffled per chord), step $i$ sounds the first $c$ of them: \ui{aufbauen} $c = \min(i+1, n)$,
 \ui{auf und ab} $c = j+1$ for $j < n$ and $2n-1-j$ otherwise, with $j = i \bmod (2n-2)$, \ui{im Kreis} $c = (i \bmod n) + 1$;
@@ -3278,13 +3281,33 @@ sounds 1, 2, 3, 4, 4, \ldots{} stops when building up, 1, 2, 3, 4, 3, 2, 1, 2 up
 Octave 4′. It works in every tuning and with MPE (until 3~December any tuning but the original turned it off).
 
 \paragraph{Note arpeggio.} The \ui{Noten-Arpeggio} (same tab, \fn{applyNoteArp}) plays the held keys one after another at
-the host tempo, before anything reaches the engine: \ui{aufwärts}, \ui{abwärts}, \ui{auf und ab}, \ui{wie gespielt}
+the tempo (the host's, or \ui{Tempo}), before anything reaches the engine: \ui{aufwärts}, \ui{abwärts}, \ui{auf und ab}, \ui{wie gespielt}
 (in the order the keys came), \ui{zufällig} and \ui{Akkord} (all together on every step), over 1--4 octaves, with a step
 of 1/1 to 1/64 (and triplets) and a note length of 5--100\,\% of the step. Step $i$ plays element
 $i \bmod N$ of the sequence of the $N$ held keys times the octaves (\ui{auf und ab} without repeating the ends). Switched
 on, it takes over the keys already held; switched off, its notes let go and the keys still held sound as they are. The
 sustain pedal holds the keys, MPE notes keep their channels, the \ui{Glocken} play along, and in a \ui{Konzert} the
 listeners get the arpeggio's notes. With both arpeggios on, the stop arpeggio goes on through the gaps between the notes.
+
+\paragraph{Arpeggiators per stop.} Three arpeggiators (tab \ui{Arp 1-3}, \fn{OrganLanes.cpp}) each play only the stops
+given to them; a stop belongs to at most one (parameter \fn{stopLane}$s \in \{0,1,2,3\}$), and the keys no longer strike
+it, while the other stops play the keys as they are held. Unlike the note arpeggio they run inside the engine: two
+arpeggiators sounding the same key at different times, or a key held on its own stops while an arpeggiator plays it on
+others, would cut off each other's notes if they shared the engine's state per key, so every voice carries the
+arpeggiator that struck it, a key let go releases only the voices it struck itself, and each arpeggiator lets go of its
+own. The held keys are a list in the order they were struck (the note number too in a free tuning, so an octave up is
+the tuning's octave). Each arpeggiator $a$ counts beats $b_a$ at its own tempo (its own BPM, or the global one below
+\SI{20}{BPM}) from the first key, steps every $\ell_a$ beats, and lets its notes go after a fraction $g_a$ of the step. Its
+rhythm is $h$ hits of $L$ steps spread evenly (a Euclidean rhythm): step $i$ sounds if $(i' h) \bmod L < h$ with
+$i' = i \bmod L$, so 3 of 8 is x..x..x.; the sequence of notes moves on only on the hits, by the same modes as the note
+arpeggio. A stop given to an arpeggiator lets its notes go, one given back starts on the keys held; the stop arpeggio
+leaves the arpeggiators' stops alone. The global \ui{Tempo} (20--300\,BPM) is now the tempo of everything that runs in
+time (arpeggios, LFOs in sync, the echo); with \ui{Tempo vom Host} a host's tempo wins, as before. In the test a chord is held
+\SI{3}{s} with Praestant~8′ on arpeggiator~1 (eighths at 120\,BPM, 3 of 8), Gedackt on arpeggiator~2 (quarters at its own
+90\,BPM) and two stops on the keys: arpeggiator~1 starts notes at 0, 0.75, 1.5, 2.0 and \SI{2.75}{s}, arpeggiator~2 at 0,
+$\tfrac23$, $\tfrac43$, 2 and $\tfrac83$\,s, within one block; the two keys' stops hold all six pipes throughout, no stop is
+ever struck by the wrong one, and nothing is left after the keys let go; arpeggiator~1 switched off in the middle gives
+its stop back to the three keys held while arpeggiator~2 runs on unchanged.
 
 \subsection{MPE}
 \label{sec:mpe}
@@ -3294,8 +3317,9 @@ channels 2--16 is bent, pressed and slid on its own. A pitch bend moves only its
 $b\in[-1,1]$ of the note's channel is multiplied by the bend range \ui{MPE-Beugung} (default 48 semitones, as
 most controllers send; a logarithmic slider from one cent to 96 semitones, shown in cents below a semitone) and smoothed per slice. The pipe that plays the note is shifted, not replaced,
 so a long slide sounds like a pipe being pitched rather than like a sequence of pipes. Channel pressure,
-polyphonic aftertouch and MPE pressure are sources per note, and the slide (CC~74) is a second one; both can
-be routed on the Modulation page. Channel~1 remains the instrument as a whole: its pitch wheel is the
+polyphonic aftertouch and MPE pressure are sources per note, and the slide (CC~74) is a second one (\ui{Gleiten Y}); a
+third, \ui{Gleiten X}, is how far the note has moved sideways since it struck, $x = b\,R/\SI{500}{ct}$ clipped to $[-1,1]$
+for the bend $b$ and the range $R$ (5 semitones are the full swing); all can be routed on the Modulation page. Channel~1 remains the instrument as a whole: its pitch wheel is the
 \ui{Tonhöhenrad} source, and its tuning applies to all channels. With a free tuning the note channels use the
 note numbers of channel~1's tuning. The MPE setting and its bend range belong to the controller and are not
 stored in patches. Patches 64--67 demonstrate pressure and slide. The pitch bend failed the offline test of 1~November; in the run of

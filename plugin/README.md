@@ -1571,6 +1571,21 @@ How the audio gets in:
   stops of one pitch as on the console), high to low, or shuffled for every chord. With *Töne verteilen* each note also keeps
   sounding on its own stop, and the arpeggio adds the others. A stop pulled during a chord comes in on
   its turn. All three are automatable (not touched by the dice). Not in free tuning (Scala, MTS-ESP).
+- **Arpeggiatoren** (Spieltisch, Traktur, tab *Arp 1-3*): three arpeggiators, each playing **only the
+  stops given to it**, while the other stops play the keys as they are held. Pick an arpeggiator with
+  *1 / 2 / 3*, then click the stop buttons below (*P 16*, *P 8*, *G 8*, *4*, *2*, *Sq*, *Mx*, *Tr*) to give
+  it a stop or take it back; a number after a stop's name says it belongs to another arpeggiator. Each
+  has its own mode (*aufwärts*, *abwärts*, *auf und ab*, *wie gespielt*, *zufällig*, *Akkord*), *Schritt*
+  (1/1 … 1/64 and triplets), *Oktaven*, *Tonlänge*, **its own tempo** (all the way left: *= Tempo*, it
+  follows the global tempo) and **a rhythm**: *Treffer* of *Länge* steps sound, spread as evenly as
+  they go (3 of 8: x..x..x., a tresillo; 4 of 4: every step), the others are rests. Two or three of
+  them at different steps, tempos and rhythms play **polyrhythms** over one held chord, e.g. Gedackt
+  in 3 of 8 sixteenths against Mixtur in quarter triplets at 90 BPM. All of it is in the MIDI map
+  (group *Arpeggio*) and can be modulated; the dice leave it alone. They step through the keys the
+  organ gets, so with the *Noten-Arpeggio* on as well they follow its notes.
+- **Tempo** (same tab): the tempo of everything that runs in time – the arpeggios, LFOs in sync, the
+  echo. With *Host* on (default) a host's tempo wins when it has one; off, or in the standalone app,
+  this slider sets it (20–300 BPM, default 120).
 
 ## 4. MIDI
 
@@ -1582,7 +1597,8 @@ With a free tuning (Scala or MTS-ESP, Klang page) every MIDI note 0–127 on eve
 each at the pitch the tuning gives it (see *Stimmung*). MIDI Tuning Standard SysEx is read there.
 The pitch wheel and velocity are also modulation sources (*Tonhöhenrad*, *Anschlag*), and so are
 pressure and slide (*Druck (MPE)*: MPE pressure, polyphonic aftertouch or channel pressure;
-*Gleiten (MPE, CC 74)*), per note.
+*Gleiten Y (MPE, CC 74)*), per note, and how far a finger has slid sideways since it struck
+(*Gleiten X (Linn / MPE)*, below).
 
 ### MPE (Lumatone, LinnStrument, Seaboard, Osmose …)
 
@@ -1593,7 +1609,12 @@ bent, pressed and slid on its own:
   keeps sounding and is shifted, so a long slide sounds like the pipe being pitched, not like
   changing pipes.
 - *Pressure* and *slide* (CC 74) are modulation sources per note: route them on the Modulation page
-  (e.g. *Druck* → *Pfeife: Lautstärke* or → *Pfeife: Helligkeit*, *Gleiten* → *Pfeife: Richtung*).
+  (e.g. *Druck* → *Pfeife: Lautstärke* or → *Pfeife: Helligkeit*, *Gleiten Y* → *Pfeife: Richtung*).
+- *Gleiten X (Linn / MPE)* is the sideways glide as a source per note, −1 … +1: how far the finger has
+  moved left or right since the note struck, 5 cells (or 5 semitones of bend) for the full range. A
+  LinnStrument on the Hex page gives its own X position (also with *Gleiten* off, and across the cells
+  a slide passes); any other MPE controller gives its note channel's bend. So a LinnStrument has both
+  glides as sources: X (*Gleiten X*) and Y (*Gleiten Y*).
 - Channel 1 is the whole instrument: its pitch wheel is the *Tonhöhenrad* modulation source.
 - With a free tuning (Scala, MTS-ESP) the tuning of channel 1 applies to all channels (MPE uses the
   channels for the notes, not for different tunings).
