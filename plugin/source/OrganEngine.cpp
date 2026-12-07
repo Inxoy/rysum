@@ -1478,14 +1478,14 @@ float OrganEngine::grainSample(Voice &v, double rate, float smear) noexcept
     return s * (1.0f / 1.5f);
 }
 
-void OrganEngine::startVoice(int stop, int key, int previewSamples, int noteId)
+OrganEngine::Voice *OrganEngine::startVoice(int stop, int key, int previewSamples, int noteId)
 {
     if (library == nullptr)
-        return;
+        return nullptr;
     const int src = noteId >= 0 ? key : juce::jlimit(0, kNumKeys - 1, keySource[(size_t)key]);
     const Pipe &pipe = library->pipes[(size_t)stop][(size_t)src];
     if (!pipe.valid || pipe.sample == nullptr)
-        return;
+        return nullptr;
 
     SamplePitchRequest pitchRequest;
     pitchRequest.sourceSampleRate = pipe.sample->sampleRate;
@@ -1495,10 +1495,10 @@ void OrganEngine::startVoice(int stop, int key, int previewSamples, int noteId)
     const auto nativeRate = samplePlaybackRate(pitchRequest, SampleTuningMode::native);
 
     if (!nativeRate.has_value())
-        return;
+        return nullptr;
 
     if (previewSamples < 0 && muted[(size_t)stop][(size_t)key].load())
-        return;
+        return nullptr;
 
     Voice *v = nullptr;
     for (auto &c : voices)
@@ -1524,6 +1524,7 @@ void OrganEngine::startVoice(int stop, int key, int previewSamples, int noteId)
     if (v->active)
         releaseSlot(v->erSlot);
     v->active = true;
+    v->lane = 0;
     v->erSlot = roomOnNow ? allocSlot((int)(v - voices.data()), -1) : -1;
     if (previewSamples < 0)
     {
@@ -1655,6 +1656,7 @@ void OrganEngine::startVoice(int stop, int key, int previewSamples, int noteId)
     v->partLp = 0.0f;
     v->partSide = (hash01((uint32_t)(stop * 977 + key * 31 + 5)) < 0.5f ? -1.0f : 1.0f) *
                   (0.6f + 0.4f * hash01((uint32_t)(stop * 13 + key * 101 + 9)));
+    return v;
 }
 
 void OrganEngine::releaseVoice(Voice &v)
@@ -2047,6 +2049,7 @@ void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int no
     keyClock[(size_t)key] = lastKeyClock = p.noteClock; // (Verlauf: the lanes per note start here)
     lastDownKey = key;
     lastDownNote = noteId;
+    laneKeyDown(key, noteId, lastVelocity);
 
     // click: blend between the console position and the average position of the pipes
     std::array<float, kMaxAmbiChannels> console{}, pipes{}, tmp{};
@@ -2107,7 +2110,7 @@ void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int no
         }
     }
     for (int s = 0; s < kNumStops; ++s)
-        if (p.stopOn[(size_t)s])
+        if (p.stopOn[(size_t)s] && !laneOwns(s, p))
         {
             releaseStopKey(s, key, noteId);
             if (arp ? !(arpIn[(size_t)s] || (only >= 0 && s == only)) : (only != -2 && s != only))
@@ -2233,6 +2236,8 @@ void OrganEngine::stepStopArp(const EngineParams &p, double seconds) noexcept
     const auto want = arpSetFor(step, p); // (every slice: a stop pulled or pushed in joins at once)
     for (int s = 0; s < kNumStops; ++s)
     {
+        if (laneOwns(s, p))
+            continue;
         if (want[(size_t)s] == arpIn[(size_t)s])
             continue;
         arpIn[(size_t)s] = want[(size_t)s];
@@ -2320,6 +2325,7 @@ void OrganEngine::keyUp(int key, const EngineParams &p, int noteId)
             return;
         keyHeld[(size_t)key] = false;
     }
+    laneKeyUp(key, noteId);
     std::array<float, kMaxAmbiChannels> console{};
     gainsFor({p.consoleAz, p.consoleEl}, console.data());
     if (library != nullptr)
@@ -2333,7 +2339,7 @@ void OrganEngine::keyUp(int key, const EngineParams &p, int noteId)
     if (p.fx.custLevel > 0.0001f && rng.uni() < p.fx.custUp)
         customSounds(key, 0.8f * keyVelocity[(size_t)key], p);
     for (auto &v : voices)
-        if (v.active && v.held && (v.key == key || (v.glideOn && noteId >= 0)) && v.previewRemain < 0 &&
+        if (v.active && v.held && v.lane == 0 && (v.key == key || (v.glideOn && noteId >= 0)) && v.previewRemain < 0 &&
             (noteId < 0 || v.noteId == noteId))
         {
             if (p.freeze)
@@ -6264,6 +6270,7 @@ void OrganEngine::process(juce::AudioBuffer<float> &out, const juce::MidiBuffer 
                 choreoPat.store(-1, std::memory_order_relaxed);
         }
         stepStopArp(pc, len / sr);
+        stepLanes(pc, len / sr);
         lastMod = pc.mod;
         haveLastMod = true;
         roomOffset = start;
@@ -6946,12 +6953,13 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
                       console.data(), lastPull, 0.5f);
         for (int k = 0; k < kNumKeys; ++k)
         {
-            if (p.stopOn[(size_t)s] && keyHeld[(size_t)k] && !freeMode && p.noteSpread == 0 && p.stopArp == 0)
+            if (p.stopOn[(size_t)s] && keyHeld[(size_t)k] && !freeMode && p.noteSpread == 0 && p.stopArp == 0 &&
+                !laneOwns(s, p))
                 startVoice(s, k);
             if (!p.stopOn[(size_t)s])
                 releaseStopKey(s, k);
         }
-        if (p.stopOn[(size_t)s] && freeMode && p.noteSpread == 0 && p.stopArp == 0)
+        if (p.stopOn[(size_t)s] && freeMode && p.noteSpread == 0 && p.stopArp == 0 && !laneOwns(s, p))
             for (int id = 0; id < NoteTable::kSize; ++id)
                 if (freeNotes[(size_t)id].held)
                     startVoice(s, freeNotes[(size_t)id].key, -1, id);

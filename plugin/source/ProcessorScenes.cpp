@@ -204,7 +204,8 @@ int RysumProcessor::diceGroupOf(const juce::String &id) const
     // (nor whether a Saal is open to the sky)
     if (id.endsWith("Open") || id.endsWith("OpenAmt"))
         return -1;
-    if (id.startsWith("choreo") || id.startsWith("stopArp"))
+    if (id.startsWith("choreo") || id.startsWith("stopArp") || id.startsWith("stopLane") || id.startsWith("lane") ||
+        id.startsWith("tempo"))
         return -1;
     if (id.startsWith("sim") && id != "simOrder")
         return dgSaal;

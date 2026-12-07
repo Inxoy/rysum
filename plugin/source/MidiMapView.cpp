@@ -6,6 +6,9 @@ namespace
 {
 juce::String paramGroup(const juce::String &id)
 {
+    if (id.startsWith("lane") || id.startsWith("stopLane") || id.startsWith("stopArp") ||
+        id.startsWith("noteArp") || id == "tempo" || id == "tempoHost")
+        return "Arpeggio";
     if (id.startsWith("stop") || id.startsWith("vol") || id.startsWith("swind") ||
         id.startsWith("rate") || id.startsWith("depth") || id.startsWith("ellipse") ||
         id.startsWith("motion"))
@@ -94,6 +97,7 @@ void MidiMapPanel::fillParamMenu(juce::PopupMenu &menu, RysumProcessor &proc)
                                    "Saal",
                                    juce::String::fromUTF8("Effekte"),
                                    "Modulation",
+                                   "Arpeggio",
                                    "VR",
                                    juce::String::fromUTF8("Kopfh\xc3\xb6rer")};
     for (auto &grp : groups)

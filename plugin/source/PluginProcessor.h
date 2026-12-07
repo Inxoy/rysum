@@ -1416,6 +1416,13 @@ private:
     juce::MidiBuffer latchMidi;
     // the note arpeggio: the keys held go one after another to the engine, at the tempo
     void applyNoteArp(juce::MidiBuffer &midi, int numSamples);
+    /** the tempo everything in time runs at: the host's while "Tempo vom Host" is on and it has one, else "Tempo" */
+    double tempoNow();
+    // (the arpeggiators' parameters, looked up once)
+    std::atomic<float> *tempoP = nullptr, *tempoHostP = nullptr;
+    std::array<std::array<std::atomic<float> *, 7>, 3> laneP{};
+    std::array<std::atomic<float> *, rysum::kNumStops> stopLaneP{};
+    void fillLanes(rysum::EngineParams &p);
     struct ArpKey
     {
         int note = 0, ch = 1;

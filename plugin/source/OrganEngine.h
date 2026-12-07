@@ -432,6 +432,17 @@ struct EngineParams
     // how long the chord may be let go without the arpeggio starting again (s): the note arpeggio lets
     // its keys go between its steps
     double stopArpHold = 0.0;
+    // the arpeggiators (OrganLanes.cpp): which one each stop belongs to (0 = none: it plays the keys held),
+    // and how each runs - its own step, octaves, note length, rhythm (hits of length) and tempo
+    std::array<int8_t, kNumStops> stopLane{};
+    struct Lane
+    {
+        int mode = 0; // 0 off, 1 up, 2 down, 3 up and down, 4 as played, 5 at random, 6 chord
+        int rate = 4, octaves = 1, hits = 4, length = 4;
+        float gate = 0.8f;
+        double bpm = 120.0;
+    };
+    std::array<Lane, 3> lanes{};
 
     // room sends: circular harmonics of every pipe's direction (see Convolver)
     int roomHarmonics = 0;   // 0 = only the plain sum
@@ -902,6 +913,7 @@ private:
         bool killing = false;
         float killGain = 1.0f, killStep = 0.0f;
         int previewRemain = -1; // samples until an automatic note-off (preview)
+        int8_t lane = 0;        // the arpeggiator that struck it (1..3; 0 = a key)
         uint32_t age = 0;
         std::array<float, kMaxAmbiChannels> g0{}, g1{};
         float send0 = 0.0f, send1 = 0.0f;
@@ -1149,7 +1161,7 @@ private:
     void handleMidi(const juce::MidiMessage &m, const EngineParams &p);
     void keyDown(int key, float velocity, const EngineParams &p, int noteId = -1);
     void keyUp(int key, const EngineParams &p, int noteId = -1);
-    void startVoice(int stop, int key, int previewSamples = -1, int noteId = -1);
+    Voice *startVoice(int stop, int key, int previewSamples = -1, int noteId = -1);
     // free tuning
     void noteOnFree(const juce::MidiMessage &m, const EngineParams &p);
     void noteOffFree(const juce::MidiMessage &m, const EngineParams &p);
@@ -1593,8 +1605,44 @@ private:
     void arpShuffle() noexcept;
     std::array<bool, kNumStops> arpSetFor(int step, const EngineParams &p) const noexcept;
     void stepStopArp(const EngineParams &p, double seconds) noexcept;
+    // the arpeggiators (OrganLanes.cpp): the keys held in the order they were struck, where each one is
+    struct LaneKey
+    {
+        int key = 0, noteId = -1;
+        float vel = 0.8f;
+    };
+    std::array<LaneKey, 128> laneKeys{};
+    int laneKeyCount = 0;
+    struct LaneRun
+    {
+        bool running = false;
+        double beats = 0.0, next = 0.0, off = -1.0; // beats since its first step, the next step, the notes letting go
+        int step = 0, note = 0, lastRandom = -1;
+    };
+    std::array<LaneRun, 3> laneRun{};
+    std::array<int8_t, kNumStops> laneWas{}; // the arpeggiator each stop was in (0: it played the keys)
+    juce::Random laneRandom;
+    /** the stop belongs to an arpeggiator that is on: the keys do not strike it themselves */
+    static bool laneOwns(int stop, const EngineParams &p) noexcept
+    {
+        const int l = p.stopLane[(size_t)stop];
+        return l >= 1 && l <= 3 && p.lanes[(size_t)(l - 1)].mode > 0;
+    }
+    void laneKeyDown(int key, int noteId, float vel) noexcept;
+    void laneKeyUp(int key, int noteId) noexcept;
+    void releaseLane(int lane, int stop = -1) noexcept;
+    void laneStep(int lane, const EngineParams &p);
+    void stepLanes(const EngineParams &p, double seconds);
 
 public:
+    /** (the tests) held voices of a stop struck by an arpeggiator (1..3) or by the keys (0) */
+    int laneVoicesForTest(int lane, int stop) const noexcept
+    {
+        int n = 0;
+        for (const auto &v : voices)
+            n += v.active && v.held && v.previewRemain < 0 && v.lane == lane && v.stop == stop ? 1 : 0;
+        return n;
+    }
     std::atomic<int> arpShownStep{-1}; // the step it is on (-1: no chord held), for the console
     static double arpStepBeats(int rate) noexcept;
     /** the stops that have a voice held as a key now (not dying away), as bits: the tests */

@@ -4700,6 +4700,64 @@ public:
             }
             else
                 std::cout << "Arpeggio tab button not found  FAIL" << std::endl;
+            // the arpeggiators' tab: Gedackt on arpeggiator 1, Mixtur and Trompete on 2 (up and down, 90 BPM,
+            // 3 of 8), arpeggiator 1 shown. Then through the processor: a chord held with Gedackt, Octave 4'
+            // and Mixtur pulled - arpeggiator 1 strikes only Gedackt, 2 only Mixtur, the keys only Octave 4'
+            if (auto *b = findView(content, true) ? findButton(findView(content, true), "Arp 1-3") : nullptr)
+            {
+                setN("stopLane1", 1.0f);
+                setN("stopLane5", 2.0f);
+                setN("stopLane6", 2.0f);
+                setN("lane1Arp", 1.0f);
+                setN("lane2Arp", 3.0f);
+                setN("lane2Bpm", 90.0f);
+                setN("lane2Hits", 3.0f);
+                setN("lane2Len", 8.0f);
+                b->triggerClick();
+                juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
+                shoot(0, "ui_spieltisch_arpeggiatoren.png");
+                {
+                    std::array<float, rysum::kNumStops> was{};
+                    for (int s = 0; s < rysum::kNumStops; ++s)
+                    {
+                        was[(size_t)s] = proc->apvts.getRawParameterValue(RysumProcessor::stopParamId(s))->load();
+                        setN(RysumProcessor::stopParamId(s), s == 1 || s == 2 || s == 5 ? 1.0f : 0.0f);
+                    }
+                    juce::AudioBuffer<float> buf(proc->getTotalNumOutputChannels(), 512);
+                    auto run = [&](std::initializer_list<juce::MidiMessage> ms)
+                    {
+                        juce::MidiBuffer mb;
+                        for (const auto &m : ms)
+                            mb.addEvent(m, 0);
+                        buf.clear();
+                        proc->processBlock(buf, mb);
+                    };
+                    run({juce::MidiMessage::noteOn(1, 48, (juce::uint8)100), juce::MidiMessage::noteOn(1, 55, (juce::uint8)100)});
+                    run({});
+                    const int g1 = proc->engine.laneVoicesForTest(1, 1), m2 = proc->engine.laneVoicesForTest(2, 5),
+                              k4 = proc->engine.laneVoicesForTest(0, 2);
+                    const int stray = proc->engine.laneVoicesForTest(0, 1) + proc->engine.laneVoicesForTest(0, 5) +
+                                      proc->engine.laneVoicesForTest(1, 2) + proc->engine.laneVoicesForTest(2, 2);
+                    run({juce::MidiMessage::noteOff(1, 48), juce::MidiMessage::noteOff(1, 55)});
+                    for (int i = 0; i < 20; ++i)
+                        run({});
+                    int left = 0;
+                    for (int l = 0; l <= 3; ++l)
+                        for (int s = 0; s < rysum::kNumStops; ++s)
+                            left += proc->engine.laneVoicesForTest(l, s);
+                    std::cout << "arpeggiators in the processor: Gedackt by 1 " << g1 << ", Mixtur by 2 " << m2
+                              << ", Octave 4' by the keys " << k4 << ", stray " << stray << ", left " << left
+                              << (g1 == 1 && m2 >= 1 && k4 == 2 && stray == 0 && left == 0 ? "  ok" : "  FAIL") << std::endl;
+                    for (int s = 0; s < rysum::kNumStops; ++s)
+                        setN(RysumProcessor::stopParamId(s), was[(size_t)s]);
+                }
+                for (auto *id : {"stopLane1", "stopLane3", "stopLane5", "stopLane6", "lane1Arp", "lane2Arp", "lane2Bpm", "lane2Hits",
+                                 "lane2Len"})
+                    if (auto *prm = proc->apvts.getParameter(id))
+                        prm->setValueNotifyingHost(prm->getDefaultValue());
+            }
+            else
+                std::cout << "Arp 1-3 tab button not found  FAIL" << std::endl;
             if (auto *b = findView(content, true)
                               ? findButton(findView(content, true),
                                            juce::String::fromUTF8("Ger\xc3\xa4usche"))

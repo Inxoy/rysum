@@ -1722,6 +1722,51 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         l.add(std::make_unique<AudioParameterFloat>(ParameterID{"vrsSpeed", 1}, "VR-Taumel Tempo",
                                                     NormalisableRange<float>(0.1f, 4.0f, 0.0f, 0.5f), 1.0f, vTimes));
     }
+    // the tempo for everything that runs in time (arpeggios, LFOs in sync, echo); a host's tempo wins while
+    // "Tempo vom Host" is on. Three arpeggiators that each play only the stops given to them, at their own
+    // step, tempo and rhythm (OrganLanes.cpp)
+    {
+        auto bpmText = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String(v, 1) + " BPM"; });
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"tempo", 1}, "Tempo",
+                                                    NormalisableRange<float>(20.0f, 300.0f, 0.1f, 0.6f), 120.0f, bpmText));
+        l.add(std::make_unique<AudioParameterBool>(ParameterID{"tempoHost", 1}, "Tempo vom Host", true));
+        const StringArray arpRates{"1/1", "1/2", "1/4", "1/8", "1/16", "1/2 T", "1/4 T", "1/8 T", "1/16 T",
+                                   "1/32", "1/64", "1/32 T", "1/64 T"};
+        const int rateDef[3]{4, 7, 3};
+        for (int i = 1; i <= 3; ++i)
+        {
+            const String n(i), id = "lane" + n;
+            l.add(std::make_unique<AudioParameterChoice>(
+                ParameterID{id + "Arp", 1}, "Arpeggiator " + n,
+                StringArray{"aus", String::fromUTF8("aufw\xc3\xa4rts"), String::fromUTF8("abw\xc3\xa4rts"), "auf und ab",
+                            "wie gespielt", String::fromUTF8("zuf\xc3\xa4llig"), "Akkord"},
+                0));
+            l.add(std::make_unique<AudioParameterChoice>(ParameterID{id + "Rate", 1}, "Arpeggiator " + n + " Schritt",
+                                                         arpRates, rateDef[i - 1]));
+            l.add(std::make_unique<AudioParameterChoice>(ParameterID{id + "Oct", 1}, "Arpeggiator " + n + " Oktaven",
+                                                         StringArray{"1", "2", "3", "4"}, 0));
+            l.add(std::make_unique<AudioParameterFloat>(
+                ParameterID{id + "Gate", 1}, "Arpeggiator " + n + String::fromUTF8(" Tonl\xc3\xa4nge"),
+                NormalisableRange<float>(0.05f, 1.0f), 0.8f,
+                AudioParameterFloatAttributes().withStringFromValueFunction(
+                    [](float v, int) { return String(roundToInt(v * 100.0f)) + " %"; })));
+            // its own tempo; below 20 BPM it follows "Tempo"
+            l.add(std::make_unique<AudioParameterFloat>(
+                ParameterID{id + "Bpm", 1}, "Arpeggiator " + n + " Tempo", NormalisableRange<float>(0.0f, 300.0f, 0.1f, 0.6f),
+                0.0f,
+                AudioParameterFloatAttributes().withStringFromValueFunction(
+                    [](float v, int) { return v < 20.0f ? String("= Tempo") : String(v, 1) + " BPM"; })));
+            // the rhythm: so many of the steps sound, spread as evenly as they go (Euclid: 3 of 8 = x..x..x.)
+            l.add(std::make_unique<AudioParameterInt>(ParameterID{id + "Hits", 1}, "Arpeggiator " + n + " Treffer", 1, 16, 4));
+            l.add(std::make_unique<AudioParameterInt>(ParameterID{id + "Len", 1}, String::fromUTF8("Arpeggiator ") + n + String::fromUTF8(" L\xc3\xa4nge"), 1, 16, 4));
+        }
+        // which arpeggiator a stop belongs to ("-": it plays the keys as they are held)
+        for (int s = 0; s < rysum::kNumStops; ++s)
+            l.add(std::make_unique<AudioParameterChoice>(
+                ParameterID{"stopLane" + String(s), 1}, String("Arpeggiator: ") + rysum::kStops[(size_t)s].label,
+                StringArray{"-", "1", "2", "3"}, 0));
+    }
     return l;
 }
 
@@ -3147,13 +3192,13 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
     params.glideXExt = hexLinnUf.load(std::memory_order_relaxed);
     params.glideX = hexGlideX;
 
-    // host tempo / position for tempo-synced movement
+    // host tempo / position for tempo-synced movement (the tempo: tempoNow)
     bool hostPpq = false;
+    params.bpm = tempoNow();
+    fillLanes(params);
     if (auto *ph = getPlayHead())
         if (auto pos = ph->getPosition())
         {
-            if (auto bpm = pos->getBpm())
-                params.bpm = *bpm;
             if (auto ppq = pos->getPpqPosition())
                 params.ppq = *ppq;
             params.playing = pos->getIsPlaying() && pos->getPpqPosition().hasValue();
@@ -3989,6 +4034,51 @@ void RysumProcessor::applyLatch(juce::MidiBuffer &midi, int numSamples)
     sampleClock += numSamples;
 }
 
+double RysumProcessor::tempoNow()
+{
+    if (tempoP == nullptr)
+    {
+        tempoP = apvts.getRawParameterValue("tempo");
+        tempoHostP = apvts.getRawParameterValue("tempoHost");
+    }
+    double bpm = tempoP != nullptr ? (double)tempoP->load() : 120.0;
+    if (tempoHostP == nullptr || tempoHostP->load() > 0.5f)
+        if (auto *ph = getPlayHead())
+            if (auto pos = ph->getPosition())
+                if (auto b = pos->getBpm())
+                    bpm = *b;
+    return juce::jlimit(20.0, 999.0, bpm);
+}
+
+/** the arpeggiators: which stops each plays, and how (OrganLanes.cpp) */
+void RysumProcessor::fillLanes(rysum::EngineParams &p)
+{
+    if (laneP[0][0] == nullptr)
+    {
+        static const char *keys[7]{"Arp", "Rate", "Oct", "Gate", "Bpm", "Hits", "Len"};
+        for (int l = 0; l < 3; ++l)
+            for (int k = 0; k < 7; ++k)
+                laneP[(size_t)l][(size_t)k] = apvts.getRawParameterValue("lane" + juce::String(l + 1) + keys[k]);
+        for (int s = 0; s < rysum::kNumStops; ++s)
+            stopLaneP[(size_t)s] = apvts.getRawParameterValue("stopLane" + juce::String(s));
+    }
+    for (int s = 0; s < rysum::kNumStops; ++s)
+        p.stopLane[(size_t)s] = (int8_t)juce::jlimit(0, 3, juce::roundToInt(stopLaneP[(size_t)s]->load()));
+    for (int l = 0; l < 3; ++l)
+    {
+        const auto &q = laneP[(size_t)l];
+        auto &ln = p.lanes[(size_t)l];
+        ln.mode = juce::roundToInt(q[0]->load());
+        ln.rate = juce::roundToInt(q[1]->load());
+        ln.octaves = 1 + juce::roundToInt(q[2]->load());
+        ln.gate = q[3]->load();
+        const float own = q[4]->load();
+        ln.bpm = own < 20.0f ? p.bpm : (double)own;
+        ln.hits = juce::roundToInt(q[5]->load());
+        ln.length = juce::roundToInt(q[6]->load());
+    }
+}
+
 /** the note arpeggio: the keys held do not go to the engine themselves; at every step the next of them
     (or all of them, "Akkord") is struck and let go again after its part of the step. The first key of a
     chord starts it at once; the tempo is the host's (120 BPM without one). Under the sustain pedal a key
@@ -4030,11 +4120,7 @@ void RysumProcessor::applyNoteArp(juce::MidiBuffer &midi, int numSamples)
     }
 
     const double sr = getSampleRate() > 0 ? getSampleRate() : 48000.0;
-    double bpm = 120.0;
-    if (auto *ph = getPlayHead())
-        if (auto pos = ph->getPosition())
-            if (auto b = pos->getBpm())
-                bpm = juce::jlimit(20.0, 999.0, *b);
+    const double bpm = tempoNow();
     const int rate = juce::roundToInt(apvts.getRawParameterValue("noteArpRate")->load());
     const int octaves = 1 + juce::jlimit(0, 3, juce::roundToInt(apvts.getRawParameterValue("noteArpOct")->load()));
     const float gate = juce::jlimit(0.05f, 1.0f, apvts.getRawParameterValue("noteArpGate")->load());

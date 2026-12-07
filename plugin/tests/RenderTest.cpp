@@ -2520,6 +2520,119 @@ static void testRoomsAndSpread(std::shared_ptr<const SampleLibrary> lib)
     }
 
     {
+        // the arpeggiators: a chord held 3 s. Praestant 8' (stop 0) on arpeggiator 1, eighths at 120 BPM in a
+        // rhythm of 3 of 8 (x..x..x.), half-length notes; Gedackt (1) on arpeggiator 2, quarters at its own
+        // 90 BPM; Octave 4' (2) and Trompete (6) play the keys. When each one's notes start, that the keys'
+        // stops hold the chord throughout, that nothing is left after the keys let go - and arpeggiator 1
+        // switched off in the middle gives its stop back to the keys
+        auto laneRun = [&](bool offMidway, std::vector<double> &on1, std::vector<double> &on2, int &keysMin,
+                           int &keysMax, int &stray, int &left, int &back)
+        {
+            OrganEngine e;
+            e.prepare(sr, B);
+            e.setLibrary(lib);
+            EngineParams p;
+            p.stopOn = {};
+            for (int s2 : {0, 1, 2, 6})
+                p.stopOn[(size_t)s2] = true;
+            p.clickLevel = 0;
+            p.bpm = 120.0;
+            p.stopLane[0] = 1;
+            p.stopLane[1] = 2;
+            p.lanes[0].mode = 1;
+            p.lanes[0].rate = 3; // 1/8
+            p.lanes[0].gate = 0.5f;
+            p.lanes[0].hits = 3;
+            p.lanes[0].length = 8;
+            p.lanes[0].bpm = 120.0;
+            p.lanes[1].mode = 1;
+            p.lanes[1].rate = 2; // 1/4
+            p.lanes[1].gate = 0.5f;
+            p.lanes[1].hits = 4;
+            p.lanes[1].length = 4;
+            p.lanes[1].bpm = 90.0;
+            juce::AudioBuffer<float> b(2, B);
+            on1.clear();
+            on2.clear();
+            keysMin = 99;
+            keysMax = 0;
+            stray = 0;
+            left = -1;
+            back = -1;
+            int was1 = 0, was2 = 0;
+            const int total = (int)(3.5 * sr / B), release = (int)(3.0 * sr / B), half = (int)(1.6 * sr / B);
+            for (int k = 0; k < total; ++k)
+            {
+                juce::MidiBuffer mb;
+                if (k == 0)
+                    for (int n : {48, 52, 55})
+                        mb.addEvent(juce::MidiMessage::noteOn(1, n, (juce::uint8)100), 0);
+                if (k == release)
+                    for (int n : {48, 52, 55})
+                        mb.addEvent(juce::MidiMessage::noteOff(1, n), 0);
+                if (offMidway && k == half)
+                    p.lanes[0].mode = 0;
+                e.process(b, mb, p);
+                const double t0 = (double)k * B / sr;
+                const int n1 = e.laneVoicesForTest(1, 0), n2 = e.laneVoicesForTest(2, 1);
+                if (n1 > 0 && was1 == 0)
+                    on1.push_back(t0);
+                if (n2 > 0 && was2 == 0)
+                    on2.push_back(t0);
+                was1 = n1;
+                was2 = n2;
+                if (k > 2 && k < release)
+                {
+                    const int keys = e.laneVoicesForTest(0, 2) + e.laneVoicesForTest(0, 6);
+                    keysMin = juce::jmin(keysMin, keys);
+                    keysMax = juce::jmax(keysMax, keys);
+                    // (the arpeggiators' stops never struck by the keys, the keys' stops never by them)
+                    stray += e.laneVoicesForTest(0, 1) + e.laneVoicesForTest(1, 2) + e.laneVoicesForTest(2, 6);
+                    if (!offMidway || k < half)
+                        stray += e.laneVoicesForTest(0, 0);
+                }
+                if (offMidway && k == half + 4)
+                    back = e.laneVoicesForTest(0, 0) * 10 + e.laneVoicesForTest(1, 0);
+            }
+            left = 0;
+            for (int l = 0; l <= 3; ++l)
+                for (int s2 = 0; s2 < kNumStops; ++s2)
+                    left += e.laneVoicesForTest(l, s2);
+        };
+        auto near = [](const std::vector<double> &got, std::initializer_list<double> want)
+        {
+            if (got.size() != want.size())
+                return false;
+            size_t i = 0;
+            for (double w : want)
+                if (std::abs(got[i++] - w) > 0.02)
+                    return false;
+            return true;
+        };
+        auto times = [](const std::vector<double> &v)
+        {
+            juce::String s;
+            for (double x : v)
+                s << juce::String(x, 3) << " ";
+            return s.trim();
+        };
+        std::vector<double> a1, a2, b1, b2;
+        int kMin = 0, kMax = 0, stray = 0, left = 0, back = 0, kMin2 = 0, kMax2 = 0, stray2 = 0, left2 = 0, back2 = 0;
+        laneRun(false, a1, a2, kMin, kMax, stray, left, back);
+        laneRun(true, b1, b2, kMin2, kMax2, stray2, left2, back2);
+        std::cout << "arpeggiators: 1 (3 of 8 eighths, 120 BPM) starts at " << times(a1) << " s; 2 (quarters, 90 BPM) at "
+                  << times(a2) << " s; the keys' stops hold " << kMin << ".." << kMax << " pipes, stray " << stray
+                  << ", left after the keys " << left << "; 1 off midway: keys / arpeggiator voices on its stop " << back2
+                  << ", left " << left2 << std::endl;
+        check(near(a1, {0.0, 0.75, 1.5, 2.0, 2.75}) && near(a2, {0.0, 2.0 / 3.0, 4.0 / 3.0, 2.0, 8.0 / 3.0}),
+              "arpeggiators: two at once, each at its own tempo and rhythm (3 of 8 against quarters at 90 BPM)");
+        check(kMin == 6 && kMax == 6 && stray == 0 && left == 0 && left2 == 0,
+              "arpeggiators: each plays only its stops, the other stops hold the keys, nothing is left when they let go");
+        check(back2 == 30 && stray2 == 0 && near(b2, {0.0, 2.0 / 3.0, 4.0 / 3.0, 2.0, 8.0 / 3.0}),
+              "arpeggiators: one switched off gives its stop back to the keys held, the other runs on");
+    }
+
+    {
         // the harmony moves the pipes: how consonant two pipes are, and a sway at the beat each makes
         const float cFifth = OrganEngine::consonance(200.0f, 300.0f), cOct = OrganEngine::consonance(200.0f, 400.0f),
                     cEtFifth = OrganEngine::consonance(200.0f, 299.66f), cThird = OrganEngine::consonance(200.0f, 250.0f),

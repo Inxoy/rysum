@@ -175,7 +175,26 @@ private:
     juce::Label noteArpModeLabel, noteArpRateLabel, noteArpOctLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> noteArpModeAtt, noteArpRateAtt, noteArpOctAtt;
     std::unique_ptr<ParamRow> noteArpGate;
-    int actionTab = 0;     // 0 noises, 1 resonance, 2 arpeggio
+    // the fourth tab: three arpeggiators, each on the stops given to it, and the tempo
+    juce::TextButton tabLanes { "Arp 1-3" };
+    std::array<juce::TextButton, 3> laneSel;
+    int laneShown = 0;
+    struct LaneUi
+    {
+        juce::ComboBox mode, rate, oct;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAtt, rateAtt, octAtt;
+        std::unique_ptr<ParamRow> bpm, gate, hits, len;
+    };
+    std::array<LaneUi, 3> laneUi;
+    juce::Label laneRateLabel, laneOctLabel;
+    std::array<juce::TextButton, rysum::kNumStops> laneStops; // in the console's order
+    std::array<int, rysum::kNumStops> shownStopLane{};
+    std::unique_ptr<ParamRow> tempoRow;
+    juce::TextButton tempoHost { "Host" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> tempoHostAtt;
+    void showLane (int lane);
+    void refreshLaneStops (bool force);
+    int actionTab = 0;     // 0 noises, 1 resonance, 2 arpeggio, 3 the arpeggiators
     void showActionTab (int tab);
     juce::String shownSpaceInfo;
     juce::String spaceInfo() const;

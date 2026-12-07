@@ -744,7 +744,96 @@ ConsoleView::ConsoleView(RysumProcessor &p)
             arpNote.setJustificationType(juce::Justification::topLeft);
             addChildComponent(arpNote);
         }
-        for (auto *b : {&tabNoise, &tabRes, &tabArp})
+        // Traktur · Arp 1-3: three arpeggiators, each playing only the stops given to it, at its own step,
+        // tempo and rhythm; the tempo of everything
+        {
+            for (int l = 0; l < 3; ++l)
+            {
+                auto &u = laneUi[(size_t)l];
+                const juce::String id = "lane" + juce::String(l + 1);
+                auto combo = [this](juce::ComboBox &c, const juce::String &pid,
+                                    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> &att)
+                {
+                    if (auto *choice = dynamic_cast<juce::AudioParameterChoice *>(proc.apvts.getParameter(pid)))
+                        c.addItemList(choice->choices, 1);
+                    att = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.apvts, pid, c);
+                    addChildComponent(c);
+                };
+                combo(u.mode, id + "Arp", u.modeAtt);
+                combo(u.rate, id + "Rate", u.rateAtt);
+                combo(u.oct, id + "Oct", u.octAtt);
+                u.bpm = std::make_unique<ParamRow>(proc.apvts, id + "Bpm", "Tempo", true);
+                u.gate = std::make_unique<ParamRow>(proc.apvts, id + "Gate", juce::String::fromUTF8("Tonl\xc3\xa4nge"), true);
+                u.hits = std::make_unique<ParamRow>(proc.apvts, id + "Hits", "Treffer", true);
+                u.len = std::make_unique<ParamRow>(proc.apvts, id + "Len", juce::String::fromUTF8("L\xc3\xa4nge"), true);
+                for (auto *r : {u.bpm.get(), u.gate.get(), u.hits.get(), u.len.get()})
+                    addChildComponent(*r);
+                u.mode.setTooltip(rysum::tr("Dieser Arpeggiator spielt die gehaltenen Tasten nacheinander, aber nur auf den "
+                                            "Registern, die ihm gegeben sind: aufw\xc3\xa4rts, abw\xc3\xa4rts, auf und ab, wie "
+                                            "gespielt, zuf\xc3\xa4llig oder der ganze Akkord. Die \xc3\xbc" "brigen Register "
+                                            "spielen die Tasten, wie sie gehalten werden."));
+                u.rate.setTooltip(rysum::tr("Wie lang ein Schritt ist, als Notenwert in seinem Tempo (T = Triole)."));
+                u.oct.setTooltip(rysum::tr("\xc3\x9c" "ber wie viele Oktaven er l\xc3\xa4uft."));
+                u.bpm->setTooltip(rysum::tr("Sein eigenes Tempo. Ganz links (unter 20 BPM) folgt er dem Tempo darunter. "
+                                            "Verschiedene Tempi und Schritte gegeneinander: Polyrhythmen."));
+                u.gate->setTooltip(rysum::tr("Wie lang jeder Ton klingt, als Teil eines Schritts."));
+                u.hits->setTooltip(rysum::tr("Sein Rhythmus: so viele der Schritte klingen, so gleichm\xc3\xa4\xc3\x9fig "
+                                             "verteilt, wie es geht (3 von 8: x..x..x.). Die anderen sind Pausen."));
+                u.len->setTooltip(rysum::tr("Nach so vielen Schritten beginnt sein Rhythmus von vorn."));
+                laneSel[(size_t)l].setButtonText(juce::String(l + 1));
+                laneSel[(size_t)l].setClickingTogglesState(false);
+                laneSel[(size_t)l].onClick = [this, l] { showLane(l); };
+                laneSel[(size_t)l].setTooltip(rysum::tr("Arpeggiator ") + juce::String(l + 1));
+                addChildComponent(laneSel[(size_t)l]);
+            }
+            for (auto *lb : {&laneRateLabel, &laneOctLabel})
+            {
+                lb->setFont(Assets::get().sansFont(14.0f));
+                lb->setColour(juce::Label::textColourId, col::ink);
+                addChildComponent(*lb);
+            }
+            laneRateLabel.setText(rysum::tr("Schritt"), juce::dontSendNotification);
+            laneOctLabel.setText(rysum::tr("Oktaven"), juce::dontSendNotification);
+            static const char *shortName[rysum::kNumStops]{"P 8", "G 8", "4", "2", "Sq", "Mx", "Tr", "P 16"};
+            for (int slot = 0; slot < rysum::kNumStops; ++slot)
+            {
+                const int s = rysum::kDisplayOrder[(size_t)slot];
+                auto &b = laneStops[(size_t)slot];
+                b.setButtonText(shortName[s]);
+                b.setClickingTogglesState(false);
+                b.setTooltip(juce::String(rysum::kStops[(size_t)s].label) + " - " +
+                             rysum::tr("Klick: dieses Register dem Arpeggiator geben oder es ihm wieder nehmen. Eine Zahl "
+                                       "dahinter: es geh\xc3\xb6rt einem anderen."));
+                b.onClick = [this, s]
+                {
+                    if (auto *par = proc.apvts.getParameter("stopLane" + juce::String(s)))
+                    {
+                        const int cur = juce::roundToInt(proc.apvts.getRawParameterValue("stopLane" + juce::String(s))->load());
+                        const int to = cur == laneShown + 1 ? 0 : laneShown + 1;
+                        par->beginChangeGesture();
+                        par->setValueNotifyingHost(par->convertTo0to1((float)to));
+                        par->endChangeGesture();
+                    }
+                    refreshLaneStops(true);
+                };
+                addChildComponent(b);
+            }
+            shownStopLane.fill(-1);
+            tempoRow = std::make_unique<ParamRow>(proc.apvts, "tempo", "Tempo", true);
+            tempoRow->setTooltip(rysum::tr("Das Tempo f\xc3\xbcr alles, was im Takt l\xc3\xa4uft: die Arpeggios, LFOs im "
+                                           "Takt, das Echo. Mit \"Host\" gilt das Tempo des Projekts, wenn es eins gibt."));
+            addChildComponent(*tempoRow);
+            tempoHost.setClickingTogglesState(true);
+            tempoHostAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(proc.apvts, "tempoHost",
+                                                                                               tempoHost);
+            tempoHost.setTooltip(rysum::tr("An: das Tempo des Hosts (der DAW) gilt, wenn er eins hat. Aus: immer das "
+                                           "Tempo hier."));
+            addChildComponent(tempoHost);
+            tabLanes.onClick = [this] { showActionTab(3); };
+            tabLanes.setTooltip(rysum::tr("Drei Arpeggiatoren, jeder auf den Registern, die ihm gegeben sind, in seinem "
+                                          "eigenen Tempo und Rhythmus; dazu das Tempo"));
+        }
+        for (auto *b : {&tabNoise, &tabRes, &tabArp, &tabLanes})
         {
             b->setClickingTogglesState(false);
             addAndMakeVisible(*b);
@@ -901,9 +990,57 @@ void ConsoleView::resized()
         for (auto &row : resRows)
             row->setBounds(r4.removeFromTop(36));
     }
-    tabNoise.setBounds(noiseArea.getX() + 104, noiseArea.getY() + 8, 76, 20);
-    tabRes.setBounds(tabNoise.getRight() + 4, noiseArea.getY() + 8, 74, 20);
-    tabArp.setBounds(tabRes.getRight() + 4, noiseArea.getY() + 8, 72, 20);
+    tabNoise.setBounds(noiseArea.getX() + 104, noiseArea.getY() + 8, 72, 20);
+    tabRes.setBounds(tabNoise.getRight() + 4, noiseArea.getY() + 8, 72, 20);
+    tabArp.setBounds(tabRes.getRight() + 4, noiseArea.getY() + 8, 68, 20);
+    tabLanes.setBounds(tabArp.getRight() + 4, noiseArea.getY() + 8, juce::jmax(40, juce::jmin(56, noiseArea.getRight() - tabArp.getRight() - 4)), 20);
+    {
+        // the arpeggiators: which one, its mode; step and octaves; its stops; tempo and note length; rhythm; the tempo
+        auto a = noiseArea.withTrimmedTop(40);
+        auto line = a.removeFromTop(24);
+        for (auto &b : laneSel)
+        {
+            b.setBounds(line.removeFromLeft(26));
+            line.removeFromLeft(3);
+        }
+        line.removeFromLeft(6);
+        for (auto &u : laneUi)
+            u.mode.setBounds(line);
+        a.removeFromTop(5);
+        line = a.removeFromTop(24);
+        auto left = line.removeFromLeft(line.getWidth() / 2);
+        laneRateLabel.setBounds(left.removeFromLeft(62));
+        laneOctLabel.setBounds(line.removeFromLeft(juce::jmin(70, line.getWidth() / 2)));
+        for (auto &u : laneUi)
+        {
+            u.rate.setBounds(left.withTrimmedRight(8));
+            u.oct.setBounds(line);
+        }
+        a.removeFromTop(7);
+        line = a.removeFromTop(22);
+        const int bw = line.getWidth() / rysum::kNumStops;
+        for (auto &b : laneStops)
+            b.setBounds(line.removeFromLeft(bw).reduced(1, 0));
+        a.removeFromTop(4);
+        auto pair = [&a](juce::Component *l, juce::Component *r)
+        {
+            auto row = a.removeFromTop(32);
+            auto lh = row.removeFromLeft(row.getWidth() / 2);
+            l->setBounds(lh.withTrimmedRight(8));
+            r->setBounds(row);
+        };
+        auto rowsAt = a;
+        for (auto &u : laneUi)
+        {
+            a = rowsAt;
+            pair(u.bpm.get(), u.gate.get());
+            pair(u.hits.get(), u.len.get());
+        }
+        auto row = a.removeFromTop(32);
+        tempoHost.setBounds(row.removeFromRight(52).withSizeKeepingCentre(52, 20));
+        row.removeFromRight(8);
+        tempoRow->setBounds(row);
+    }
     {
         // two blocks: the stops above, the notes below; a mode on a line of its own, the two settings
         // beside each other under it
@@ -984,6 +1121,7 @@ void ConsoleView::showActionTab(int tab)
     tabNoise.setToggleState(tab == 0, juce::dontSendNotification);
     tabRes.setToggleState(tab == 1, juce::dontSendNotification);
     tabArp.setToggleState(tab == 2, juce::dontSendNotification);
+    tabLanes.setToggleState(tab == 3, juce::dontSendNotification);
     for (auto &r : noiseRows)
         r->setVisible(tab == 0);
     for (auto &r : resRows)
@@ -997,7 +1135,50 @@ void ConsoleView::showActionTab(int tab)
                                (juce::Component *)&noteArpRateLabel, (juce::Component *)&noteArpOctLabel,
                                (juce::Component *)noteArpGate.get()})
         c->setVisible(tab == 2);
+    for (int l = 0; l < 3; ++l)
+    {
+        auto &u = laneUi[(size_t)l];
+        const bool on = tab == 3 && l == laneShown;
+        for (juce::Component *c : {(juce::Component *)&u.mode, (juce::Component *)&u.rate, (juce::Component *)&u.oct,
+                                   (juce::Component *)u.bpm.get(), (juce::Component *)u.gate.get(),
+                                   (juce::Component *)u.hits.get(), (juce::Component *)u.len.get()})
+            c->setVisible(on);
+        laneSel[(size_t)l].setVisible(tab == 3);
+        laneSel[(size_t)l].setToggleState(l == laneShown, juce::dontSendNotification);
+    }
+    for (auto &b : laneStops)
+        b.setVisible(tab == 3);
+    for (juce::Component *c : {(juce::Component *)&laneRateLabel, (juce::Component *)&laneOctLabel,
+                               (juce::Component *)tempoRow.get(), (juce::Component *)&tempoHost})
+        c->setVisible(tab == 3);
+    if (tab == 3)
+        refreshLaneStops(true);
     repaint(noiseArea);
+}
+
+void ConsoleView::showLane(int lane)
+{
+    laneShown = juce::jlimit(0, 2, lane);
+    showActionTab(3);
+}
+
+/** the stop buttons: lit when the stop belongs to the arpeggiator shown, with the number of another's */
+void ConsoleView::refreshLaneStops(bool force)
+{
+    static const char *shortName[rysum::kNumStops]{"P 8", "G 8", "4", "2", "Sq", "Mx", "Tr", "P 16"};
+    for (int slot = 0; slot < rysum::kNumStops; ++slot)
+    {
+        const int s = rysum::kDisplayOrder[(size_t)slot];
+        const int l = juce::roundToInt(proc.apvts.getRawParameterValue("stopLane" + juce::String(s))->load());
+        const int key = l * 4 + laneShown;
+        if (!force && shownStopLane[(size_t)slot] == key)
+            continue;
+        shownStopLane[(size_t)slot] = key;
+        auto &b = laneStops[(size_t)slot];
+        b.setToggleState(l == laneShown + 1, juce::dontSendNotification);
+        b.setButtonText(l > 0 && l != laneShown + 1 ? juce::String(shortName[s]) + " " + juce::String(l)
+                                                    : juce::String(shortName[s]));
+    }
 }
 
 void ConsoleView::showDecayTab(int tab)
@@ -1056,6 +1237,8 @@ void ConsoleView::refresh()
         glkTile.repaint();
     }
     keys.refresh();
+    if (actionTab == 3)
+        refreshLaneStops(false);
     {
         const float x = proc.apvts.getRawParameterValue("sceneMorph")->load();
         if (proc.getSceneVersion() != shownSceneVersion || std::abs(x - shownMorph) > 0.001f)
