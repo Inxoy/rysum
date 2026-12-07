@@ -7038,6 +7038,50 @@ public:
                                        p4.size() == 1 && p4[0].isNoteOff() && p4[0].getNoteNumber() == 74;
                     hexOk(offOk, "LinnStrument glide off: the finger's X is ignored, the next cell is struck as a new note");
                     proc->hexLinnGlide = true;
+                    // "Gleiten X": the way the finger has slid since it struck, in cells (5 = 1): 0 at the first
+                    // X, 0.5 after 2.5 cells; with glide off as well; and the engine's source sees it
+                    {
+                        auto xAt = [&](int col, double cells)
+                        {
+                            const int xv = juce::roundToInt(170.625 * cells);
+                            return run({juce::MidiMessage::controllerEvent(4, col, xv >> 7),
+                                        juce::MidiMessage::controllerEvent(4, col + 32, xv & 127)});
+                        };
+                        const auto g1 = run({juce::MidiMessage::noteOn(4, 9, (juce::uint8)90)});
+                        const int gc = g1.size() == 4 ? g1[3].getChannel() : -1;
+                        xAt(9, 8.5);
+                        const float ga = proc->hexGlideXForTest(gc);
+                        xAt(9, 11.0);
+                        const float gb = proc->hexGlideXForTest(gc);
+                        xAt(9, 6.0);
+                        const float gl = proc->hexGlideXForTest(gc);
+                        run({juce::MidiMessage::noteOff(4, 9)});
+                        proc->hexLinnGlide = false;
+                        const auto g2 = run({juce::MidiMessage::noteOn(4, 9, (juce::uint8)90)});
+                        const int gc2 = g2.size() == 4 ? g2[3].getChannel() : -1;
+                        xAt(9, 8.5);
+                        xAt(9, 9.5);
+                        const float go = proc->hexGlideXForTest(gc2);
+                        run({juce::MidiMessage::noteOff(4, 9)});
+                        proc->hexLinnGlide = true;
+                        auto blockX = [&](double cells)
+                        {
+                            const int xv = juce::roundToInt(170.625 * cells);
+                            block(juce::MidiMessage::controllerEvent(4, 9, xv >> 7));
+                            block(juce::MidiMessage::controllerEvent(4, 9 + 32, xv & 127));
+                        };
+                        block(juce::MidiMessage::noteOn(4, 9, (juce::uint8)90));
+                        blockX(8.5);
+                        blockX(10.0);
+                        const float ge = proc->engine.sourceOut[(size_t)rysum::srcGlideX].load();
+                        block(juce::MidiMessage::noteOff(4, 9));
+                        std::cout << "hex: Gleiten X " << ga << " / " << gb << " / " << gl << ", glide off " << go
+                                  << ", engine " << ge << std::endl;
+                        hexOk(gc >= 2 && std::abs(ga) < 1.0e-6f && std::abs(gb - 0.5f) < 0.01f && std::abs(gl + 0.5f) < 0.01f &&
+                                  std::abs(go - 0.2f) < 0.01f && std::abs(ge - 0.3f) < 0.01f,
+                              "LinnStrument Gleiten X: the way slid since the touch struck (5 cells = 1), also with glide off, "
+                              "reaches the engine's source");
+                    }
                     // the finger's pressure (Z, poly aftertouch on the cell) and Y (CC 64 + column): MPE pressure and
                     // slide (CC 74) on the touch's channel - a pressure that came before the note-on starts it
                     {

@@ -33,6 +33,8 @@ enum ModSource
     srcBellows, // the wind pressure of the shared bellows ("Lebendige Orgel"), 0 = empty .. 1 =
                 // full
     srcRoomKeys, // the room keyboard: how far its held keys pull now, 0..1 (Saal page)
+    srcGlideX,   // per note: how far the finger has slid sideways since it struck (LinnStrument X / MPE
+                 // bend), -1..1 = 5 cells (semitones) to the left .. right
     kNumSources
 };
 
@@ -52,11 +54,12 @@ inline juce::StringArray modSourceNames()
             rysum::tr("Anschlag"),
             rysum::tr("Tonh\xc3\xb6henrad"),
             rysum::tr("Druck (MPE)"),
-            rysum::tr("Gleiten (MPE, CC 74)"),
+            rysum::tr("Gleiten Y (MPE, CC 74)"),
             rysum::tr("Eingang (Pegel)"),
             rysum::tr("Schwebung"),
             rysum::tr("Balg (Winddruck)"),
-            rysum::tr("Raumtastatur")};
+            rysum::tr("Raumtastatur"),
+            rysum::tr("Gleiten X (Linn / MPE)")};
 }
 
 /** targets 0..kNumPipeTargets-1 act on every pipe separately: only here do the per-pipe sources
@@ -216,7 +219,7 @@ struct ModRoute
 inline bool isBipolarSource(int s) noexcept
 {
     return (s >= srcLfo1 && s < srcLfo1 + kNumLfos) || s == srcKey || s == srcRandom ||
-           s == srcPitchWheel;
+           s == srcPitchWheel || s == srcGlideX;
 }
 
 /** unipolar routing: a bipolar source is mapped to 0..1 (only pushes the target one way) */

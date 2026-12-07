@@ -416,6 +416,8 @@ public:
     std::array<std::atomic<float>, rysum::hex::kLinnRows * kHexLinnCols>
         hexLinnCents; // each cell's pitch in cents above 440 Hz (NaN = silent): the glide between cells
     /** (the snapshot tool) the LinnStrument translation on its own */
+    /** (the snapshot tool) "Gleiten X" of a note channel (1..16) */
+    float hexGlideXForTest(int ch) const { return ch >= 1 && ch <= 16 ? hexGlideX[(size_t)(ch - 1)] : 0.0f; }
     void hexMidiInForTest(juce::MidiBuffer &midi)
     {
         hexMidiIn(midi);
@@ -1214,7 +1216,10 @@ private:
         int16_t note = 0;
         float startCents = 0.0f; // the pitch it started on (cents, as hexLinnCents)
         int snapNote = -1;       // in steps: the note the bend rests on now
+        float startX = std::numeric_limits<float>::quiet_NaN(); // the X it started at ("Gleiten X")
     };
+    // "Gleiten X" per note channel (0-based): how far each touch has slid from where it struck, 5 cells = 1
+    std::array<float, 16> hexGlideX{};
     std::array<HexTouch, rysum::hex::kLinnRows * kHexLinnCols> hexTouch{};
     std::array<uint8_t, rysum::hex::kLinnRows * kHexLinnCols> hexXMsb{};
     // the cell's last Y (slide) and Z (pressure): a touch's first values can come before its note-on

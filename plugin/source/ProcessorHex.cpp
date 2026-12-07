@@ -403,6 +403,15 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
                 // the X position of the touch in this cell
                 const int col = cc - 32;
                 auto &t = hexTouch[(size_t)(row * kHexLinnCols + col)];
+                if (t.channel >= 2)
+                {
+                    // "Gleiten X": the way from where the touch struck, in cells (also with glide off)
+                    const int x = (hexXMsb[(size_t)(row * kHexLinnCols + col)] << 7) | val;
+                    if (std::isnan(t.startX))
+                        t.startX = (float)x;
+                    hexGlideX[(size_t)(t.channel - 1)] =
+                        juce::jlimit(-1.0f, 1.0f, ((float)x - t.startX) / (170.625f * 5.0f));
+                }
                 if (t.channel >= 2 && glide)
                 {
                     const int x = (hexXMsb[(size_t)(row * kHexLinnCols + col)] << 7) | val;
@@ -485,6 +494,8 @@ void RysumProcessor::hexMidiIn(juce::MidiBuffer &midi)
                 t.channel = (int8_t)chOut;
                 t.note = (int16_t)(to & 127);
                 t.startCents = hexLinnCents[cell].load(std::memory_order_relaxed);
+                t.startX = std::numeric_limits<float>::quiet_NaN();
+                hexGlideX[(size_t)(chOut - 1)] = 0.0f;
                 hexScratch.addEvent(juce::MidiMessage::pitchWheel(chOut, 8192), meta.samplePosition);
                 hexScratch.addEvent(juce::MidiMessage::channelPressureChange(chOut, hexZ[cell]), meta.samplePosition);
                 hexScratch.addEvent(juce::MidiMessage::controllerEvent(chOut, 74, hexY[cell]), meta.samplePosition);

@@ -5768,6 +5768,7 @@ void OrganEngine::advanceModulation(const EngineParams &p, double dt) noexcept
                         (juce::jlimit(0.0f, 1.0f, t) - roomKeyLevel);
         globalSrc[srcRoomKeys] = roomKeyLevel;
     }
+    globalSrc[srcGlideX] = lastDownNote >= 128 ? glideXOf(lastDownNote >> 7, p) : 0.0f; // (the last note's)
     for (int i = 0; i < kNumSources; ++i)
         sourceOut[(size_t)i] = globalSrc[(size_t)i];
 }
@@ -5814,7 +5815,7 @@ Pos OrganEngine::displayPosition(int stop, int key, const EngineParams &p) const
                 v = (float)key / (float)(kNumKeys - 1) * 2.0f - 1.0f;
             else if (r.src == srcModWheel || r.src == srcPitchWheel || r.src == srcVelocity ||
                      r.src == srcPressure || r.src == srcSlide || r.src == srcInput ||
-                     r.src == srcBellows || r.src == srcRoomKeys)
+                     r.src == srcBellows || r.src == srcRoomKeys || r.src == srcGlideX)
                 v = sourceOut[(size_t)r.src].load();
             pm[(size_t)r.target] += r.amount * shapeSource(r.src, v, r.uni);
             any = true;
@@ -5887,6 +5888,9 @@ float OrganEngine::voiceSource(const Voice &v, int src, const EngineParams &p) c
         return juce::jlimit(0.0f, 1.0f, windP);
     case srcRoomKeys:
         return roomKeyLevel;
+    case srcGlideX:
+        return mpeNow && v.noteId >= 128 ? glideXOf(v.noteId >> 7, p)
+                                         : (lastDownNote >= 128 ? glideXOf(lastDownNote >> 7, p) : 0.0f);
     default:
         return 0.0f;
     }

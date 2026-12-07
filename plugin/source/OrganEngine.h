@@ -349,6 +349,10 @@ struct EngineParams
     // on the two pipes around its pitch, faded by where it lies between them, so it travels between their
     // places; a pipe joining in starts inside its loop (no new attack)
     bool mpeGlide = false;
+    // the source "Gleiten X": from the LinnStrument's own X per note channel (glideXExt, -1..1), else from
+    // the note channel's bend
+    bool glideXExt = false;
+    std::array<float, 16> glideX{};
     double pitchCents = 0.0;    // whole organ
     float detune = 0.0f;        // max random detune per pipe (cents)
 
@@ -1212,6 +1216,13 @@ public:
     }
 
 private:
+    /** "Gleiten X" of a note channel (0-based): the LinnStrument's own, else its bend, 5 semitones = 1 */
+    float glideXOf(int chIdx, const EngineParams &p) const noexcept
+    {
+        if (chIdx < 1 || chIdx > 15)
+            return 0.0f;
+        return juce::jlimit(-1.0f, 1.0f, p.glideXExt ? p.glideX[(size_t)chIdx] : chBend[(size_t)chIdx] * mpeBendCents / 500.0f);
+    }
     float voiceBendTarget(const Voice &v) const noexcept
     {
         return mpeNow && v.noteId >= 128 ? chBend[(size_t)(v.noteId >> 7)] * mpeBendCents

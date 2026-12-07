@@ -3143,6 +3143,9 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
     }
     applyCcOverrides(params);
     params.stopArpHold = noteArpHoldSeconds; // (the note arpeggio's gaps do not start the stop arpeggio again)
+    // "Gleiten X": a LinnStrument on the Hex-Tastatur gives each touch's own X; other MPE controllers their bend
+    params.glideXExt = hexLinnUf.load(std::memory_order_relaxed);
+    params.glideX = hexGlideX;
 
     // host tempo / position for tempo-synced movement
     bool hostPpq = false;
