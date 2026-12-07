@@ -4758,6 +4758,77 @@ public:
             }
             else
                 std::cout << "Arp 1-3 tab button not found  FAIL" << std::endl;
+            {
+                // the arrangement as parameters: one moved from outside (MIDI, the Verlauf) rebuilds the layout,
+                // the layout changed on the page moves the parameters
+                const auto keepL = proc->layouts;
+                std::vector<float> start;
+                for (auto *q : proc->getParameters())
+                    start.push_back(q->getValue());
+                setN("layWidth0", 200.0f);
+                setN("layCentre0", 40.0f);
+                proc->syncLayouts();
+                const bool p2l = std::abs(proc->layouts[0].width - 200.0f) < 0.5f &&
+                                 std::abs(proc->layouts[0].center - 40.0f) < 0.5f;
+                proc->layouts[0].elevation = 33.0f;
+                proc->layouts[0].distance = 12.0f;
+                proc->syncLayouts();
+                auto raw = [&](const char *id) { return proc->apvts.getRawParameterValue(id)->load(); };
+                const bool l2p = std::abs(raw("layElev0") - 33.0f) < 0.5f && std::abs(raw("layDist0") - 12.0f) < 0.05f &&
+                                 std::abs(raw("layWidth0") - 200.0f) < 0.5f;
+                std::cout << "arrangement parameters: width/centre set from outside -> layout " << proc->layouts[0].width
+                          << " / " << proc->layouts[0].center << "; height/distance on the page -> parameters "
+                          << raw("layElev0") << " / " << raw("layDist0") << (p2l && l2p ? "  ok" : "  FAIL") << std::endl;
+                // "fuer alle Register": stop 3's arrangement and motion on every stop
+                proc->layouts[3] = {2, 77.0f, -50.0f, 12.0f, 5.0f, 9.0f};
+                proc->applyLayout(3);
+                setN("motion3", 2.0f);
+                proc->layoutForAll(3);
+                bool all = true;
+                for (int s = 0; s < rysum::kNumStops; ++s)
+                {
+                    const auto &L = proc->layouts[(size_t)s];
+                    all = all && L.type == 2 && L.width == 77.0f && L.center == -50.0f && L.elevation == 12.0f &&
+                          L.spread == 5.0f && L.distance == 9.0f &&
+                          std::abs(raw(("motion" + juce::String(s)).toRawUTF8()) - 2.0f) < 0.01f &&
+                          std::abs(raw(("layWidth" + juce::String(s)).toRawUTF8()) - 77.0f) < 0.5f;
+                }
+                std::cout << "one stop's arrangement for all stops" << (all ? "  ok" : "  FAIL") << std::endl;
+                // the dice, "Alles": every group and the arrangements, arpeggios and tempo; never the volume,
+                // the output or the VR effects
+                std::vector<float> before;
+                const auto &ps = proc->getParameters();
+                for (auto *q : ps)
+                    before.push_back(q->getValue());
+                proc->dice(true, true);
+                int lay = 0, lanes = 0, groups = 0, kept = 0;
+                for (int i = 0; i < ps.size(); ++i)
+                {
+                    auto *rp = dynamic_cast<juce::RangedAudioParameter *>(ps[i]);
+                    if (rp == nullptr || ps[i]->getValue() == before[(size_t)i])
+                        continue;
+                    const auto id = rp->getParameterID();
+                    if (id.startsWith("lay"))
+                        ++lay;
+                    else if (id.startsWith("lane") || id.startsWith("stopLane") || id == "tempo")
+                        ++lanes;
+                    else if (id == "master" || id == "output" || id.startsWith("vrs"))
+                        ++kept;
+                    else
+                        ++groups;
+                }
+                std::cout << "dice everything: changed " << lay << " arrangement, " << lanes << " arpeggio/tempo, "
+                          << groups << " other; master/output/VR changed " << kept
+                          << (lay > 20 && lanes > 5 && groups > 50 && kept == 0 ? "  ok" : "  FAIL") << std::endl;
+                juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+                shoot(0, "ui_alles_gewuerfelt.png");
+                for (int i = 0; i < ps.size(); ++i)
+                    ps[i]->setValueNotifyingHost(start[(size_t)i]);
+                proc->layouts = keepL;
+                for (int s = 0; s < rysum::kNumStops; ++s)
+                    proc->applyLayout(s);
+                proc->syncLayouts();
+            }
             if (auto *b = findView(content, true)
                               ? findButton(findView(content, true),
                                            juce::String::fromUTF8("Ger\xc3\xa4usche"))

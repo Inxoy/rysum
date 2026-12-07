@@ -2191,6 +2191,48 @@ static void testStopEffects(std::shared_ptr<const SampleLibrary> lib)
     }
 }
 
+static void testLayoutMod(std::shared_ptr<const SampleLibrary> lib)
+{
+    std::cout << "the arrangement modulated (width, centre, height, spread, distance)" << std::endl;
+    const double sr = 48000.0;
+    const int B = 256;
+    OrganEngine e;
+    e.prepare(sr, B);
+    e.setLibrary(lib);
+    EngineParams p;
+    p.stopOn = {};
+    p.stopOn[1] = true;
+    // three pipes placed around a centre of 30 deg, height 10
+    for (int k = 0; k < kNumKeys; ++k)
+    {
+        e.baseAz[1][(size_t)k] = 30.0f + (float)(k % 3 - 1) * 20.0f;
+        e.baseEl[1][(size_t)k] = 10.0f + (float)(k % 3 - 1) * 4.0f;
+        e.baseDist[1][(size_t)k] = 6.0f;
+    }
+    const auto off0 = e.currentPosition(1, 11, p);
+    auto &m = p.layMod[1];
+    m.centre = 30.0f;
+    m.elev = 10.0f;
+    m.on = true; // on, but nothing moved: the same places
+    const auto same = e.currentPosition(1, 11, p);
+    m.wScale = 2.0f;
+    m.dCentre = -60.0f;
+    m.sScale = 0.5f;
+    m.dElev = 20.0f;
+    m.dScale = 1.5f;
+    const auto moved = e.currentPosition(1, 11, p);
+    const float wantAz = wrapAz(30.0f - 60.0f + wrapAz(off0.az - 30.0f) * 2.0f);
+    const float wantEl = 10.0f + 20.0f + (off0.el - 10.0f) * 0.5f;
+    std::cout << "  pipe 11 at " << off0.az << " / " << off0.el << " / " << off0.dist << "; unmoved "
+              << same.az << " / " << same.el << "; moved " << moved.az << " / " << moved.el << " / " << moved.dist
+              << " (want " << wantAz << " / " << wantEl << " / " << off0.dist * 1.5f << ")" << std::endl;
+    check(std::abs(same.az - off0.az) < 1e-4f && std::abs(same.el - off0.el) < 1e-4f && same.dist == off0.dist,
+          "the arrangement's modulation with nothing moved leaves every pipe where it was");
+    check(std::abs(wrapAz(moved.az - wantAz)) < 0.01f && std::abs(moved.el - wantEl) < 0.01f &&
+              std::abs(moved.dist - off0.dist * 1.5f) < 0.01f,
+          "width, centre, height, spread and distance modulated move the pipes as the page would");
+}
+
 static void testPipeTargets(std::shared_ptr<const SampleLibrary> lib)
 {
     std::cout << "per-pipe modulation" << std::endl;
@@ -4388,6 +4430,7 @@ int main(int argc, char **argv)
     }
     if (std::getenv("RYSUM_ONLY_PIPEMOD") != nullptr)
     {
+        testLayoutMod(lib);
         testPipeTargets(lib);
         testStopEffects(lib);
         std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures))
@@ -5400,6 +5443,7 @@ int main(int argc, char **argv)
         testHighOrders(lib);
         testRoomsAndSpread(lib);
         testKalkantPatch(lib, outDir);
+        testLayoutMod(lib);
         testPipeTargets(lib);
         testStopEffects(lib);
         testPavilion(lib);
