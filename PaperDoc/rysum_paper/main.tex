@@ -1472,8 +1472,37 @@ spread and distance; all of them continuous -- \ui{Abstand}, \SIrange{1}{40}{m},
   \item[Ring] a full circle around the listener;
   \item[Spirale] two turns, rising and approaching;
   \item[Zone] a small cloud around one direction;
-  \item[Tonnetz] every key at its place in the lattice of the tuning in use (below).
+  \item[Tonnetz] every key at its place in the lattice of the tuning in use (below);
+  \item[Helix] every pipe by its pitch, once round per period, rising by the spread per period (below);
+  \item[Erzeuger-Gitter] the period-generator lattice of any tuning (below).
 \end{description}
+
+\paragraph{Helix and generator lattice.} Since 7 December 2026 two forms are built from the pitches
+themselves (\fn{generateLayout}, \fn{latticePlaces}, \fn{Spatial.h}). Both take, for every pipe, the pitch it
+actually plays (\fn{pipePitches}). They follow the engine's note-to-pipe mapping: a key plays its pipe, and a note
+beyond the keys (step tunings play all 128 MIDI notes, Scala files, the extended range) plays the nearest pipe,
+retuned. A pipe that plays several notes is placed by the one nearest its own recorded pitch. Let $c$ be a pipe's
+pitch in cents, $c_0$ that of c$'$, $P$ the period (\SI{1200}{ct}; the tritave $1200\log_2 3$ for Bohlen-Pierce; a
+Scala file's last degree), $w$ the width and $s$ the spread. The \emph{helix} puts it at
+\[
+  \varphi = \varphi_c - \frac{w}{120^\circ}\,360^\circ \left(\left\{\frac{c-c_0}{P}+\tfrac12\right\}-\tfrac12\right),
+  \qquad \vartheta = \vartheta_c + s\,\frac{c - \bar c}{P},
+\]
+with $\{\cdot\}$ the fractional part and $\bar c$ the middle of the compass. In 12-tone equal temperament every
+semitone is \SI{30}{\degree}; in $\frac14$-comma meantone the pure third is \SI{115.9}{\degree}. The \emph{generator
+lattice} finds the tuning's generator $g$ from its pitch classes $p_i$ (folded into $P$, duplicates within
+\SI{1}{ct} merged). The candidates are every interval between two pitch classes, and the steps $kP/N$ of the equal
+division with as many notes $N$. For each candidate, every pitch class gets the shortest chain index $n_i$,
+$|n_i|\le N$, with $|p_0 + n_i g - p_i|$ (circular) within a tolerance of a quarter of the smallest gap, at most
+\SI{15}{ct}. The cost is $\sum|n_i|$, plus 1000 for a class the chain misses. Among equal costs the candidate nearest a
+simple just interval wins: $3/2$, $5/4$, $7/4$, $6/5$; for a tritave $9/7$, $5/3$, $7/5$, $7/3$. The pipe stands at
+$\varphi = \varphi_c - \min(26^\circ, 300^\circ/(n_{\max}-n_{\min}))\,\frac{w}{120^\circ}\,(n - \bar n)$ across and
+$\vartheta = \vartheta_c + s\,(r - \bar r)$ up, $r$ the period it lies in counted from c$'$. Results: $\frac14$-comma
+meantone \SI{696.58}{ct} (one chain E$\flat$ $-3$ \dots{} G$\sharp$ $+8$), Pythagorean \SI{701.955}{ct}, 12-tone equal
+\SI{700}{ct}, Werckmeister III \SI{700}{ct} (none of its own fifths reaches all twelve within the tolerance; the mean
+fifth of the closed circle does), 31edo 18 steps, Bohlen-Pierce 3 steps (\SI{438.9}{ct}, near $9/7$). Width and
+spread enter both forms only as factors about the centre, so the layout modulation (next paragraph) moves them exactly. Both
+follow changes of the tuning, the Scala file and the extended range; with MTS-ESP the keys are placed as recorded.
 
 \paragraph{The layout as parameters.} Since 7 December 2026 the six layout values of each stop -- the form and the
 five sliders -- are also parameters (\fn{layType}, \fn{layWidth}, \fn{layCentre}, \fn{layElev}, \fn{laySpread},

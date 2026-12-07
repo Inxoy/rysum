@@ -434,7 +434,7 @@ outside the circle = below the horizon). Select a stop on the right, then
 - drag a dot to move one pipe,
 - drag on empty space to turn the whole stop around you,
 - *Anordnung*: layout generators (organ case C/C♯ side, pitch, scatter, ring,
-  spiral, zone) with width / centre / height / spread / *Abstand* (distance, 1–40 m;
+  spiral, zone, and from the tuning: Tonnetz, Helix, Erzeuger-Gitter – see below) with width / centre / height / spread / *Abstand* (distance, 1–40 m;
   bigger dots = nearer). All six (the form too) are parameters per stop ("Gedackt 8' Breite",
   "… Mitte", "… Höhe", "… Streuung", "… Entfernung", "… Anordnung", group *Register*): they can be
   MIDI-mapped, modulated on the Mod page and drawn in the Verlauf. Modulation moves the placed
@@ -981,6 +981,22 @@ follow the pipes. Everything is off in older patches.
   that is cheapest to reach. In ¼-comma the triads form tight groups and G♯ and E♭ end up on
   opposite edges (the wolf is the seam); in Pythagorean tuning the keys line up as one chain of
   fifths; in equal temperament the thirds are drawn long. Changing the tuning redraws the map.
+- **Helix** – an arrangement (Raum page, *Anordnung*): every pipe by the pitch it plays in the
+  tuning, once round per octave (per tritave in Bohlen-Pierce, per period with a Scala file), c' in
+  the middle and the pitches going to the right, each octave one *Streuung* higher. Equal
+  temperament gives equal steps (30° a semitone); in ¼-comma meantone the pure third e' is 116° from
+  c' instead of 120°. *Breite* 120° = once all the way round.
+- **Erzeuger-Gitter** (generator lattice) – an arrangement for any tuning: the pipes as a chain of
+  the tuning's generator across, the octaves (periods) above each other. The generator is found
+  from the scale itself: the interval that reaches all its notes in the fewest steps, and among
+  equals the one nearest a simple just interval (3/2, 5/4 …; for a tritave 9/7, 5/3 …). ¼-comma
+  meantone: one chain of fifths E♭ … G♯ (696.6 ct); Pythagorean: pure fifths; 12edo and
+  Werckmeister III: 700 ct (a well-temperament gets its mean fifth); 31edo: 18 steps; Bohlen-Pierce:
+  3 steps (439 ct, near 9/7); a Scala file: its own generator and period.
+  Both forms place a pipe by the note it actually plays. In a step tuning or with a Scala file a
+  pipe can play several notes (the engine gives every note the nearest pipe, retuned); it stands
+  where the one nearest its own pitch belongs. Both follow a change of tuning, of the Scala file
+  and of *Erweiterter Tonumfang*. (MTS-ESP: the keys as recorded – its table lives in the host.)
 - **Doppelbelichtung** (double exposure) – the field of a few seconds ago (*Abstand* 0.05–8 s),
   turned (*Drehung*), mirrored (*Spiegeln*: left/right, front/back, up/down), faded (*Verblassen*,
   a low-pass) and laid over the present; *mehrfach belichten* feeds the copy back (more, fainter
