@@ -1475,6 +1475,25 @@ spread and distance; all of them continuous -- \ui{Abstand}, \SIrange{1}{40}{m},
   \item[Tonnetz] every key at its place in the lattice of the tuning in use (below).
 \end{description}
 
+\paragraph{The layout as parameters.} Since 7 December 2026 the six layout values of each stop -- the form and the
+five sliders -- are also parameters (\fn{layType}, \fn{layWidth}, \fn{layCentre}, \fn{layElev}, \fn{laySpread},
+\fn{layDist}, appended to the parameter table, group \ui{Register}), so they can be MIDI-mapped, modulated and
+drawn in the \ui{Verlauf}. The generator itself is not run on the audio thread. The processor remembers the values
+the pipes were last placed from, $(w_0, c_0, e_0, s_0, d_0)$; when the modulated values $(w, c, e, s, d)$ differ, each
+pipe's place $(\varphi, \vartheta, r)$ is moved as the sliders would move it:
+\[
+  \varphi' = c + \operatorname{wrap}(\varphi - c_0)\,\frac{w}{w_0}, \qquad
+  \vartheta' = e + (\vartheta - e_0)\,\frac{s}{s_0}, \qquad
+  r' = r\,\frac{d}{d_0}
+\]
+(the spread factor only when $s_0 > 0.01^\circ$, and $\varphi'$, $\vartheta'$, $r'$ limited to the usual ranges).
+With no modulation the factors are one and the shifts zero, and the transform is switched off, so the output stays
+bit-identical. Places moved by hand keep their shape. A message-thread timer (\SI{40}{Hz}) keeps the layout and its
+parameters together. A change on the page, from a patch or from a project writes the parameters. A raw parameter
+changed from outside (MIDI, host automation, the dice) runs the generator again, and the sliders follow.
+\ui{für alle Register} copies the selected stop's layout and its motion (mode, tempo, depth, ellipse, path spread,
+hard jumps, drawn path) to every stop.
+
 \paragraph{Tonnetz.} The tuning decides the map (\fn{tonnetzPlaces}, \fn{Spatial.h}). From the twelve pitch classes of
 the tuning the median fifth $F$ and median major third $T$ are taken (for step tunings the nearest multiples of the
 step). Each key, with pitch class $p$, is placed at the lattice point $(a,b)$, $|a|\le8$ fifths and $|b|\le2$ thirds,
@@ -3348,6 +3367,13 @@ effects are mostly off or moderate. The dice work only on the groups that are ti
 Raum, Saal, Klang, Traktur und Verfall, Effekte, Modulation, Lucier and Eingang); master volume, output, tuning,
 \ui{Freeze}, MIDI, scenes and pipe layouts are never touched, and routings without a source or target are left
 alone. \ui{Zurück zum Klang davor} undoes the last roll.
+
+The button \ui{Alles} beside it rolls everything at once in the wild strength (\fn{dice(true, true)}). It covers
+every group whatever the menu says, and also the layout parameters of every stop, the three arpeggiators (which
+stops they play, step, rhythm, tempo; half the stops stay on the keys) and the global tempo (60--180 BPM). At least
+one stop stays pulled. Master volume, output, tuning, MIDI, \ui{Freeze}, scenes, the look of the \ui{Saal} and the
+VR effects are still left alone. The headless test rolls it once: 47 layout, 23 arpeggio/tempo and 411 other
+parameters changed, master, output and VR none.
 
 % =====================================================================
 \section{Automation over time (\ui{Verlauf})}

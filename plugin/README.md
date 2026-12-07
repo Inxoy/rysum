@@ -313,6 +313,12 @@ with *Lautsprecher* this plays a speaker array directly. (Build without it: conf
   Below in the menu: which areas are diced (Register, Raum, Saal, Klang, Traktur und Verfall,
   Effekte, Modulation, Lucier – Saal and Lucier are off at first). Never touched: master volume,
   output, tuning, MIDI, Freeze, the pipe layouts. *Zurück zum Klang davor* undoes the last dice.
+- *Alles* (next to *Zufall*): dices everything at once, wildly – every area whatever the menu
+  says, and also the arrangement of every stop's pipes (*Anordnung* with width, centre, height,
+  spread, distance), the three arpeggiators (which stops they play, step, rhythm, tempo) and the
+  global tempo. Still playable (at least one stop pulled, as with *Wild*). Never touched: master
+  volume, output, tuning, MIDI, Freeze, the scenes, the VR effects. Undo: *Zurück zum Klang davor*
+  in the *Zufall* menu.
 - **The organ itself**: click the *Rysum* in the top left. A page about the organ in Rysum –
   its history, the stops and where their pipes come from, photos. Click *Rysum* again to go back.
 
@@ -429,7 +435,16 @@ outside the circle = below the horizon). Select a stop on the right, then
 - drag on empty space to turn the whole stop around you,
 - *Anordnung*: layout generators (organ case C/C♯ side, pitch, scatter, ring,
   spiral, zone) with width / centre / height / spread / *Abstand* (distance, 1–40 m;
-  bigger dots = nearer),
+  bigger dots = nearer). All six (the form too) are parameters per stop ("Gedackt 8' Breite",
+  "… Mitte", "… Höhe", "… Streuung", "… Entfernung", "… Anordnung", group *Register*): they can be
+  MIDI-mapped, modulated on the Mod page and drawn in the Verlauf. Modulation moves the placed
+  pipes as the sliders would – centre turns them, width stretches them about the centre, height
+  lifts, spread stretches them about the height, distance scales – without placing them anew,
+  so even drawn-by-hand places keep their shape. A value set from outside (MIDI, host, the dice)
+  builds the arrangement anew, and the sliders follow.
+- *für alle Register* (beside the forms): gives this stop's arrangement and motion to every
+  stop – form, width, centre, height, spread, distance, and the motion with its tempo, depth,
+  ellipse, path spread, hard jumps and drawn path.
 - The lower part has two tabs, *Bewegung* and *Hall* (buttons in its title line).
 - *Bewegung*: Statisch, Rotation (horizontal), Pendel, Drift, Vertikal (turns over your
   head: front → up → back → down), Sprünge (every pipe suddenly jumps to a new random place
