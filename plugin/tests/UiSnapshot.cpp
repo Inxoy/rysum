@@ -4829,6 +4829,75 @@ public:
                     proc->applyLayout(s);
                 proc->syncLayouts();
             }
+            {
+                // Helix in 31edo, every key one step: the engine gives each note a pipe (a' its own, a note
+                // an octave above the keys the a'' pipe), and each pipe stands where the pitch it plays is -
+                // the two a's in the same direction, one spread apart
+                const auto keepL = proc->layouts;
+                std::vector<float> start;
+                for (auto *q : proc->getParameters())
+                    start.push_back(q->getValue());
+                setN("temperament", 14.0f);
+                for (int s = 0; s < rysum::kNumStops; ++s)
+                    setN(RysumProcessor::stopParamId(s), s == 1 ? 1.0f : 0.0f);
+                proc->layouts[1] = {(int)rysum::Layout::Helix, 120.0f, 0.0f, 10.0f, 12.0f, 6.0f};
+                proc->applyLayout(1);
+                juce::AudioBuffer<float> buf(proc->getTotalNumOutputChannels(), 512);
+                auto run = [&](std::initializer_list<juce::MidiMessage> ms)
+                {
+                    juce::MidiBuffer mb;
+                    for (const auto &m : ms)
+                        mb.addEvent(m, 0);
+                    buf.clear();
+                    proc->processBlock(buf, mb);
+                };
+                run({});
+                run({juce::MidiMessage::noteOn(1, 69, (juce::uint8)100), juce::MidiMessage::noteOn(1, 100, (juce::uint8)100)});
+                run({});
+                int k69 = -1, k100 = -1;
+                proc->engine.heldVoicesOfNote(69, &k69, 1);
+                proc->engine.heldVoicesOfNote(100, &k100, 1);
+                run({juce::MidiMessage::noteOff(1, 69), juce::MidiMessage::noteOff(1, 100)});
+                const auto at = [&](int k)
+                {
+                    return k < 0 ? rysum::Pos{} : rysum::Pos{proc->engine.baseAz[1][(size_t)k].load(),
+                                                             proc->engine.baseEl[1][(size_t)k].load(), 6.0f};
+                };
+                const auto p69 = at(k69), p100 = at(k100);
+                std::cout << "helix in 31edo: a' on pipe " << k69 << " at " << p69.az << " / " << p69.el << ", MIDI 100 on pipe "
+                          << k100 << " at " << p100.az << " / " << p100.el
+                          << (k69 == rysum::keyIndexForMidi(69) && k100 == rysum::keyIndexForMidi(81) &&
+                                      std::abs(rysum::wrapAz(p100.az - p69.az)) < 0.5f && std::abs(p100.el - p69.el - 12.0f) < 0.2f
+                                  ? "  ok"
+                                  : "  FAIL")
+                          << std::endl;
+                // (the page: stop 2 (Octave 4') as the lattice of 1/4-comma meantone, the Praestant 8' as a helix)
+                setN("temperament", 21.0f);
+                proc->layouts[2] = {(int)rysum::Layout::Lattice, 120.0f, 0.0f, 20.0f, 14.0f, 6.0f};
+                proc->applyLayout(2);
+                proc->applyLayout(1);
+                if (auto *c = dynamic_cast<RysumContent *>(content))
+                {
+                    c->showView(1);
+                    c->selectRaumStop(2);
+                    c->tick();
+                }
+                juce::MessageManager::getInstance()->runDispatchLoopUntil(120);
+                shoot(1, "ui_raum_erzeuger_gitter.png");
+                for (int i = 0; i < proc->getParameters().size(); ++i)
+                    proc->getParameters()[i]->setValueNotifyingHost(start[(size_t)i]);
+                proc->layouts = keepL;
+                for (int s = 0; s < rysum::kNumStops; ++s)
+                    proc->applyLayout(s);
+                proc->syncLayouts();
+                for (int i = 0; i < 4; ++i)
+                    run({});
+                if (auto *c = dynamic_cast<RysumContent *>(content))
+                {
+                    c->selectRaumStop(7);
+                    c->showView(0); // (the console again: the tabs below are clicked there)
+                }
+            }
             if (auto *b = findView(content, true)
                               ? findButton(findView(content, true),
                                            juce::String::fromUTF8("Ger\xc3\xa4usche"))

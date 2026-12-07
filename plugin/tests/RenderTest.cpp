@@ -2191,6 +2191,68 @@ static void testStopEffects(std::shared_ptr<const SampleLibrary> lib)
     }
 }
 
+static void testHelixLattice()
+{
+    std::cout << "arrangements from the tuning: Helix and Erzeuger-Gitter" << std::endl;
+    LayoutSettings L;
+    L.center = 0.0f;
+    L.width = 120.0f;
+    L.elevation = 10.0f;
+    L.spread = 12.0f;
+    L.distance = 6.0f;
+    auto place = [&](int type, int tuning, int midi)
+    {
+        L.type = type;
+        const auto kt = makeKeyTuning(tuning);
+        std::array<Pos, kNumKeys> pos{};
+        generateLayout(L, 1, pos, &kt, tuningStepCents(tuning));
+        return pos[(size_t)keyIndexForMidi(midi)];
+    };
+    // Helix: c' in the middle; in 12edo every semitone 30 deg on, an octave up 12 deg higher; in 1/4-comma
+    // meantone e' (a pure third, 386 ct) 116 deg from c', not 120
+    const int helix = (int)Layout::Helix, lattice = (int)Layout::Lattice;
+    const auto c1 = place(helix, 6, 60), e1 = place(helix, 6, 64), cs1 = place(helix, 6, 61), c2 = place(helix, 6, 72);
+    const auto me1 = place(helix, 21, 64), mc1 = place(helix, 21, 60);
+    std::cout << "  helix 12edo: c' " << c1.az << " / " << c1.el << ", c#' " << cs1.az << ", e' " << e1.az << ", c'' "
+              << c2.az << " / " << c2.el << "; 1/4-comma meantone: e' " << wrapAz(me1.az - mc1.az) << " from c'" << std::endl;
+    check(std::abs(wrapAz(c1.az)) < 0.5f && std::abs(wrapAz(cs1.az - c1.az) + 30.0f) < 0.5f &&
+              std::abs(wrapAz(e1.az - c1.az) + 120.0f) < 0.5f && std::abs(wrapAz(c2.az - c1.az)) < 0.5f &&
+              std::abs(c2.el - c1.el - 12.0f) < 0.1f,
+          "helix: once round per octave from c', equal steps in 12edo, an octave one spread higher");
+    check(std::abs(wrapAz(me1.az - mc1.az) + 115.9f) < 0.6f, "helix: in meantone the pure third is a shorter step than in 12edo");
+    // Bohlen-Pierce: once round per tritave
+    const auto b0 = place(helix, 17, 69), b13 = place(helix, 17, 69 - 13);
+    std::cout << "  helix Bohlen-Pierce: a' " << b0.az << " / " << b0.el << ", 13 steps down " << b13.az << " / " << b13.el
+              << std::endl;
+    check(std::abs(wrapAz(b13.az - b0.az)) < 0.5f && b13.el < b0.el - 5.0f, "helix: Bohlen-Pierce comes round once per tritave");
+    // the lattice: the generator found for each tuning, and the chain
+    auto gen = [](int tuning)
+    {
+        double g = 0.0;
+        latticePlaces(pipePitchesOf(makeKeyTuning(tuning)), &g);
+        return g;
+    };
+    auto chain = [](int tuning, int midi)
+    {
+        return latticePlaces(pipePitchesOf(makeKeyTuning(tuning)))[(size_t)keyIndexForMidi(midi)].n;
+    };
+    const double gMean = gen(21), g12 = gen(6), gPy = gen(5), g31 = gen(14), gBP = gen(17), gW = gen(2);
+    std::cout << "  generators: 1/4-comma " << gMean << ", 12edo " << g12 << ", Pythagorean " << gPy << ", 31edo " << g31
+              << ", Bohlen-Pierce " << gBP << ", Werckmeister III " << gW << " ct; meantone chain Eb " << chain(21, 63)
+              << " ... G# " << chain(21, 68) << ", c' " << chain(21, 60) << ", e' " << chain(21, 64) << std::endl;
+    check(std::abs(gMean - 696.58) < 0.1 && std::abs(g12 - 700.0) < 0.1 && std::abs(gPy - 701.955) < 0.1 &&
+              std::abs(g31 - 18.0 * 1200.0 / 31.0) < 0.1 && std::abs(gBP - 3.0 * 1200.0 * std::log2(3.0) / 13.0) < 0.1 &&
+              std::abs(gW - 700.0) < 0.1,
+          "lattice: the generator is the fifth (meantone, 12edo, Pythagorean, 31edo, Werckmeister: its mean fifth), 3 steps in Bohlen-Pierce");
+    check(chain(21, 63) == -3 && chain(21, 68) == 8 && chain(21, 60) == 0 && chain(21, 64) == 4,
+          "lattice: 1/4-comma meantone is one chain of fifths, Eb -3 ... c 0 ... e 4 ... G# 8");
+    const auto lc = place(lattice, 21, 60), lg = place(lattice, 21, 67), lc2 = place(lattice, 21, 72);
+    std::cout << "  lattice places: c' " << lc.az << " / " << lc.el << ", g' " << lg.az << ", c'' " << lc2.az << " / "
+              << lc2.el << std::endl;
+    check(lg.az < lc.az && std::abs(lc2.az - lc.az) < 0.01f && std::abs(lc2.el - lc.el - 12.0f) < 0.01f,
+          "lattice: a fifth up is one step to the right, an octave up one spread higher in the same place");
+}
+
 static void testLayoutMod(std::shared_ptr<const SampleLibrary> lib)
 {
     std::cout << "the arrangement modulated (width, centre, height, spread, distance)" << std::endl;
@@ -4430,6 +4492,7 @@ int main(int argc, char **argv)
     }
     if (std::getenv("RYSUM_ONLY_PIPEMOD") != nullptr)
     {
+        testHelixLattice();
         testLayoutMod(lib);
         testPipeTargets(lib);
         testStopEffects(lib);
@@ -5443,6 +5506,7 @@ int main(int argc, char **argv)
         testHighOrders(lib);
         testRoomsAndSpread(lib);
         testKalkantPatch(lib, outDir);
+        testHelixLattice();
         testLayoutMod(lib);
         testPipeTargets(lib);
         testStopEffects(lib);
