@@ -748,8 +748,9 @@ Pos OrganEngine::currentPositionBase(int stop, int key, const EngineParams &p) c
             return q;
         }
     }
-    Pos base{baseAz[(size_t)stop][(size_t)key].load(), baseEl[(size_t)stop][(size_t)key].load(),
-             baseDist[(size_t)stop][(size_t)key].load()};
+    const Pos base = layShaped({baseAz[(size_t)stop][(size_t)key].load(), baseEl[(size_t)stop][(size_t)key].load(),
+                                baseDist[(size_t)stop][(size_t)key].load()},
+                               p.layMod[(size_t)stop]);
     if ((Motion)p.motionMode[(size_t)stop] ==
         Motion::Beat) // every pipe its own turn, as fast as it beats
         return applyMotion(base, Motion::Rotation,
@@ -794,9 +795,9 @@ void OrganEngine::setPath(int stop, const MotionPath &path) noexcept
 void OrganEngine::hardJumpGains(const Voice &v, const EngineParams &p, double phase, float *g,
                                 float *gh) const noexcept
 {
-    const Pos base{baseAz[(size_t)v.stop][(size_t)v.key].load(),
-                   baseEl[(size_t)v.stop][(size_t)v.key].load(),
-                   baseDist[(size_t)v.stop][(size_t)v.key].load()};
+    const Pos base = layShaped({baseAz[(size_t)v.stop][(size_t)v.key].load(), baseEl[(size_t)v.stop][(size_t)v.key].load(),
+                                baseDist[(size_t)v.stop][(size_t)v.key].load()},
+                               p.layMod[(size_t)v.stop]);
     Pos pos = applyMotion(base, Motion::Jumps, phase, p.motionDepth[(size_t)v.stop],
                           (uint32_t)(v.stop * 101 + v.key * 7 + 1), shapeFor(v.stop, v.key, p));
     pos.az = wrapAz(pos.az + v.pmAz);

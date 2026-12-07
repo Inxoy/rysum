@@ -293,7 +293,7 @@ private:
         void paintButton(juce::Graphics &, bool, bool) override {}
     } logoButton;
     int viewBeforeOrgan = 0;
-    juce::TextButton diceButton{"Zufall"};
+    juce::TextButton diceButton{"Zufall"}, diceAllButton{"Alles"};
     void showDiceMenu();
     static constexpr int kNumTabs = 7;
     /** the page a tab shows: tabs 0..5 are views 0..5, the seventh (Verlauf) is view 9 */

@@ -67,6 +67,15 @@ RysumContent::RysumContent(RysumProcessor &p)
                                "ck ist m\xc3\xb6glich."));
     diceButton.onClick = [this] { showDiceMenu(); };
     addAndMakeVisible(diceButton);
+    diceAllButton.setTooltip(rysum::tr("Alles w\xc3\xbcrfeln: jeder Bereich auf einmal, wild (auch die Anordnung der "
+                                       "Pfeifen, die Arpeggios und das Tempo). Nie: Lautst\xc3\xa4rke, Ausgabe, Stimmung, "
+                                       "MIDI, Freeze, VR. Zur\xc3\xbc" "ck: im Men\xc3\xbc von Zufall."));
+    diceAllButton.onClick = [this]
+    {
+        proc.dice(true, true);
+        repaint();
+    };
+    addAndMakeVisible(diceAllButton);
     addChildComponent(space);
     addChildComponent(klang);
     addChildComponent(mod);
@@ -611,12 +620,13 @@ void RysumContent::resized()
     logoButton.setBounds(24, 6, 116, 44);
     // (tightened for the seventh page, Verlauf)
     patchPrev.setBounds(152, 14, 22, 28);
-    patchName.setBounds(176, 14, 100, 28);
-    patchNext.setBounds(278, 14, 22, 28);
-    patchSave.setBounds(303, 14, 70, 28);
-    diceButton.setBounds(378, 14, 54, 28);
-    keysButton.setBounds(437, 14, 76, 28);
-    latchButton.setBounds(517, 14, 60, 28);
+    patchName.setBounds(176, 14, 78, 28);
+    patchNext.setBounds(256, 14, 22, 28);
+    patchSave.setBounds(281, 14, 62, 28);
+    diceButton.setBounds(347, 14, 54, 28);
+    diceAllButton.setBounds(404, 14, 44, 28);
+    keysButton.setBounds(452, 14, 70, 28);
+    latchButton.setBounds(525, 14, 52, 28);
     const int tw[]{88, 52, 48, 54, 68, 92, 70};
     // Spieltisch, Klang, Effekte, Modulation, Verlauf, Saal, Raum
     const int tabOrder[]{0, 3, 4, 5, 6, 2, 1};

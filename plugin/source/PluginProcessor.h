@@ -522,7 +522,10 @@ public:
         if (g >= 0 && g < kNumDiceGroups)
             diceGroups[(size_t)g] = on;
     }
-    void dice(bool wild);
+    /** everything: every group at once (whatever is chosen in the menu), and also the arrangements of the pipes,
+        the arpeggios and the tempo - wildly, but still playable. Never the volume, the output, the tuning, MIDI,
+        freeze, the scenes, the 3D Saal's look or the VR effects */
+    void dice(bool wild, bool everything = false);
     bool canUndoDice() const
     {
         return diceUndo.isValid();
@@ -713,6 +716,17 @@ public:
     int layoutTuning = -1; // the tuning the "Tonnetz" layouts were made for
     /** a stop arranged as a Tonnetz follows a change of the tuning (message thread) */
     void followTuningLayouts();
+    /** (message thread, 40 times a second) the arrangement's parameters and the layouts kept together: a
+        layout changed here (the page, a patch, a project) sets the parameters; a parameter moved from outside
+        (MIDI, the host, the dice) makes the layout anew */
+    void syncLayouts();
+    /** the layout's values -> its parameters (and what the audio thread measures the modulation against) */
+    void layoutToParams(int stop);
+    /** the selected stop's arrangement and motion for every stop ("für alle Register") */
+    void layoutForAll(int fromStop);
+    std::array<rysum::LayoutSettings, rysum::kNumStops> layLast{};
+    std::array<bool, rysum::kNumStops> layLastSet{};
+    std::array<std::array<std::atomic<float>, 5>, rysum::kNumStops> layBase{};
     void applyLayout(int stop);
     void setPipePosition(int stop, int key, rysum::Pos p);
 
@@ -1003,6 +1017,7 @@ private:
 
     struct Indices
     {
+        std::array<int, rysum::kNumStops> layType{}, layWidth{}, layCentre{}, layElev{}, laySpread{}, layDist{};
         std::array<int, rysum::kNumStops> stop{}, vol{}, swind{}, motion{}, rate{}, depth{},
             ellipse{}, ellDir{}, ellTilt{}, ellForm{}, pathSpread{}, jumpHard{};
         int doppler = 0, air = 0, distAmount = 0, temperament = 0, pitch = 0, detune = 0,
@@ -1365,6 +1380,7 @@ private:
             proc.applySceneMorph();
             proc.autoTick();
             proc.followTuningLayouts();
+            proc.syncLayouts();
         }
         RysumProcessor &proc;
     } morphTimer{*this};

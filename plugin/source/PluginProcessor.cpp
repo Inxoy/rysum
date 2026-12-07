@@ -1767,6 +1767,34 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
                 ParameterID{"stopLane" + String(s), 1}, String("Arpeggiator: ") + rysum::kStops[(size_t)s].label,
                 StringArray{"-", "1", "2", "3"}, 0));
     }
+    // the arrangement of each stop's pipes (Raum page): its form and the five values that shape it - as
+    // parameters, so the modulation, the Verlauf and MIDI move them (layoutSync / EngineParams::layMod)
+    {
+        const auto deg = String::fromUTF8("\xc2\xb0");
+        auto degText = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [deg](float v, int) { return String(roundToInt(v)) + deg; });
+        auto mText = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String(v, 2) + " m"; });
+        for (int s = 0; s < rysum::kNumStops; ++s)
+        {
+            const auto d = rysum::defaultLayout(s);
+            const String name = prettyLabel(kStops[(size_t)s].label) + " ", n(s);
+            l.add(std::make_unique<AudioParameterChoice>(ParameterID{"layType" + n, 1}, name + "Anordnung",
+                                                         rysum::layoutNames(), d.type));
+            l.add(std::make_unique<AudioParameterFloat>(ParameterID{"layWidth" + n, 1}, name + "Breite",
+                                                        NormalisableRange<float>(5.0f, 360.0f), d.width, degText));
+            l.add(std::make_unique<AudioParameterFloat>(ParameterID{"layCentre" + n, 1}, name + "Mitte",
+                                                        NormalisableRange<float>(-180.0f, 180.0f), d.center, degText));
+            l.add(std::make_unique<AudioParameterFloat>(ParameterID{"layElev" + n, 1}, name + String::fromUTF8("H\xc3\xb6he"),
+                                                        NormalisableRange<float>(-15.0f, 90.0f), d.elevation, degText));
+            l.add(std::make_unique<AudioParameterFloat>(ParameterID{"laySpread" + n, 1}, name + "Streuung",
+                                                        NormalisableRange<float>(0.0f, 45.0f), d.spread, degText));
+            NormalisableRange<float> dr(1.0f, 40.0f);
+            dr.setSkewForCentre(8.0f);
+            l.add(std::make_unique<AudioParameterFloat>(ParameterID{"layDist" + n, 1}, name + "Entfernung", dr,
+                                                        d.distance, mText));
+        }
+    }
     return l;
 }
 
@@ -1967,6 +1995,12 @@ RysumProcessor::RysumProcessor()
     for (int s = 0; s < kNumStops; ++s)
     {
         ix.stop[(size_t)s] = I(stopParamId(s));
+        ix.layType[(size_t)s] = I("layType" + juce::String(s));
+        ix.layWidth[(size_t)s] = I("layWidth" + juce::String(s));
+        ix.layCentre[(size_t)s] = I("layCentre" + juce::String(s));
+        ix.layElev[(size_t)s] = I("layElev" + juce::String(s));
+        ix.laySpread[(size_t)s] = I("laySpread" + juce::String(s));
+        ix.layDist[(size_t)s] = I("layDist" + juce::String(s));
         ix.vol[(size_t)s] = I(volParamId(s));
         ix.swind[(size_t)s] = I(windParamId(s));
         ix.motion[(size_t)s] = I(motionParamId(s));
@@ -2298,6 +2332,28 @@ EngineParams RysumProcessor::readParams(const float *vals) const
         p.ellipseLobes[(size_t)s] = 1 + juce::roundToInt(V(ix.ellForm[(size_t)s]));
         p.pathSpread[(size_t)s] = V(ix.pathSpread[(size_t)s]);
         p.jumpHard[(size_t)s] = V(ix.jumpHard[(size_t)s]) > 0.5f;
+        {
+            // the arrangement as the modulation / Verlauf has it now, against what its places were made from
+            auto &m = p.layMod[(size_t)s];
+            const auto &b = layBase[(size_t)s];
+            const float bw = b[0].load(std::memory_order_relaxed), bc = b[1].load(std::memory_order_relaxed),
+                        be = b[2].load(std::memory_order_relaxed), bs = b[3].load(std::memory_order_relaxed),
+                        bd = b[4].load(std::memory_order_relaxed);
+            const float w = V(ix.layWidth[(size_t)s]), c = V(ix.layCentre[(size_t)s]), e = V(ix.layElev[(size_t)s]),
+                        sp = V(ix.laySpread[(size_t)s]), d = V(ix.layDist[(size_t)s]);
+            m.on = bw > 0.0f && (std::abs(w - bw) > 1.0e-3f || std::abs(c - bc) > 1.0e-3f || std::abs(e - be) > 1.0e-3f ||
+                                 std::abs(sp - bs) > 1.0e-3f || std::abs(d - bd) > 1.0e-4f);
+            if (m.on)
+            {
+                m.centre = bc;
+                m.elev = be;
+                m.dCentre = c - bc;
+                m.wScale = w / juce::jmax(1.0f, bw);
+                m.dElev = e - be;
+                m.sScale = bs > 0.01f ? sp / bs : 1.0f;
+                m.dScale = d / juce::jmax(0.5f, bd);
+            }
+        }
     }
     p.doppler = V(ix.doppler);
     p.dopLimit = V(ix.dop[0]);
@@ -5421,6 +5477,97 @@ void RysumProcessor::applyLayout(int stop)
     layoutTuning = t;
     for (int k = 0; k < kNumKeys; ++k)
         setPipePosition(stop, k, pos[(size_t)k]);
+    layoutToParams(stop);
+}
+
+void RysumProcessor::layoutToParams(int stop)
+{
+    const auto &L = layouts[(size_t)stop];
+    const juce::String n(stop);
+    auto put = [this](const juce::String &id, float v)
+    {
+        if (auto *p = apvts.getParameter(id))
+        {
+            const float to = p->convertTo0to1(v);
+            if (std::abs(p->getValue() - to) > 1.0e-6f)
+                p->setValueNotifyingHost(to);
+        }
+    };
+    put("layType" + n, (float)L.type);
+    put("layWidth" + n, L.width);
+    put("layCentre" + n, L.center);
+    put("layElev" + n, L.elevation);
+    put("laySpread" + n, L.spread);
+    put("layDist" + n, L.distance);
+    layLast[(size_t)stop] = L;
+    layLastSet[(size_t)stop] = true;
+    auto &b = layBase[(size_t)stop];
+    // (what the places were made from - read back as the parameters hold it, so no modulation shows where none is)
+    auto raw = [this](const juce::String &id, float fallback)
+    {
+        auto *r = apvts.getRawParameterValue(id);
+        return r != nullptr ? r->load() : fallback;
+    };
+    b[0] = raw("layWidth" + n, L.width);
+    b[1] = raw("layCentre" + n, L.center);
+    b[2] = raw("layElev" + n, L.elevation);
+    b[3] = raw("laySpread" + n, L.spread);
+    b[4] = raw("layDist" + n, L.distance);
+}
+
+void RysumProcessor::syncLayouts()
+{
+    auto same = [](const rysum::LayoutSettings &a, const rysum::LayoutSettings &b)
+    {
+        return a.type == b.type && std::abs(a.width - b.width) < 0.01f && std::abs(a.center - b.center) < 0.01f &&
+               std::abs(a.elevation - b.elevation) < 0.01f && std::abs(a.spread - b.spread) < 0.01f &&
+               std::abs(a.distance - b.distance) < 0.001f;
+    };
+    for (int s = 0; s < rysum::kNumStops; ++s)
+    {
+        const juce::String n(s);
+        auto raw = [this](const juce::String &id) { return apvts.getRawParameterValue(id)->load(); };
+        rysum::LayoutSettings P;
+        P.type = juce::roundToInt(raw("layType" + n));
+        P.width = raw("layWidth" + n);
+        P.center = raw("layCentre" + n);
+        P.elevation = raw("layElev" + n);
+        P.spread = raw("laySpread" + n);
+        P.distance = raw("layDist" + n);
+        if (!layLastSet[(size_t)s] || !same(layouts[(size_t)s], layLast[(size_t)s]))
+            layoutToParams(s); // (the page, a patch or a project changed the layout: it wins)
+        else if (!same(P, layLast[(size_t)s]))
+        {
+            // moved from outside: the layout made anew from the parameters
+            layouts[(size_t)s] = P;
+            applyLayout(s);
+        }
+    }
+}
+
+void RysumProcessor::layoutForAll(int from)
+{
+    if (from < 0 || from >= rysum::kNumStops)
+        return;
+    for (int s = 0; s < rysum::kNumStops; ++s)
+    {
+        if (s == from)
+            continue;
+        layouts[(size_t)s] = layouts[(size_t)from];
+        applyLayout(s);
+        // the motion too: its kind, speed, depth, ellipse, path spread, hard jumps - and a drawn path
+        for (auto *pre : {"motion", "rate", "depth", "ellipse", "ellDir", "ellTilt", "ellForm", "pathSpread", "jumpHard"})
+            if (auto *src = apvts.getParameter(pre + juce::String(from)))
+                if (auto *dst = apvts.getParameter(pre + juce::String(s)))
+                {
+                    dst->beginChangeGesture();
+                    dst->setValueNotifyingHost(src->getValue());
+                    dst->endChangeGesture();
+                }
+        drawnPaths[(size_t)s] = drawnPaths[(size_t)from];
+        sendPath(s);
+    }
+    ++changeCounter;
 }
 
 void RysumProcessor::followTuningLayouts()

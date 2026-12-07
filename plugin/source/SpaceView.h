@@ -285,6 +285,7 @@ private:
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>>
         pullAttachments;
     std::array<juce::TextButton, 7> layoutButtons;
+    juce::TextButton layoutAll{juce::String::fromUTF8("f\xc3\xbcr alle Register")};
     std::array<juce::TextButton, 13>
         motionButtons; // (8..12: the motions in the Saal, a row of their own)
     juce::Rectangle<int> motionSaalLabel;

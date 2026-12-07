@@ -9,7 +9,7 @@ juce::String paramGroup(const juce::String &id)
     if (id.startsWith("lane") || id.startsWith("stopLane") || id.startsWith("stopArp") ||
         id.startsWith("noteArp") || id == "tempo" || id == "tempoHost")
         return "Arpeggio";
-    if (id.startsWith("stop") || id.startsWith("vol") || id.startsWith("swind") ||
+    if (id.startsWith("stop") || id.startsWith("vol") || id.startsWith("lay") || id.startsWith("swind") ||
         id.startsWith("rate") || id.startsWith("depth") || id.startsWith("ellipse") ||
         id.startsWith("motion"))
         return id == "motionSync" ? juce::String::fromUTF8("Klang") : juce::String::fromUTF8("Register");

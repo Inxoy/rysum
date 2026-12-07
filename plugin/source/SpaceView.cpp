@@ -829,6 +829,16 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
         };
         addAndMakeVisible(b);
     }
+    layoutAll.setTooltip(rysum::tr("Anordnung und Bewegung dieses Registers f\xc3\xbcr alle Register \xc3\xbc"
+                                   "bernehmen (Form, Breite, Mitte, H\xc3\xb6he, Streuung, Entfernung, die Bewegung "
+                                   "mit Tempo, Tiefe, Ellipse und gezeichnetem Weg)"));
+    layoutAll.onClick = [this]
+    {
+        proc.layoutForAll(selected);
+        syncLayoutControls();
+        repaint();
+    };
+    addAndMakeVisible(layoutAll);
     const auto mnames = motionNames();
     for (int i = 0; i < (int)motionButtons.size(); ++i)
     {
@@ -1532,6 +1542,7 @@ void SpaceView::resized()
         layoutButtons[(size_t)i].setBounds(row1.getX() + i * (bw1 + 4), row1.getY(), bw1, 20);
     for (int i = 0; i < 3; ++i)
         layoutButtons[(size_t)i + 4].setBounds(row2.getX() + i * (bw1 + 4), row2.getY(), bw1, 20);
+    layoutAll.setBounds(row2.getX() + 3 * (bw1 + 4), row2.getY(), bw1, 20);
     for (auto *s : {&width, &centre, &elevation, &spread, &distance})
         s->setBounds(lb.removeFromTop(18).withTrimmedLeft(100).withTrimmedRight(52));
     lb.removeFromTop(3);
@@ -1676,6 +1687,19 @@ void SpaceView::resized()
 
 void SpaceView::refresh()
 {
+    {
+        // the arrangement moved from outside (MIDI, the Verlauf, the dice): the sliders follow
+        const auto &L = proc.layouts[(size_t)selected];
+        if (!width.isMouseButtonDown() && !centre.isMouseButtonDown() && !elevation.isMouseButtonDown() &&
+            !spread.isMouseButtonDown() && !distance.isMouseButtonDown() &&
+            (std::abs(width.getValue() - L.width) > 0.01 || std::abs(centre.getValue() - L.center) > 0.01 ||
+             std::abs(elevation.getValue() - L.elevation) > 0.01 || std::abs(spread.getValue() - L.spread) > 0.01 ||
+             std::abs(distance.getValue() - L.distance) > 0.001 || !layoutButtons[(size_t)juce::jlimit(0, 6, L.type)].getToggleState()))
+        {
+            syncLayoutControls();
+            circle.repaint();
+        }
+    }
     const int mode =
         (int)proc.apvts.getRawParameterValue(RysumProcessor::motionParamId(selected))->load();
     for (int i = 0; i < (int)motionButtons.size(); ++i)

@@ -7,7 +7,7 @@ juce::String ModView::paramGroup(const juce::String &id)
     if (id.startsWith("mst"))
         return juce::String::fromUTF8("Summe");
     if (id.startsWith("vol") || id.startsWith("swind") || id.startsWith("rate") ||
-        id.startsWith("depth") || id.startsWith("ellipse"))
+        id.startsWith("depth") || id.startsWith("ellipse") || id.startsWith("lay"))
         return juce::String::fromUTF8("Register");
     if (id.startsWith("deg") || id.startsWith("spc"))
         return juce::String::fromUTF8("Verfall");

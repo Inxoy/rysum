@@ -228,7 +228,7 @@ int RysumProcessor::diceGroupOf(const juce::String &id) const
     return -1; // never: master, output, tuning, freeze, MIDI, scenes ...
 }
 
-void RysumProcessor::dice(bool wild)
+void RysumProcessor::dice(bool wild, bool everything)
 {
     diceUndo = makeState(true);
     auto &rng = diceRng;
@@ -253,7 +253,11 @@ void RysumProcessor::dice(bool wild)
     {
         const auto id = prm->getParameterID();
         const int g = diceGroupOf(id);
-        if (g < 0 || !diceGroups[(size_t)g])
+        // (everything: the groups whatever the menu says, and the arrangements, arpeggios and tempo too)
+        const bool extra = everything && g < 0 &&
+                           (id.startsWith("lay") || id.startsWith("lane") || id.startsWith("stopLane") ||
+                            id.startsWith("stopArp") || id.startsWith("noteArp") || id == "tempo");
+        if (!extra && (g < 0 || (!everything && !diceGroups[(size_t)g])))
             continue;
         const bool discrete = prm->isDiscrete() || prm->isBoolean();
         const int steps = juce::jmax(2, prm->getNumSteps());
@@ -307,6 +311,17 @@ void RysumProcessor::dice(bool wild)
                 (int)Motion::Drawn +
                 (getDrawnPath(s).points.size() > 1 ? 1 : 0); // drawn only where a path was drawn
             setReal(prm, (float)rng.nextInt(n));
+            continue;
+        }
+        if (id == "tempo")
+        {
+            setReal(prm, 60.0f + 120.0f * rng.nextFloat());
+            continue;
+        }
+        if (id.startsWith("stopLane"))
+        {
+            // (half the stops keep playing the keys)
+            setReal(prm, rng.nextBool() ? 0.0f : (float)(1 + rng.nextInt(3)));
             continue;
         }
         if (id == "detune")
@@ -371,7 +386,7 @@ void RysumProcessor::dice(bool wild)
             setNorm(prm, rng.nextFloat());
     }
     // at least one stop pulled
-    if (diceGroups[dgRegister])
+    if (everything || diceGroups[dgRegister])
     {
         for (int s = 0; s < kNumStops; ++s)
             stopsOn += apvts.getRawParameterValue(stopParamId(s))->load() > 0.5f;

@@ -435,6 +435,16 @@ struct EngineParams
     // the arpeggiators (OrganLanes.cpp): which one each stop belongs to (0 = none: it plays the keys held),
     // and how each runs - its own step, octaves, note length, rhythm (hits of length) and tempo
     std::array<int8_t, kNumStops> stopLane{};
+    // the arrangement's values as the modulation and the Verlauf move them, against those its places were
+    // made from (centre, height): turned by the centre's change, widened about the centre, its height
+    // moved, its spread scaled about it, its distance scaled. off: the places as they are
+    struct LayMod
+    {
+        bool on = false;
+        float centre = 0.0f, elev = 0.0f;                           // what the places were made from
+        float dCentre = 0.0f, wScale = 1.0f, dElev = 0.0f, sScale = 1.0f, dScale = 1.0f;
+    };
+    std::array<LayMod, kNumStops> layMod{};
     struct Lane
     {
         int mode = 0; // 0 off, 1 up, 2 down, 3 up and down, 4 as played, 5 at random, 6 chord
@@ -883,6 +893,16 @@ public:
         return paths[(size_t)stop][(size_t)pathActive[(size_t)stop].load()];
     }
     MotionShape shapeFor(int stop, int key, const EngineParams &p) const noexcept;
+    /** a pipe's place with the arrangement's modulation (EngineParams::layMod) */
+    static Pos layShaped(Pos b, const EngineParams::LayMod &m) noexcept
+    {
+        if (!m.on)
+            return b;
+        b.az = wrapAz(m.centre + m.dCentre + wrapAz(b.az - m.centre) * m.wScale);
+        b.el = juce::jlimit(-90.0f, 90.0f, m.elev + m.dElev + (b.el - m.elev) * m.sScale);
+        b.dist = juce::jlimit(kMinDist, kMaxDist, b.dist * m.dScale);
+        return b;
+    }
 
     static constexpr int kMaxVoices = 384;
     static constexpr int kMaxNoiseVoices = 48;
