@@ -829,6 +829,7 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
         };
         addAndMakeVisible(b);
     }
+    layoutAll.setButtonText(rysum::tr("f\xc3\xbcr alle Register"));
     layoutAll.setTooltip(rysum::tr("Anordnung und Bewegung dieses Registers f\xc3\xbcr alle Register \xc3\xbc"
                                    "bernehmen (Form, Breite, Mitte, H\xc3\xb6he, Streuung, Entfernung, die Bewegung "
                                    "mit Tempo, Tiefe, Ellipse und gezeichnetem Weg)"));
@@ -857,6 +858,17 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
            "e Terzen nach oben. "
            "Reine Intervalle liegen eng, unreine weit; der Wolf ist die Naht. Folgt einem Wechsel "
            "der Stimmung."));
+    layoutButtons[7].setTooltip(
+        rysum::tr("Jede Pfeife nach ihrer Tonh\xc3\xb6he in der Stimmung: einmal rundherum pro Oktave (bei "
+                  "Bohlen-Pierce pro Duodezime, bei einer Scala-Datei pro Periode), c in der Mitte, die "
+                  "Oktaven steigen um die Streuung. Eine ungleiche Stimmung zeigt sich als ungleiche Schritte. "
+                  "Breite 120\xc2\xb0 = einmal ganz herum. Folgt einem Wechsel der Stimmung."));
+    layoutButtons[8].setTooltip(
+        rysum::tr("Das Gitter aus Erzeuger und Periode, f\xc3\xbcr jede Stimmung: die Pfeifen als Kette des "
+                  "Intervalls, das alle T\xc3\xb6ne der Stimmung am k\xc3\xbcrzesten erreicht (meist die Quinte), "
+                  "quer; die Oktaven (Perioden) \xc3\xbc" "bereinander. In mittelt\xc3\xb6nig eine gerade Kette Es bis Gis, "
+                  "bei Bohlen-Pierce und Scala-Dateien ihr eigener "
+                  "Erzeuger. Folgt einem Wechsel der Stimmung."));
     motionButtons[7].setTooltip(
         rysum::tr("Jede Pfeife dreht sich so schnell, wie sie mit den anderen klingenden Pfeifen schwebt: "
            "reine Terzen stehen still, "
@@ -1537,12 +1549,12 @@ void SpaceView::resized()
     layoutBox = rr.removeFromTop(30 + 44 + 5 * 18 + 24);
     auto lb = layoutBox.withTrimmedTop(30);
     auto row1 = lb.removeFromTop(22), row2 = lb.removeFromTop(22);
-    const int bw1 = (row1.getWidth() - 12) / 4;
-    for (int i = 0; i < 4; ++i)
+    const int bw1 = (row1.getWidth() - 16) / 5;
+    for (int i = 0; i < 5; ++i)
         layoutButtons[(size_t)i].setBounds(row1.getX() + i * (bw1 + 4), row1.getY(), bw1, 20);
-    for (int i = 0; i < 3; ++i)
-        layoutButtons[(size_t)i + 4].setBounds(row2.getX() + i * (bw1 + 4), row2.getY(), bw1, 20);
-    layoutAll.setBounds(row2.getX() + 3 * (bw1 + 4), row2.getY(), bw1, 20);
+    for (int i = 0; i < 4; ++i)
+        layoutButtons[(size_t)i + 5].setBounds(row2.getX() + i * (bw1 + 4), row2.getY(), bw1, 20);
+    layoutAll.setBounds(row2.getX() + 4 * (bw1 + 4), row2.getY(), bw1, 20);
     for (auto *s : {&width, &centre, &elevation, &spread, &distance})
         s->setBounds(lb.removeFromTop(18).withTrimmedLeft(100).withTrimmedRight(52));
     lb.removeFromTop(3);
@@ -1694,7 +1706,7 @@ void SpaceView::refresh()
             !spread.isMouseButtonDown() && !distance.isMouseButtonDown() &&
             (std::abs(width.getValue() - L.width) > 0.01 || std::abs(centre.getValue() - L.center) > 0.01 ||
              std::abs(elevation.getValue() - L.elevation) > 0.01 || std::abs(spread.getValue() - L.spread) > 0.01 ||
-             std::abs(distance.getValue() - L.distance) > 0.001 || !layoutButtons[(size_t)juce::jlimit(0, 6, L.type)].getToggleState()))
+             std::abs(distance.getValue() - L.distance) > 0.001 || !layoutButtons[(size_t)juce::jlimit(0, (int)layoutButtons.size() - 1, L.type)].getToggleState()))
         {
             syncLayoutControls();
             circle.repaint();

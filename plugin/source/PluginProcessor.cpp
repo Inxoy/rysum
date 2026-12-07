@@ -5473,8 +5473,11 @@ void RysumProcessor::applyLayout(int stop)
     std::array<Pos, kNumKeys> pos{};
     const int t = juce::jlimit(0, (int)tunings.size() - 1,
                                juce::roundToInt(apvts.getRawParameterValue("temperament")->load()));
-    generateLayout(layouts[(size_t)stop], stop, pos, &tunings[(size_t)t], tuningStepCents(t));
+    const auto pp = pipePitches(t);
+    generateLayout(layouts[(size_t)stop], stop, pos, &tunings[(size_t)t], tuningStepCents(t), &pp);
     layoutTuning = t;
+    layoutScala = scalaVersion.load();
+    layoutExtended = extendedRange.load();
     for (int k = 0; k < kNumKeys; ++k)
         setPipePosition(stop, k, pos[(size_t)k]);
     layoutToParams(stop);
@@ -5573,12 +5576,92 @@ void RysumProcessor::layoutForAll(int from)
 void RysumProcessor::followTuningLayouts()
 {
     const int t = juce::roundToInt(apvts.getRawParameterValue("temperament")->load());
-    if (t == layoutTuning)
+    const bool newScala = t == kScalaTuning && scalaVersion.load() != layoutScala;
+    if (t == layoutTuning && !newScala && extendedRange.load() == layoutExtended)
         return;
     layoutTuning = t;
+    layoutScala = scalaVersion.load();
+    layoutExtended = extendedRange.load();
     for (int s = 0; s < kNumStops; ++s)
-        if ((Layout)layouts[(size_t)s].type == Layout::Tonnetz)
+    {
+        const auto ty = (Layout)layouts[(size_t)s].type;
+        if (ty == Layout::Tonnetz || ty == Layout::Helix || ty == Layout::Lattice)
             applyLayout(s);
+    }
+}
+
+rysum::PipePitches RysumProcessor::pipePitches(int t) const
+{
+    t = juce::jlimit(0, (int)tunings.size() - 1, t);
+    const auto &kt = tunings[(size_t)t];
+    PipePitches pp = pipePitchesOf(kt);
+    if (t == 0 || t == kMtsTuning)
+        return pp; // (every key its own pipe; MTS-ESP: its table lives with the host - the keys as recorded)
+    std::array<double, 128> hz{};
+    std::array<bool, 128> mapped{};
+    if (t == kScalaTuning)
+    {
+        if (!scalaReady.load() || scala.size() == 0)
+            return pp;
+        const auto f = scala.frequencies();
+        for (int n = 0; n < 128; ++n)
+        {
+            hz[(size_t)n] = f[(size_t)n];
+            mapped[(size_t)n] = f[(size_t)n] > 0.0;
+        }
+        if (scala.cents.back() > 1.0)
+            pp.period = scala.cents.back();
+    }
+    else
+    {
+        // as the engine's keyboard table: a step tuning plays every MIDI note, the others the keys (and with
+        // the extended range MIDI 24 to 108)
+        const bool allNotes = steppedTuningCents(t, 69).has_value();
+        const int first = allNotes ? 0 : extendedRange.load() ? kExtendedLowestMidiNote : kPhysKeys.front();
+        const int last = allNotes ? 127 : extendedRange.load() ? kExtendedHighestMidiNote : kPhysKeys.back();
+        for (int n = first; n <= last; ++n)
+        {
+            hz[(size_t)n] = keyboardTuningHz(kt, n);
+            mapped[(size_t)n] = hz[(size_t)n] > 1.0;
+        }
+    }
+    std::array<double, kNumKeys> bestOff;
+    bestOff.fill(1.0e9);
+    for (int n = 0; n < 128; ++n)
+    {
+        if (!mapped[(size_t)n])
+            continue;
+        int pipe = -1;
+        const int key = keyIndexForMidi(n);
+        if (t != kScalaTuning && key >= 0)
+            pipe = juce::jlimit(0, kNumKeys - 1, kt.source[(size_t)key]);
+        else
+        {
+            double best = 1.0e9;
+            for (int i = 0; i < kNumKeys; ++i)
+            {
+                const double d = std::abs(std::log2(hz[(size_t)n] / meantoneHz(kPhysKeys[(size_t)i])));
+                if (d < best)
+                {
+                    best = d;
+                    pipe = i;
+                }
+            }
+            if (best > 2.0 && !extendedRange.load())
+                pipe = -1;
+        }
+        if (pipe < 0)
+            continue;
+        const double c = 1200.0 * std::log2(hz[(size_t)n] / kA4);
+        const double off = std::abs(c - 1200.0 * std::log2(meantoneHz(kPhysKeys[(size_t)pipe]) / kA4));
+        if (off < bestOff[(size_t)pipe])
+        {
+            bestOff[(size_t)pipe] = off;
+            pp.cents[(size_t)pipe] = c;
+        }
+    }
+    // (a pipe no note reaches keeps its key's pitch: it does not sound, but has a place)
+    return pp;
 }
 
 void RysumProcessor::setPipePosition(int stop, int key, Pos p)

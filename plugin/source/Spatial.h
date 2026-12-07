@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Common.h"
+#include <algorithm>
+#include <mutex>
 #include <vector>
 
 namespace rysum
@@ -400,7 +402,9 @@ enum class Layout
     Ring,
     Spiral,
     Zone,
-    Tonnetz
+    Tonnetz,
+    Helix,  // every pipe by its pitch in the tuning: once round per period, rising
+    Lattice // "Erzeuger-Gitter": the chain of the tuning's generator across, the periods up
 };
 
 inline juce::StringArray layoutNames()
@@ -411,7 +415,9 @@ inline juce::StringArray layoutNames()
             "Ring",
             "Spirale",
             "Zone",
-            "Tonnetz"};
+            "Tonnetz",
+            "Helix",
+            "Erzeuger-Gitter"};
 }
 
 struct LayoutSettings
@@ -515,9 +521,210 @@ inline std::array<TonnetzPlace, kNumKeys> tonnetzPlaces(const KeyTuning &kt, dou
     return out;
 }
 
-inline void generateLayout(const LayoutSettings &s, int stopIndex, std::array<Pos, kNumKeys> &out,
-                           const KeyTuning *tuning = nullptr, double tuningStep = 0.0)
+/** "Helix" and "Erzeuger-Gitter": the pitch every pipe plays in the tuning in use (cents from a'), and the
+   tuning's period (the octave; the tritave of Bohlen-Pierce; a Scala file's last degree). A pipe that plays
+   several notes (a step tuning, a Scala file) is placed by the one nearest its own pitch. */
+struct PipePitches
 {
+    std::array<double, kNumKeys> cents{};
+    double period = 1200.0;
+};
+
+/** the keys' own pitches (every pipe plays its own key: the temperaments) */
+inline PipePitches pipePitchesOf(const KeyTuning &kt)
+{
+    PipePitches pp;
+    pp.period = kt.temperament == 17 || kt.temperament == kJustBohlenPierce ? 1200.0 * std::log2(3.0) : 1200.0;
+    for (int k = 0; k < kNumKeys; ++k)
+        pp.cents[(size_t)k] = 1200.0 * std::log2(keyboardTuningHz(kt, kPhysKeys[(size_t)k]) / kA4);
+    return pp;
+}
+
+/** "Erzeuger-Gitter": the period-generator lattice of any scale. The generator is the interval of the
+   scale that reaches all of its pitch classes in the shortest chain (n generators, folded into the period);
+   when several do equally well (in an equal tuning the fifth and the semitone both reach all twelve), the
+   one nearest a simple just interval wins (3/2, 5/4, 7/4, 6/5; for a tritave 9/7, 5/3, 7/5, 7/3). In
+   1/4-comma meantone the twelve keys become one chain of fifths, Eb ... G#; in Pythagorean tuning too; a
+   well-temperament (Werckmeister III) gets the chain of its mean fifth, 700 ct. n = the place in the chain (C = 0 when there is a C),
+   reg = the period the pipe sits in (from c'). */
+struct LatticePlace
+{
+    int n = 0, reg = 0;
+};
+inline std::array<LatticePlace, kNumKeys> latticePlaces(const PipePitches &pp, double *generatorOut = nullptr)
+{
+    static std::mutex m;
+    static PipePitches lastIn;
+    static std::array<LatticePlace, kNumKeys> lastOut{};
+    static double lastGen = 0.0;
+    static bool have = false;
+    std::lock_guard<std::mutex> lock(m);
+    if (have && lastIn.cents == pp.cents && lastIn.period == pp.period)
+    {
+        if (generatorOut != nullptr)
+            *generatorOut = lastGen;
+        return lastOut;
+    }
+    const double P = pp.period > 1.0 ? pp.period : 1200.0;
+    const double origin = pp.cents[(size_t)keyIndexForMidi(60)]; // c' as tuned
+    auto fold = [P](double c)
+    {
+        const double x = std::fmod(c, P);
+        return x < 0.0 ? x + P : x;
+    };
+    auto apart = [P, &fold](double a, double b)
+    {
+        const double d = fold(a - b);
+        return std::min(d, P - d);
+    };
+    std::vector<double> pcs;
+    for (int k = 0; k < kNumKeys; ++k)
+    {
+        const double c = fold(pp.cents[(size_t)k] - origin);
+        bool dup = false;
+        for (double q : pcs)
+            dup = dup || apart(q, c) < 1.0;
+        if (!dup)
+            pcs.push_back(c);
+    }
+    std::sort(pcs.begin(), pcs.end());
+    double minGap = P;
+    for (size_t i = 0; i < pcs.size(); ++i)
+        minGap = std::min(minGap, apart(pcs[i], pcs[(i + 1) % pcs.size()]) + (pcs.size() == 1 ? P : 0.0));
+    const double tol = juce::jlimit(0.5, 15.0, minGap / 4.0);
+    const int N = (int)pcs.size();
+    double base = pcs.front(); // the pitch class nearest C: n = 0
+    for (double q : pcs)
+        if (apart(q, 0.0) < apart(base, 0.0))
+            base = q;
+    std::vector<double> cands;
+    for (double a : pcs)
+        for (double b : pcs)
+        {
+            const double g = fold(b - a);
+            if (g < tol || g > P - tol)
+                continue;
+            bool dup = false;
+            for (double c : cands)
+                dup = dup || std::abs(c - g) < 0.5;
+            if (!dup)
+                cands.push_back(g);
+        }
+    // (and the steps of the equal division with as many notes: a closed well-temperament's mean fifth, 700 ct,
+    // reaches all twelve, though none of its own fifths does)
+    for (int k = 1; k < N; ++k)
+        cands.push_back(P * (double)k / (double)N);
+    const bool tritave = std::abs(P - 1200.0 * std::log2(3.0)) < 5.0;
+    const std::vector<double> prefs = tritave ? std::vector<double>{435.084, 884.359, 582.512, 1466.871}
+                                              : std::vector<double>{701.955, 386.314, 968.826, 315.641};
+    auto chainOf = [&](double g, double pc, double &cost)
+    {
+        int bestN = 0;
+        double bc = 1.0e18;
+        for (int n = -N; n <= N; ++n)
+        {
+            const double e = apart(base + (double)n * g, pc);
+            const double c = (e <= tol ? 0.0 : 1000.0 + e) + std::abs(n);
+            if (c < bc)
+            {
+                bc = c;
+                bestN = n;
+            }
+        }
+        cost = bc;
+        return bestN;
+    };
+    double gen = cands.empty() ? 701.955 : cands.front(), bestCost = 1.0e18;
+    for (double g : cands)
+    {
+        double cost = 0.0, c = 0.0;
+        for (double pc : pcs)
+        {
+            chainOf(g, pc, c);
+            cost += c;
+        }
+        double pref = 1.0e9;
+        for (size_t i = 0; i < prefs.size(); ++i)
+            pref = std::min(pref, apart(g, prefs[i]) + 40.0 * (double)i);
+        cost += 0.001 * pref;
+        if (cost < bestCost)
+        {
+            bestCost = cost;
+            gen = g;
+        }
+    }
+    std::array<LatticePlace, kNumKeys> out{};
+    for (int k = 0; k < kNumKeys; ++k)
+    {
+        double c = 0.0;
+        out[(size_t)k].n = cands.empty() ? 0 : chainOf(gen, fold(pp.cents[(size_t)k] - origin), c);
+        out[(size_t)k].reg = (int)std::floor((pp.cents[(size_t)k] - origin + 1.0) / P);
+    }
+    lastIn = pp;
+    lastOut = out;
+    lastGen = gen;
+    have = true;
+    if (generatorOut != nullptr)
+        *generatorOut = gen;
+    return out;
+}
+
+inline void generateLayout(const LayoutSettings &s, int stopIndex, std::array<Pos, kNumKeys> &out,
+                           const KeyTuning *tuning = nullptr, double tuningStep = 0.0,
+                           const PipePitches *pitches = nullptr)
+{
+    if ((Layout)s.type == Layout::Helix || (Layout)s.type == Layout::Lattice)
+    {
+        static const KeyTuning plain = makeKeyTuning(0);
+        const PipePitches pp = pitches != nullptr ? *pitches : pipePitchesOf(tuning != nullptr ? *tuning : plain);
+        const double P = pp.period > 1.0 ? pp.period : 1200.0;
+        const double origin = pp.cents[(size_t)keyIndexForMidi(60)]; // c' as tuned
+        double lo = 1.0e9, hi = -1.0e9;
+        for (double c : pp.cents)
+        {
+            lo = std::min(lo, c);
+            hi = std::max(hi, c);
+        }
+        const float w = s.width / 120.0f; // (120 = once round: width and spread scale the shape about the
+                                          // centre, so the arrangement's modulation moves it exactly)
+        if ((Layout)s.type == Layout::Helix)
+        {
+            // once round per period, c at the centre and the pitches to the right, rising by "Streuung" per
+            // period: an unequal tuning shows as unequal steps round the circle
+            for (int k = 0; k < kNumKeys; ++k)
+            {
+                const double c = pp.cents[(size_t)k];
+                double f = std::fmod((c - origin) / P + 0.5, 1.0);
+                f = (f < 0.0 ? f + 1.0 : f) - 0.5;
+                Pos p{s.center, s.elevation, s.distance};
+                p.az = wrapAz(s.center - 360.0f * w * (float)f);
+                p.el = juce::jlimit(-85.0f, 85.0f, s.elevation + s.spread * (float)((c - 0.5 * (lo + hi)) / P));
+                out[(size_t)k] = p;
+            }
+            return;
+        }
+        const auto places = latticePlaces(pp);
+        int nLo = 1 << 20, nHi = -(1 << 20), rLo = 1 << 20, rHi = -(1 << 20);
+        for (const auto &lp : places)
+        {
+            nLo = std::min(nLo, lp.n);
+            nHi = std::max(nHi, lp.n);
+            rLo = std::min(rLo, lp.reg);
+            rHi = std::max(rHi, lp.reg);
+        }
+        // the chain across (26 degrees a step, as the Tonnetz' fifths; closer when it is long), the periods
+        // one "Streuung" apart upwards
+        const float step = juce::jmin(26.0f, 300.0f / (float)juce::jmax(1, nHi - nLo)) * w;
+        for (int k = 0; k < kNumKeys; ++k)
+        {
+            const auto &lp = places[(size_t)k];
+            Pos p{s.center, s.elevation, s.distance};
+            p.az = wrapAz(s.center - step * ((float)lp.n - 0.5f * (float)(nLo + nHi)));
+            p.el = juce::jlimit(-85.0f, 85.0f, s.elevation + s.spread * ((float)lp.reg - 0.5f * (float)(rLo + rHi)));
+            out[(size_t)k] = p;
+        }
+        return;
+    }
     if ((Layout)s.type == Layout::Tonnetz)
     {
         // fifths to the right, thirds upwards (and a little to the right: the triangles of the

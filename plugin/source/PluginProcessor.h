@@ -714,6 +714,12 @@ public:
     // layouts (message thread)
     std::array<rysum::LayoutSettings, rysum::kNumStops> layouts;
     int layoutTuning = -1; // the tuning the "Tonnetz" layouts were made for
+    int layoutScala = -1;  // ... and the Scala file (its version)
+    bool layoutExtended = false;
+    /** the pitch every pipe plays in tuning t ("Helix", "Erzeuger-Gitter"): as the engine gives notes to pipes -
+        a key its pipe, a note beyond the keys (step tunings, Scala, the extended range) the nearest pipe; a pipe
+        that plays several notes by the one nearest its own pitch (message thread) */
+    rysum::PipePitches pipePitches(int t) const;
     /** a stop arranged as a Tonnetz follows a change of the tuning (message thread) */
     void followTuningLayouts();
     /** (message thread, 40 times a second) the arrangement's parameters and the layouts kept together: a
