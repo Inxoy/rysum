@@ -7391,11 +7391,39 @@ public:
                             block(juce::MidiMessage::controllerEvent(4, 9, xv >> 7));
                             block(juce::MidiMessage::controllerEvent(4, 9 + 32, xv & 127));
                         };
+                        auto smoothMs = [&](float ms)
+                        {
+                            auto *prm = proc->apvts.getParameter("mpeSmooth");
+                            prm->setValueNotifyingHost(prm->convertTo0to1(ms));
+                        };
+                        smoothMs(0.0f); // (the mapping, without the smoothing)
                         block(juce::MidiMessage::noteOn(4, 9, (juce::uint8)90));
                         blockX(8.5);
                         blockX(10.0);
                         const float ge = proc->engine.sourceOut[(size_t)rysum::srcGlideX].load();
                         block(juce::MidiMessage::noteOff(4, 9));
+                        {
+                            // MPE-Glaettung (50 ms): the source glides to the new value, arrives within a few
+                            // time constants; the next note starts from its own value (no sweep from the last)
+                            smoothMs(50.0f);
+                            block(juce::MidiMessage::noteOn(4, 9, (juce::uint8)90));
+                            blockX(8.5);
+                            blockX(10.0);
+                            const float s1 = proc->engine.sourceOut[(size_t)rysum::srcGlideX].load();
+                            for (int i = 0; i < 60; ++i)
+                                block(juce::MidiMessage::controllerEvent(1, 110, 0));
+                            const float s2 = proc->engine.sourceOut[(size_t)rysum::srcGlideX].load();
+                            block(juce::MidiMessage::noteOff(4, 9));
+                            block(juce::MidiMessage::noteOn(4, 9, (juce::uint8)90));
+                            blockX(8.5);
+                            const float s3 = proc->engine.sourceOut[(size_t)rysum::srcGlideX].load();
+                            block(juce::MidiMessage::noteOff(4, 9));
+                            smoothMs(20.0f);
+                            std::cout << "MPE smoothing 50 ms: Gleiten X right after the slide " << s1 << ", 320 ms later " << s2
+                                      << " (want 0.3), the next note at its strike " << s3 << std::endl;
+                            hexOk(s1 > 0.02f && s1 < 0.25f && std::abs(s2 - 0.3f) < 0.01f && std::abs(s3) < 0.02f,
+                                  "MPE smoothing: the expression glides to each new value, a new note starts from its own");
+                        }
                         std::cout << "hex: Gleiten X " << ga << " / " << gb << " / " << gl << ", glide off " << go
                                   << ", engine " << ge << std::endl;
                         hexOk(gc >= 2 && std::abs(ga) < 1.0e-6f && std::abs(gb - 0.5f) < 0.01f && std::abs(gl + 0.5f) < 0.01f &&
