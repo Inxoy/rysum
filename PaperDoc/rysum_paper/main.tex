@@ -480,9 +480,13 @@ be). Before, the pipes of a stop spread over 0.42--1.13 doublings of loudness be
 fit: the stops' mean K-weighted level moved by less than \SI{1}{dB}, the Oktave~4$'$ by \SI{-2.3}{dB} (its loudest pipes
 came down). The measurement is stored with every pipe (\fn{loudness\_sone}, \fn{loudness\_gain\_db}) and \fn{level\_db}
 is updated. The library is chosen like the others with \ui{Samples-Ordner}; the recorded one keeps the instrument's own
-voicing. The render test passes on it as on the declicked library, except for two checks whose margins rest on particular
+voicing. It is the one released, and since 8 December 2026 the development builds find it first as well (a folder
+\fn{samples\_declicked\_loudnorm} is looked for before \fn{rysum-samples}); a session that remembers a folder keeps it.
+The render test passes on it as on the declicked library, except for checks whose margins rest on particular
 pipes being as loud as recorded: the tracker path measures the a$'$ of the Praestant, now \SI{3.6}{dB} softer, and the
-flying chord's sharpest second difference is a peak value that the louder c$'$ of the Gedackt raises.
+flying chord's sharpest second difference is a peak value that the louder c$'$ of the Gedackt raises. A run on
+8 December 2026 also missed the repeated chiff on the same Praestant a$'$ (\SI{5.0}{dB} more energy after the attack,
+\SI{6}{dB} wanted); the test suites keep running on the recorded library, where all checks pass.
 
 \subsection{Noise layer}
 Key clicks are detected as short events in the click recording and paired into key-down and key-up
