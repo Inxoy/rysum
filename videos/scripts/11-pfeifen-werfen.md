@@ -21,16 +21,21 @@ wordmark card with the keys (Q, E) as a small italic line.
 ## Performing the take `11-wurf` (about 16 s)
 
 Standalone, patch *02 Plenum*, room *Kreuzgang* (3D view menu). Stand about 6 m in front of the
-pipes. Start recording.
+pipes. Press **F9** (a REC mark shows).
 1. 0–2 s: look at the pipes.
 2. 2–3 s: aim at one pipe, hold **Q** (it gets a ring), carry it a step or two.
 3. ~4 s: turn and throw it (let go of Q while turning). Watch it fly.
 4. 6–8 s: take a second one (Q) and throw it the other way.
 5. **10 s exactly** (count from the start): press **E**, the shockwave. The plan's effects hit at 10 s;
    if you're off, change `"t": 10.0` of the three effects in the plan.
-6. 11–15 s: look around at the scattered pipes. Stop recording.
+6. 11–15 s: look around at the scattered pipes. Press F9 again.
 
-Save as `11-wurf` in `video-renders\takes\`.
+Rysum saves the take in `Documents\Rysum\Takes\`; rename it to `11-wurf.rysumtake`. `-Sheet` then
+prints the times of your throws and of the shockwave, to set the effects' `t` to.
+
+**Sound:** if you hold the chord on a MIDI keyboard while you throw (a sustain pedal helps), the take
+keeps it and you hear each pipe fly from where it is. If you play nothing, the plan's chords are laid
+under the take instead; they don't move with the pipes.
 
 ## Recording the voiceover
 

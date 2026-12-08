@@ -20,13 +20,14 @@ the Fraktur wordmark.
 ## Performing the take `10-flucht` (about 20 s)
 
 In the standalone, load patch *167 Fliehende Trompeten* and stand at the far end of the room, facing
-the organ. Start recording the take (see *Takes to record* in the index for how).
+the organ. Press **F9** to start recording (a REC mark shows).
 1. 0–3 s: stand, look at the trumpets.
 2. 3–12 s: walk straight at them at a normal pace (W). Don't chase them, keep walking; let them flee.
 3. ~13 s: stop, look left and right as if searching, then turn round slowly (about 2 s).
-4. 15–19 s: hold still, looking at them behind you. Stop recording.
+4. 15–19 s: hold still, looking at them behind you. Press F9 again.
 
-Don't play: the fanfare comes from the plan. Save it as `10-flucht` in `video-renders\takes\`.
+Don't play: a take without notes gets the plan's fanfare laid under it. Rysum saves the take in
+`Documents\Rysum\Takes\`; rename it to `10-flucht.rysumtake`.
 
 ## Recording the voiceover
 

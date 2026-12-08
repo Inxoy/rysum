@@ -80,9 +80,11 @@ throwing pipes. Rysum records the take (your movements and inputs) and the film 
 offline, frame by frame, so it comes out smooth and exact. Every other shot is **automatic** (a camera
 preset) or a **card** (text on the Rysum black). Each script's table says which.
 
-Record all of them in one sitting, about 15 minutes with retries. Save each take under its name in
-`D:\RYSUM_plugin\video-renders\takes\`. `-Sheet` lists them and says which are still missing. Until a
-take is there, the shot's camera stands in, so a draft can always be made.
+Record all of them in one sitting, about 15 minutes with retries. In the standalone's 3D view **F9**
+starts and stops a take (a REC mark shows). Rysum saves it in `Documents\Rysum\Takes\`: rename it to
+the name below (`10-flucht.rysumtake`), there or in `D:\RYSUM_plugin\video-renders\takes\`. `-Sheet`
+lists the takes, says which are missing and prints a recorded take's acts (throws, shockwave) with their
+times. Until a take is there, the shot's camera stands in, so a draft can always be made.
 
 | Take | Film | Patch (loads the room) | Length | What to do |
 |------|------|------------------------|--------|------------|
@@ -90,9 +92,11 @@ take is there, the shot's camera stands in, so a draft can always be made.
 | `10-flucht` | 10 | *167 Fliehende Pfeifen* | ~20 s | walk towards the trumpets, follow them as they back away, then turn round slowly |
 | `11-wurf` | 11 | *02 Plenum*, room Kreuzgang | ~16 s | grab a pipe, throw it across the courtyard, watch it, then the shockwave (`E`) |
 
-The full directions are in each script under *Performing the take*. Don't play notes while recording:
-the music comes from the plan. **The take format is still being defined by the renderer session**: the
-plans name the take, and the script passes it on as soon as RysumVideo can read it.
+The full directions are in each script under *Performing the take*. A take holds the whole
+performance: patch, room, your path, what you grabbed and threw, and the notes you played. It is
+replayed exactly, from your own eyes (`"take_camera": "performed"`, the default) or from behind you
+(`"follow"`). If you played no notes, the plan's music is laid under the take (`"take_sound"`: `auto`,
+`take` or `plan`). The renderer checks every recorded keyframe while it replays.
 
 ## Recording the voiceover
 

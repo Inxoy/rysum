@@ -23,13 +23,14 @@ first line of the description.
 ## Performing the take `02-gang-kathedrale` (about 30 s)
 
 Standalone, patch *52 Kathedrale* (it loads the Kathedrale). Start at the west end of the nave, facing
-the organ, and start recording the take.
+the organ, and press **F9** (a REC mark shows).
 1. 0–5 s: stand, look up into the vault, then back to the organ.
 2. 5–20 s: walk slowly up the middle (W), now and then a glance to the side aisles.
 3. 20–23 s: stop, look up once more.
-4. 23–30 s: walk on until the pipes fill the view. Stop recording.
+4. 23–30 s: walk on until the pipes fill the view. Press F9 again.
 
-Don't play: the chorale comes from the plan. Save as `02-gang-kathedrale` in `video-renders\takes\`.
+Don't play: a take without notes gets the plan's chorale laid under it. Rysum saves the take in
+`Documents\Rysum\Takes\`; rename it to `02-gang-kathedrale.rysumtake`.
 
 ## Recording the voiceover
 
