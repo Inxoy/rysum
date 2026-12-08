@@ -2339,8 +2339,20 @@ EngineParams RysumProcessor::readParams(const float *vals) const
             const float bw = b[0].load(std::memory_order_relaxed), bc = b[1].load(std::memory_order_relaxed),
                         be = b[2].load(std::memory_order_relaxed), bs = b[3].load(std::memory_order_relaxed),
                         bd = b[4].load(std::memory_order_relaxed);
-            const float w = V(ix.layWidth[(size_t)s]), c = V(ix.layCentre[(size_t)s]), e = V(ix.layElev[(size_t)s]),
-                        sp = V(ix.laySpread[(size_t)s]), d = V(ix.layDist[(size_t)s]);
+            // (read for the views - no values given -: the value the modulation / Verlauf gives it now, as the
+            //  audio thread has it, so the Raum page and the 3D view show the pipes where they sound)
+            auto VL = [&](int i)
+            {
+                if (vals == nullptr && i >= 0 && i < (int)prmList.size())
+                {
+                    const float n = modNorm[(size_t)i].load(std::memory_order_relaxed);
+                    if (!std::isnan(n))
+                        return prmList[(size_t)i]->convertFrom0to1(n);
+                }
+                return V(i);
+            };
+            const float w = VL(ix.layWidth[(size_t)s]), c = VL(ix.layCentre[(size_t)s]), e = VL(ix.layElev[(size_t)s]),
+                        sp = VL(ix.laySpread[(size_t)s]), d = VL(ix.layDist[(size_t)s]);
             m.on = bw > 0.0f && (std::abs(w - bw) > 1.0e-3f || std::abs(c - bc) > 1.0e-3f || std::abs(e - be) > 1.0e-3f ||
                                  std::abs(sp - bs) > 1.0e-3f || std::abs(d - bd) > 1.0e-4f);
             if (m.on)
