@@ -171,6 +171,7 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
     addChildComponent (actVr);
     actVr.setVisible (juce::JUCEApplicationBase::isStandaloneApp() && vr::available());
     makeSickPanel();
+    makeGlitchPanel();
     actNoclip.setTooltip (rysum::tr ("Durch W\xc3\xa4nde (N): W\xc3\xa4nde, Boden, Decke und das Modell halten dich nicht auf. "
                                      "Geh\xc3\xb6rt wird weiter im Saal, an der n\xc3\xa4" "chsten Stelle drinnen."));
     actNoclip.onClick = [this] { setNoclip (actNoclip.getToggleState()); grabKeyboardFocus(); };
@@ -425,6 +426,7 @@ void WalkView::applyLookPreset (int index)
 void WalkView::showLook (bool on)
 {
     if (on && sickOpen) showSick (false);
+    if (on && glitchOpen) showGlitch (false);
     actLook.setToggleState (on, juce::dontSendNotification);
     const bool fm = fieldOn();
     for (auto& r : lookRows) if (r != nullptr) r->setVisible (on && ! fm);
@@ -477,10 +479,10 @@ void WalkView::resized()
         // the hands: a row above the hints at the bottom
         auto h = getLocalBounds().reduced (18, 0).withTrimmedBottom (26).removeFromBottom (22);
         handsArea = h;
-        const int widths[] { 104, 88, 92, 104, 96, 92, 78, 96, 80, 92, 84 };
-        juce::Button* hands[] { &actShock, &actGrab, &actFreeze, &actHome, &actClap, &actMat, &actJump, &actLight, &actAudience, &controlsButton, &actLook };
+        const int widths[] { 104, 88, 92, 104, 96, 92, 78, 96, 80, 92, 84, 60 };
+        juce::Button* hands[] { &actShock, &actGrab, &actFreeze, &actHome, &actClap, &actMat, &actJump, &actLight, &actAudience, &controlsButton, &actLook, &actGlitch };
         const bool sp = isSpectator();
-        for (int i = 0; i < 11; ++i)
+        for (int i = 0; i < 12; ++i)
         {
             // (listening: only jumping, the light and the controls - packed together)
             if (sp && ! shownWhileListening (hands[i])) continue;
@@ -520,6 +522,10 @@ void WalkView::resized()
             if (sickRows[(size_t) i] != nullptr)
                 sickRows[(size_t) i]->setBounds (area.getX() + (i % 4) * (cw + 20), area.getY() + (i / 4) * 34, cw, 32);
         actCalm.setBounds (area.getX() + (cw + 20), area.getY() + 3 * 34 + 4, 104, 24);
+        // ("Glitch": the same, four to a row)
+        for (int i = 0; i < kGlitchRows; ++i)
+            if (glitchRows[(size_t) i] != nullptr)
+                glitchRows[(size_t) i]->setBounds (area.getX() + (i % 4) * (cw + 20), area.getY() + (i / 4) * 34, cw, 32);
         lookPreset.setBounds (area.getX() + 3 * (cw + 20) + 88, area.getY() + 6 * 34 + 4, juce::jmax (60, juce::jmin (cw - 88, 240)), 24);
     }
     home.setBounds (r.removeFromRight (82));
@@ -935,6 +941,7 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
         }
         g.fogTone = R.fogToneNow(); g.fogInv = R.fogInvNow();
         g.grain = grain; g.frameNo = frame;
+        g.glitch = glitchNow;             // (the same in both eyes; the headset's limits are in it already)
         g.glows.clear(); g.lines.clear(); g.veils.clear(); g.compareWith = {};
         for (const auto& gw : scene.glows)
         {
@@ -1184,7 +1191,7 @@ bool WalkView::shownWhileListening (juce::Component* c) const
 {
     // walking and looking always; the hands the player allows
     if (c == &back) return ! alwaysSpectator;
-    if (c == &immerse || c == &home || c == &actJump || c == &controlsButton || c == &actLight || c == &actPano || c == &actLook) return true;
+    if (c == &immerse || c == &home || c == &actJump || c == &controlsButton || c == &actLight || c == &actPano || c == &actLook || c == &actGlitch) return true;
     if (c == &actClap) return true;
     if (c == &toField || c == &fieldOutside || c == &actFly || c == &actNoclip || c == &actVr || c == &actSick || c == &actCalm) return true;
     if (c == &actShock) return handsMay (1);
@@ -1211,6 +1218,7 @@ void WalkView::refreshSpectator()
         if (! fm) fieldOutside.setVisible (false);
         for (auto& row : sickRows) if (row != nullptr && ! sickOpen) row->setVisible (false);
         if (! sickOpen) actCalm.setVisible (false);
+        for (auto& row : glitchRows) if (row != nullptr && ! glitchOpen) row->setVisible (false);
         const bool vrHere = juce::JUCEApplicationBase::isStandaloneApp() && vr::available();
         if (! vrHere) { actVr.setVisible (false); actSick.setVisible (false); }
     }
@@ -1611,7 +1619,12 @@ void WalkView::renderField (double dt)
     d.lookYawDeg = yaw; d.lookPitchDeg = pitch;
     const bool card = gpuOn() && gpu->fieldReady();
     fieldR->render (dt, d, card);
-    if (card) gpu->submitField (fieldR->cardFrame());
+    if (card)
+    {
+        auto& cf = fieldR->cardFrame();
+        cf.glitch = glitchNow;
+        gpu->submitField (cf);
+    }
 }
 
 void WalkView::fieldFrameForTest (double dt)
@@ -3099,7 +3112,7 @@ void WalkView::paint (juce::Graphics& g)
         {
             juce::Graphics::ScopedSaveState ss (g);
             g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
-            g.drawImage (fieldR->picture(), getLocalBounds().toFloat());
+            g.drawImage (glitched (fieldR->picture()), getLocalBounds().toFloat());
         }
         drawOver (g);
         return;
@@ -3211,6 +3224,8 @@ void WalkView::buildScene (float phys)
             fieldCam.eye = eye; fieldCam.yaw = yaw + shakeYaw + swayYaw; fieldCam.pitch = pitch + shakePitch;
         }
     }
+    // "Glitch": this frame's decisions (the camera is set: how far the picture moved)
+    stepGlitch (vrNow);
     // the time of day: where the light comes from (before the triangles: it shapes their light) and its colour
     Look look;
     {
@@ -3663,6 +3678,7 @@ void WalkView::buildScene (float phys)
         gpuFrame.focus[1] = compareNow ? (testStep == 12 ? 1.0f : 0.0f) : lk.focus;
         gpuFrame.fogTone = rast.fogToneNow(); gpuFrame.fogInv = rast.fogInvNow();
         gpuFrame.grain = grainAmt; gpuFrame.frameNo = frame;
+        gpuFrame.glitch = compareNow ? glitch::Frame() : glitchNow;
         if (compareNow)
         {
             // (test) the same frame from the processor, to be compared with what the card draws
@@ -3762,7 +3778,7 @@ void WalkView::drawOver (juce::Graphics& g)
     {
         juce::Graphics::ScopedSaveState ss (g);
         g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
-        g.drawImage (rast.image(), area.toFloat());
+        g.drawImage (glitched (rast.image()), area.toFloat());
     }
     const float isc = (float) area.getWidth() / (float) rast.width();
 
@@ -3837,7 +3853,7 @@ void WalkView::drawOver (juce::Graphics& g)
         g.setFont (A.monoFont (10.0f));
         g.drawFittedText (overText, box.reduced (6, 3), juce::Justification::topLeft, 9);
     }
-    if ((actLook.getToggleState() || sickOpen) && ! immersive)
+    if ((actLook.getToggleState() || sickOpen || glitchOpen) && ! immersive)
     {
         g.setColour (col::bg.withAlpha (0.82f));
         g.fillRect (lookArea);

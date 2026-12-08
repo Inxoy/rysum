@@ -198,6 +198,7 @@ void WalkView::showSick (bool on)
     sickOpen = on;
     actSick.setToggleState (on, juce::dontSendNotification);
     if (on && actLook.getToggleState()) showLook (false);
+    if (on && glitchOpen) showGlitch (false);
     for (auto& r : sickRows) if (r != nullptr) r->setVisible (on && ! immersive);
     actCalm.setVisible (on && ! immersive);
     resized();

@@ -1469,6 +1469,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         F01("lookShake", "Stimmung Kamera bebt", 0.0f);
         F01("lookFocus", "Stimmung Sch\xc3\xa4rfentiefe", 0.0f);
         F01("lookShadows", "Stimmung Schatten", 1.0f);
+        // "Glitch": the picture of the 3D views (and of the films) broken on purpose (Glitch.h)
+        F01("glitchMosh", "Glitch Datamosh", 0.0f);
+        F01("glitchSort", "Glitch Pixel sortieren", 0.0f);
+        F01("glitchSplit", "Glitch Farbversatz", 0.0f);
+        F01("glitchCrush", "Glitch Bl\xc3\xb6" "cke", 0.0f);
+        F01("glitchTear", "Glitch Risse", 0.0f);
+        F01("glitchScan", "Glitch Zeilen", 0.0f);
+        F01("glitchStutter", "Glitch Stottern", 0.0f);
+        F01("glitchAttack", "Glitch auf Anschl\xc3\xa4ge", 0.0f);
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"glitchTime", 1}, "Glitch Abklingen",
+                                                    NormalisableRange<float>(0.05f, 2.0f, 0.01f, 0.5f), 0.35f, ls));
         // "Klangfeld": the abstract view of the Saal and its sound field (FieldView)
         F01("fieldTrails", "Klangfeld Nachleuchten", 0.6f);
         F01("fieldGrain", "Klangfeld Korn", 0.5f);

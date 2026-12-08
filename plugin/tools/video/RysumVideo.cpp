@@ -36,6 +36,8 @@
 //                              player, its figure in the picture) | any preset above (the figure seen from there);
 //                              --room another room (the throws then fly anew in it); --fps defaults to 60
 //     --info                   with --take: print its header (length, acts with their times) as JSON and stop
+//     --set id=v[,id=v...]     parameters by their ids, in their own units (glitchSort=0.5,glitchAttack=1: the
+//                              "Glitch" effects, as the 3D view shows them; with a take: from its start on)
 //     --notes <f.csv>          with --take: write its note attacks (seconds from the take's start, note, velocity,
 //                              channel) and stop - for effects that follow the attacks
 //   RysumVideo --overlay <spec.json> --out <folder> [--formats ...] [--name base] [--style f] [--png <s>]:
@@ -1086,15 +1088,39 @@ int run(const Args &args)
         }
         std::cout << "room: " << juce::String::fromUTF8(rooms[(size_t)idx].name) << std::endl;
     }
+    // --set id=value,id=value: any parameter by its id, in its own units (e.g. glitchSort=0.5); with a take after
+    // its first values, so it holds until the take itself moves that control
+    auto applySets = [&]() -> bool
+    {
+        if (!args.has("set"))
+            return true;
+        for (auto item : juce::StringArray::fromTokens(args.get("set"), ",", ""))
+        {
+            item = item.trim();
+            const auto id = item.upToFirstOccurrenceOf("=", false, false).trim();
+            if (proc->apvts.getParameter(id) == nullptr || !item.containsChar('='))
+            {
+                std::cout << "--set: no parameter '" << id << "' (id=value)" << std::endl;
+                return false;
+            }
+            setReal(id, item.fromFirstOccurrenceOf("=", false, false).trim().getFloatValue());
+            std::cout << "set " << id << " = " << item.fromFirstOccurrenceOf("=", false, false).trim() << std::endl;
+        }
+        return true;
+    };
     // settle: the room's tails and the headphone decoder built and taken over by the audio thread
     if (take != nullptr)
         player->applyBaseline();
+    else if (!applySets())
+        return 2;
     settle(*proc, kBlock);
     if (take != nullptr)
     {
         // the take's world: where every pipe was, how fast it flew, the clocks - as when it was recorded
         player->applyBaseline();
         proc->engine.loadWorld(*take->world);
+        if (!applySets())
+            return 2;
     }
     juce::AudioBuffer<float> buf(juce::jmax(proc->getTotalNumInputChannels(), proc->getTotalNumOutputChannels()),
                                  juce::jmax(kBlock, take != nullptr ? take->maxBlock : 0));

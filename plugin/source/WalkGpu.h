@@ -3,6 +3,7 @@
 #include "Walk3D.h"
 #include "FieldGpu.h"
 #include "VrXr.h"
+#include "GlitchGpu.h"
 #include <juce_opengl/juce_opengl.h>
 #include <thread>
 
@@ -35,6 +36,8 @@ struct GpuFrame
     std::vector<float> glows, lines;
     // soft bands of light (rays, trails): triangles, per vertex x, y, r, g, b, a
     std::vector<float> veils;
+    // "Glitch" (Glitch.h): over the finished picture, glows and bands of light included
+    glitch::Frame glitch;
     void addGlow (float x, float y, float rx, float ry, float strength);
     // a test: the same frame as the processor drew it - the card's picture is read back and compared
     juce::Image compareWith;
@@ -156,6 +159,7 @@ private:
     bool havePending = false;
     std::atomic<bool> ready { false }, failed { false };
     FieldGpu field;
+    glitch::Gpu glitchGpu, glitchVr;            // (the window's and the headset's: each its own last picture)
     FieldGpuFrame fieldPending, fieldDrawing;    // (fieldPending: under the lock)
     bool fieldHavePending = false;
     std::atomic<bool> fieldMode { false }, fieldOk { false };

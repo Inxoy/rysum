@@ -408,6 +408,12 @@ public:
             wv.setLookAndFeel(nullptr);
             return;
         }
+        if (std::getenv("RYSUM_WALK_GLITCH") != nullptr)
+        {
+            glitchChecks(wv, setReal, run, shot);
+            wv.setLookAndFeel(nullptr);
+            return;
+        }
         if (std::getenv("RYSUM_ONLY_FIELD") != nullptr)
         {
             // "Klangfeld": the abstract view of the Saal and its sound field
@@ -1179,6 +1185,157 @@ public:
             dec == 0 && o1.trim().isEmpty() && marked && dec2 == 0 && o3.trim().isEmpty() && fsInfo.v1 && fsInfo.v2 &&
                 fsInfo.sa3d);
         fsRaw.deleteFile();
+    }
+
+    /** RYSUM_WALK_GLITCH (with RYSUM_ONLY_WALK): "Glitch" - every effect breaks the picture, all off it stays whole,
+        the same frames give the same pictures, the attacks and the headset's limits, the processor's time a frame */
+    template <typename SetReal, typename Run, typename Shot>
+    void glitchChecks(rysum::ui::WalkView &wv, SetReal &&setReal, Run &&run, Shot &&shot)
+    {
+        using namespace rysum;
+        auto say = [](const juce::String &what, bool ok)
+        { std::cout << what << (ok ? "  ok" : "  FAIL") << std::endl; };
+        auto snap = [&] { return wv.createComponentSnapshot(wv.getLocalBounds(), true, 1.0f); };
+        auto changed = [](const juce::Image &a, const juce::Image &b)
+        {
+            int c = 0, n = 0;
+            for (int y = 0; y < a.getHeight(); y += 2)
+                for (int x = 0; x < a.getWidth(); x += 2, ++n)
+                {
+                    const auto p = a.getPixelAt(x, y), q = b.getPixelAt(x, y);
+                    if (std::abs((int)p.getRed() - (int)q.getRed()) + std::abs((int)p.getGreen() - (int)q.getGreen()) +
+                            std::abs((int)p.getBlue() - (int)q.getBlue()) > 24)
+                        ++c;
+                }
+            return 100.0 * c / juce::jmax(1, n);
+        };
+        auto same = [](const juce::Image &a, const juce::Image &b)
+        {
+            if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight())
+                return false;
+            for (int y = 0; y < a.getHeight(); ++y)
+                for (int x = 0; x < a.getWidth(); ++x)
+                    if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                        return false;
+            return true;
+        };
+        const char *ids[]{"glitchMosh", "glitchSort", "glitchSplit", "glitchCrush", "glitchTear", "glitchScan", "glitchStutter"};
+        auto allOff = [&]
+        {
+            for (auto id : ids)
+                setReal(id, 0.0f);
+            setReal("glitchAttack", 0.0f);
+        };
+        allOff();
+        setReal(RysumProcessor::roomParamId(0, "Shape"), 0.0f);
+        setReal(RysumProcessor::stopParamId(6), 1.0f);
+        run(30, {48, 55, 60, 64, 67});
+        wv.setPoseForTest(0.0f, -2.0f, 0.0f);
+        wv.setPitchForTest(-8.0f);
+        run(6, {});
+        wv.setGlitchOpenForTest(true);
+        run(2, {});
+        shot("walk_glitch_panel.png");
+        wv.setGlitchOpenForTest(false);
+        const auto base = snap();
+        const auto base2 = snap();
+        const double noise = changed(base, base2);
+        say("Glitch all off: nothing broken (" + juce::String(noise, 2) + " % changes frame to frame), the processor's pass not run",
+            !wv.glitchFrameForTest().active() && noise < 30.0);
+
+        // the pass alone, on a picture of the view: every effect changes it; the same frames give the same pictures
+        juce::Image src = base.rescaled(1080, 642);
+        {
+            const float amounts[]{0.8f, 0.8f, 0.6f, 0.6f, 1.0f, 1.0f, 0.0f};
+            for (int e = 0; e < 6; ++e)
+            {
+                glitch::Settings s;
+                float *a[]{&s.a.mosh, &s.a.sort, &s.a.split, &s.a.crush, &s.a.tear, &s.a.scan};
+                *a[e] = amounts[e];
+                glitch::Driver d;
+                glitch::Pass p;
+                juce::Image out;
+                // (moved: the mosh needs a last frame and a camera that turns; the tear rows change by frame)
+                for (int f = 0; f < 6; ++f)
+                    out = p.run(src, d.step(s, 0, 0.0f, 1.0f / 30.0f, 0.01f, 0.0f, false)).createCopy();
+                const double pc = changed(out, src);
+                say(juce::String("Glitch ") + ids[e] + " alone: " + juce::String(pc, 1) + " % of the picture broken, " +
+                        juce::String(p.lastMs, 1) + " ms",
+                    pc > (e == 5 ? 3.0 : 1.0));
+            }
+            // determinism: two passes over the same frames, with attacks and stuttering
+            glitch::Settings s;
+            s.a = {0.5f, 0.6f, 0.4f, 0.3f, 0.6f, 0.5f, 0.6f};
+            s.attack = 0.5f;
+            glitch::Driver d1, d2;
+            glitch::Pass p1, p2;
+            bool equal = true, held = false;
+            for (int f = 0; f < 24; ++f)
+            {
+                const int attacks = f / 5;
+                const auto f1 = d1.step(s, attacks, 0.8f, 1.0f / 60.0f, 0.004f * (float)f, -0.002f, false);
+                const auto f2 = d2.step(s, attacks, 0.8f, 1.0f / 60.0f, 0.004f * (float)f, -0.002f, false);
+                held = held || f1.hold;
+                equal = equal && same(p1.run(src, f1), p2.run(src, f2));
+            }
+            say("Glitch: the same frames give the same pictures (24 frames, attacks, stuttering " + juce::String(held ? "held" : "never held") + ")",
+                equal && held);
+            // the headset: no stuttering, no mosh, the rest at half
+            glitch::Driver dh;
+            s.attack = 0.0f;
+            const auto fh = dh.step(s, 0, 0.0f, 1.0f / 90.0f, 0.0f, 0.0f, true);
+            say("Glitch in the headset: mosh " + juce::String(fh.a.mosh, 2) + ", stutter " + juce::String(fh.a.stutter, 2) + ", sort " +
+                    juce::String(fh.a.sort, 2) + " of 0.6",
+                fh.a.mosh == 0.0f && fh.a.stutter == 0.0f && std::abs(fh.a.sort - 0.3f) < 1e-4f && !fh.hold);
+            // the processor's time a frame at a film's size (1080 x 1920), everything on
+            juce::Image big = base.rescaled(1080, 1920);
+            glitch::Driver db;
+            glitch::Pass pb;
+            s.a.stutter = 0.0f;
+            double worst = 0.0, sum = 0.0;
+            for (int f = 0; f < 6; ++f)
+            {
+                pb.run(big, db.step(s, 0, 0.0f, 1.0f / 60.0f, 0.003f, 0.0f, false));
+                sum += pb.lastMs;
+                worst = juce::jmax(worst, pb.lastMs);
+            }
+            say("Glitch at 1080 x 1920, all on: " + juce::String(sum / 6.0, 1) + " ms a frame on average, " + juce::String(worst, 1) +
+                    " ms at most (the processor's pass; the card's is a shader)",
+                worst < 1500.0);
+        }
+
+        // in the view: the controls break the picture; on attacks only, quiet until a note
+        setReal("glitchSplit", 0.6f);
+        setReal("glitchTear", 1.0f);
+        setReal("glitchScan", 0.8f);
+        setReal("glitchCrush", 0.3f);
+        setReal("glitchSort", 0.6f);
+        setReal("glitchMosh", 0.4f);
+        snap();
+        const auto broken = snap();
+        shot("walk_glitch_on.png");
+        const double pcOn = changed(broken, base2);
+        say("Glitch in the 3D view: " + juce::String(pcOn, 1) + " % of the picture broken, the pass " +
+                juce::String(wv.glitchMsForTest(), 1) + " ms",
+            wv.glitchFrameForTest().active() && pcOn > noise + 5.0);
+        setReal("glitchAttack", 1.0f);
+        setReal("glitchTime", 0.2f);
+        for (int i = 0; i < 40; ++i)
+            snap();
+        const auto quiet = snap();
+        const double pcQuiet = changed(quiet, base2);
+        run(1, {72});
+        snap();
+        const auto hit = snap();
+        shot("walk_glitch_attack.png");
+        const double pcHit = changed(hit, base2);
+        say("Glitch on attacks: before a note " + juce::String(pcQuiet, 1) + " % broken, after one " + juce::String(pcHit, 1) + " %",
+            pcQuiet < noise + 3.0 && pcHit > pcQuiet + 3.0);
+        allOff();
+        setReal("glitchTime", 0.35f);
+        snap();
+        say("Glitch all off again: the frame decides nothing", !wv.glitchFrameForTest().active());
+        std::cout << "glitch: done" << std::endl;
     }
 
     /** RYSUM_WALK_360 (with RYSUM_ONLY_WALK): the 360° picture and a short recording */

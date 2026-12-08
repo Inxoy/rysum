@@ -161,6 +161,9 @@ public:
 
     /** screen point of a room point (false if behind the near plane) */
     bool project (V3 p, float& sx, float& sy, float& depth) const noexcept;
+    /** the camera as last set: where it is, where it looks */
+    V3 cameraEye() const noexcept { return eye; }
+    V3 cameraFwd() const noexcept { return fwd; }
     /** depth stored at a pixel after finish() (0 = nothing there) */
     float depthAt (int x, int y) const noexcept;
     /** a line in the room, clipped at the near plane: screen points (false if not visible) */

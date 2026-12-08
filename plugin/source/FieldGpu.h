@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_opengl/juce_opengl.h>
+#include "Glitch.h"
 
 namespace rysum
 {
@@ -14,6 +15,7 @@ struct FieldGpuFrame
     float decay = 0.9f, zoom = 1.0f, rot = 0.0f, rise = 0.0f;
     float fringe = 1.0f, grain = 0.1f, seed = 0.0f;   // (seed: a whole number below 2^24, new every frame)
     float mono = 0.0f;                   // Schwarzweiss: 1 = only the luminance
+    glitch::Frame glitch;                // (the view's "Glitch", applied after the last pass)
     void clear() { points.clear(); discs.clear(); }
     void addDisc (float x, float y, float rad, float r, float g, float b);
 };

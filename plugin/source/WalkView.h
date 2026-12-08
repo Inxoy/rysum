@@ -5,6 +5,7 @@
 #include "Walk3D.h"
 #include "WalkGpu.h"
 #include "VrMath.h"
+#include "Glitch.h"
 #include <deque>
 
 namespace rysum::ui
@@ -608,7 +609,28 @@ public:
 private:
 public:
     void setLookOpenForTest (bool on) { showLook (on); }
+    void setGlitchOpenForTest (bool on) { showGlitch (on); }
+    /** (tests) the last frame's glitch: what it did, how long the processor's pass took */
+    const glitch::Frame& glitchFrameForTest() const noexcept { return glitchNow; }
+    double glitchMsForTest() const noexcept { return glitchPass.lastMs; }
 private:
+    // "Glitch": the picture broken on purpose (Glitch.h; WalkGlitch.cpp), its panel like the VR-Taumel's
+    static constexpr int kGlitchRows = 9;
+    std::array<std::unique_ptr<ParamRow>, kGlitchRows> glitchRows;
+    juce::TextButton actGlitch { "Glitch" };
+    bool glitchOpen = false;
+    glitch::Driver glitchDrv;
+    glitch::Pass glitchPass;
+    glitch::Frame glitchNow;
+    V3 glitchAim;                  // (a point far ahead of last frame's camera: how far the picture moved)
+    bool glitchAimOk = false;
+    void showGlitch (bool on);
+    void makeGlitchPanel();
+    glitch::Settings readGlitch() const;
+    /** the frame's decisions, from the controls, the note attacks and how the camera moved (once a frame) */
+    void stepGlitch (bool headset);
+    /** the processor's picture as shown: broken when the glitch is on */
+    const juce::Image& glitched (const juce::Image& src);
     juce::Image glowSprite;
     juce::String status;
     double statusUntil = 0.0;

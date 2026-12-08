@@ -373,8 +373,16 @@ void GpuPicture::renderField (double t0)
     }
     GLint vp[4] { 0, 0, 1, 1 }, screen = 0;
     glGetIntegerv (GL_VIEWPORT, vp);
+    const bool gl = glitchGpu.begin (fieldDrawing.glitch, vp[2], vp[3]);
     glGetIntegerv (GL_FRAMEBUFFER_BINDING, &screen);
-    field.render (fieldDrawing, fresh, (int) screen, vp);
+    if (gl)
+    {
+        const int inner[4] { 0, 0, vp[2], vp[3] };
+        field.render (fieldDrawing, fresh, (int) screen, inner);
+        glitchGpu.finish (fieldDrawing.glitch);
+    }
+    else
+        field.render (fieldDrawing, fresh, (int) screen, vp);
     lastMs = (float) (juce::Time::getMillisecondCounterHiRes() - t0);
     ++fpsCount;
     if (t0 - fpsSince >= 1000.0)
@@ -466,6 +474,9 @@ void GpuPicture::newOpenGLContextCreated()
         juce::String e;
         fieldOk = field.create (context, e);
     }
+    // ("Glitch": without its shaders the picture stays whole)
+    glitchGpu.create (context);
+    glitchVr.create (context);
     ready = true;
 }
 
@@ -484,6 +495,8 @@ void GpuPicture::openGLContextClosing()
     ready = false;
     fieldOk = false;
     field.release();
+    glitchGpu.release();
+    glitchVr.release();
     if (vbo != 0) glDeleteBuffers (1, &vbo);
     if (vao != 0) glDeleteVertexArrays (1, &vao);
     if (overVbo != 0) glDeleteBuffers (1, &overVbo);
@@ -515,6 +528,8 @@ void GpuPicture::renderOpenGL()
     GLint vp[4] { 0, 0, 1, 1 };
     glGetIntegerv (GL_VIEWPORT, vp);
     const int w = juce::jmax (1, vp[2]), h = juce::jmax (1, vp[3]);
+    // "Glitch": the scene and what lies over it into a picture of its own, then broken onto the screen
+    const bool gl = glitchGpu.begin (drawing.glitch, w, h);
     drawScene (drawing, w, h, true);
     if (drawing.compareWith.isValid())
     {
@@ -522,6 +537,7 @@ void GpuPicture::renderOpenGL()
         drawing.compareWith = {};
     }
     drawOver (drawing);
+    if (gl) glitchGpu.finish (drawing.glitch);
 
     // (as JUCE's own drawing expects it)
     glDisable (GL_DEPTH_TEST);
@@ -784,8 +800,11 @@ void GpuPicture::vrStep()
             glViewport (0, 0, w, h);
             // (the picture's tones go in as they are: an sRGB picture is read as sRGB by the headset)
             glDisable (GL_FRAMEBUFFER_SRGB);
+            // ("Glitch": the same in both eyes, as limited for the headset)
+            const bool gl = glitchVr.begin (vrDrawing.eye[e].glitch, w, h);
             drawScene (vrDrawing.eye[e], w, h, false);
             drawOver (vrDrawing.eye[e]);
+            if (gl) glitchVr.finish (vrDrawing.eye[e].glitch);
         }
         else ok = false;
         glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);

@@ -617,6 +617,9 @@ public:
     std::atomic<float> bellowsNow{1.0f},
         bellowsFillNow{1.0f};       // wind pressure, how full the bellows is (0..1)
     std::atomic<int> treadCount{0}; // counts the Kalkant's treads
+    // the note attacks so far and the last one's velocity (0..1): the views' "Glitch auf Anschlaege"
+    std::atomic<int> noteOnCount{0};
+    std::atomic<float> noteOnVel{0.0f};
     std::atomic<float> listenerXNow{0.0f},
         listenerYNow{0.0f}; // where the listener is right now (m)
     std::array<std::array<std::atomic<float>, kNumKeys>, kNumStops>

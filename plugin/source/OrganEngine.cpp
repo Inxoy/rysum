@@ -2420,6 +2420,8 @@ void OrganEngine::handleMidi(const juce::MidiMessage &m, const EngineParams &p)
             }
     if (m.isNoteOn())
     {
+        noteOnVel.store(m.getFloatVelocity(), std::memory_order_relaxed);
+        noteOnCount.fetch_add(1, std::memory_order_relaxed);
         notePress[(size_t)((ch - 1) * 128 + m.getNoteNumber())] =
             0.0f; // (a new note starts unpressed)
         // "Gleiten Y (ab Anschlag)": counted from where the finger strikes (MPE sends CC 74 before the note)
