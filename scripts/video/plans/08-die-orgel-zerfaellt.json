@@ -1,0 +1,44 @@
+{
+  "id": "08-die-orgel-zerfaellt",
+  "title": { "de": "Die Orgel zerfällt", "en": "The organ falls apart" },
+  "formats": ["vertical"],
+  "fps": 30,
+  "fade_in": 0.4,
+  "fade_out": 1.2,
+  "loudness": -14,
+  "duck": { "db": -11, "fade": 0.4 },
+  "subtitles": true,
+  "clips": [
+    { "id": "rein", "patch": "02 Plenum", "room": "Kapelle", "camera": "orbit", "seconds": 11,
+      "besetzung": "scripts/video/beispiel.besetzung.json", "midi": { "gen": "beispiel" } },
+    { "id": "zerfall", "patch": "117 Alles", "room": "Kapelle", "camera": "dolly", "seconds": 12, "start": 8,
+      "midi": { "gen": "beispiel" } },
+    { "id": "sterben", "patch": "13 Sterbende", "room": "Kapelle", "camera": "rise", "seconds": 9,
+      "midi": { "bpm": 50, "tracks": [ { "name": "Akkord", "vel": 100, "chords": [[[36, 48, 55, 60, 64, 67], 7]] } ] } }
+  ],
+  "shots": [
+    { "clip": "rein",    "in": 0.0, "out": 10.5 },
+    { "clip": "zerfall", "in": 0.0, "out": 11.5, "transition": "mosh", "tdur": 1.6, "bloom": 14 },
+    { "clip": "sterben", "in": 0.0, "out": 8.5,  "transition": "mosh", "tdur": 1.2 },
+    { "card": { "text": { "de": "Sie spielt noch.", "en": "It still plays." }, "style": "line" }, "d": 3.2, "transition": "black", "tdur": 0.8 },
+    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "die Orgel von Rysum, um 1440", "en": "the organ of Rysum, around 1440" } },
+      "d": 3.0, "transition": "dissolve", "tdur": 0.5 }
+  ],
+  "effects": [
+    { "type": "pixelsort", "t": 14.5, "d": 2.5, "dir": "v", "tint": 0.25 },
+    { "type": "scanlines", "t": 17.0, "d": 13.0, "opacity": 0.35 },
+    { "type": "crush",     "t": 25.8, "d": 1.2, "q": 31, "block": 3 },
+    { "type": "crush",     "t": 28.4, "d": 1.6, "q": 31, "block": 4 },
+    { "type": "tear",      "t": 24.0, "d": 6.0, "sync": "notes", "pulse": 0.1, "amount": 70 }
+  ],
+  "captions": [
+    { "t": 0.6,  "d": 4.6, "pos": "lower", "style": "lower", "text": { "de": "Rysum, um 1440", "en": "Rysum, around 1440" } },
+    { "t": 10.8, "d": 4.4, "pos": "lower", "style": "lower", "text": { "de": "Patch 117: Alles zerfällt", "en": "Patch 117: Everything decays" } },
+    { "t": 22.4, "d": 4.4, "pos": "lower", "style": "lower", "text": { "de": "Patch 13: Sterbende Orgel", "en": "Patch 13: Dying organ" } }
+  ],
+  "voiceover": [
+    { "slot": "01", "t": 1.0,  "max": 3.6, "text": { "de": "Fast sechshundert Jahre. Holz, Blei und Wind.", "en": "Almost six hundred years. Wood, lead and wind." } },
+    { "slot": "02", "t": 12.4, "max": 3.2, "text": { "de": "Jede Pfeife altert anders.", "en": "Every pipe ages in its own way." } },
+    { "slot": "03", "t": 31.2, "max": 2.4, "text": { "de": "Und trotzdem: Sie spielt noch.", "en": "And still: it plays." } }
+  ]
+}

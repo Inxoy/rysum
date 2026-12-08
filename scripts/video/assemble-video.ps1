@@ -201,7 +201,11 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
     if ($takeName) {
         $take = Find-Take $takeName
         if ($take) { $desc.takeStamp = $take.LastWriteTimeUtc.Ticks }
-        elseif (-not $Placeholder) { throw "clip $($clip.id): the performed take '$takeName' is not recorded yet (expected in $Takes). Record it, or use -Placeholder." }
+        elseif (P $clip 'camera' $null) {
+            # not performed yet: the camera preset stands in, and the film is rendered again once the take is there
+            Write-Host ("  clip {0}: take '{1}' not recorded yet - camera '{2}' stands in" -f $clip.id, $takeName, $clip.camera)
+            $desc.takeMissing = $true
+        } elseif (-not $Placeholder) { throw "clip $($clip.id): the performed take '$takeName' is not recorded yet (expected in $Takes). Record it, or use -Placeholder." }
     }
     $key = Hash (($desc | ConvertTo-Json -Compress))
     $dir = Join-Path $Out "clips\$key"
@@ -357,14 +361,21 @@ function Effect-Windows($e, $onsets, [double] $total) {
     $wins = @()
     if ((P $e 'sync' '') -eq 'notes') {
         $pulse = [double](P $e 'pulse' 0.15); $lead = [double](P $e 'lead' 0)
-        foreach ($o in $onsets) { if ($o -ge $t -and $o -lt $t + $d) { $wins += , @(([Math]::Max(0, $o - $lead)), ([Math]::Min($total, $o + $pulse))) } }
+        foreach ($o in $onsets) { if ($o -ge $t -and $o -lt $t + $d) { $wins += , @(([Math]::Max(0.0, $o - $lead)), ([Math]::Min($total, $o + $pulse))) } }
     } else { $wins += , @($t, ([Math]::Min($total, $t + $d))) }
-    return , $wins
+    # (pulses that touch become one window)
+    $merged = @()
+    foreach ($w0 in @($wins | Sort-Object { $_[0] })) {
+        if ($merged.Count -gt 0 -and $w0[0] -le $merged[$merged.Count - 1][1]) {
+            $merged[$merged.Count - 1][1] = [Math]::Max($merged[$merged.Count - 1][1], $w0[1])
+        } else { $merged += , @($w0[0], $w0[1]) }
+    }
+    return , $merged
 }
 function Enable-Expr($wins) { return (($wins | ForEach-Object { "between(t,$(N $_[0]),$(N $_[1]))" }) -join '+') }
 
 $segTypes = @('mosh', 'pixelsort', 'crush', 'stutter')
-$filterTypes = @('rgbsplit', 'tear', 'scanlines')
+$filterTypes = @('rgbsplit', 'tear', 'scanlines', 'trails', 'flash')
 
 # ---------------------------------------------------------------------------------------------------------
 foreach ($planFile in $plans) {
@@ -428,6 +439,8 @@ foreach ($planFile in $plans) {
         }
     }
     $onsets = @($onsets | Sort-Object -Unique)
+    $wk0 = Join-Path $Out "work\$id"; New-Item -ItemType Directory -Force $wk0 | Out-Null
+    Write-Utf8 (Join-Path $wk0 'onsets.txt') (($onsets | ForEach-Object { N $_ }) -join "`n")
 
     # the effects: the plan's own, and a datamosh at every "mosh" cut
     $effects = New-Object Collections.Generic.List[object]
@@ -436,7 +449,7 @@ foreach ($planFile in $plans) {
         for ($i = 1; $i -lt $shots.Count; $i++) {
             if ((P $shots[$i] 'transition' 'cut') -eq 'mosh') {
                 $md = [double](P $shots[$i] 'tdur' 1.5)
-                $effects.Add([pscustomobject]@{ type = 'mosh'; t = ([Math]::Max(0, $starts[$i] - 0.4)); d = (0.4 + $md); cut = $starts[$i]; bloom = (P $shots[$i] 'bloom' 0) })
+                $effects.Add([pscustomobject]@{ type = 'mosh'; t = ([Math]::Max(0.0, $starts[$i] - 0.4)); d = (0.4 + $md); cut = $starts[$i]; bloom = (P $shots[$i] 'bloom' 0) })
             }
         }
     }
@@ -588,7 +601,7 @@ foreach ($planFile in $plans) {
             $ei++
             if ($segTypes -notcontains $e.type) { continue }
             foreach ($win in (Effect-Windows $e $onsets $total)) {
-                $fa = [int][Math]::Round($win[0] * $fps); $fb = [int][Math]::Min($frames, [Math]::Round($win[1] * $fps))
+                $fa = [int][Math]::Round($win[0] * $fps); $fb = [int][Math]::Min([double]$frames, [Math]::Round($win[1] * $fps))
                 if ($fb - $fa -lt 2) { continue }
                 $segs += @{ e = $e; fa = $fa; fb = $fb; n = $ei }
             }
@@ -672,6 +685,11 @@ foreach ($planFile in $plans) {
                     $vf += ",format=gbrp,geq=r='r(X+$o,Y)':g='g(X+$o,Y)':b='b(X+$o,Y)':enable='$en',format=yuv420p"
                 }
                 'scanlines' { $op = [double](P $e 'opacity' 0.45); $vf += ",drawgrid=w=iw:h=4:t=1:c=0x$($cardColor)@$(N $op):enable='$en'" }
+                'trails' { $vf += ",lagfun=decay=$(N ([double](P $e 'decay' 0.94))):enable='$en'" }
+                'flash' {
+                    $fc = (Hex-Of (P $e 'color' 'rubric')).TrimStart('#')
+                    $vf += ",drawbox=x=0:y=0:w=iw:h=ih:t=fill:color=0x${fc}@$(N ([double](P $e 'opacity' 0.3))):enable='$en'"
+                }
             }
             if ((P $e 'audio' $false)) { $af += ",acrusher=bits=$([int](P $e 'bits' 6)):mode=log:aa=0.5:samples=$([int](P $e 'downsample' 4)):enable='$en'" }
         }
