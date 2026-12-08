@@ -1434,8 +1434,8 @@ reach you. The 3D view shows how many sounding pipes are heard around a corner.
   keyboard (a wave running from low to high) or randomly. The dots in the display show
   where each key's pipe is on the wave. Spread only acts on the *Pfeife:* targets.
 - *Hüllkurve 1–2* (envelopes): delay, attack, decay, sustain, release. *Pro Pfeife* = every
-  note runs its own envelope; *Global* = one envelope, every key restarts it and it
-  releases when all keys are up. Global targets (any parameter) always follow the global
+  note runs its own envelope; *Global* = one envelope, every key restarts it from zero
+  (also a key added to a held chord) and it releases when all keys are up. Global targets (any parameter) always follow the global
   envelope.
 - Further sources: *Tastenlage* (low key −1 … high key +1), *Modrad* (CC 1), *Zufall je Ton*
   (a new random value per key press), *Anschlag* (key velocity 0 … 1, per note – each pipe keeps

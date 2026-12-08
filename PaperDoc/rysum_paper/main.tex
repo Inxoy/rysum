@@ -3269,7 +3269,9 @@ Hz or synced to note values), two DADSR envelopes, and further sources: key posi
 nothing by itself and must be routed). With MPE (\S\ref{sec:mpe}) pressure and slide are sources per note, the loudness of the audio input (\S\ref{sec:input}) is one more, \ui{Schwebung} gives every pipe the rate at which it beats with the others (\S\ref{sec:beats}), \ui{Balg (Winddruck)} is the pressure of the shared bellows (\S\ref{sec:live}), and \ui{Raumtastatur} follows the room keyboard (\S\ref{sec:doors}). LFOs have a \ui{Versatz je Pfeife}: 0\,\% moves all pipes
 together, 100\,\% spreads one full cycle across the pipes, along the keyboard (a wave running from bass
 to treble) or randomly. Envelopes run either per pipe (every note its own) or globally (one envelope,
-restarted by every key, released when all keys are up).
+restarted by every key, released when all keys are up). A restart begins at zero, also when a key joins
+a held chord (since 8 December 2026; before, the attack went on from the current level, so at a high sustain
+a new key hardly changed it); the modulation glide smooths the step.
 
 Twenty-four routings connect a source to a target with an amount of $\pm100\,\%$, either bipolar
 (the source swings around the slider value) or unipolar (only pushes one way). Targets are
