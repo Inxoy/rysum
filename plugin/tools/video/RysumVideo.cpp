@@ -38,7 +38,7 @@
 //     --info                   with --take: print its header (length, acts with their times) as JSON and stop
 //   RysumVideo --overlay <spec.json> --out <folder> [--formats ...] [--name base] [--style f] [--png <s>]:
 //     the Rysum style alone, for an edit: title cards, lower thirds, captions/subtitles, dips and the grain, as a
-//     transparent video (<name>_<format>.overlay.mov, QuickTime Animation with alpha) to lay over the cut film;
+//     transparent video (<name>_<format>.overlay.mov, PNG frames with alpha) to lay over the cut film;
 //     --png <s> instead writes the frame at s seconds as <name>_<format>_<s>.png (to check a look)
 //   RysumVideo --test-take <folder> --samples <folder>: records a synthetic take (irregular blocks at 44.1 kHz,
 //     a grab, a throw, a knock, an arrangement, a parameter change, notes) and replays it in a fresh plugin;
@@ -636,7 +636,7 @@ void drawCues(juce::Graphics &g, const rysum::film::Style &st, int w, int h, con
     }
 }
 
-/** frames into ffmpeg, as they are drawn (alpha: straight, as QuickTime Animation wants it) */
+/** frames into ffmpeg, as they are drawn (alpha: straight, as the PNG frames of the overlay want it) */
 FILE *openEncoder(const juce::String &ffmpeg, int w, int h, int fps, const juce::String &codecArgs, const juce::File &file)
 {
     const juce::String cmd = "\"" + ffmpeg + "\" -hide_banner -loglevel error -y -f rawvideo -pix_fmt bgra -s " + juce::String(w) + "x" +
@@ -734,7 +734,7 @@ int renderOverlay(const Args &args)
         {
             file = outDir.getChildFile(base + "_" + fmt.name + ".overlay.mov");
             file.deleteFile();
-            pipe = openEncoder(args.get("ffmpeg", "ffmpeg"), fmt.w, fmt.h, fps, "-c:v qtrle -pix_fmt argb", file);
+            pipe = openEncoder(args.get("ffmpeg", "ffmpeg"), fmt.w, fmt.h, fps, "-c:v png -pix_fmt rgba", file);
             if (pipe == nullptr)
             {
                 std::cout << "cannot start ffmpeg" << std::endl;

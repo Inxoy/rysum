@@ -18,13 +18,19 @@
 .EXAMPLE
   # which tracks a MIDI file has (to write its Besetzung)
   scripts/make-video.ps1 -Midi D:\Noten\bwv578.mid -List
+
+.EXAMPLE
+  # a take played in the plugin (F9 in the 3D view): replayed at 60 fps, from behind the player, with subtitles
+  scripts/make-video.ps1 -Take "$env:USERPROFILE\Documents\Rysum\Takes\take_2026-12-08_20-15-00.rysumtake" `
+                         -Camera follow -Subtitles D:\Filme\wurf.srt
 #>
 param(
     [Parameter(Mandatory = $false)] [string] $Midi,
+    [string] $Take,
     [string] $Besetzung,
     [string] $Patch,
     [string] $Room,
-    [ValidateSet('orbit', 'front', 'nave', 'dolly', 'rise', 'still')] [string] $Camera = 'orbit',
+    [ValidateSet('orbit', 'front', 'nave', 'dolly', 'rise', 'still', 'performed', 'follow')] [string] $Camera = 'orbit',
     [string] $View = 'saal',
     [string[]] $Formats = @('vertical', 'square', 'landscape'),
     [double] $Seconds = 0,
@@ -35,6 +41,10 @@ param(
     [ValidateSet('binaural', 'stereo')] [string] $Output = 'binaural',
     [ValidateSet('camera', 'fixed')] [string] $Ears = 'camera',
     [string] $Caption,
+    [string] $Subtitles,
+    [string] $Style,
+    [double] $Grain = -1,
+    [string] $Fade,
     [string] $Name,
     [string] $Out = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'video-renders'),   # (beside the repository, never in it)
     [string] $Samples,
@@ -57,8 +67,13 @@ if (-not $List -and (-not $ffmpeg -or -not $ffprobe)) {
     throw "ffmpeg / ffprobe are not on the PATH. Install them (for example: winget install Gyan.FFmpeg) and open a new terminal."
 }
 
+# (a take: 60 frames a second and what the player saw, unless asked otherwise)
+if ($Take -and -not $PSBoundParameters.ContainsKey('Fps')) { $Fps = 60 }
+if ($Take -and -not $PSBoundParameters.ContainsKey('Camera')) { $Camera = 'performed' }
+if ($Take -and -not $PSBoundParameters.ContainsKey('Tail')) { $Tail = 2 }
 $a = @('--samples', $Samples)
 if ($Midi) { $a += @('--midi', (Resolve-Path $Midi).Path) }
+if ($Take) { $a += @('--take', (Resolve-Path $Take).Path) }
 if ($List) {
     if (-not $Midi) { throw '-List needs -Midi' }
     & $Exe @a --out $env:TEMP --list
@@ -66,7 +81,7 @@ if ($List) {
 }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
-if (-not $Name) { $Name = if ($Midi) { [IO.Path]::GetFileNameWithoutExtension($Midi) } else { 'rysum' } }
+if (-not $Name) { $Name = if ($Take) { [IO.Path]::GetFileNameWithoutExtension($Take) } elseif ($Midi) { [IO.Path]::GetFileNameWithoutExtension($Midi) } else { 'rysum' } }
 $Name = "${Name}_$Camera"
 $a += @('--out', $Out, '--name', $Name, '--camera', $Camera, '--view', $View, '--formats', ($Formats -join ','),
         '--fps', $Fps, '--output', $Output, '--ears', $Ears, '--tail', $Tail, '--ffmpeg', $ffmpeg.Source, '--crf', $Crf)
@@ -77,6 +92,10 @@ if ($Seconds -gt 0) { $a += @('--seconds', $Seconds) }
 if ($Start -gt 0) { $a += @('--start', $Start) }
 if ($Tempo -gt 0) { $a += @('--tempo', $Tempo) }
 if ($Caption) { $a += @('--caption', $Caption) }
+if ($Subtitles) { $a += @('--subtitles', (Resolve-Path $Subtitles).Path) }
+if ($Style) { $a += @('--style', (Resolve-Path $Style).Path) }
+if ($Grain -ge 0) { $a += @('--grain', $Grain) }
+if ($Fade) { $a += @('--fade', $Fade) }
 if ($SavePatch) { $a += @('--save-patch', $SavePatch) }
 
 Write-Host "rendering (offline, frame by frame) ..."
