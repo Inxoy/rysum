@@ -446,7 +446,8 @@ outside the circle = below the horizon). Select a stop on the right, then
   pipes as the sliders would – centre turns them, width stretches them about the centre, height
   lifts, spread stretches them about the height, distance scales – without placing them anew,
   so even drawn-by-hand places keep their shape. A value set from outside (MIDI, host, the dice)
-  builds the arrangement anew, and the sliders follow.
+  builds the arrangement anew, and the sliders follow. The Raum page and the 3D view draw the
+  pipes where the modulation puts them (the sliders stay at their own value).
 - *für alle Register* (beside the forms): gives this stop's arrangement and motion to every
   stop – form, width, centre, height, spread, distance, and the motion with its tempo, depth,
   ellipse, path spread, hard jumps and drawn path.
@@ -1660,6 +1661,11 @@ bent, pressed and slid on its own:
   LinnStrument on the Hex page gives its own X position (also with *Gleiten* off, and across the cells
   a slide passes); any other MPE controller gives its note channel's bend. So a LinnStrument has both
   glides as sources: X (*Gleiten X*) and Y (*Gleiten Y*).
+- *MPE-Glättung* (beside the bend range, 0–200 ms, 20 ms by default): pressure and both glides, as
+  modulation sources, glide to each new value over this time, so the 7-bit steps of CC 74 and
+  pressure and a restless finger do not step what they modulate. A new note starts from its own
+  values, not from where the last note on its channel left them. The pitch follows the bend at once.
+  Like the bend range it belongs to the controller and patches do not change it.
 - Channel 1 is the whole instrument: its pitch wheel is the *Tonhöhenrad* modulation source.
 - With a free tuning (Scala, MTS-ESP) the tuning of channel 1 applies to all channels (MPE uses the
   channels for the notes, not for different tunings).

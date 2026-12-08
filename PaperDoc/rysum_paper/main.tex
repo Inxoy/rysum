@@ -1535,7 +1535,8 @@ pipe's place $(\varphi, \vartheta, r)$ is moved as the sliders would move it:
   \vartheta' = e + (\vartheta - e_0)\,\frac{s}{s_0}, \qquad
   r' = r\,\frac{d}{d_0}
 \]
-(the spread factor only when $s_0 > 0.01^\circ$, and $\varphi'$, $\vartheta'$, $r'$ limited to the usual ranges).
+(the spread factor only when $s_0 > 0.01^\circ$, and $\varphi'$, $\vartheta'$, $r'$ limited to the usual ranges). The views (the \ui{Raum} page, the 3D view) read the same modulated values as the audio
+thread (since 8 December 2026; before, they drew the pipes where the sliders alone would place them).
 With no modulation the factors are one and the shifts zero, and the transform is switched off, so the output stays
 bit-identical. Places moved by hand keep their shape. A message-thread timer (\SI{40}{Hz}) keeps the layout and its
 parameters together. A change on the page, from a patch or from a project writes the parameters. A raw parameter
@@ -3411,7 +3412,14 @@ away, $x = b\,R/\SI{100}{ct}$, for the small slides a player makes within a cell
 slide around the middle of the key, $2y-1$ for the CC~74 value $y\in[0,1]$, so it pushes one way above the middle and
 the other way below it, where \ui{Gleiten Y} only pushes one way; and \ui{Gleiten Y (ab Anschlag)} is how far the
 finger has moved up or down since the note struck, $2(y-y_0)$ with $y_0$ the value when it struck (MPE sends
-CC~74 before the note), clipped to $[-1,1]$: wherever on the key a note starts, it starts at zero. Channel~1 remains the instrument as a whole: its pitch wheel is the
+CC~74 before the note), clipped to $[-1,1]$: wherever on the key a note starts, it starts at zero.
+Since 8 December 2026 these sources are smoothed (\ui{MPE-Glättung}, 0--\SI{200}{ms}, \SI{20}{ms} by default): per note
+channel the bend, the pressure, the slide and the LinnStrument's X, and the last pressure and slide, each follow their
+raw value through a one-pole glide updated every modulation slice, $s \leftarrow s + (1 - e^{-\Delta t/\tau})(x - s)$; a
+note-on sets its channel's smoothed values to the raw ones, so a note does not sweep in from the last note's
+expression. Only the modulation sources are smoothed, the pitch follows the bend at once. In the test the LinnStrument's
+X stepping by 1.5 cells with $\tau = \SI{50}{ms}$ is at 0.03 after the step and at 0.2996 of 0.3 after \SI{320}{ms}, and
+the next note starts at 0. Channel~1 remains the instrument as a whole: its pitch wheel is the
 \ui{Tonhöhenrad} source, and its tuning applies to all channels. With a free tuning the note channels use the
 note numbers of channel~1's tuning. The MPE setting and its bend range belong to the controller and are not
 stored in patches. Patches 64--67 demonstrate pressure and slide. The pitch bend failed the offline test of 1~November; in the run of
