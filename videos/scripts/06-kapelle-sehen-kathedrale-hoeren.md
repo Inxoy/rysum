@@ -16,11 +16,11 @@ title. The calm before and after is what makes the break land.
 
 | TC in–out | Kind | On screen | Voiceover (slot, max) | Caption | Cut | Audio |
 |-----------|------|-----------|-----------------------|---------|-----|-------|
-| 0:00.0–0:11.0 | auto | Kapelle (patch 171 shows the chapel, sounds the cathedral), camera `front`. Chords C – F – G – C, 3 s each. | **01** (0.6 s, max 3.6): "Das ist eine kleine Kapelle. Zwölf Meter breit." / "This is a small chapel. Twelve metres wide." · **02** (6.6 s, max 3.6): "Aber hör genau hin. So klingt keine Kapelle." / "But listen closely. No chapel sounds like this." | lower third *Kapelle · 12 × 24 m* → *Hör genau hin.* | fade in | −12 dB under the voice; the long cathedral tail between the chords is full |
-| 0:11.0–0:20.5 | auto | The Kathedrale, same patch, camera `dolly`. One big chord. | **03** (15.6 s, max 3.6): "Du hörst die ganze Zeit eine Kathedrale." / "You've been hearing a cathedral all along." | *Kathedrale* (Fraktur title) → *gesehen: 12 m · gehört: 90 m* | **mosh cut** (1.4 s, bloom 10) + rubric flash + RGB split | the chord full, then under 03 |
-| 0:19.9–0:22.9 | card | Grain card, *Rysum* wordmark, *die Orgel von Rysum, um 1440* | – | – | dip to black | the tail fades out |
+| 0:00.0–0:11.0 | auto | Kapelle (patch 171 shows the chapel, sounds the cathedral), camera `front`. Chords C – F – G – C, 3 s each. | **01** (0.6 s, max 3.6): "This is a tiny chapel. Twelve metres wide." · **02** (6.6 s, max 3.6): "But listen. No chapel sounds like this." | lower third *Kapelle · chapel, 12 × 24 m* → *listen closely* | fade in | −12 dB under the voice; the long cathedral tail between the chords is full |
+| 0:11.0–0:20.5 | auto | The Kathedrale, same patch, camera `dolly`. One big chord. | **03** (15.6 s, max 3.6): "You've been hearing a cathedral the whole time." | *Kathedrale* (Fraktur title) → *you see 12 m · you hear 90 m* | **mosh cut** (1.4 s, bloom 10) + rubric flash + RGB split | the chord full, then under 03 |
+| 0:19.9–0:22.9 | card | Grain card, *Rysum* wordmark, *the organ of Rysum, around 1440* | – | – | dip to black | the tail fades out |
 
 ## Recording the voiceover
 
-Three takes, `video-renders\social\voiceover\06-kapelle-sehen-kathedrale-hoeren\de_01` … `de_03`.
+Three takes, `video-renders\social\voiceover\06-kapelle-sehen-kathedrale-hoeren\en_01` … `en_03`.
 Matter-of-fact in 01, a little conspiratorial in 02, plain in 03: no "wow".

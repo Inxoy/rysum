@@ -27,14 +27,14 @@
     { "type": "rgbsplit", "t": 10.8, "d": 1.0, "amount": 18 }
   ],
   "captions": [
-    { "t": 0.5,  "d": 5.0, "pos": "lower", "style": "lower", "text": { "de": "Kapelle · 12 × 24 m", "en": "Chapel · 12 × 24 m" } },
-    { "t": 6.6,  "d": 4.2, "pos": "upper", "text": { "de": "Hör genau hin.", "en": "Listen closely." } },
+    { "t": 0.5,  "d": 5.0, "pos": "lower", "style": "lower", "text": { "de": "Kapelle · 12 × 24 m", "en": "Kapelle · chapel, 12 × 24 m" } },
+    { "t": 6.6,  "d": 4.2, "pos": "upper", "text": { "de": "Hör genau hin.", "en": "listen closely" } },
     { "t": 11.4, "d": 4.0, "pos": "upper", "style": "title", "text": "Kathedrale" },
-    { "t": 15.6, "d": 4.2, "pos": "upper", "text": { "de": "gesehen: 12 m · gehört: 90 m", "en": "seen: 12 m · heard: 90 m" } }
+    { "t": 15.6, "d": 4.2, "pos": "upper", "text": { "de": "gesehen: 12 m · gehört: 90 m", "en": "you see 12 m · you hear 90 m" } }
   ],
   "voiceover": [
-    { "slot": "01", "t": 0.6,  "max": 3.6, "text": { "de": "Das ist eine kleine Kapelle. Zwölf Meter breit.", "en": "This is a small chapel. Twelve metres wide." } },
-    { "slot": "02", "t": 6.6,  "max": 3.6, "text": { "de": "Aber hör genau hin. So klingt keine Kapelle.", "en": "But listen closely. No chapel sounds like this." } },
-    { "slot": "03", "t": 15.6, "max": 3.6, "text": { "de": "Du hörst die ganze Zeit eine Kathedrale.", "en": "You've been hearing a cathedral all along." } }
+    { "slot": "01", "t": 0.6,  "max": 3.6, "text": { "de": "Das ist eine kleine Kapelle. Zwölf Meter breit.", "en": "This is a tiny chapel. Twelve metres wide." } },
+    { "slot": "02", "t": 6.6,  "max": 3.6, "text": { "de": "Aber hör genau hin. So klingt keine Kapelle.", "en": "But listen. No chapel sounds like this." } },
+    { "slot": "03", "t": 15.6, "max": 3.6, "text": { "de": "Du hörst die ganze Zeit eine Kathedrale.", "en": "You've been hearing a cathedral the whole time." } }
   ]
 }

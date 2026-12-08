@@ -19,7 +19,7 @@
   ],
   "shots": [
     { "clip": "tanz", "in": 0.0, "out": 17.0 },
-    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "sechs Choreografien, auf Tasten C1–H1", "en": "six choreographies, on keys C1–B1" } }, "d": 3.0, "transition": "black", "tdur": 0.5 }
+    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "sechs Choreografien, auf Tasten C1–H1", "en": "six choreographies on keys C1 to B1" } }, "d": 3.0, "transition": "black", "tdur": 0.5 }
   ],
   "effects": [
     { "type": "stutter", "t": 7.2, "d": 1.0, "hold": 2 },
@@ -27,12 +27,12 @@
     { "type": "flash",   "t": 10.9, "d": 0.15, "opacity": 0.45 }
   ],
   "captions": [
-    { "t": 0.4,  "d": 4.0, "pos": "upper", "text": { "de": "ein Choral, ganz normal", "en": "a chorale, perfectly normal" } },
-    { "t": 7.4,  "d": 3.4, "pos": "upper", "style": "title", "text": { "de": "Wirbel", "en": "Wirbel" } },
-    { "t": 11.0, "d": 4.4, "pos": "upper", "style": "title", "text": { "de": "Einsturz", "en": "Einsturz" } }
+    { "t": 0.4,  "d": 4.0, "pos": "upper", "text": { "de": "ein Choral, ganz normal", "en": "a totally normal chorale" } },
+    { "t": 7.4,  "d": 3.4, "pos": "upper", "style": "title", "text": { "de": "Wirbel", "en": "Wirbel (whirl)" } },
+    { "t": 11.0, "d": 4.4, "pos": "upper", "style": "title", "text": { "de": "Einsturz", "en": "Einsturz (collapse)" } }
   ],
   "voiceover": [
-    { "slot": "01", "t": 0.5,  "max": 3.2, "text": { "de": "Ein ganz normaler Choral.", "en": "A perfectly normal chorale." } },
-    { "slot": "02", "t": 14.2, "max": 2.6, "text": { "de": "Na gut. Fast normal.", "en": "Well. Almost normal." } }
+    { "slot": "01", "t": 0.5,  "max": 3.2, "text": { "de": "Ein ganz normaler Choral.", "en": "Just a totally normal chorale." } },
+    { "slot": "02", "t": 14.2, "max": 2.6, "text": { "de": "Na gut. Fast normal.", "en": "Okay. Mostly normal." } }
   ]
 }

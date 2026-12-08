@@ -15,8 +15,8 @@ wordmark card with the keys (Q, E) as a small italic line.
 
 | TC in–out | Kind | On screen | Voiceover (slot, max) | Caption | Cut | Audio |
 |-----------|------|-----------|-----------------------|---------|-----|-------|
-| 0:00.0–0:15.5 | **performed** `11-wurf` | Kreuzgang, *02 Plenum*: take a pipe (Q), throw it, a second one, then the shockwave (E) at 10 s | **01** (0.4 s, max 3.0): "Bitte nicht in der echten Kirche nachmachen." / "Please don't try this in the real church." · **02** (4.2 s, max 3.4): "Jede Pfeife klingt von da, wo sie gerade ist." / "Every pipe sounds from wherever it is." | *eine Pfeife von 1440* → *man hört sie fliegen* → *E* (title) | fade in | held chords from the plan's MIDI; ducked under the voice. At 10 s: flash, RGB split, **mosh bloom** 1.6 s |
-| 0:15.0–0:18.0 | card | *Rysum*, *Q greifen · loslassen: werfen · E: Druckwelle* | – | – | dip to black | tail out |
+| 0:00.0–0:15.5 | **performed** `11-wurf` | Kreuzgang, *02 Plenum*: take a pipe (Q), throw it, a second one, then the shockwave (E) at 10 s | **01** (0.4 s, max 3.0): "Please don't try this in a real church." · **02** (4.2 s, max 3.4): "Each pipe sounds from wherever it ends up." | *a pipe from 1440* → *you can hear it fly* → *E* (title) | fade in | held chords from the plan's MIDI; ducked under the voice. At 10 s: flash, RGB split, **mosh bloom** 1.6 s |
+| 0:15.0–0:18.0 | card | *Rysum*, *Q grab · let go: throw · E: shockwave* | – | – | dip to black | tail out |
 
 ## Performing the take `11-wurf` (about 16 s)
 
@@ -39,4 +39,4 @@ under the take instead; they don't move with the pipes.
 
 ## Recording the voiceover
 
-Two takes, `…\voiceover\11-pfeifen-werfen\de_01`, `de_02`. 01 with a grin, 02 matter-of-fact.
+Two takes, `…\voiceover\11-pfeifen-werfen\en_01`, `en_02`. 01 with a grin, 02 matter-of-fact.

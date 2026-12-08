@@ -19,7 +19,7 @@
   "shots": [
     { "clip": "dunkel", "in": 0.0, "out": 11.6 },
     { "clip": "hell",   "in": 0.0, "out": 7.4, "transition": "white", "tdur": 0.25 },
-    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "Licht aus: L", "en": "Lights out: L" } }, "d": 2.6, "transition": "dissolve", "tdur": 0.5 }
+    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "Licht aus: L", "en": "lights out: press L" } }, "d": 2.6, "transition": "dissolve", "tdur": 0.5 }
   ],
   "effects": [
     { "type": "trails", "t": 0.5, "d": 11.0, "decay": 0.93 },
@@ -27,11 +27,11 @@
   ],
   "captions": [
     { "t": 0.6,  "d": 3.6, "pos": "top", "style": "title", "text": { "de": "Licht aus", "en": "Lights out" } },
-    { "t": 4.6,  "d": 6.2, "pos": "top", "text": { "de": "nur die Pfeifen, die klingen, leuchten", "en": "only the sounding pipes give light" } },
-    { "t": 12.0, "d": 6.0, "pos": "top", "text": { "de": "… und so groß war der Raum", "en": "… and this is how big the room was" } }
+    { "t": 4.6,  "d": 6.2, "pos": "top", "text": { "de": "nur die Pfeifen, die klingen, leuchten", "en": "only the pipes that sound light up" } },
+    { "t": 12.0, "d": 6.0, "pos": "top", "text": { "de": "… und so groß war der Raum", "en": "and that's how big the room was" } }
   ],
   "voiceover": [
-    { "slot": "01", "t": 4.8,  "max": 3.6, "text": { "de": "Im Dunkeln leuchten nur die Pfeifen, die gerade klingen.", "en": "In the dark, only the pipes that sound give light." } },
-    { "slot": "02", "t": 12.6, "max": 3.0, "text": { "de": "Und so groß war der Raum die ganze Zeit.", "en": "And this is how big the room was all along." } }
+    { "slot": "01", "t": 4.8,  "max": 3.6, "text": { "de": "Im Dunkeln leuchten nur die Pfeifen, die gerade klingen.", "en": "In the dark, only the pipes that are playing light up." } },
+    { "slot": "02", "t": 12.6, "max": 3.0, "text": { "de": "Und so groß war der Raum die ganze Zeit.", "en": "And that's how big the room really was." } }
   ]
 }

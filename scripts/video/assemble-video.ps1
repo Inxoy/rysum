@@ -25,7 +25,7 @@
 param(
     [string] $Plan,
     [switch] $All,
-    [ValidateSet('de', 'en')] [string] $Lang = 'de',
+    [ValidateSet('de', 'en')] [string] $Lang = 'en',
     [string[]] $Formats,
     [string] $Out,
     [string] $Voice,

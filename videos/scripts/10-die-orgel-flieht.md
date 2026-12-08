@@ -14,8 +14,8 @@ the Fraktur wordmark.
 
 | TC in–out | Kind | On screen | Voiceover (slot, max) | Caption | Cut | Audio |
 |-----------|------|-----------|-----------------------|---------|-----|-------|
-| 0:00.0–0:19.0 | **performed** `10-flucht` | Patch *167 Fliehende Trompeten*; you walk up to the pipes, they flee; at ~13 s you turn round | **01** (0.5 s, max 3.0): "Ich will mir nur die Trompeten ansehen." / "I just want a look at the trumpets." · **02** (13.7 s, max 2.4): "Wo sind sie hin?" / "Where did they go?" | *Ich gehe auf die Orgel zu.* → *Sie hat etwas dagegen.* → *Dreh dich nicht um.* | fade in | the trumpet fanfare (from the plan's MIDI), −10 dB under the voice; RGB split 13.5 s |
-| 0:18.5–0:21.1 | card | *Rysum* wordmark, *Patch 167: Fliehende Trompeten* | – | – | dip to black | tail out |
+| 0:00.0–0:19.0 | **performed** `10-flucht` | Patch *167 Fliehende Trompeten*; you walk up to the pipes, they flee; at ~13 s you turn round | **01** (0.5 s, max 3.0): "I just want a look at the trumpets." · **02** (13.7 s, max 2.4): "Wait, where'd they go?" | *I walk up to the organ.* → *It's not having it.* → *Don't turn around.* | fade in | the trumpet fanfare (from the plan's MIDI), −10 dB under the voice; RGB split 13.5 s |
+| 0:18.5–0:21.1 | card | *Rysum* wordmark, *Patch 167: Fliehende Trompeten (fleeing trumpets)* | – | – | dip to black | tail out |
 
 ## Performing the take `10-flucht` (about 20 s)
 
@@ -31,4 +31,4 @@ Don't play: a take without notes gets the plan's fanfare laid under it. Rysum sa
 
 ## Recording the voiceover
 
-Two takes, `…\voiceover\10-die-orgel-flieht\de_01`, `de_02`. 01 casual, 02 genuinely puzzled.
+Two takes, `…\voiceover\10-die-orgel-flieht\en_01`, `en_02`. 01 casual, 02 genuinely puzzled.

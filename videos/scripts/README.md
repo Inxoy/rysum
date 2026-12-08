@@ -10,9 +10,9 @@ under it, burns in the captions and writes the finished `.mp4`s.
 the voiceover folder, run one command. Everything else is automatic.
 
 ```powershell
-.\scripts\video\assemble-video.ps1 -Plan 01 -Lang de -Sheet     # what to record, and what is still missing
-.\scripts\video\assemble-video.ps1 -Plan 01 -Lang de            # the film (a draft until every take is there)
-.\scripts\video\assemble-video.ps1 -All -Lang de                # every film
+.\scripts\video\assemble-video.ps1 -Plan 01 -Lang en -Sheet     # what to record, and what is still missing
+.\scripts\video\assemble-video.ps1 -Plan 01 -Lang en            # the film (a draft until every take is there)
+.\scripts\video\assemble-video.ps1 -All -Lang en                # every film
 ```
 
 The films land in `D:\RYSUM_plugin\video-renders\social\<id>\<id>_<lang>_<format>.mp4` (beside the
@@ -101,17 +101,17 @@ replayed exactly, from your own eyes (`"take_camera": "performed"`, the default)
 ## Recording the voiceover
 
 - **Files:** `D:\RYSUM_plugin\video-renders\social\voiceover\<id>\<lang>_<slot>.wav`, for example
-  `...\voiceover\01-zehn-kuehe\de_03.wav`. `.flac`, `.mp3` and `.m4a` work too. One file per slot.
+  `...\voiceover\01-zehn-kuehe\en_03.wav`. `.flac`, `.mp3` and `.m4a` work too. One file per slot.
   Take the slot numbers from the script's table or from `-Sheet`.
 - **Length:** each slot has a maximum (the *max* column). A take that is longer is still used, but the
   script warns: it runs into what follows. Shorter is always fine.
 - **Trim the silence** at the start of each take: the take starts at the slot's time, so a breath at
   the start comes out late. Half a second of silence at the end does no harm.
-- **Several takes:** record into `de_03a.wav`, `de_03b.wav` …, listen, and copy the best to `de_03.wav`.
+- **Several takes:** record into `en_03a.wav`, `en_03b.wav` …, listen, and copy the best to `en_03.wav`.
   Only the exact name is used.
 - **Mono or stereo**, any sample rate: the script converts. A low cut at 80 Hz and a gentle compressor
   are applied to every take. The whole film is then set to −14 LUFS, as the apps expect.
-- **Language:** `-Lang de` or `-Lang en` picks the voice files (`de_…` or `en_…`), the captions and the
+- **Language:** English is the default (`-Lang en`); `-Lang de` switches the voice files (`de_…` instead of `en_…`), the captions and the
   subtitles. Both texts are in every plan.
 - Lines are written to be spoken, not read: change the words freely (the plan's text only feeds the
   subtitles; edit the line in the `.json` too so the subtitles match).

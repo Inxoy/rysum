@@ -33,12 +33,12 @@
   ],
   "captions": [
     { "t": 0.6,  "d": 4.6, "pos": "lower", "style": "lower", "text": { "de": "Rysum, um 1440", "en": "Rysum, around 1440" } },
-    { "t": 10.8, "d": 4.4, "pos": "lower", "style": "lower", "text": { "de": "Patch 117: Alles zerfällt", "en": "Patch 117: Everything decays" } },
-    { "t": 22.4, "d": 4.4, "pos": "lower", "style": "lower", "text": { "de": "Patch 13: Sterbende Orgel", "en": "Patch 13: Dying organ" } }
+    { "t": 10.8, "d": 4.4, "pos": "lower", "style": "lower", "text": { "de": "Patch 117: Alles zerfällt", "en": "Patch 117 · Alles zerfällt" } },
+    { "t": 22.4, "d": 4.4, "pos": "lower", "style": "lower", "text": { "de": "Patch 13: Sterbende Orgel", "en": "Patch 13 · Sterbende Orgel" } }
   ],
   "voiceover": [
-    { "slot": "01", "t": 1.0,  "max": 3.6, "text": { "de": "Fast sechshundert Jahre. Holz, Blei und Wind.", "en": "Almost six hundred years. Wood, lead and wind." } },
-    { "slot": "02", "t": 12.4, "max": 3.2, "text": { "de": "Jede Pfeife altert anders.", "en": "Every pipe ages in its own way." } },
-    { "slot": "03", "t": 31.2, "max": 2.4, "text": { "de": "Und trotzdem: Sie spielt noch.", "en": "And still: it plays." } }
+    { "slot": "01", "t": 1.0,  "max": 3.6, "text": { "de": "Fast sechshundert Jahre. Holz, Blei und Wind.", "en": "Almost six hundred years of wood, lead and wind." } },
+    { "slot": "02", "t": 12.4, "max": 3.2, "text": { "de": "Jede Pfeife altert anders.", "en": "Every pipe gets old in its own way." } },
+    { "slot": "03", "t": 31.2, "max": 2.4, "text": { "de": "Und trotzdem: Sie spielt noch.", "en": "And it still plays." } }
   ]
 }

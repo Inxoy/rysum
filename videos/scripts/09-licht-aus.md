@@ -16,10 +16,10 @@ Hallenkirche, held still. The captions are at the top, in Rysum Fell, as quiet a
 
 | TC in–out | Kind | On screen | Voiceover (slot, max) | Caption | Cut | Audio |
 |-----------|------|-----------|-----------------------|---------|-----|-------|
-| 0:00.0–0:11.6 | auto | Hallenkirche in the dark, patch 173, camera `front`; a melody over a slow bass | **01** (4.8 s, max 3.6): "Im Dunkeln leuchten nur die Pfeifen, die gerade klingen." / "In the dark, only the pipes that sound give light." | *Licht aus* (Fraktur title) → *nur die Pfeifen, die klingen, leuchten* | fade in 0.6 s | the melody, −10 dB under 01. **Trails** 0.5–11.5 s, a faint flash on every note |
-| 0:11.35–0:18.75 | auto | The same Hallenkirche lit (*02 Plenum*), camera `front`, one big chord | **02** (12.6 s, max 3.0): "Und so groß war der Raum die ganze Zeit." / "And this is how big the room was all along." | *… und so groß war der Raum* | **white flash** 0.25 s | the chord full, then under 02 |
-| 0:18.25–0:20.85 | card | *Rysum* wordmark, *Licht aus: L* | – | – | dissolve | tail out |
+| 0:00.0–0:11.6 | auto | Hallenkirche in the dark, patch 173, camera `front`; a melody over a slow bass | **01** (4.8 s, max 3.6): "In the dark, only the pipes that are playing light up." | *Lights out* (Fraktur title) → *only the pipes that sound light up* | fade in 0.6 s | the melody, −10 dB under 01. **Trails** 0.5–11.5 s, a faint flash on every note |
+| 0:11.35–0:18.75 | auto | The same Hallenkirche lit (*02 Plenum*), camera `front`, one big chord | **02** (12.6 s, max 3.0): "And that's how big the room really was." | *and that's how big the room was* | **white flash** 0.25 s | the chord full, then under 02 |
+| 0:18.25–0:20.85 | card | *Rysum* wordmark, *lights out: press L* | – | – | dissolve | tail out |
 
 ## Recording the voiceover
 
-Two takes, `…\voiceover\09-licht-aus\de_01`, `de_02`. Low and close, as if not to wake anyone.
+Two takes, `…\voiceover\09-licht-aus\en_01`, `en_02`. Low and close, as if not to wake anyone.

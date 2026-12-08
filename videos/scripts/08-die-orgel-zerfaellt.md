@@ -21,13 +21,13 @@ point.
 
 | TC in–out | Kind | On screen | Voiceover (slot, max) | Caption | Cut | Audio |
 |-----------|------|-----------|-----------------------|---------|-----|-------|
-| 0:00.0–0:10.5 | auto | Kapelle, *02 Plenum*, the example chorale with its Besetzung, camera `orbit` | **01** (1.0 s, max 3.6): "Fast sechshundert Jahre. Holz, Blei und Wind." / "Almost six hundred years. Wood, lead and wind." | lower third *Rysum, um 1440* | fade in | clean, −11 dB under 01 |
-| 0:10.5–0:22.0 | auto | Kapelle, *117 Alles zerfällt*, the chorale from 8 s on, camera `dolly` | **02** (12.4 s, max 3.2): "Jede Pfeife altert anders." / "Every pipe ages in its own way." | lower third *Patch 117: Alles zerfällt* | **mosh cut** (1.6 s, bloom 14); **pixel sort** 14.5–17 s | decaying chorale, ducked under 02 |
-| 0:22.0–0:30.5 | auto | Kapelle, *13 Sterbende Orgel*, one long chord, camera `rise` | – | lower third *Patch 13: Sterbende Orgel* | **mosh cut** (1.2 s); scanlines 17–30 s, **tear** on the notes 24–30 s, **crush** 25.8 s and 28.4 s | the dying chord, full |
-| 0:29.7–0:32.9 | card | Black grain card: *Sie spielt noch.* | **03** (31.2 s, max 2.4): "Und trotzdem: Sie spielt noch." / "And still: it plays." | (on the card) | dip to black 0.8 s | silence under the voice |
-| 0:32.4–0:35.4 | card | *Rysum* wordmark, *die Orgel von Rysum, um 1440* | – | – | dissolve | – |
+| 0:00.0–0:10.5 | auto | Kapelle, *02 Plenum*, the example chorale with its Besetzung, camera `orbit` | **01** (1.0 s, max 3.6): "Almost six hundred years of wood, lead and wind." | lower third *Rysum, around 1440* | fade in | clean, −11 dB under 01 |
+| 0:10.5–0:22.0 | auto | Kapelle, *117 Alles zerfällt*, the chorale from 8 s on, camera `dolly` | **02** (12.4 s, max 3.2): "Every pipe gets old in its own way." | lower third *Patch 117 · Alles zerfällt* | **mosh cut** (1.6 s, bloom 14); **pixel sort** 14.5–17 s | decaying chorale, ducked under 02 |
+| 0:22.0–0:30.5 | auto | Kapelle, *13 Sterbende Orgel*, one long chord, camera `rise` | – | lower third *Patch 13 · Sterbende Orgel* | **mosh cut** (1.2 s); scanlines 17–30 s, **tear** on the notes 24–30 s, **crush** 25.8 s and 28.4 s | the dying chord, full |
+| 0:29.7–0:32.9 | card | Black grain card: *It still plays.* | **03** (31.2 s, max 2.4): "And it still plays." | (on the card) | dip to black 0.8 s | silence under the voice |
+| 0:32.4–0:35.4 | card | *Rysum* wordmark, *the organ of Rysum, around 1440* | – | – | dissolve | – |
 
 ## Recording the voiceover
 
-Three takes, `…\voiceover\08-die-orgel-zerfaellt\de_01` … `de_03`. Quiet and slow; 03 almost
+Three takes, `…\voiceover\08-die-orgel-zerfaellt\en_01` … `en_03`. Quiet and slow; 03 almost
 whispered, with a small smile.

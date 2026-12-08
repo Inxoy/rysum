@@ -37,18 +37,18 @@
     { "clip": "kathedrale",   "in": 0.0, "out": 10.4 }
   ],
   "captions": [
-    { "t": 0.0,  "d": 3.0,  "pos": "top", "text": { "de": "Kapelle · 12 × 24 m", "en": "Chapel · 12 × 24 m" } },
-    { "t": 3.0,  "d": 2.6,  "pos": "top", "text": { "de": "Krypta · 4 m hoch", "en": "Crypt · 4 m high" } },
-    { "t": 5.6,  "d": 3.0,  "pos": "top", "text": { "de": "Hallenkirche · drei Schiffe", "en": "Hall church · three naves" } },
-    { "t": 8.6,  "d": 3.0,  "pos": "top", "text": { "de": "Rotunde · Kuppel, 15 m", "en": "Rotunda · dome, 15 m" } },
-    { "t": 11.6, "d": 2.6,  "pos": "top", "text": { "de": "Kreuzgang · um einen Hof", "en": "Cloister · around a courtyard" } },
-    { "t": 14.2, "d": 3.0,  "pos": "top", "text": { "de": "Treppenturm · 23 m hoch", "en": "Stair tower · 23 m high" } },
-    { "t": 17.2, "d": 2.4,  "pos": "top", "text": { "de": "Philips-Pavillon · Expo 58", "en": "Philips Pavilion · Expo 58" } },
-    { "t": 19.6, "d": 4.0,  "pos": "top", "text": { "de": "Kathedrale · 90 m lang", "en": "Cathedral · 90 m long" } },
+    { "t": 0.0,  "d": 3.0,  "pos": "top", "text": { "de": "Kapelle · 12 × 24 m", "en": "Kapelle · chapel, 12 × 24 m" } },
+    { "t": 3.0,  "d": 2.6,  "pos": "top", "text": { "de": "Krypta · 4 m hoch", "en": "Krypta · crypt, 4 m high" } },
+    { "t": 5.6,  "d": 3.0,  "pos": "top", "text": { "de": "Hallenkirche · drei Schiffe", "en": "Hallenkirche · hall church" } },
+    { "t": 8.6,  "d": 3.0,  "pos": "top", "text": { "de": "Rotunde · Kuppel, 15 m", "en": "Rotunde · dome, 15 m" } },
+    { "t": 11.6, "d": 2.6,  "pos": "top", "text": { "de": "Kreuzgang · um einen Hof", "en": "Kreuzgang · cloister" } },
+    { "t": 14.2, "d": 3.0,  "pos": "top", "text": { "de": "Treppenturm · 23 m hoch", "en": "Treppenturm · stair tower, 23 m" } },
+    { "t": 17.2, "d": 2.4,  "pos": "top", "text": { "de": "Philips-Pavillon · Expo 58", "en": "Philips-Pavillon · Expo 58" } },
+    { "t": 19.6, "d": 4.0,  "pos": "top", "text": { "de": "Kathedrale · 90 m lang", "en": "Kathedrale · 90 m long" } },
     { "t": 26.0, "d": 4.0,  "pos": "center", "style": "title", "text": { "de": "Rysum", "en": "Rysum" } }
   ],
   "voiceover": [
-    { "slot": "01", "t": 0.4,  "max": 2.4, "text": { "de": "Ein Akkord. Dieselben Pfeifen.", "en": "One chord. The same pipes." } },
+    { "slot": "01", "t": 0.4,  "max": 2.4, "text": { "de": "Ein Akkord. Dieselben Pfeifen.", "en": "One chord. Same pipes." } },
     { "slot": "02", "t": 23.8, "max": 2.4, "text": { "de": "Acht Räume, die es nicht gibt.", "en": "Eight rooms that don't exist." } }
   ]
 }

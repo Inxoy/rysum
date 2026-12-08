@@ -14,9 +14,9 @@
   ],
   "shots": [
     { "card": { "text": { "de": "Sonntag, 9 Uhr.", "en": "Sunday, 9 a.m." }, "style": "line",
-                "sub": { "de": "Der erste Choral.", "en": "The first chorale." } }, "d": 2.4 },
+                "sub": { "de": "Der erste Choral.", "en": "First chorale." } }, "d": 2.4 },
     { "clip": "choral", "in": 0.0, "out": 17.0, "transition": "dissolve", "tdur": 0.4 },
-    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "Patch 127: Der Organist hat getrunken", "en": "Patch 127: The organist had a drink" } },
+    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "Patch 127: Der Organist hat getrunken", "en": "Patch 127: Der Organist hat getrunken" } },
       "d": 2.8, "transition": "black", "tdur": 0.5 }
   ],
   "effects": [
@@ -25,12 +25,12 @@
     { "type": "rgbsplit","t": 14.0, "d": 5.0, "sync": "notes", "pulse": 0.2, "amount": 10 }
   ],
   "captions": [
-    { "t": 2.8,  "d": 4.0, "pos": "upper", "text": { "de": "feierlich", "en": "solemn" } },
+    { "t": 2.8,  "d": 4.0, "pos": "upper", "text": { "de": "feierlich", "en": "very solemn" } },
     { "t": 9.2,  "d": 4.5, "pos": "upper", "text": { "de": "die Hochzeit war gestern", "en": "the wedding was last night" } },
-    { "t": 15.0, "d": 3.5, "pos": "upper", "text": { "de": "sehr gestern", "en": "very last night" } }
+    { "t": 15.0, "d": 3.5, "pos": "upper", "text": { "de": "sehr gestern", "en": "like, very last night" } }
   ],
   "voiceover": [
     { "slot": "01", "t": 2.8,  "max": 3.0, "text": { "de": "Sonntagmorgen. Ganz feierlich.", "en": "Sunday morning. Very solemn." } },
-    { "slot": "02", "t": 9.2,  "max": 3.4, "text": { "de": "Der Organist war gestern auf der Hochzeit.", "en": "The organist was at the wedding last night." } }
+    { "slot": "02", "t": 9.2,  "max": 3.4, "text": { "de": "Der Organist war gestern auf der Hochzeit.", "en": "The organist was at a wedding last night." } }
   ]
 }

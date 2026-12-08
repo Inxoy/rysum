@@ -16,11 +16,11 @@ with the music. It ends on a clean wordmark card: the joke is over.
 
 | TC in–out | Kind | On screen | Voiceover (slot, max) | Caption | Cut | Audio |
 |-----------|------|-----------|-----------------------|---------|-----|-------|
-| 0:00.0–0:02.4 | card | Grain card: *Sonntag, 9 Uhr.* / *Der erste Choral.* | – | (on the card) | fade in | silence, then the chorale comes in under the dissolve |
-| 0:02.0–0:19.0 | auto | Kapelle, patch 127, camera `orbit`. The example chorale. | **01** (2.8 s, max 3.0): "Sonntagmorgen. Ganz feierlich." / "Sunday morning. Very solemn." · **02** (9.2 s, max 3.4): "Der Organist war gestern auf der Hochzeit." / "The organist was at the wedding last night." | *feierlich* → *die Hochzeit war gestern* → *sehr gestern* | dissolve 0.4 s | chorale −12 dB under the voice. Glitches from 9.5 s: **stutter** on the attacks (hold 3 frames), **tear** from 12 s, **RGB split** from 14 s |
+| 0:00.0–0:02.4 | card | Grain card: *Sunday, 9 a.m.* / *First chorale.* | – | (on the card) | fade in | silence, then the chorale comes in under the dissolve |
+| 0:02.0–0:19.0 | auto | Kapelle, patch 127, camera `orbit`. The example chorale. | **01** (2.8 s, max 3.0): "Sunday morning. Very solemn." · **02** (9.2 s, max 3.4): "The organist was at a wedding last night." | *very solemn* → *the wedding was last night* → *like, very last night* | dissolve 0.4 s | chorale −12 dB under the voice. Glitches from 9.5 s: **stutter** on the attacks (hold 3 frames), **tear** from 12 s, **RGB split** from 14 s |
 | 0:18.5–0:21.3 | card | *Rysum* wordmark, *Patch 127: Der Organist hat getrunken* | – | – | dip to black | tail out |
 
 ## Recording the voiceover
 
-Two takes, `…\voiceover\07-der-organist-hat-getrunken\de_01`, `de_02`. Deadpan. Line 02 must not wink:
+Two takes, `…\voiceover\07-der-organist-hat-getrunken\en_01`, `en_02`. Deadpan. Line 02 must not wink:
 the picture does the joking.

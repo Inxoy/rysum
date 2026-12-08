@@ -15,18 +15,18 @@
   ],
   "shots": [
     { "clip": "flucht", "in": 0.0, "out": 19.0 },
-    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "Patch 167: Fliehende Trompeten", "en": "Patch 167: Fleeing trumpets" } }, "d": 2.6, "transition": "black", "tdur": 0.5 }
+    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "Patch 167: Fliehende Trompeten", "en": "Patch 167: Fliehende Trompeten (fleeing trumpets)" } }, "d": 2.6, "transition": "black", "tdur": 0.5 }
   ],
   "effects": [
     { "type": "rgbsplit", "t": 13.5, "d": 1.2, "amount": 12 }
   ],
   "captions": [
-    { "t": 0.4,  "d": 3.4, "pos": "upper", "text": { "de": "Ich gehe auf die Orgel zu.", "en": "I walk towards the organ." } },
-    { "t": 6.0,  "d": 4.0, "pos": "upper", "text": { "de": "Sie hat etwas dagegen.", "en": "It objects." } },
+    { "t": 0.4,  "d": 3.4, "pos": "upper", "text": { "de": "Ich gehe auf die Orgel zu.", "en": "I walk up to the organ." } },
+    { "t": 6.0,  "d": 4.0, "pos": "upper", "text": { "de": "Sie hat etwas dagegen.", "en": "It's not having it." } },
     { "t": 13.6, "d": 4.8, "pos": "upper", "text": { "de": "Dreh dich nicht um.", "en": "Don't turn around." } }
   ],
   "voiceover": [
     { "slot": "01", "t": 0.5,  "max": 3.0, "text": { "de": "Ich will mir nur die Trompeten ansehen.", "en": "I just want a look at the trumpets." } },
-    { "slot": "02", "t": 13.7, "max": 2.4, "text": { "de": "Wo sind sie hin?", "en": "Where did they go?" } }
+    { "slot": "02", "t": 13.7, "max": 2.4, "text": { "de": "Wo sind sie hin?", "en": "Wait, where'd they go?" } }
   ]
 }

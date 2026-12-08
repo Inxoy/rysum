@@ -14,7 +14,7 @@
   ],
   "shots": [
     { "clip": "wurf", "in": 0.0, "out": 15.5 },
-    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "Q greifen · loslassen: werfen · E: Druckwelle", "en": "Q grab · release: throw · E: shockwave" } }, "d": 3.0, "transition": "black", "tdur": 0.5 }
+    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "Q greifen · loslassen: werfen · E: Druckwelle", "en": "Q grab · let go: throw · E: shockwave" } }, "d": 3.0, "transition": "black", "tdur": 0.5 }
   ],
   "effects": [
     { "type": "flash", "t": 10.0, "d": 0.18, "opacity": 0.4 },
@@ -27,7 +27,7 @@
     { "t": 10.3, "d": 4.0, "pos": "upper", "style": "title", "text": { "de": "E", "en": "E" } }
   ],
   "voiceover": [
-    { "slot": "01", "t": 0.4, "max": 3.0, "text": { "de": "Bitte nicht in der echten Kirche nachmachen.", "en": "Please don't try this in the real church." } },
-    { "slot": "02", "t": 4.2, "max": 3.4, "text": { "de": "Jede Pfeife klingt von da, wo sie gerade ist.", "en": "Every pipe sounds from wherever it is." } }
+    { "slot": "01", "t": 0.4, "max": 3.0, "text": { "de": "Bitte nicht in der echten Kirche nachmachen.", "en": "Please don't try this in a real church." } },
+    { "slot": "02", "t": 4.2, "max": 3.4, "text": { "de": "Jede Pfeife klingt von da, wo sie gerade ist.", "en": "Each pipe sounds from wherever it ends up." } }
   ]
 }

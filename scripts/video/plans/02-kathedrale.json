@@ -21,16 +21,16 @@
     { "clip": "aufstieg", "in": 0.0, "out": 11.0, "transition": "dissolve", "tdur": 1.2 }
   ],
   "captions": [
-    { "t": 0.8,  "d": 4.4, "pos": "top", "style": "title", "text": { "de": "Kathedrale", "en": "Cathedral" } },
-    { "t": 5.6,  "d": 4.6, "pos": "top", "text": { "de": "90 m lang · 32 m hoch · Kreuzrippengewölbe", "en": "90 m long · 32 m high · rib vault" } },
-    { "t": 13.0, "d": 6.0, "pos": "top", "text": { "de": "Kopfhörer: der Hall kommt von den Wänden, die du siehst", "en": "Headphones: the reverb comes from the walls you see" } },
-    { "t": 29.0, "d": 4.0, "pos": "top", "text": { "de": "Orgel: Rysum, um 1440", "en": "Organ: Rysum, around 1440" } },
+    { "t": 0.8,  "d": 4.4, "pos": "top", "style": "title", "text": { "de": "Kathedrale", "en": "Kathedrale" } },
+    { "t": 5.6,  "d": 4.6, "pos": "top", "text": { "de": "90 m lang · 32 m hoch · Kreuzrippengewölbe", "en": "90 m long · 32 m high · rib vaults" } },
+    { "t": 13.0, "d": 6.0, "pos": "top", "text": { "de": "Kopfhörer: der Hall kommt von den Wänden, die du siehst", "en": "headphones: the reverb comes off the walls you see" } },
+    { "t": 29.0, "d": 4.0, "pos": "top", "text": { "de": "Orgel: Rysum, um 1440", "en": "organ: Rysum, around 1440" } },
     { "t": 33.5, "d": 4.3, "pos": "center", "style": "title", "text": { "de": "Rysum", "en": "Rysum" } }
   ],
   "voiceover": [
-    { "slot": "01", "t": 1.2,  "max": 3.6, "text": { "de": "Diese Orgel hat nie in einer Kathedrale gestanden.", "en": "This organ has never stood in a cathedral." } },
-    { "slot": "02", "t": 5.8,  "max": 4.2, "text": { "de": "Sie kommt aus einer kleinen Dorfkirche in Ostfriesland.", "en": "It comes from a small village church in East Frisia." } },
-    { "slot": "03", "t": 13.4, "max": 5.2, "text": { "de": "Hier hörst du sie in einem Raum, der nur gerechnet ist. Neunzig Meter Stein.", "en": "Here you hear it in a room that is only computed. Ninety metres of stone." } },
-    { "slot": "04", "t": 29.4, "max": 3.8, "text": { "de": "Jeder Ton kommt von der Stelle, wo die Pfeife steht.", "en": "Every note comes from where its pipe stands." } }
+    { "slot": "01", "t": 1.2,  "max": 3.6, "text": { "de": "Diese Orgel hat nie in einer Kathedrale gestanden.", "en": "This organ has never been inside a cathedral." } },
+    { "slot": "02", "t": 5.8,  "max": 4.2, "text": { "de": "Sie kommt aus einer kleinen Dorfkirche in Ostfriesland.", "en": "It lives in a tiny village church in East Frisia." } },
+    { "slot": "03", "t": 13.4, "max": 5.2, "text": { "de": "Hier hörst du sie in einem Raum, der nur gerechnet ist. Neunzig Meter Stein.", "en": "You're hearing a room that only exists as math. Ninety metres of stone." } },
+    { "slot": "04", "t": 29.4, "max": 3.8, "text": { "de": "Jeder Ton kommt von der Stelle, wo die Pfeife steht.", "en": "Every note comes from where its pipe is." } }
   ]
 }
