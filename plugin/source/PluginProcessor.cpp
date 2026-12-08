@@ -2380,6 +2380,7 @@ EngineParams RysumProcessor::readParams(const float *vals) const
         p.correctSamplePitch =
             p.notes != nullptr || (t != 0 && t != kScalaTuning && t != kMtsTuning);
         p.extendedRange = p.correctSamplePitch && extendedRange.load();
+        p.placeTag = placeTagFor(t, scalaVersionSeen, extendedRange.load());
         p.pitchCents = (t == 0 || t == kScalaTuning || t == kMtsTuning)
                           ? 0.0
                           : effectiveStimmtonCents(V(ix.pitch));
@@ -5475,6 +5476,13 @@ void RysumProcessor::applyLayout(int stop)
                                juce::roundToInt(apvts.getRawParameterValue("temperament")->load()));
     const auto pp = pipePitches(t);
     generateLayout(layouts[(size_t)stop], stop, pos, &tunings[(size_t)t], tuningStepCents(t), &pp);
+    {
+        // the notes between the pipes (Helix, Erzeuger-Gitter): their own places, by the same rule (not with
+        // MTS-ESP: its pitches live in the host)
+        auto rule = t == kMtsTuning ? rysum::NotePlaceRule{} : notePlaceRule(layouts[(size_t)stop], pp);
+        rule.tag = placeTagFor(t, scalaVersion.load(), extendedRange.load());
+        engine.setNotePlaceRule(stop, rule);
+    }
     layoutTuning = t;
     layoutScala = scalaVersion.load();
     layoutExtended = extendedRange.load();

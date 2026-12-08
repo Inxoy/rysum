@@ -720,6 +720,11 @@ public:
         a key its pipe, a note beyond the keys (step tunings, Scala, the extended range) the nearest pipe; a pipe
         that plays several notes by the one nearest its own pitch (message thread) */
     rysum::PipePitches pipePitches(int t) const;
+    /** which tuning is played, for the per-note places: the tuning, the Scala file's version, the extended range */
+    static int placeTagFor(int t, int scalaVer, bool extended) noexcept
+    {
+        return (t == kScalaTuning ? (1 << 20) + (scalaVer & 0xfffff) : t) + (extended ? (1 << 28) : 0);
+    }
     /** a stop arranged as a Tonnetz follows a change of the tuning (message thread) */
     void followTuningLayouts();
     /** (message thread, 40 times a second) the arrangement's parameters and the layouts kept together: a

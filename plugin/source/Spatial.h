@@ -551,57 +551,85 @@ struct LatticePlace
 {
     int n = 0, reg = 0;
 };
-inline std::array<LatticePlace, kNumKeys> latticePlaces(const PipePitches &pp, double *generatorOut = nullptr)
+/** what the chain search found (for the places of notes between the pipes) */
+struct LatticeInfo
+{
+    double gen = 701.955, base = 0.0, tol = 5.0;
+    int n = 12;
+};
+inline double foldCents(double c, double P) noexcept
+{
+    const double x = std::fmod(c, P);
+    return x < 0.0 ? x + P : x;
+}
+inline double centsApart(double a, double b, double P) noexcept
+{
+    const double d = foldCents(a - b, P);
+    return std::min(d, P - d);
+}
+/** the place of pitch class pc (cents above c', folded) in the chain of generator g from base: the shortest
+   chain that reaches it within tol, or (none does) the nearest; cost = |n|, plus 1000 when it misses */
+inline int latticeChain(double g, double base, double tol, int N, double P, double pc, double &cost) noexcept
+{
+    int bestN = 0;
+    double bc = 1.0e18;
+    for (int n = -N; n <= N; ++n)
+    {
+        const double e = centsApart(base + (double)n * g, pc, P);
+        const double c = (e <= tol ? 0.0 : 1000.0 + e) + std::abs(n);
+        if (c < bc)
+        {
+            bc = c;
+            bestN = n;
+        }
+    }
+    cost = bc;
+    return bestN;
+}
+inline std::array<LatticePlace, kNumKeys> latticePlaces(const PipePitches &pp, double *generatorOut = nullptr,
+                                                        LatticeInfo *infoOut = nullptr)
 {
     static std::mutex m;
     static PipePitches lastIn;
     static std::array<LatticePlace, kNumKeys> lastOut{};
-    static double lastGen = 0.0;
+    static LatticeInfo lastInfo;
     static bool have = false;
     std::lock_guard<std::mutex> lock(m);
     if (have && lastIn.cents == pp.cents && lastIn.period == pp.period)
     {
         if (generatorOut != nullptr)
-            *generatorOut = lastGen;
+            *generatorOut = lastInfo.gen;
+        if (infoOut != nullptr)
+            *infoOut = lastInfo;
         return lastOut;
     }
     const double P = pp.period > 1.0 ? pp.period : 1200.0;
     const double origin = pp.cents[(size_t)keyIndexForMidi(60)]; // c' as tuned
-    auto fold = [P](double c)
-    {
-        const double x = std::fmod(c, P);
-        return x < 0.0 ? x + P : x;
-    };
-    auto apart = [P, &fold](double a, double b)
-    {
-        const double d = fold(a - b);
-        return std::min(d, P - d);
-    };
     std::vector<double> pcs;
     for (int k = 0; k < kNumKeys; ++k)
     {
-        const double c = fold(pp.cents[(size_t)k] - origin);
+        const double c = foldCents(pp.cents[(size_t)k] - origin, P);
         bool dup = false;
         for (double q : pcs)
-            dup = dup || apart(q, c) < 1.0;
+            dup = dup || centsApart(q, c, P) < 1.0;
         if (!dup)
             pcs.push_back(c);
     }
     std::sort(pcs.begin(), pcs.end());
     double minGap = P;
     for (size_t i = 0; i < pcs.size(); ++i)
-        minGap = std::min(minGap, apart(pcs[i], pcs[(i + 1) % pcs.size()]) + (pcs.size() == 1 ? P : 0.0));
+        minGap = std::min(minGap, centsApart(pcs[i], pcs[(i + 1) % pcs.size()], P) + (pcs.size() == 1 ? P : 0.0));
     const double tol = juce::jlimit(0.5, 15.0, minGap / 4.0);
     const int N = (int)pcs.size();
     double base = pcs.front(); // the pitch class nearest C: n = 0
     for (double q : pcs)
-        if (apart(q, 0.0) < apart(base, 0.0))
+        if (centsApart(q, 0.0, P) < centsApart(base, 0.0, P))
             base = q;
     std::vector<double> cands;
     for (double a : pcs)
         for (double b : pcs)
         {
-            const double g = fold(b - a);
+            const double g = foldCents(b - a, P);
             if (g < tol || g > P - tol)
                 continue;
             bool dup = false;
@@ -617,35 +645,18 @@ inline std::array<LatticePlace, kNumKeys> latticePlaces(const PipePitches &pp, d
     const bool tritave = std::abs(P - 1200.0 * std::log2(3.0)) < 5.0;
     const std::vector<double> prefs = tritave ? std::vector<double>{435.084, 884.359, 582.512, 1466.871}
                                               : std::vector<double>{701.955, 386.314, 968.826, 315.641};
-    auto chainOf = [&](double g, double pc, double &cost)
-    {
-        int bestN = 0;
-        double bc = 1.0e18;
-        for (int n = -N; n <= N; ++n)
-        {
-            const double e = apart(base + (double)n * g, pc);
-            const double c = (e <= tol ? 0.0 : 1000.0 + e) + std::abs(n);
-            if (c < bc)
-            {
-                bc = c;
-                bestN = n;
-            }
-        }
-        cost = bc;
-        return bestN;
-    };
     double gen = cands.empty() ? 701.955 : cands.front(), bestCost = 1.0e18;
     for (double g : cands)
     {
         double cost = 0.0, c = 0.0;
         for (double pc : pcs)
         {
-            chainOf(g, pc, c);
+            latticeChain(g, base, tol, N, P, pc, c);
             cost += c;
         }
         double pref = 1.0e9;
         for (size_t i = 0; i < prefs.size(); ++i)
-            pref = std::min(pref, apart(g, prefs[i]) + 40.0 * (double)i);
+            pref = std::min(pref, centsApart(g, prefs[i], P) + 40.0 * (double)i);
         cost += 0.001 * pref;
         if (cost < bestCost)
         {
@@ -657,16 +668,110 @@ inline std::array<LatticePlace, kNumKeys> latticePlaces(const PipePitches &pp, d
     for (int k = 0; k < kNumKeys; ++k)
     {
         double c = 0.0;
-        out[(size_t)k].n = cands.empty() ? 0 : chainOf(gen, fold(pp.cents[(size_t)k] - origin), c);
+        out[(size_t)k].n = cands.empty() ? 0 : latticeChain(gen, base, tol, N, P, foldCents(pp.cents[(size_t)k] - origin, P), c);
         out[(size_t)k].reg = (int)std::floor((pp.cents[(size_t)k] - origin + 1.0) / P);
     }
     lastIn = pp;
     lastOut = out;
-    lastGen = gen;
+    lastInfo = {gen, base, tol, cands.empty() ? 0 : N};
     have = true;
     if (generatorOut != nullptr)
         *generatorOut = gen;
+    if (infoOut != nullptr)
+        *infoOut = lastInfo;
     return out;
+}
+
+/** "Helix" and "Erzeuger-Gitter" as a rule: the place of any pitch, for the pipes (generateLayout) and for every
+   note that sounds on a borrowed pipe (the engine: a step tuning, a Scala file, the extended range). Plain data,
+   no allocation: notePlace runs on the audio thread. type -1: no rule (the other forms - a note keeps the place of
+   the pipe it borrows). */
+/** a note's place relative to the pipe it borrows: added to the pipe's own place (before shaping and motion) */
+struct PlaceOffset
+{
+    float az = 0.0f, el = 0.0f, dist = 1.0f;
+};
+inline Pos withOffset(Pos p, const PlaceOffset *o) noexcept
+{
+    if (o == nullptr)
+        return p;
+    p.az = wrapAz(p.az + o->az);
+    p.el = juce::jlimit(-90.0f, 90.0f, p.el + o->el);
+    p.dist = juce::jlimit(kMinDist, kMaxDist, p.dist * o->dist);
+    return p;
+}
+struct NotePlaceRule
+{
+    int type = -1;
+    int tag = -1; // (the processor: which tuning it was made for; the engine uses it only for that one)
+    float center = 0.0f, elevation = 0.0f, distance = 6.0f, w = 1.0f, spread = 10.0f;
+    double origin = 0.0, period = 1200.0, mid = 0.0; // c' as tuned, the period, the middle of the compass
+    LatticeInfo chain;                               // Erzeuger-Gitter: the chain
+    float step = 26.0f, nMid = 0.0f, rMid = 0.0f;
+    std::array<float, kNumKeys> pipeCents{}; // the pitch each pipe's place stands for
+};
+inline Pos notePlace(const NotePlaceRule &r, double c) noexcept
+{
+    const double P = r.period;
+    Pos p{r.center, r.elevation, r.distance};
+    if (r.type == (int)Layout::Helix)
+    {
+        // once round per period, c' at the centre and the pitches to the right, rising by the spread per period
+        double f = std::fmod((c - r.origin) / P + 0.5, 1.0);
+        f = (f < 0.0 ? f + 1.0 : f) - 0.5;
+        p.az = wrapAz(r.center - 360.0f * r.w * (float)f);
+        p.el = juce::jlimit(-85.0f, 85.0f, r.elevation + r.spread * (float)((c - r.mid) / P));
+        return p;
+    }
+    // the chain across, the periods one spread apart upwards
+    double cost = 0.0;
+    const int n = r.chain.n > 0 ? latticeChain(r.chain.gen, r.chain.base, r.chain.tol, r.chain.n, P,
+                                               foldCents(c - r.origin, P), cost)
+                                : 0;
+    const int reg = (int)std::floor((c - r.origin + 1.0) / P);
+    p.az = wrapAz(r.center - r.step * ((float)n - r.nMid));
+    p.el = juce::jlimit(-85.0f, 85.0f, r.elevation + r.spread * ((float)reg - r.rMid));
+    return p;
+}
+inline NotePlaceRule notePlaceRule(const LayoutSettings &s, const PipePitches &pp)
+{
+    NotePlaceRule r;
+    if ((Layout)s.type != Layout::Helix && (Layout)s.type != Layout::Lattice)
+        return r;
+    r.type = s.type;
+    r.center = s.center;
+    r.elevation = s.elevation;
+    r.distance = s.distance;
+    r.spread = s.spread;
+    r.w = s.width / 120.0f; // (120 = once round: width and spread scale the shape about the centre, so the
+                            // arrangement's modulation moves it exactly)
+    r.period = pp.period > 1.0 ? pp.period : 1200.0;
+    r.origin = pp.cents[(size_t)keyIndexForMidi(60)]; // c' as tuned
+    double lo = 1.0e9, hi = -1.0e9;
+    for (int k = 0; k < kNumKeys; ++k)
+    {
+        lo = std::min(lo, pp.cents[(size_t)k]);
+        hi = std::max(hi, pp.cents[(size_t)k]);
+        r.pipeCents[(size_t)k] = (float)pp.cents[(size_t)k];
+    }
+    r.mid = 0.5 * (lo + hi);
+    if ((Layout)s.type == Layout::Lattice)
+    {
+        const auto places = latticePlaces(pp, nullptr, &r.chain);
+        int nLo = 1 << 20, nHi = -(1 << 20), rLo = 1 << 20, rHi = -(1 << 20);
+        for (const auto &lp : places)
+        {
+            nLo = std::min(nLo, lp.n);
+            nHi = std::max(nHi, lp.n);
+            rLo = std::min(rLo, lp.reg);
+            rHi = std::max(rHi, lp.reg);
+        }
+        // (26 degrees a step, as the Tonnetz' fifths; closer when the chain is long)
+        r.step = juce::jmin(26.0f, 300.0f / (float)juce::jmax(1, nHi - nLo)) * r.w;
+        r.nMid = 0.5f * (float)(nLo + nHi);
+        r.rMid = 0.5f * (float)(rLo + rHi);
+    }
+    return r;
 }
 
 inline void generateLayout(const LayoutSettings &s, int stopIndex, std::array<Pos, kNumKeys> &out,
@@ -677,52 +782,9 @@ inline void generateLayout(const LayoutSettings &s, int stopIndex, std::array<Po
     {
         static const KeyTuning plain = makeKeyTuning(0);
         const PipePitches pp = pitches != nullptr ? *pitches : pipePitchesOf(tuning != nullptr ? *tuning : plain);
-        const double P = pp.period > 1.0 ? pp.period : 1200.0;
-        const double origin = pp.cents[(size_t)keyIndexForMidi(60)]; // c' as tuned
-        double lo = 1.0e9, hi = -1.0e9;
-        for (double c : pp.cents)
-        {
-            lo = std::min(lo, c);
-            hi = std::max(hi, c);
-        }
-        const float w = s.width / 120.0f; // (120 = once round: width and spread scale the shape about the
-                                          // centre, so the arrangement's modulation moves it exactly)
-        if ((Layout)s.type == Layout::Helix)
-        {
-            // once round per period, c at the centre and the pitches to the right, rising by "Streuung" per
-            // period: an unequal tuning shows as unequal steps round the circle
-            for (int k = 0; k < kNumKeys; ++k)
-            {
-                const double c = pp.cents[(size_t)k];
-                double f = std::fmod((c - origin) / P + 0.5, 1.0);
-                f = (f < 0.0 ? f + 1.0 : f) - 0.5;
-                Pos p{s.center, s.elevation, s.distance};
-                p.az = wrapAz(s.center - 360.0f * w * (float)f);
-                p.el = juce::jlimit(-85.0f, 85.0f, s.elevation + s.spread * (float)((c - 0.5 * (lo + hi)) / P));
-                out[(size_t)k] = p;
-            }
-            return;
-        }
-        const auto places = latticePlaces(pp);
-        int nLo = 1 << 20, nHi = -(1 << 20), rLo = 1 << 20, rHi = -(1 << 20);
-        for (const auto &lp : places)
-        {
-            nLo = std::min(nLo, lp.n);
-            nHi = std::max(nHi, lp.n);
-            rLo = std::min(rLo, lp.reg);
-            rHi = std::max(rHi, lp.reg);
-        }
-        // the chain across (26 degrees a step, as the Tonnetz' fifths; closer when it is long), the periods
-        // one "Streuung" apart upwards
-        const float step = juce::jmin(26.0f, 300.0f / (float)juce::jmax(1, nHi - nLo)) * w;
+        const auto rule = notePlaceRule(s, pp);
         for (int k = 0; k < kNumKeys; ++k)
-        {
-            const auto &lp = places[(size_t)k];
-            Pos p{s.center, s.elevation, s.distance};
-            p.az = wrapAz(s.center - step * ((float)lp.n - 0.5f * (float)(nLo + nHi)));
-            p.el = juce::jlimit(-85.0f, 85.0f, s.elevation + s.spread * ((float)lp.reg - 0.5f * (float)(rLo + rHi)));
-            out[(size_t)k] = p;
-        }
+            out[(size_t)k] = notePlace(rule, pp.cents[(size_t)k]);
         return;
     }
     if ((Layout)s.type == Layout::Tonnetz)

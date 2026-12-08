@@ -331,6 +331,7 @@ struct EngineParams
     // tuning
     bool correctSamplePitch = false;
     bool extendedRange = false;
+    int placeTag = -1; // which tuning is played (the per-note places apply only to rules made for it)
     KeyTuning tuning = makeKeyTuning(
         0); // per key: shift (cents) from the recorded pipe that is played, and which pipe
     /** not null: free tuning - every MIDI note (and channel) has its own pitch; the recorded pipe
@@ -855,8 +856,8 @@ public:
     static float dopplerCents(float vr, int key, float &step, const EngineParams &p) noexcept;
 
     /** position of a pipe right now (base + motion), for the UI */
-    Pos currentPosition(int stop, int key, const EngineParams &p) const noexcept;
-    Pos currentPositionBase(int stop, int key, const EngineParams &p) const noexcept;
+    Pos currentPosition(int stop, int key, const EngineParams &p, const PlaceOffset *off = nullptr) const noexcept;
+    Pos currentPositionBase(int stop, int key, const EngineParams &p, const PlaceOffset *off = nullptr) const noexcept;
 
     /** position as heard: motion + per-pipe modulation (direction, height, distance). UI thread.
         Sounding pipes use the engine's own values (incl. per-pipe envelopes / random per note),
@@ -984,6 +985,9 @@ private:
         std::array<EnvState, kNumEnvs> menv{};
         float keyPos = 0.0f, randMod = 0.0f, velMod = 0.0f;
         int noteId = -1;     // free tuning: channel * 128 + MIDI note (-1 = key mode)
+        // its own place: a note on a borrowed pipe (Helix, Erzeuger-Gitter) stands this far from the pipe
+        bool placeOn = false;
+        PlaceOffset place{};
         float bendSm = 0.0f; // MPE: this note's own pitch bend in cents (smoothed)
         // Gleiten ueber Pfeifen: this voice is one of the pipes a bent note blends over (gain now, target)
         bool glideOn = false;
@@ -1224,6 +1228,39 @@ private:
     double alignedStart(const Voice &ref, const Voice &v, double from) const noexcept;
     std::array<int, kNumKeys> pitchOrder{}; // the pipe slots from low to high
     std::array<int, kNumKeys> pitchRank{};  // ... and each slot's place in that order
+
+public:
+    /** (message thread) the rule a stop's notes take their places by (Helix, Erzeuger-Gitter; type -1: none) */
+    void setNotePlaceRule(int stop, const NotePlaceRule &r)
+    {
+        const juce::SpinLock::ScopedLockType sl(placeLock);
+        placeRules[(size_t)juce::jlimit(0, kNumStops - 1, stop)] = r;
+    }
+    /** (tests) where the held voice of a free note on a stop is (false: none) */
+    bool notePlaceForTest(int noteId, int stop, const EngineParams &p, Pos &out) const noexcept
+    {
+        for (const auto &v : voices)
+            if (v.active && v.held && v.noteId == noteId && v.stop == stop)
+            {
+                out = currentPosition(v.stop, v.key, p, v.placeOn ? &v.place : nullptr);
+                return true;
+            }
+        return false;
+    }
+    int notePlacesOnForTest() const noexcept
+    {
+        int n = 0;
+        for (const auto &v : voices)
+            n += v.active && v.held && v.placeOn ? 1 : 0;
+        return n;
+    }
+
+private:
+    std::array<NotePlaceRule, kNumStops> placeRules{};
+    juce::SpinLock placeLock;
+    int placeTagNow = -1;
+    /** a note's offset from the pipe it borrows (startVoice) */
+    void setVoicePlace(Voice &v, int stop, int key, int noteId) noexcept;
 
 public:
     /** (tests) the held voices of a free note: how many, on which pipes */

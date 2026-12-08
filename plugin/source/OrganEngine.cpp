@@ -685,13 +685,13 @@ Pos OrganEngine::choreoAt(Pos q, int stop, int key, float t, int pat) const noex
     return q;
 }
 
-Pos OrganEngine::currentPosition(int stop, int key, const EngineParams &p) const noexcept
+Pos OrganEngine::currentPosition(int stop, int key, const EngineParams &p, const PlaceOffset *off) const noexcept
 {
     // (a pipe flying as a body in the Saal is where its body is: the figure leaves it alone, and it sways
     //  as a body)
     if (isRoomMotion(p.motionMode[(size_t)stop]))
         return currentPositionBase(stop, key, p);
-    Pos q = choreoApply(currentPositionBase(stop, key, p), stop, key);
+    Pos q = choreoApply(currentPositionBase(stop, key, p, off), stop, key);
     // Zittern: swaying at the beat it makes
     const float sa = swayAz[(size_t)stop][(size_t)key].load(std::memory_order_relaxed);
     const float se = swayEl[(size_t)stop][(size_t)key].load(std::memory_order_relaxed);
@@ -732,7 +732,7 @@ float OrganEngine::consonance(float f1, float f2) noexcept
     return juce::jlimit(-1.0f, 1.0f, 1.5f * pure - 0.5f * rough);
 }
 
-Pos OrganEngine::currentPositionBase(int stop, int key, const EngineParams &p) const noexcept
+Pos OrganEngine::currentPositionBase(int stop, int key, const EngineParams &p, const PlaceOffset *off) const noexcept
 {
     // in the room modes the pipe is a body in the Saal: seen from the usual listening place (no
     // orbit, no shaping)
@@ -748,8 +748,9 @@ Pos OrganEngine::currentPositionBase(int stop, int key, const EngineParams &p) c
             return q;
         }
     }
-    const Pos base = layShaped({baseAz[(size_t)stop][(size_t)key].load(), baseEl[(size_t)stop][(size_t)key].load(),
-                                baseDist[(size_t)stop][(size_t)key].load()},
+    const Pos base = layShaped(withOffset({baseAz[(size_t)stop][(size_t)key].load(), baseEl[(size_t)stop][(size_t)key].load(),
+                                           baseDist[(size_t)stop][(size_t)key].load()},
+                                          off),
                                p.layMod[(size_t)stop]);
     if ((Motion)p.motionMode[(size_t)stop] ==
         Motion::Beat) // every pipe its own turn, as fast as it beats
@@ -795,8 +796,9 @@ void OrganEngine::setPath(int stop, const MotionPath &path) noexcept
 void OrganEngine::hardJumpGains(const Voice &v, const EngineParams &p, double phase, float *g,
                                 float *gh) const noexcept
 {
-    const Pos base = layShaped({baseAz[(size_t)v.stop][(size_t)v.key].load(), baseEl[(size_t)v.stop][(size_t)v.key].load(),
-                                baseDist[(size_t)v.stop][(size_t)v.key].load()},
+    const Pos base = layShaped(withOffset({baseAz[(size_t)v.stop][(size_t)v.key].load(), baseEl[(size_t)v.stop][(size_t)v.key].load(),
+                                           baseDist[(size_t)v.stop][(size_t)v.key].load()},
+                                          v.placeOn ? &v.place : nullptr),
                                p.layMod[(size_t)v.stop]);
     Pos pos = applyMotion(base, Motion::Jumps, phase, p.motionDepth[(size_t)v.stop],
                           (uint32_t)(v.stop * 101 + v.key * 7 + 1), shapeFor(v.stop, v.key, p));
@@ -986,7 +988,7 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
             anyMod = true;
         }
 
-    Pos pos = currentPosition(v.stop, v.key, p);
+    Pos pos = currentPosition(v.stop, v.key, p, v.placeOn ? &v.place : nullptr);
     // Verlauf: per-pipe lanes, each pipe at its own moment of a gesture spreading through the room
     if (p.autoView != nullptr && p.autoView->addPipe(pm.data(), p.autoBeats, pos.az, pos.el, pos.dist,
                                                      v.stop, noteBeatsOf(v.key, p), p.autoNoteBase.data()))
@@ -1479,6 +1481,32 @@ float OrganEngine::grainSample(Voice &v, double rate, float smear) noexcept
     return s * (1.0f / 1.5f);
 }
 
+void OrganEngine::setVoicePlace(Voice &v, int stop, int key, int noteId) noexcept
+{
+    // a note of its own pitch on a borrowed pipe (a step tuning, a Scala file, the extended range): with Helix
+    // and Erzeuger-Gitter it stands where its pitch belongs - as an offset from the pipe, so it moves with the
+    // pipe (dragged, turned, modulated, in motion). The note the pipe stands for gets none.
+    v.placeOn = false;
+    v.place = {};
+    if (noteId < 0 || notesNow == nullptr)
+        return;
+    const float hz = notesNow->hz[(size_t)tableIndex(noteId)];
+    if (!(hz > 1.0f))
+        return;
+    const juce::SpinLock::ScopedTryLockType tl(placeLock);
+    if (!tl.isLocked())
+        return;
+    const auto &r = placeRules[(size_t)stop];
+    if (r.type < 0 || r.tag != placeTagNow)
+        return; // (no rule, or one made for another tuning: the pipe's place)
+    const double c = 1200.0 * std::log2((double)hz / kA4), own = (double)r.pipeCents[(size_t)key];
+    if (std::abs(c - own) < 0.01)
+        return;
+    const Pos n = notePlace(r, c), o = notePlace(r, own);
+    v.place = {wrapAz(n.az - o.az), n.el - o.el, n.dist / juce::jmax(0.01f, o.dist)};
+    v.placeOn = true;
+}
+
 OrganEngine::Voice *OrganEngine::startVoice(int stop, int key, int previewSamples, int noteId)
 {
     if (library == nullptr)
@@ -1535,6 +1563,7 @@ OrganEngine::Voice *OrganEngine::startVoice(int stop, int key, int previewSample
     v->stop = stop;
     v->key = key;
     v->sourceKey = src;
+    setVoicePlace(*v, stop, key, noteId);
     v->pipe = &pipe;
     v->data = pipe.sample->data.data();
     v->length = pipe.sample->size();
@@ -6234,6 +6263,7 @@ void OrganEngine::process(juce::AudioBuffer<float> &out, const juce::MidiBuffer 
     const int n = out.getNumSamples();
     if (n <= 0)
         return;
+    placeTagNow = pIn.placeTag;
     for (auto &r : roomSend)
         if ((int)r.size() < n)
             r.assign((size_t)n, 0.0f); // safety (prepare() sizes them)
