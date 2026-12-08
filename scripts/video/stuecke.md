@@ -22,9 +22,11 @@ it, for example `D:\RYSUM_plugin\midi-downloads`.
 The `.mid` paths are relative to `https://www.mutopiaproject.org/`.
 
 According to Mutopia's [legal page](https://www.mutopiaproject.org/legal.html), its music may be
-downloaded, copied, performed and recorded freely. For a **CC BY-SA** edition, a film made from it must
-credit the edition, for example: "MIDI: Mutopia Project, typeset by Urs Metzger, CC BY-SA 3.0". Public
-Domain editions need no credit, but giving one is good practice.
+downloaded, copied, performed and recorded freely. A **CC BY-SA** edition comes with two conditions. A
+film made from it must credit the edition, for example: "MIDI: Mutopia Project, typeset by Urs Metzger,
+CC BY-SA 3.0". And whatever is built on it must be shared under the same licence, which may well include
+the film. If in doubt, **use the Public Domain editions**: they carry no conditions at all, though a
+credit is still good practice.
 
 Not yet checked: the Little Fugue BWV 578, the Passacaglia BWV 582, the Schübler chorales (BWV 645 ff.),
 and works by Buxtehude, Pachelbel, Böhm, Scheidt and Sweelinck. Before using any of them, look up its

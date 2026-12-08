@@ -3675,14 +3675,20 @@ pitch and field of view, and, as in the walk, the listener goes with it. Six cam
 time $u\in[0,1]$, eased with $3u^2-2u^3$ and built from the Saal's size and the bounding box of the pipes drawn in the
 first frame: a half orbit about the pipes (\ang{120}, slowly rising and sinking), a fixed view from in front, a walk up
 the middle, a dolly to the pipes, a crane from the floor, and the patch's own place. The direction ``in front'' points
-from the pipes' centre to the listener's place.
+from the pipes' centre to the listener's place. In a room model, the walk starts only as far back, and the orbit is only
+as wide, as still allows a ray from the eye (at two heights) to the pipes' centre to pass the model's surfaces. This
+keeps the camera out of walls and from behind pillars. The first version started the Kathedrale's walk inside its west
+front.
 
 Determinism needs one more step. The room's late reverberation and the binaural decoder are built in the background
 and handed to the audio thread (\S\ref{sec:room}). How long that takes varies, and processing audio while waiting
 would leave the engine's random generators and slow movements in a different state on every take. The program
 therefore processes a fixed number of blocks, then waits for the builds while it only dispatches messages, then
 processes another fixed number of blocks to hand them over, and repeats the last two steps until nothing is
-pending. Two takes of the same film are then identical, frame by frame (ffmpeg's \code{framemd5}) and sample by sample.
+pending. Two takes of the same film then draw the same pixels in every frame (a hash of each frame before the encoder)
+and play the same samples. Only the H.264 encoder may round differently between runs, by about one step of
+brightness (PSNR \SIrange{40}{60}{dB} between two encodes of the same frames), presumably through its threaded
+rate control. The plug-in's latency, which is zero in binaural output, is cut off the front of the sound.
 
 The music comes from standard MIDI files. A \emph{Besetzung} (a JSON file) names for each voice the tracks it plays (by
 number or by part of the track name), its stops, a transposition and an optional fixed velocity. Each voice gets its own

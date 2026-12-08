@@ -1799,8 +1799,12 @@ The registration is saved with the patch and the project (`KANALREGISTER`, e.g.
 `scripts\make-video.ps1` makes short films of the plugin: a MIDI file played through the whole
 plugin while a camera moves through the 3D Saal. Each film is rendered **offline, frame by frame**,
 not captured from the screen. Every frame lasts exactly 48000 / fps samples, so sound and picture
-cannot drift apart, and two takes with the same settings are identical frame for frame and sample
-for sample. The camera is the listener: in binaural output the sound turns with the view.
+cannot drift apart. Two takes with the same settings draw the same pictures pixel for pixel and play
+the same sound sample for sample. Only the H.264 encoder may round differently from one run to the
+next, by about one step of brightness, which cannot be seen. `RYSUM_VIDEO_HASH=1` prints a hash of
+every frame as drawn, before the encoder, for checking this. The camera is the listener: in binaural
+output the sound turns with the view. The plugin's latency (0 in binaural output) is taken off the
+front of the sound.
 
 ```powershell
 cmake --build plugin/build-dev2 --config Release --target RysumVideo     # once
@@ -1819,7 +1823,9 @@ all three formats takes about four minutes. ffmpeg and ffprobe must be on the PA
   rising and sinking. `front` stands still in front of them. `nave` walks up the middle towards them.
   `dolly` rides slowly from the middle of the room to the pipes. `rise` goes up from the floor to
   above them. `still` keeps the place and view the patch has. The moves are built from the Saal's
-  size and where the pipes stand, so they fit every room and arrangement.
+  size and where the pipes stand, so they fit every room and arrangement. In a room model (the
+  built-in rooms), the walk starts and the orbit circles only where the pipes are in sight, never
+  inside a wall or behind a pillar.
 - **What is seen** (`-View`): `saal` shows the 3D view alone. `page:klang` shows a page of the plugin
   (`spieltisch raum saal klang effekte mod orgel lautsprecher verlauf hoerschule hex`).
   `split:raum` puts both in one picture: the page under the Saal when the frame is tall, inset in a
@@ -1852,13 +1858,16 @@ A track is named by its number (as `-List` shows it) or by part of its name; `"t
 one voice several tracks. Each voice gets its own MIDI channel and its stops through the
 *Kanalregister*. The stops of all voices are pulled and the others pushed in. Optional fields:
 `patch`, `tempo`, `transpose` and `velocity` (1–127, the same for every note) per voice.
+`-SavePatch <name>` also saves the patch as the film plays it, stops and Kanalregister
+included, so a host can play the same piece in the plugin from MIDI tracks on the same channels.
 `"fold": false` drops the notes the organ has no key for instead of moving them by octaves into its
 compass. The tool reports per voice how many notes were moved or dropped. Without a Besetzung, all
 tracks play on channel 1 with the patch's stops.
 
 **Pieces:** `scripts\video\stuecke.md` lists organ works whose MIDI editions on the Mutopia Project
 are public domain or CC BY-SA, each with its licence as stated on its page. A CC BY-SA edition must
-be credited in the film. Downloaded MIDI files belong in a folder outside the repository and are
+be credited in the film, and what is built on it must be shared under the same licence. The public
+domain editions have no such conditions. Downloaded MIDI files belong in a folder outside the repository and are
 never committed. The example piece is an own chorale written by `make_example_midi.py`, so it needs
 no download.
 
