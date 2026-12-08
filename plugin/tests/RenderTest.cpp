@@ -5823,6 +5823,34 @@ int main(int argc, char **argv)
                 es.advance(ep, 0.01f);
             check(std::abs(sus - 0.5f) < 0.01f && es.level == 0.0f, "envelope sustain + release");
         }
+        { // a global envelope starts again from zero with every key, also while a chord is held
+            OrganEngine e;
+            constexpr int B = 512;
+            const double fsr = 48000.0;
+            e.prepare(fsr, B);
+            e.setLibrary(lib);
+            EngineParams p;
+            p.stopOn = {};
+            p.stopOn[0] = true;
+            p.mod.env[0] = {false, 0.0f, 0.5f, 0.2f, 0.8f, 0.5f}; // global, attack 0.5 s
+            juce::AudioBuffer<float> b(4, B);
+            auto block = [&](std::vector<int> on)
+            {
+                juce::MidiBuffer mb;
+                for (int m : on)
+                    mb.addEvent(juce::MidiMessage::noteOn(1, m, (juce::uint8)100), 0);
+                e.process(b, mb, p);
+                return e.sourceOut[(size_t)srcEnv1].load();
+            };
+            block({48, 52, 55});
+            float held = 0.0f;
+            for (int i = 0; i < (int)(2.0 * fsr / B); ++i)
+                held = block({});
+            const float after = block({60}); // one block (10.7 ms) after the new key
+            check(std::abs(held - 0.8f) < 0.02f && after < 0.05f,
+                  "global envelope restarts on a key added to a held chord (held " +
+                      juce::String(held) + ", after the key " + juce::String(after) + ")");
+        }
     }
 
     // ---------------- effects (page "Effekte") ----------------
