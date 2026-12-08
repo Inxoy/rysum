@@ -3,7 +3,7 @@
 **Hook:** The organ is still tuned in meantone: C major sounds pure, A♭ major howls. Then tunings no
 organ ever had.
 **Platform:** Reels, TikTok, Shorts (9:16): the 3D Saal on top, the Hex page below (`split:hex`).
-**Length:** 28 s. **Plan:** `scripts/video/plans/05-alte-stimmungen.json`. **Tone:** a small music
+**Length:** 32 s. **Plan:** `scripts/video/plans/05-alte-stimmungen.json`. **Tone:** a small music
 lesson with a punchline; for musicians and tuning nerds.
 
 In ¼-comma meantone the major thirds are pure, but the twelve notes don't close the circle: G♯ stands
@@ -14,9 +14,9 @@ their notes exist) sound clean; A♭ major (played as G♯–C–E♭) howls.
 
 | TC in–out | On screen | Voiceover (slot, max) | Caption | Cut | Audio |
 |-----------|-----------|-----------------------|---------|-----|-------|
-| 0:00.0–0:10.0 | Patch *187 Mittelton – Ferne Tonarten*, `front`, Hex page below. Chords C (3 s), E (3 s), A♭ (3.5 s). | **01** (0.4 s, max 3.4): "Die Orgel in Rysum ist bis heute mitteltönig gestimmt." / "The Rysum organ is still tuned in meantone." · **02** (6.2 s, max 3.4): "Und das ist As-Dur. Organisten nennen das den Wolf." / "And this is A-flat major. Organists call it the wolf." | *mitteltönig, wie die Orgel bis heute: C-Dur* → *E-Dur: noch rein* → *As-Dur: der Wolf* | fade in 0.3 s | −12 dB under the voice; E major full; the wolf comes in under 02 and is full at its end |
-| 0:09.5–0:18.0 | Patch *186 Pythagoreisch – Der Wolf dreht sich*, `front`, Hex page below. Open fifths C–G, then C major, then D. | **03** (10.4 s, max 3.8): "Rysum kann auch andere alte Stimmungen, hier pythagoreisch." / "Rysum can play other old tunings too, here Pythagorean." | *pythagoreisch: reine Quinten, scharfe Terzen* | dissolve 0.5 s | ducked under 03, the sharp third full after it |
-| 0:17.5–0:28.0 | Patch *147 Die Stimmung wird Raum*, camera `rise`: the pipes arranged by pitch. A scale over a fifth drone. | **04** (18.4 s, max 4.2): "Und in Stimmungen, die keine Orgel je hatte." / "And in tunings no organ ever had." | *Hex-Seite: 31-EDO, Bohlen-Pierce und Dutzende mehr* → *Rysum* (title) | dissolve 0.5 s | ducked under 04, then full; fade out 1.5 s |
+| 0:00.0–0:13.0 | Patch *187 Mittelton – Ferne Tonarten*, `front`, Hex page below. Chords C (3.5 s), E (3.5 s), A♭ (4.5 s). | **01** (0.4 s, max 3.2): "Die Orgel in Rysum ist bis heute mitteltönig gestimmt." / "The Rysum organ is still tuned in meantone." · **02** (5.6 s, max 1.4): "Und jetzt As-Dur." / "Now A-flat major." · **03** (10.5 s, max 2.2): "Organisten nennen das den Wolf." / "Organists call that the wolf." | *mitteltönig, wie die Orgel bis heute: C-Dur* → *E-Dur: noch rein* → *As-Dur: der Wolf* (title) | fade in 0.3 s | C −12 dB under 01; E full from 3.6 s; the wolf **full from 7.3 to 10.1 s**, then ducked under 03 |
+| 0:12.5–0:22.5 | Patch *186 Pythagoreisch – Der Wolf dreht sich*, `front`, Hex page below. Open fifths C–G (4 s), then C major (3.5 s), then D. | **04** (12.9 s, max 3.8): "Rysum kann auch andere alte Stimmungen, hier pythagoreisch." / "Rysum can play other old tunings too, here Pythagorean." | *pythagoreisch: reine Quinten, scharfe Terzen* | dissolve 0.5 s | the fifths ducked under 04; the sharp C major third full from 17 s |
+| 0:22.0–0:32.5 | Patch *147 Die Stimmung wird Raum*, camera `rise`: the pipes arranged by pitch. A scale over a fifth drone. | **05** (22.6 s, max 4.0): "Und in Stimmungen, die keine Orgel je hatte." / "And in tunings no organ ever had." | *Hex-Seite: 31-EDO, Bohlen-Pierce und Dutzende mehr* → *Rysum* (title) | dissolve 0.5 s | ducked under 05, then full; fade out 1.5 s |
 
 **Possible second part** (once a patch with 31-EDO or Bohlen–Pierce is saved): the same scale on the Hex
 keyboard in 31-EDO, then Bohlen–Pierce, which has no octaves at all. Add a clip with that patch and
@@ -24,8 +24,8 @@ keyboard in 31-EDO, then Bohlen–Pierce, which has no octaves at all. Add a cli
 
 ## Recording the voiceover
 
-Four takes, folder `video-renders\social\voiceover\05-alte-stimmungen\`: `de_01` … `de_04` (`en_…`).
-Slot 02 is the punchline; leave a short pause before "den Wolf".
+Five takes, folder `video-renders\social\voiceover\05-alte-stimmungen\`: `de_01` … `de_05` (`en_…`).
+Slot 03 is the punchline, after the wolf has howled for three seconds on its own.
 
 ```powershell
 .\scripts\video\assemble-video.ps1 -Plan 05 -Lang de

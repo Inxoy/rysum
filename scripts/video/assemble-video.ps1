@@ -100,6 +100,11 @@ function Run-Ffmpeg([string[]] $a, [string] $what) {
     if ($LASTEXITCODE -ne 0) { throw "ffmpeg failed: $what" }
 }
 $formatSize = @{ vertical = @(1080, 1920); square = @(1080, 1080); landscape = @(1920, 1080) }
+if ($Formats) {
+    # (-Formats vertical,square from cmd or -File arrives as one string)
+    $Formats = @($Formats | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    foreach ($f in $Formats) { if (-not $formatSize.ContainsKey($f)) { throw "unknown format '$f' (vertical, square, landscape)" } }
+}
 
 # wraps a caption into lines that fit the frame (the plan's own line breaks are kept)
 function Wrap([string] $text, [int] $maxChars) {
