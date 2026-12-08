@@ -1,7 +1,7 @@
 """Writes a small example piece for the video tool: an own eight-bar chorale in three tracks
 (Melodie, Begleitung, Pedal), so a film can be made without downloading anything.
 
-    python scripts/video/make_example_midi.py <out.mid>
+    py scripts/video/make_example_midi.py <out.mid>
 
 Standard library only. The piece is written here for Rysum (no copyright questions); see
 scripts/video/beispiel.besetzung.json for how its tracks are given to the stops.

@@ -7,7 +7,7 @@
 
 .EXAMPLE
   # the example (an own little chorale, nothing downloaded): three formats, the camera circling the organ
-  python scripts/video/make_example_midi.py $env:TEMP\rysum_beispiel.mid
+  py scripts/video/make_example_midi.py $env:TEMP\rysum_beispiel.mid
   scripts/make-video.ps1 -Midi $env:TEMP\rysum_beispiel.mid -Besetzung scripts/video/beispiel.besetzung.json
 
 .EXAMPLE
@@ -40,6 +40,7 @@ param(
     [string] $Samples,
     [string] $Exe,
     [int] $Crf = 18,
+    [string] $SavePatch,
     [switch] $List,
     [switch] $KeepParts
 )
@@ -76,6 +77,7 @@ if ($Seconds -gt 0) { $a += @('--seconds', $Seconds) }
 if ($Start -gt 0) { $a += @('--start', $Start) }
 if ($Tempo -gt 0) { $a += @('--tempo', $Tempo) }
 if ($Caption) { $a += @('--caption', $Caption) }
+if ($SavePatch) { $a += @('--save-patch', $SavePatch) }
 
 Write-Host "rendering (offline, frame by frame) ..."
 & $Exe @a

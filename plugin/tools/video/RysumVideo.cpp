@@ -24,7 +24,9 @@
 //     --name <base>            the files' names (default the MIDI file's)
 //     --ffmpeg <exe>           default "ffmpeg" (on the PATH)
 //     --crf <n>                H.264 quality (default 18; at most 16 Mbit/s, as the apps take it)
+//     --save-patch <name>      also save the patch as the film plays it (stops, Kanalregister) in the patch folder
 //     --peak <dB>              the loudest moment of the sound (default -1 dBFS; 0 = as played)
+//   RYSUM_VIDEO_HASH=1 prints a hash of every frame as drawn (before the encoder): two takes must agree.
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 #include "RoomModels.h"
@@ -32,6 +34,7 @@
 #include "WalkView.h"
 
 #include <cstdio>
+#include <cstring>
 #include <iostream>
 #include <map>
 
@@ -53,17 +56,40 @@ struct Args
     double num(const juce::String &k, double def) const { return has(k) ? get(k).getDoubleValue() : def; }
 };
 
-Args parseArgs(int argc, char **argv)
+#if JUCE_WINDOWS
+extern "C" __declspec(dllimport) wchar_t *__stdcall GetCommandLineW();
+#endif
+
+/** the arguments as typed (on Windows from the wide command line: argv is in the ANSI code page, which loses
+    umlauts and dashes in captions and patch names) */
+juce::StringArray commandLine(int argc, char **argv)
+{
+    juce::StringArray out;
+#if JUCE_WINDOWS
+    juce::ignoreUnused(argc, argv);
+    out.addTokens(juce::String(GetCommandLineW()), " \t", "\"");
+    out.removeEmptyStrings();
+    for (auto &s : out)
+        s = s.unquoted();
+    out.remove(0); // (the program)
+#else
+    for (int i = 1; i < argc; ++i)
+        out.add(juce::String::fromUTF8(argv[i]));
+#endif
+    return out;
+}
+
+Args parseArgs(const juce::StringArray &argv)
 {
     Args a;
-    for (int i = 1; i < argc; ++i)
+    for (int i = 0; i < argv.size(); ++i)
     {
-        juce::String k = juce::String::fromUTF8(argv[i]);
+        juce::String k = argv[i];
         if (!k.startsWith("--"))
             continue;
         k = k.substring(2);
-        if (i + 1 < argc && !juce::String(argv[i + 1]).startsWith("--"))
-            a.kv[k] = juce::String::fromUTF8(argv[++i]);
+        if (i + 1 < argv.size() && !argv[i + 1].startsWith("--"))
+            a.kv[k] = argv[++i];
         else
             a.kv[k] = "1";
     }
@@ -359,6 +385,9 @@ struct Stage
     float homeDist = 8;
     V3 home{5, 8, 1.6f};
     float homeYaw = 0, homePitch = 0;
+    // (with a room model: the farthest place along the axis and the widest orbit that still see the pipes -
+    //  not inside a wall or behind a pillar; < 0 = from the Saal's box alone)
+    float farSeen = -1, orbitSeen = -1;
 };
 
 float smooth(float u)
@@ -398,8 +427,8 @@ float roomAlong(const Stage &s, float dx, float dy)
 Shot cameraAt(const juce::String &preset, const Stage &s, float u)
 {
     const float e = smooth(u);
-    const float far = roomAlong(s, s.dx, s.dy);
-    const float mid = juce::jlimit(3.0f, far, juce::jmax(4.5f, 1.6f * s.extent + 3.0f));
+    const float far = s.farSeen > 0 ? s.farSeen : roomAlong(s, s.dx, s.dy);
+    const float mid = juce::jlimit(3.0f, juce::jmax(3.0f, far), juce::jmax(4.5f, 1.6f * s.extent + 3.0f));
     const float nearD = juce::jlimit(2.0f, mid, 0.8f * s.extent + 2.0f);
     const V3 target{s.organ.x, s.organ.y, juce::jmax(1.6f, s.organ.z)};
     auto along = [&](float d, float z) { return inside(s, {s.organ.x + s.dx * d, s.organ.y + s.dy * d, z}); };
@@ -429,7 +458,7 @@ Shot cameraAt(const juce::String &preset, const Stage &s, float u)
     // orbit: around the organ, from one side of its front to the other, slowly up and down
     const float base = std::atan2(s.dy, s.dx);
     const float a = base + juce::degreesToRadians(-60.0f + 120.0f * e);
-    const float r = mid;
+    const float r = s.orbitSeen > 0 ? s.orbitSeen : mid;
     V3 eye{s.organ.x + r * std::cos(a), s.organ.y + r * std::sin(a), 2.0f + 0.9f * std::sin(juce::MathConstants<float>::pi * u)};
     return lookAt(inside(s, eye), target);
 }
@@ -595,11 +624,22 @@ int run(const Args &args)
         int all = 0;
         for (const auto &v : bes.voices)
             all |= v.stopMask;
+        // (a Besetzung without any stops: the patch's own stops and Kanalregister, e.g. one saved by --save-patch)
         if (all != 0)
+        {
             for (int s = 0; s < rysum::kNumStops; ++s)
                 setReal(RysumProcessor::stopParamId(s), ((all >> s) & 1) ? 1.0f : 0.0f);
-        for (int c = 1; c <= 16; ++c)
-            proc->setChanStops(c, c <= (int)bes.voices.size() ? bes.voices[(size_t)c - 1].stopMask : 0);
+            for (int c = 1; c <= 16; ++c)
+                proc->setChanStops(c, c <= (int)bes.voices.size() ? bes.voices[(size_t)c - 1].stopMask : 0);
+        }
+    }
+    if (args.has("save-patch"))
+    {
+        // the patch as the film plays it (its stops, each voice's channel registration): for playing the piece
+        // in the plugin itself, from a host's MIDI tracks on the same channels
+        const bool saved = proc->savePatch(args.get("save-patch"));
+        std::cout << (saved ? "saved the patch " : "could not save the patch ") << args.get("save-patch") << " in "
+                  << RysumProcessor::getPatchFolder().getFullPathName() << std::endl;
     }
 
     // the pictures
@@ -769,12 +809,42 @@ int run(const Args &args)
         stage.dx = ddx / l;
         stage.dy = ddy / l;
         stage.homeDist = l;
+        if (const auto ac = proc->getWalkAcoustics())
+        {
+            // a room model: walls, pillars and steps can stand between a place and the pipes
+            const V3 target{stage.organ.x, stage.organ.y, juce::jmax(1.6f, stage.organ.z)};
+            auto sees = [&](V3 eye)
+            { return !ac->blocked({eye.x, eye.y, eye.z}, {target.x, target.y, target.z}); };
+            auto along = [&](float d, float z) { return inside(stage, {stage.organ.x + stage.dx * d, stage.organ.y + stage.dy * d, z}); };
+            float d = roomAlong(stage, stage.dx, stage.dy);
+            while (d > 3.0f && !(sees(along(d, 1.7f)) && sees(along(d, 2.4f))))
+                d -= 0.5f;
+            stage.farSeen = d;
+            const float base = std::atan2(stage.dy, stage.dx);
+            float r = juce::jlimit(3.0f, juce::jmax(3.0f, d), juce::jmax(4.5f, 1.6f * stage.extent + 3.0f));
+            for (; r > 2.5f; r -= 0.5f)
+            {
+                bool all = true;
+                for (int k = -3; k <= 3 && all; ++k)
+                {
+                    const float a = base + juce::degreesToRadians(20.0f * (float)k);
+                    for (float z : {2.0f, 2.9f})
+                        all = all && sees(inside(stage, {stage.organ.x + r * std::cos(a), stage.organ.y + r * std::sin(a), z}));
+                }
+                if (all)
+                    break;
+            }
+            stage.orbitSeen = r;
+            std::cout << "the model: walks from " << juce::String(d, 1) << " m, circles at " << juce::String(r, 1)
+                      << " m (the pipes in sight)" << std::endl;
+        }
         std::cout << "stage: room " << juce::String(stage.W, 1) << " x " << juce::String(stage.L, 1) << " x " << juce::String(stage.H, 1)
                   << " m, pipes around " << juce::String(stage.organ.x, 1) << " / " << juce::String(stage.organ.y, 1) << " / "
                   << juce::String(stage.organ.z, 1) << " (half width " << juce::String(stage.extent, 1) << " m), camera " << camera << std::endl;
     }
     const bool earsFixed = args.get("ears", "camera") == "fixed";
-    const float fixX = proc->engine.viewX, fixY = proc->engine.viewY, fixYaw = proc->engine.viewYaw;
+    const float fixX = proc->engine.viewX, fixY = proc->engine.viewY, fixYaw = proc->engine.viewYaw,
+                fixPitch = proc->engine.viewPitch;
 
     // the encoders
     const juce::String ffmpeg = args.get("ffmpeg", "ffmpeg");
@@ -800,7 +870,10 @@ int run(const Args &args)
     }
 
     // the film: every frame its picture, then its sound
-    juce::AudioBuffer<float> audio(2, total);
+    // (the plugin's latency - the binaural decoder's, for one - is taken off the front: sound and picture meet)
+    const int latency = juce::jmax(0, proc->getLatencySamples());
+    std::cout << "latency " << latency << " samples" << std::endl;
+    juce::AudioBuffer<float> audio(2, total + latency);
     audio.clear();
     size_t next = 0;
     while (next < piece.size() && piece[next].t < start)
@@ -830,6 +903,7 @@ int run(const Args &args)
     }
     const juce::String caption = args.get("caption");
     const double fadeIn = 0.4, fadeOut = cut ? 1.5 : 0.6;
+    const bool hashFrames = std::getenv("RYSUM_VIDEO_HASH") != nullptr;
     const auto t0 = juce::Time::getMillisecondCounterHiRes();
     for (int fr = 0; fr < frames; ++fr)
     {
@@ -849,6 +923,7 @@ int run(const Args &args)
                     proc->engine.viewX = fixX;
                     proc->engine.viewY = fixY;
                     proc->engine.viewYaw = fixYaw;
+                    proc->engine.viewPitch = fixPitch;
                     proc->engine.viewZ = 0.0f;
                 }
                 auto img = f.walk->createComponentSnapshot(f.walk->getLocalBounds(), true, 1.0f);
@@ -884,6 +959,19 @@ int run(const Args &args)
             juce::Image::BitmapData bd(f.frame, juce::Image::BitmapData::readOnly);
             for (int y = 0; y < f.fmt.h; ++y)
                 std::fwrite(bd.getLinePointer(y), 4, (size_t)f.fmt.w, f.pipe);
+            if (hashFrames)
+            {
+                // (RYSUM_VIDEO_HASH: every frame's pixels as drawn, before the encoder - for checking that two
+                //  takes are the same)
+                uint64_t hsh = 1469598103934665603ull; // (FNV-1a)
+                for (int y = 0; y < f.fmt.h; ++y)
+                {
+                    const auto *px = bd.getLinePointer(y);
+                    for (int i = 0; i < f.fmt.w * 4; ++i)
+                        hsh = (hsh ^ px[i]) * 1099511628211ull;
+                }
+                std::cout << "frame " << fr << " " << f.fmt.name << " " << juce::String::toHexString((juce::int64)hsh) << std::endl;
+            }
         }
         // its sound, in blocks; the notes at their samples
         const int s0 = fr * spf;
@@ -920,6 +1008,18 @@ int run(const Args &args)
 #endif
         f.pipe = nullptr;
     }
+    for (int off = total; off < total + latency; off += kBlock)
+    {
+        const int n = juce::jmin(kBlock, total + latency - off);
+        juce::AudioBuffer<float> blk(buf.getArrayOfWritePointers(), buf.getNumChannels(), n);
+        blk.clear();
+        proc->processBlock(blk, none);
+        for (int c = 0; c < 2; ++c)
+            audio.copyFrom(c, off, blk, c, 0, n);
+    }
+    if (latency > 0)
+        for (int c = 0; c < 2; ++c)
+            std::memmove(audio.getWritePointer(c), audio.getReadPointer(c) + latency, sizeof(float) * (size_t)total);
     // the sound: faded in and out like the picture; its loudness reported
     for (int c = 0; c < 2; ++c)
     {
@@ -956,7 +1056,7 @@ int run(const Args &args)
 int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    const int rc = run(parseArgs(argc, argv));
+    const int rc = run(parseArgs(commandLine(argc, argv)));
     std::cout.flush();
     return rc;
 }
