@@ -1,0 +1,101 @@
+<#
+.SYNOPSIS
+  Short films of Rysum for Reels, TikTok, Shorts and YouTube: a MIDI file played by the plugin, the 3D Saal
+  (or a page of the plugin) filmed with a fixed camera move, rendered offline frame by frame, so every take
+  looks and sounds the same. Sound and picture are made together (48000 / fps samples per frame) and put
+  into one .mp4 (H.264 + AAC) per format.
+
+.EXAMPLE
+  # the example (an own little chorale, nothing downloaded): three formats, the camera circling the organ
+  python scripts/video/make_example_midi.py $env:TEMP\rysum_beispiel.mid
+  scripts/make-video.ps1 -Midi $env:TEMP\rysum_beispiel.mid -Besetzung scripts/video/beispiel.besetzung.json
+
+.EXAMPLE
+  # a piece of one's own, 30 s from bar 1, walking up the nave of the Kathedrale, only the vertical format
+  scripts/make-video.ps1 -Midi D:\Noten\bwv578.mid -Besetzung D:\Noten\bwv578.json -Room Kathedrale `
+                         -Camera nave -Formats vertical -Seconds 30
+
+.EXAMPLE
+  # which tracks a MIDI file has (to write its Besetzung)
+  scripts/make-video.ps1 -Midi D:\Noten\bwv578.mid -List
+#>
+param(
+    [Parameter(Mandatory = $false)] [string] $Midi,
+    [string] $Besetzung,
+    [string] $Patch,
+    [string] $Room,
+    [ValidateSet('orbit', 'front', 'nave', 'dolly', 'rise', 'still')] [string] $Camera = 'orbit',
+    [string] $View = 'saal',
+    [string[]] $Formats = @('vertical', 'square', 'landscape'),
+    [double] $Seconds = 0,
+    [double] $Start = 0,
+    [double] $Tail = 4,
+    [double] $Tempo = 0,
+    [int] $Fps = 30,
+    [ValidateSet('binaural', 'stereo')] [string] $Output = 'binaural',
+    [ValidateSet('camera', 'fixed')] [string] $Ears = 'camera',
+    [string] $Caption,
+    [string] $Name,
+    [string] $Out = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'video-renders'),   # (beside the repository, never in it)
+    [string] $Samples,
+    [string] $Exe,
+    [int] $Crf = 18,
+    [switch] $List,
+    [switch] $KeepParts
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+if (-not $Samples) { $Samples = Join-Path $repo 'rysum-samples' }
+if (-not $Exe) { $Exe = Join-Path $repo 'plugin\build-dev2\RysumVideo_artefacts\Release\RysumVideo.exe' }
+if (-not (Test-Path $Exe)) {
+    throw "RysumVideo.exe not found at $Exe - build it: cmake --build plugin/build-dev2 --config Release --target RysumVideo"
+}
+$ffmpeg = Get-Command ffmpeg -ErrorAction SilentlyContinue
+$ffprobe = Get-Command ffprobe -ErrorAction SilentlyContinue
+if (-not $List -and (-not $ffmpeg -or -not $ffprobe)) {
+    throw "ffmpeg / ffprobe are not on the PATH. Install them (for example: winget install Gyan.FFmpeg) and open a new terminal."
+}
+
+$a = @('--samples', $Samples)
+if ($Midi) { $a += @('--midi', (Resolve-Path $Midi).Path) }
+if ($List) {
+    if (-not $Midi) { throw '-List needs -Midi' }
+    & $Exe @a --out $env:TEMP --list
+    exit $LASTEXITCODE
+}
+New-Item -ItemType Directory -Force $Out | Out-Null
+$Out = (Resolve-Path $Out).Path
+if (-not $Name) { $Name = if ($Midi) { [IO.Path]::GetFileNameWithoutExtension($Midi) } else { 'rysum' } }
+$Name = "${Name}_$Camera"
+$a += @('--out', $Out, '--name', $Name, '--camera', $Camera, '--view', $View, '--formats', ($Formats -join ','),
+        '--fps', $Fps, '--output', $Output, '--ears', $Ears, '--tail', $Tail, '--ffmpeg', $ffmpeg.Source, '--crf', $Crf)
+if ($Besetzung) { $a += @('--besetzung', (Resolve-Path $Besetzung).Path) }
+if ($Patch) { $a += @('--patch', $Patch) }
+if ($Room) { $a += @('--room', $Room) }
+if ($Seconds -gt 0) { $a += @('--seconds', $Seconds) }
+if ($Start -gt 0) { $a += @('--start', $Start) }
+if ($Tempo -gt 0) { $a += @('--tempo', $Tempo) }
+if ($Caption) { $a += @('--caption', $Caption) }
+
+Write-Host "rendering (offline, frame by frame) ..."
+& $Exe @a
+if ($LASTEXITCODE -ne 0) { throw "RysumVideo failed ($LASTEXITCODE)" }
+
+# sound and picture into one file each; then what came out, as ffprobe sees it
+$wav = Join-Path $Out "$Name.wav"
+foreach ($f in $Formats) {
+    $video = Join-Path $Out "${Name}_$f.video.mp4"
+    $final = Join-Path $Out "${Name}_$f.mp4"
+    & $ffmpeg.Source -hide_banner -loglevel error -y -i $video -i $wav -map 0:v:0 -map 1:a:0 -c:v copy `
+        -c:a aac -b:a 256k -ar 48000 -shortest -movflags +faststart $final
+    if ($LASTEXITCODE -ne 0) { throw "ffmpeg could not put $video and $wav together" }
+    if (-not $KeepParts) { Remove-Item $video }
+    $info = & $ffprobe.Source -v error -show_entries 'format=duration:stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels,duration' -of json $final | ConvertFrom-Json
+    $v = $info.streams | Where-Object codec_type -eq 'video'
+    $s = $info.streams | Where-Object codec_type -eq 'audio'
+    '{0}: {1}x{2} {3} {4} fps, {5} {6} Hz {7} ch, {8:N2} s (picture {9:N2} s, sound {10:N2} s)' -f `
+        (Split-Path -Leaf $final), $v.width, $v.height, $v.codec_name, $v.r_frame_rate, $s.codec_name, $s.sample_rate, `
+        $s.channels, [double]$info.format.duration, [double]$v.duration, [double]$s.duration | Write-Host
+}
+if (-not $KeepParts) { Remove-Item $wav }
+Write-Host "done: $Out"

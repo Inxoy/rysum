@@ -23,7 +23,7 @@
 //     --caption <text>         a line of text near the bottom (default none)
 //     --name <base>            the files' names (default the MIDI file's)
 //     --ffmpeg <exe>           default "ffmpeg" (on the PATH)
-//     --crf <n>                H.264 quality (default 18)
+//     --crf <n>                H.264 quality (default 18; at most 16 Mbit/s, as the apps take it)
 //     --peak <dB>              the loudest moment of the sound (default -1 dBFS; 0 = as played)
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
@@ -786,7 +786,7 @@ int run(const Args &args)
         const juce::String cmd = "\"" + ffmpeg + "\" -hide_banner -loglevel error -y -f rawvideo -pix_fmt bgra -s " +
                                  juce::String(f.fmt.w) + "x" + juce::String(f.fmt.h) + " -r " + juce::String(fps) +
                                  " -i - -an -c:v libx264 -preset medium -crf " + juce::String(crf) +
-                                 " -pix_fmt yuv420p -movflags +faststart \"" + f.file.getFullPathName() + "\"";
+                                 " -maxrate 16M -bufsize 32M -pix_fmt yuv420p -movflags +faststart \"" + f.file.getFullPathName() + "\"";
 #if JUCE_WINDOWS
         f.pipe = _popen(("\"" + cmd + "\"").toRawUTF8(), "wb");
 #else

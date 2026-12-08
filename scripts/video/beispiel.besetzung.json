@@ -1,0 +1,11 @@
+{
+  "title": "Rysum - ein Choral im Raum",
+  "room": "Kapelle",
+  "tempo": 1.0,
+  "fold": true,
+  "voices": [
+    { "track": "Melodie",    "stops": ["trompete"],                 "label": "Melodie: Trompete" },
+    { "track": "Begleitung", "stops": ["gedackt", "oktave4"],       "label": "Begleitung: Gedackt + Octave 4'" },
+    { "track": "Pedal",      "stops": ["praestant16", "praestant"], "label": "Pedal: Praestant 16' + 8'" }
+  ]
+}
