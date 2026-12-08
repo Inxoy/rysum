@@ -827,6 +827,12 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
             proc.layouts[(size_t)selected].type = i;
             layoutChanged();
         };
+        // right-click: the menu of the selected stop's form (MIDI learn, Verlauf)
+        b.onRightClick = [this, &b]
+        {
+            if (auto *a = findParentComponentOfClass<ModUiAccess>())
+                a->showModMenu(b, "layType" + juce::String(selected));
+        };
         addAndMakeVisible(b);
     }
     layoutAll.setButtonText(rysum::tr("f\xc3\xbcr alle Register"));
@@ -850,6 +856,12 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
         {
             if (auto *pr = proc.apvts.getParameter(RysumProcessor::motionParamId(selected)))
                 pr->setValueNotifyingHost(pr->convertTo0to1((float)i));
+        };
+        // right-click: the menu of the selected stop's motion (MIDI learn, Verlauf)
+        b.onRightClick = [this, &b]
+        {
+            if (auto *a = findParentComponentOfClass<ModUiAccess>())
+                a->showModMenu(b, RysumProcessor::motionParamId(selected));
         };
         addAndMakeVisible(b);
     }

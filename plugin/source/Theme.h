@@ -498,6 +498,32 @@ struct HoldButton : juce::TextButton
     }
 };
 
+/** a button whose right-click opens a menu (the parameter's: MIDI learn, Verlauf) instead of pressing it */
+struct MenuButton : juce::TextButton
+{
+    using juce::TextButton::TextButton;
+    std::function<void()> onRightClick;
+    void mouseDown(const juce::MouseEvent &e) override
+    {
+        if (e.mods.isPopupMenu() && onRightClick)
+        {
+            onRightClick();
+            return;
+        }
+        juce::TextButton::mouseDown(e);
+    }
+    void mouseDrag(const juce::MouseEvent &e) override
+    {
+        if (!(e.mods.isPopupMenu() && onRightClick))
+            juce::TextButton::mouseDrag(e);
+    }
+    void mouseUp(const juce::MouseEvent &e) override
+    {
+        if (!(e.mods.isPopupMenu() && onRightClick))
+            juce::TextButton::mouseUp(e);
+    }
+};
+
 /** parses what someone typed into a value field, in the units the parameter shows
     ("50" on a % slider = 50 %, "300 ms", "1.5 s", "440" on the pitch = a' in Hz, "22 kHz" ...) */
 inline float parseValueText(juce::RangedAudioParameter &p, const juce::String &typed)
