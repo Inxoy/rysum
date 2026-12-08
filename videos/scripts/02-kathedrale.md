@@ -30,7 +30,7 @@ the organ, and press **F9** (a REC mark shows).
 4. 23–30 s: walk on until the pipes fill the view. Press F9 again.
 
 Don't play: a take without notes gets the plan's chorale laid under it. Rysum saves the take in
-`Documents\Rysum\Takes\`; rename it to `02-gang-kathedrale.rysumtake`.
+`video-renders\takes\`; rename it to `02-gang-kathedrale.rysumtake`.
 
 ## Recording the voiceover
 

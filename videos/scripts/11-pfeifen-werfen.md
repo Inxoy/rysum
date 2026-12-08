@@ -30,7 +30,7 @@ pipes. Press **F9** (a REC mark shows).
    if you're off, change `"t": 10.0` of the three effects in the plan.
 6. 11–15 s: look around at the scattered pipes. Press F9 again.
 
-Rysum saves the take in `Documents\Rysum\Takes\`; rename it to `11-wurf.rysumtake`. `-Sheet` then
+Rysum saves the take in `video-renders\takes\`; rename it to `11-wurf.rysumtake`. `-Sheet` then
 prints the times of your throws and of the shockwave, to set the effects' `t` to.
 
 **Sound:** if you hold the chord on a MIDI keyboard while you throw (a sustain pedal helps), the take

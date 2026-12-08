@@ -27,7 +27,7 @@ the organ. Press **F9** to start recording (a REC mark shows).
 4. 15–19 s: hold still, looking at them behind you. Press F9 again.
 
 Don't play: a take without notes gets the plan's fanfare laid under it. Rysum saves the take in
-`Documents\Rysum\Takes\`; rename it to `10-flucht.rysumtake`.
+`video-renders\takes\`; rename it to `10-flucht.rysumtake`.
 
 ## Recording the voiceover
 
