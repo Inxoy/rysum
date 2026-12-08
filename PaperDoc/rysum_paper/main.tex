@@ -3716,6 +3716,10 @@ neighbour. Stutter, RGB split, scan-line tears, scanlines, trails and flashes ar
 \texttt{enable} expressions. Every random choice is seeded from the plan, so the same plan gives the same film.
 A \emph{performed} shot (walking, looking round, throwing pipes) is played once in the standalone as a take and
 replayed offline by the renderer; while the take is missing, a camera preset stands in (\S\ref{sec:takes}).
+A take in which no note was played gets the plan's music: the clip is rendered once more from the plan's MIDI with
+the stand-in camera, and its sound, without the silent lead-in, is laid under the performed picture. Effects synced
+to the notes then fall on the plan's notes. With the take's own sound they fall on its recorded acts instead
+(grabs, throws, the shockwave).
 
 \subsection{Takes: a performance replayed}
 \label{sec:takes}
