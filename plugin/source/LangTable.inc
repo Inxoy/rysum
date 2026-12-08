@@ -318,6 +318,8 @@
 {"Drehregler, Fader und Taster deines Keyboards auf beliebige Regler legen (Seite Modulation)", "Put the knobs, faders and buttons of your keyboard on any slider (page Modulation)"},
 {"MPE (z. B. Lumatone, Linnstrument, Seaboard, Osmose): jede Note auf ihrem eigenen MIDI-Kanal (2\xe2\x80\x93" "16) mit eigener Tonh\xc3\xb6henbeugung; Druck und Gleiten (CC 74) sind Modulationsquellen je Ton. Kanal 1 gilt f\xc3\xbcr alle (Tonh\xc3\xb6henrad als Modulationsquelle). Bleibt beim Patch-Wechsel erhalten.", "MPE (e.g. Lumatone, Linnstrument, Seaboard, Osmose): every note on its own MIDI channel (2\xe2\x80\x93" "16) with its own pitch bend; pressure and glide (CC 74) are modulation sources per note. Channel 1 applies to all (pitch wheel as modulation source). Kept when changing patches."},
 {"MPE-Beugung (ganzer Ausschlag)", "MPE bend (full deflection)"},
+{"MPE-Gl\xc3\xa4ttung", "MPE smoothing"},
+{"Druck und Gleiten (X und Y) als Modulationsquellen gleiten so lange zu jedem neuen Wert: die Stufen der Controller und ein unruhiger Finger springen nicht. Die Tonh\xc3\xb6he folgt der Beugung sofort. 0 = ohne Gl\xc3\xa4ttung.", "Pressure and glide (X and Y) as modulation sources glide to each new value over this time: the steps of the controllers and a restless finger do not jump. The pitch follows the bend at once. 0 = no smoothing."},
 {"Bewegung im Tempo", "Motion in tempo"},
 {"Geschwindigkeiten gelten bei 120 BPM, laufen mit dem Projekttempo und rasten auf die Taktposition ein.", "Speeds apply at 120 BPM, run with the project tempo and lock to the bar position."},
 {"Stimmton ", "Reference pitch "},

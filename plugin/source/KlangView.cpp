@@ -421,6 +421,10 @@ KlangView::KlangView(RysumProcessor &p) : proc(p)
                          "Kanal 1 gilt f\xc3\xbcr alle (Tonh\xc3\xb6henrad als Modulationsquelle). "
                          "Bleibt beim Patch-Wechsel erhalten."));
     mpeBend = &row("mpeBend", rysum::tr("MPE-Beugung (ganzer Ausschlag)"));
+    mpeSmooth = &row("mpeSmooth", rysum::tr("MPE-Gl\xc3\xa4ttung"));
+    mpeSmooth->setTooltip(rysum::tr("Druck und Gleiten (X und Y) als Modulationsquellen gleiten so lange zu jedem neuen "
+                                    "Wert: die Stufen der Controller und ein unruhiger Finger springen nicht. Die "
+                                    "Tonh\xc3\xb6he folgt der Beugung sofort. 0 = ohne Gl\xc3\xa4ttung."));
     mpeGlide = &toggle("mpeGlide", juce::String::fromUTF8("Gleiten \xc3\xbc" "ber Pfeifen"));
     mpeGlide->setTooltip(rysum::tr("Ein gebeugter Ton (MPE, LinnStrument auf der Hex-Tastatur) gleitet von Pfeife zu "
                                    "Pfeife: er klingt auf den beiden Pfeifen um seine Tonh\xc3\xb6he, nach seiner Lage "
@@ -610,7 +614,12 @@ void KlangView::resized()
         t.removeFromLeft(8);
         mpeOn->setBounds(t.removeFromLeft(80));
         b.removeFromTop(6);
-        mpeBend->setBounds(b.removeFromTop(38));
+        {
+            auto r2 = b.removeFromTop(38);
+            mpeBend->setBounds(r2.removeFromLeft(r2.getWidth() / 2 - 6));
+            r2.removeFromLeft(12);
+            mpeSmooth->setBounds(r2);
+        }
         midiTextTop = b.getY() + 4 - midiBox.getY();
     }
 }

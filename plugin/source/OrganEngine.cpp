@@ -2423,6 +2423,18 @@ void OrganEngine::handleMidi(const juce::MidiMessage &m, const EngineParams &p)
         // "Gleiten Y (ab Anschlag)": counted from where the finger strikes (MPE sends CC 74 before the note)
         chSlideStart[(size_t)(ch - 1)] = chSlide[(size_t)(ch - 1)];
         lastSlideStart = lastSlide;
+        {
+            // the smoothed expression of this channel starts from the new note's own values (not gliding
+            // over from where the last note on the channel left it)
+            const size_t c = (size_t)(ch - 1);
+            sSlide[c] = chSlide[c];
+            sPress[c] = chPress[c];
+            sBend[c] = chBend[c];
+            sGlideX[c] = p.glideX[c];
+            sLastSlide = lastSlide;
+            sLastPress = lastPress;
+            sLastChanPress = lastChanPress;
+        }
         if (notesNow != nullptr)
         {
             noteOnFree(m, p);
@@ -5766,8 +5778,24 @@ void OrganEngine::renderEchoes(juce::AudioBuffer<float> &out, int n, const Engin
 // ---------------------------------------------------------------------------
 // modulation
 // ---------------------------------------------------------------------------
+void OrganEngine::smoothExpression(const EngineParams &p, double dt) noexcept
+{
+    const float a = p.mpeSmoothMs <= 0.0f ? 1.0f : (float)(1.0 - std::exp(-dt * 1000.0 / (double)p.mpeSmoothMs));
+    for (size_t c = 0; c < 16; ++c)
+    {
+        sBend[c] += a * (chBend[c] - sBend[c]);
+        sPress[c] += a * (chPress[c] - sPress[c]);
+        sSlide[c] += a * (chSlide[c] - sSlide[c]);
+        sGlideX[c] += a * (p.glideX[c] - sGlideX[c]);
+    }
+    sLastPress += a * (lastPress - sLastPress);
+    sLastSlide += a * (lastSlide - sLastSlide);
+    sLastChanPress += a * (lastChanPress - sLastChanPress);
+}
+
 void OrganEngine::advanceModulation(const EngineParams &p, double dt) noexcept
 {
+    smoothExpression(p, dt);
     const ModParams &m =
         haveLastMod ? lastMod : p.mod; // last slice's (possibly modulated) settings
     for (int i = 0; i < kNumLfos; ++i)
@@ -5804,8 +5832,8 @@ void OrganEngine::advanceModulation(const EngineParams &p, double dt) noexcept
     globalSrc[srcRandom] = lastRandom;
     globalSrc[srcVelocity] = lastVelocity;
     globalSrc[srcPitchWheel] = pitchWheel;
-    globalSrc[srcPressure] = lastPress;
-    globalSrc[srcSlide] = lastSlide;
+    globalSrc[srcPressure] = sLastPress;
+    globalSrc[srcSlide] = sLastSlide;
     globalSrc[srcInput] = inFollowVal;
     globalSrc[srcBeat] = p.beatRatio
                              ? juce::jlimit(0.0f, 1.0f, std::log2(1.0f + devMaxNow.load()) / 5.672f)
@@ -5899,13 +5927,13 @@ float OrganEngine::voicePressure(const Voice &v) const noexcept
     // wins when higher
     const float poly = v.noteId >= 0 ? notePress[(size_t)v.noteId] : keyPress[(size_t)v.key];
     const float chan =
-        mpeNow && v.noteId >= 128 ? chPress[(size_t)(v.noteId >> 7)] : lastPressChannel();
+        mpeNow && v.noteId >= 128 ? sPress[(size_t)(v.noteId >> 7)] : sLastChanPress;
     return juce::jmax(poly, chan);
 }
 
 float OrganEngine::voiceSlide(const Voice &v) const noexcept
 {
-    return mpeNow && v.noteId >= 128 ? chSlide[(size_t)(v.noteId >> 7)] : lastSlide;
+    return mpeNow && v.noteId >= 128 ? sSlide[(size_t)(v.noteId >> 7)] : sLastSlide;
 }
 
 float OrganEngine::voiceSource(const Voice &v, int src, const EngineParams &p) const noexcept

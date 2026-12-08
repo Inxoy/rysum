@@ -1795,6 +1795,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
                                                         d.distance, mText));
         }
     }
+    // how the expression (MPE pressure, Gleiten X / Y) glides as a modulation source: 0 = at once
+    l.add(std::make_unique<AudioParameterFloat>(
+        ParameterID{"mpeSmooth", 1}, String::fromUTF8("MPE-Gl\xc3\xa4ttung"), NormalisableRange<float>(0.0f, 200.0f, 0.0f, 0.5f), 20.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(roundToInt(v)) + " ms"; })));
     return l;
 }
 
@@ -2058,6 +2062,7 @@ RysumProcessor::RysumProcessor()
     ix.mpe = I("mpe");
     ix.mpeBend = I("mpeBend");
     ix.mpeGlide = I("mpeGlide");
+    ix.mpeSmooth = I("mpeSmooth");
     ix.lucOn = I("lucOn");
     ix.lucMix = I("lucMix");
     ix.lucMode = I("lucMode");
@@ -2402,6 +2407,7 @@ EngineParams RysumProcessor::readParams(const float *vals) const
         p.mpe = V(ix.mpe) > 0.5f || hexLinnUf.load(std::memory_order_relaxed);
         p.mpeBendRange = V(ix.mpeBend);
         p.mpeGlide = V(ix.mpeGlide) > 0.5f;
+        p.mpeSmoothMs = V(ix.mpeSmooth);
         p.lucierOn = V(ix.lucOn) > 0.5f &&
                      V(ix.lucMode) > 0.5f; // the piece is played by the processor (lucPiece)
         p.lucierMix = V(ix.lucMix);
@@ -5933,7 +5939,7 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
     // kept when a patch loads: headphone settings and the controller setup (MPE) belong to the
     // player, not the sound
     static const char *const keepIds[]{
-        "binOrder",    "binYaw",      "binDfEq",   "mpe",          "mpeBend",     "mpeGlide",    "inpOn",
+        "binOrder",    "binYaw",      "binDfEq",   "mpe",          "mpeBend",     "mpeGlide",    "mpeSmooth",   "inpOn",
         "spkOrder",    "spkDistComp", "dsfOn",     "dsfFrequency", "dsfSpectrum", "dsfLevel",
         "dsfMethod",   "dsfMidi",     "dsfOffset", "dsfPartials",  "dsfFootage",  "dsfMixtur",
         "dsfRegister", "trAngle",     "trAmount",  "trBoost",      "trSideEq",

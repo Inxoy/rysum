@@ -49,7 +49,7 @@ private:
     juce::Label scalaReference, scalaReferenceValue;
     juce::TextButton *tremOn = nullptr, *freezeOn = nullptr, *midiOn = nullptr, *syncOn = nullptr,
                      *mpeOn = nullptr;
-    ParamRow *mpeBend = nullptr;
+    ParamRow *mpeBend = nullptr, *mpeSmooth = nullptr;
     juce::TextButton *mpeGlide = nullptr;
     ParamRow *dsfFrequency = nullptr, *dsfSpectrum = nullptr, *dsfLevel = nullptr,
              *dsfOffset = nullptr, *dsfPartials = nullptr, *dsfFootage = nullptr,

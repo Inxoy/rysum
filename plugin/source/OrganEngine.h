@@ -354,6 +354,10 @@ struct EngineParams
     // the note channel's bend
     bool glideXExt = false;
     std::array<float, 16> glideX{};
+    // the expression as modulation sources (pressure, Gleiten X / Y) glides towards each new value over this
+    // time (ms; 0 = at once): the steps of 7-bit controllers and a jumpy finger do not step the targets.
+    // The pitch itself follows the bend at once.
+    float mpeSmoothMs = 20.0f;
     double pitchCents = 0.0;    // whole organ
     float detune = 0.0f;        // max random detune per pipe (cents)
 
@@ -1218,6 +1222,11 @@ private:
     std::array<float, NoteTable::kSize> notePress{};
     std::array<float, kNumKeys> keyPress{};
     float lastPress = 0.0f, lastSlide = 0.0f, lastChanPress = 0.0f;
+    // the same, smoothed (MPE-Glaettung): what the modulation sources read (advanceModulation; a note's
+    // channel starts from its own values when it strikes)
+    std::array<float, 16> sBend{}, sPress{}, sSlide{}, sGlideX{};
+    float sLastPress = 0.0f, sLastSlide = 0.0f, sLastChanPress = 0.0f;
+    void smoothExpression(const EngineParams &p, double dt) noexcept;
     float lastPressChannel() const noexcept
     {
         return lastChanPress;
@@ -1298,7 +1307,7 @@ private:
         if (chIdx < 1 || chIdx > 15)
             return 0.0f;
         // (the LinnStrument's own X comes as -1..1 over 5 cells)
-        const float inCells = p.glideXExt ? 5.0f * p.glideX[(size_t)chIdx] : chBend[(size_t)chIdx] * mpeBendCents / 100.0f;
+        const float inCells = p.glideXExt ? 5.0f * sGlideX[(size_t)chIdx] : sBend[(size_t)chIdx] * mpeBendCents / 100.0f;
         return juce::jlimit(-1.0f, 1.0f, inCells / cells);
     }
     /** the glide sources of a note (or, without MPE, of the last one) */
@@ -1312,10 +1321,10 @@ private:
         case srcGlideX1:
             return ch >= 0 ? glideXOf(ch, p, 1.0f) : 0.0f;
         case srcSlideMid:
-            return juce::jlimit(-1.0f, 1.0f, 2.0f * (ch >= 0 ? chSlide[(size_t)ch] : lastSlide) - 1.0f);
+            return juce::jlimit(-1.0f, 1.0f, 2.0f * (ch >= 0 ? sSlide[(size_t)ch] : sLastSlide) - 1.0f);
         case srcSlideMoved:
-            return juce::jlimit(-1.0f, 1.0f, 2.0f * (ch >= 0 ? chSlide[(size_t)ch] - chSlideStart[(size_t)ch]
-                                                             : lastSlide - lastSlideStart));
+            return juce::jlimit(-1.0f, 1.0f, 2.0f * (ch >= 0 ? sSlide[(size_t)ch] - chSlideStart[(size_t)ch]
+                                                             : sLastSlide - lastSlideStart));
         default:
             return 0.0f;
         }
