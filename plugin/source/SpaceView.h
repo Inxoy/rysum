@@ -317,7 +317,8 @@ private:
                                                      "bernehmen")};
     juce::Rectangle<int> cloudNote;
     int shownGrains = -1;
-    juce::Slider width, centre, elevation, spread, distance;
+    // (right-click: the modulation menu of the selected stop's parameter - layWidth<n> ...)
+    RowSlider width, centre, elevation, spread, distance;
     std::unique_ptr<ParamRow> rateRow, depthRow, ellipseRow, irDry, irWet, irEnvelop, irDirect;
     juce::ComboBox irOrder;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> irOrderAttachment;

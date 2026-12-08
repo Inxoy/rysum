@@ -1135,7 +1135,7 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
     irN3D.setTooltip(rysum::tr("Ambisonics-IR in N3D-Normierung (statt SN3D)"));
     irFollow.setTooltip(rysum::tr("Die fr\xc3\xbchen Reflexionen kommen f\xc3\xbcr jede Pfeife aus deren Richtung"));
 
-    auto setup = [this](juce::Slider &s, double lo, double hi, const juce::String &suffix)
+    auto setup = [this](RowSlider &s, double lo, double hi, const juce::String &suffix, const juce::String &paramStem)
     {
         s.setSliderStyle(juce::Slider::LinearHorizontal);
         s.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
@@ -1146,14 +1146,20 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
             if (!updating)
                 layoutChanged();
         };
+        // right-click: modulate the selected stop's parameter (as on every other slider), MIDI, Verlauf
+        s.onRightClick = [this, &s, paramStem]
+        {
+            if (auto *a = findParentComponentOfClass<ModUiAccess>())
+                a->showModMenu(s, paramStem + juce::String(selected));
+        };
         addAndMakeVisible(s);
     };
     const auto deg = juce::String(juce::CharPointer_UTF8("\xc2\xb0"));
-    setup(width, 5.0, 360.0, deg);
-    setup(centre, -180.0, 180.0, deg);
-    setup(elevation, -15.0, 90.0, deg);
-    setup(spread, 0.0, 45.0, deg);
-    setup(distance, 1.0, 40.0, " m");
+    setup(width, 5.0, 360.0, deg, "layWidth");
+    setup(centre, -180.0, 180.0, deg, "layCentre");
+    setup(elevation, -15.0, 90.0, deg, "layElev");
+    setup(spread, 0.0, 45.0, deg, "laySpread");
+    setup(distance, 1.0, 40.0, " m", "layDist");
     distance.setSkewFactorFromMidPoint(8.0);
 
     selectStop(selected);
