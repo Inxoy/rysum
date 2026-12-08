@@ -1504,6 +1504,20 @@ fifth of the closed circle does), 31edo 18 steps, Bohlen-Pierce 3 steps (\SI{438
 spread enter both forms only as factors about the centre, so the layout modulation (next paragraph) moves them exactly. Both
 follow changes of the tuning, the Scala file and the extended range; with MTS-ESP the keys are placed as recorded.
 
+\paragraph{Places per note.} Since 8 December 2026 the two forms also place the notes between the pipes. Each form is
+a plain-data rule (\fn{NotePlaceRule}: centre, width, spread, $c_0$, $P$, the chain $g$, base, tolerance) with a place
+function $F(c)$ (\fn{notePlace}, no allocation), used both for the pipes and on the audio thread. When a voice starts
+on pipe $k$ with a pitch $c$ of its own, it gets the offset $F(c) - F(c_k)$, $c_k$ the pitch pipe $k$'s place stands
+for (azimuth difference wrapped, elevation difference, distance ratio). The offset is added to the pipe's raw place
+before the layout modulation and the motion, so the note follows the pipe when it is dragged, turned, modulated or
+moved, and the note a pipe stands for gets exactly none. Ordinary playing is unchanged by construction: in the
+12-note temperaments and in the original tuning no voice has an offset. The processor tags each rule with the
+tuning it was made for (index, Scala version, extended range), and the engine uses a rule only for the tuning it is
+playing. A note struck in the same block as a change of tuning, before the layouts follow, keeps its pipe's place.
+The other forms keep the borrowed pipe's place, since a place between pitch neighbours means nothing in a case front
+or a scatter. MTS-ESP gets no rule. In 31edo with the helix, a$'$ and the step above share the a$'$ pipe but sound
+\SI{11.6}{\degree} apart; dragging the pipe by \SI{20}{\degree} moves both by \SI{20}{\degree}.
+
 \paragraph{The layout as parameters.} Since 7 December 2026 the six layout values of each stop -- the form and the
 five sliders -- are also parameters (\fn{layType}, \fn{layWidth}, \fn{layCentre}, \fn{layElev}, \fn{laySpread},
 \fn{layDist}, appended to the parameter table, group \ui{Register}), so they can be MIDI-mapped, modulated and

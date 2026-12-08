@@ -995,7 +995,12 @@ follow the pipes. Everything is off in older patches.
   3 steps (439 ct, near 9/7); a Scala file: its own generator and period.
   Both forms place a pipe by the note it actually plays. In a step tuning or with a Scala file a
   pipe can play several notes (the engine gives every note the nearest pipe, retuned); it stands
-  where the one nearest its own pitch belongs. Both follow a change of tuning, of the Scala file
+  where the one nearest its own pitch belongs. **Every other note gets a place of its own**: it
+  sounds where its pitch belongs in the form – in 31edo a′ and the step above share the a′ pipe
+  but sound 11.6° apart round the helix. The place is kept as an offset from the borrowed pipe, so
+  the note moves with it (dragged, turned, modulated, in motion). Only these two forms do this –
+  with the others a note keeps the place of the pipe it borrows – and not with MTS-ESP; the Raum
+  page still shows the pipes, not the notes. Both follow a change of tuning, of the Scala file
   and of *Erweiterter Tonumfang*. (MTS-ESP: the keys as recorded – its table lives in the host.)
 - **Doppelbelichtung** (double exposure) – the field of a few seconds ago (*Abstand* 0.05–8 s),
   turned (*Drehung*), mirrored (*Spiegeln*: left/right, front/back, up/down), faded (*Verblassen*,
