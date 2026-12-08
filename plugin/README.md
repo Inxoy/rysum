@@ -1883,11 +1883,12 @@ and `<name>.wav`, and the script puts the two together.
 A film can also show a performance: you walk through the 3D Saal, look around, grab, carry and
 throw pipes, knock them with the shockwave, play MIDI, turn knobs, and Rysum records **what you did**,
 not the screen. Press **F9** in the 3D view to start a take; a red *REC* with the time shows in the
-top left corner, and F9 again ends it. The take goes to `Documents\Rysum\Takes\take_<date>.rysumtake`.
+top left corner, and F9 again ends it. The take goes to `<video folder>\video-renders\takes\take_<date>.rysumtake`
+(see *The video folder* below).
 Then:
 
 ```powershell
-.\scripts\make-video.ps1 -Take "$env:USERPROFILE\Documents\Rysum\Takes\take_2026-12-08_20-15-00.rysumtake"
+.\scripts\make-video.ps1 -Take "D:\RYSUM_plugin\video-renders\takes\take_2026-12-08_20-15-00.rysumtake"
 .\scripts\make-video.ps1 -Take <file> -Camera follow -Subtitles wurf.srt     # from behind you, with captions
 ```
 
@@ -1930,6 +1931,52 @@ pipes already flying before the take, a grab, a carry, a throw, a pinned pipe, a
 arrangement, the magnet, a parameter change and a note. It then replays the take in a fresh plugin
 the way RysumVideo does, and every keyframe must agree bit for bit. A copy with the throw moved one
 block later must not agree.
+
+### The video folder
+
+Everything a film needs goes into one folder you choose per computer, so nothing large lands on `C:`:
+takes (F9), 360° recordings, the renders, the copy of RysumVideo the scripts run, and their working
+files. The button **Videoordner** at the top of the 3D view picks it. It is stored for this computer
+only, in `%APPDATA%\Rysum\video-root.txt`, not in patches or projects. Inside it:
+
+| Folder | What |
+| --- | --- |
+| `video-renders` | renders of `make-video.ps1` and `assemble-video.ps1` |
+| `video-renders\takes` | takes recorded with F9 |
+| `video-renders\360` | 360° recordings (unless you chose another place for them) |
+| `video-renders\bin` | the copy of RysumVideo the scripts run |
+| `video-renders\tmp` | working files: the scripts point `TEMP` and `TMP` here, for ffmpeg and Python too |
+
+Without a choice it is `Documents\Rysum`. The environment variable `RYSUM_VIDEO_ROOT` goes before the
+choice, and both scripts take `-VideoRoot <folder>`, which goes before both. Takes recorded by older
+versions in `Documents\Rysum\Takes` are still found by `assemble-video.ps1`.
+
+### Glitch: the picture broken on purpose
+
+The button **Glitch** at the bottom of the 3D view opens seven effects that break its picture, in the
+Klangfeld too. Each is a control like any other: modulation (right-click), MIDI learn, the Verlauf.
+
+| Control | What it does |
+| --- | --- |
+| Datamosh | blocks keep the last picture and drag it along the camera's motion, as when a video loses its key frame; other blocks on every note attack |
+| Pixel sortieren | in each column, runs of pixels between two brightnesses ordered dark to bright, tinted red |
+| Farbversatz | red and blue slide apart |
+| Blöcke | the picture in blocks of few colours, some a block off |
+| Risse | bands of rows torn sideways |
+| Zeilen | every fourth row darker |
+| Stottern | the picture stands for a few frames (on attacks and by chance); tears and colour split go on |
+| Auf Anschläge | 0: as strong as set. More: only on each note attack, as strong as its velocity, dying away over *Abklingen* |
+
+Sizes are shares of the picture, and every chance is a hash of the frame number, never the clock. A
+film therefore shows exactly what the view showed, and two renders of the same film are identical.
+The graphics card draws the effects as a shader; without it the processor draws the same formulas
+(on all cores; about 90 ms for a 1080 × 1920 frame with everything on). In the headset they are
+milder: no stuttering, no datamosh, the rest at half strength.
+
+For a film without a take, `RysumVideo --set glitchSort=0.5,glitchAttack=1` (any parameter by its
+id, in its own units) turns them on. A take carries the controls as you moved them. Datamosh and
+blocks done with a real codec stay in `assemble-video.ps1`; the effects here are the live versions.
+The test: `RYSUM_ONLY_WALK=1 RYSUM_WALK_GLITCH=1` on RysumUiSnapshot.
 
 ### The Rysum style for films
 

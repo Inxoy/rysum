@@ -3765,6 +3765,27 @@ free (in the tall format \SI{250}{px} at the top, \SI{480}{px} at the bottom, \S
 program draws all of it with JUCE, into the film itself or, for an edit, onto a transparent picture that ffmpeg lays
 over the cut film.
 
+\subsection{Glitch, live}
+\label{sec:glitch}
+The broken pictures of the edits also exist as controls of the 3D views. Seven stages run over the finished picture
+in a fixed order: blocks of few colours; a pixel sort, in which runs of cells between two brightnesses are ordered
+from dark to bright along each column; a datamosh, in which chosen blocks keep the last frame and drag it along the
+camera's motion (found by projecting a point far ahead of the last camera with the new one), a new set of blocks on
+every note attack; stuttering, in which the result so far stands for a few frames; tears of row bands; a colour split;
+and scan lines. Every size is a share of the picture's shorter side and every chance a hash of the frame number and
+a seed, never of the clock, so a film rendered offline shows what the view showed, and two renders of one film are
+equal frame by frame. A control can scale everything by an envelope that each note attack raises to its velocity and
+that then dies away. The processor's pass is the reference, used by the films and by views without a graphics card;
+the card runs the same formulas as two shader passes, the first writing into one of two pictures in turn so that the
+other holds the last frame. The sort is the one place where they differ by design: the shader looks at most 48 cells
+up and down, and the processor uses the same window. In the headset the effects that stop or drag the world are left
+out and the others halved, as with the deliberately unsettling VR effects (\S\ref{sec:ui}). All controls are
+parameters, so modulation, MIDI and the Verlauf move them and a take records them. A frame of $1080\times1920$ with
+every effect takes the processor about \SI{90}{ms} on six cores.
+
+Everything of the films, takes and 360\textdegree{} recordings included, goes into one folder chosen per computer
+(stored outside patches and projects), whose working directory the scripts also use for their temporary files.
+
 % =====================================================================
 \section{User interface}
 \label{sec:ui}
