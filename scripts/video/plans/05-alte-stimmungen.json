@@ -1,0 +1,297 @@
+{
+  "id": "05-alte-stimmungen",
+  "title": {
+    "de": "Der Wolf in der Orgel",
+    "en": "The wolf in the organ"
+  },
+  "formats": [
+    "vertical"
+  ],
+  "fps": 30,
+  "fade_in": 0.3,
+  "fade_out": 1.5,
+  "loudness": -14,
+  "duck": {
+    "db": -12,
+    "fade": 0.35
+  },
+  "subtitles": true,
+  "clips": [
+    {
+      "id": "mittelton",
+      "patch": "187 Mittelton",
+      "camera": "front",
+      "view": "split:hex",
+      "seconds": 11,
+      "midi": {
+        "bpm": 60,
+        "tracks": [
+          {
+            "name": "Akkorde",
+            "vel": 95,
+            "chords": [
+              [
+                [
+                  48,
+                  60,
+                  64,
+                  67
+                ],
+                3
+              ],
+              [
+                [
+                  52,
+                  59,
+                  64,
+                  68
+                ],
+                3
+              ],
+              [
+                [
+                  44,
+                  56,
+                  60,
+                  63
+                ],
+                3.5
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pythagoreisch",
+      "patch": "186 Pythagoreisch",
+      "camera": "front",
+      "view": "split:hex",
+      "seconds": 10,
+      "midi": {
+        "bpm": 60,
+        "tracks": [
+          {
+            "name": "Quinten",
+            "vel": 95,
+            "chords": [
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  67
+                ],
+                3
+              ],
+              [
+                [
+                  48,
+                  60,
+                  64,
+                  67
+                ],
+                3
+              ],
+              [
+                [
+                  50,
+                  57,
+                  62
+                ],
+                2.5
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "stimmungsraum",
+      "patch": "147 Die Stimmung wird Raum",
+      "camera": "rise",
+      "view": "split:hex",
+      "seconds": 11,
+      "midi": {
+        "bpm": 72,
+        "tracks": [
+          {
+            "name": "Linie",
+            "vel": 90,
+            "line": [
+              [
+                60,
+                1
+              ],
+              [
+                62,
+                1
+              ],
+              [
+                64,
+                1
+              ],
+              [
+                65,
+                1
+              ],
+              [
+                67,
+                1
+              ],
+              [
+                69,
+                1
+              ],
+              [
+                71,
+                1
+              ],
+              [
+                72,
+                4
+              ]
+            ]
+          },
+          {
+            "name": "Grund",
+            "vel": 90,
+            "chords": [
+              [
+                [
+                  48,
+                  55
+                ],
+                7
+              ],
+              [
+                [
+                  48,
+                  55,
+                  64
+                ],
+                5
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "shots": [
+    {
+      "clip": "mittelton",
+      "in": 0.0,
+      "out": 10.0
+    },
+    {
+      "clip": "pythagoreisch",
+      "in": 0.0,
+      "out": 8.5,
+      "transition": "dissolve",
+      "tdur": 0.5
+    },
+    {
+      "clip": "stimmungsraum",
+      "in": 0.0,
+      "out": 10.5,
+      "transition": "dissolve",
+      "tdur": 0.5
+    }
+  ],
+  "captions": [
+    {
+      "t": 0.2,
+      "d": 2.8,
+      "pos": "top",
+      "text": {
+        "de": "mitteltönig, wie die Orgel bis heute: C-Dur",
+        "en": "meantone, as the organ is tuned today: C major"
+      }
+    },
+    {
+      "t": 3.0,
+      "d": 3.0,
+      "pos": "top",
+      "text": {
+        "de": "E-Dur: noch rein",
+        "en": "E major: still pure"
+      }
+    },
+    {
+      "t": 6.0,
+      "d": 3.6,
+      "pos": "top",
+      "text": {
+        "de": "As-Dur: der Wolf",
+        "en": "A-flat major: the wolf"
+      }
+    },
+    {
+      "t": 10.0,
+      "d": 7.5,
+      "pos": "top",
+      "text": {
+        "de": "pythagoreisch: reine Quinten, scharfe Terzen",
+        "en": "Pythagorean: pure fifths, sharp thirds"
+      }
+    },
+    {
+      "t": 18.2,
+      "d": 5.8,
+      "pos": "top",
+      "text": {
+        "de": "Hex-Seite: 31-EDO, Bohlen-Pierce und Dutzende mehr",
+        "en": "Hex page: 31-EDO, Bohlen-Pierce and dozens more"
+      }
+    },
+    {
+      "t": 24.5,
+      "d": 3.5,
+      "pos": "top",
+      "style": "title",
+      "text": {
+        "de": "Rysum",
+        "en": "Rysum"
+      }
+    }
+  ],
+  "voiceover": [
+    {
+      "slot": "01",
+      "t": 0.4,
+      "max": 3.4,
+      "text": {
+        "de": "Die Orgel in Rysum ist bis heute mitteltönig gestimmt.",
+        "en": "The Rysum organ is still tuned in meantone."
+      }
+    },
+    {
+      "slot": "02",
+      "t": 6.2,
+      "max": 3.4,
+      "text": {
+        "de": "Und das ist As-Dur. Organisten nennen das den Wolf.",
+        "en": "And this is A-flat major. Organists call it the wolf."
+      }
+    },
+    {
+      "slot": "03",
+      "t": 10.4,
+      "max": 3.8,
+      "text": {
+        "de": "Rysum kann auch andere alte Stimmungen, hier pythagoreisch.",
+        "en": "Rysum can play other old tunings too, here Pythagorean."
+      }
+    },
+    {
+      "slot": "04",
+      "t": 18.4,
+      "max": 4.2,
+      "text": {
+        "de": "Und in Stimmungen, die keine Orgel je hatte.",
+        "en": "And in tunings no organ ever had."
+      }
+    }
+  ]
+}

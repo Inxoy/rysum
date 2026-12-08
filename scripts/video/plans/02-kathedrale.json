@@ -1,0 +1,36 @@
+{
+  "id": "02-kathedrale",
+  "title": { "de": "Eine Dorforgel in der Kathedrale", "en": "A village organ in a cathedral" },
+  "formats": ["vertical", "landscape"],
+  "fps": 30,
+  "fade_in": 0.8,
+  "fade_out": 2.5,
+  "loudness": -14,
+  "duck": { "db": -11, "fade": 0.5 },
+  "subtitles": true,
+  "clips": [
+    { "id": "gang", "room": "Kathedrale", "patch": "52 Kathedrale", "camera": "nave", "seconds": 30, "tempo": 0.8,
+      "midi": { "gen": "beispiel" } },
+    { "id": "aufstieg", "room": "Kathedrale", "patch": "52 Kathedrale", "camera": "rise", "seconds": 12,
+      "midi": { "bpm": 50, "tracks": [
+        { "name": "Akkord", "vel": 100, "chords": [[[48, 55, 60, 64, 67], 4], [[43, 50, 55, 59, 62, 67], 2], [[48, 52, 55, 60, 64, 72], 4]] },
+        { "name": "Pedal", "vel": 100, "chords": [[[36], 4], [[31], 2], [[36], 4]] } ] } }
+  ],
+  "shots": [
+    { "clip": "gang",     "in": 0.0, "out": 28.5 },
+    { "clip": "aufstieg", "in": 0.0, "out": 11.0, "transition": "dissolve", "tdur": 1.2 }
+  ],
+  "captions": [
+    { "t": 0.8,  "d": 4.4, "pos": "top", "style": "title", "text": { "de": "Kathedrale", "en": "Cathedral" } },
+    { "t": 5.6,  "d": 4.6, "pos": "top", "text": { "de": "90 m lang · 32 m hoch · Kreuzrippengewölbe", "en": "90 m long · 32 m high · rib vault" } },
+    { "t": 13.0, "d": 6.0, "pos": "top", "text": { "de": "Kopfhörer: der Hall kommt von den Wänden, die du siehst", "en": "Headphones: the reverb comes from the walls you see" } },
+    { "t": 29.0, "d": 4.0, "pos": "top", "text": { "de": "Orgel: Rysum, um 1440", "en": "Organ: Rysum, around 1440" } },
+    { "t": 33.5, "d": 4.3, "pos": "center", "style": "title", "text": { "de": "Rysum", "en": "Rysum" } }
+  ],
+  "voiceover": [
+    { "slot": "01", "t": 1.2,  "max": 3.6, "text": { "de": "Diese Orgel hat nie in einer Kathedrale gestanden.", "en": "This organ has never stood in a cathedral." } },
+    { "slot": "02", "t": 5.8,  "max": 4.2, "text": { "de": "Sie kommt aus einer kleinen Dorfkirche in Ostfriesland.", "en": "It comes from a small village church in East Frisia." } },
+    { "slot": "03", "t": 13.4, "max": 5.2, "text": { "de": "Hier hörst du sie in einem Raum, der nur gerechnet ist. Neunzig Meter Stein.", "en": "Here you hear it in a room that is only computed. Ninety metres of stone." } },
+    { "slot": "04", "t": 29.4, "max": 3.8, "text": { "de": "Jeder Ton kommt von der Stelle, wo die Pfeife steht.", "en": "Every note comes from where its pipe stands." } }
+  ]
+}

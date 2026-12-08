@@ -1,0 +1,44 @@
+{
+  "id": "01-zehn-kuehe",
+  "title": { "de": "Bezahlt mit zehn Kühen", "en": "Paid for with ten cows" },
+  "formats": ["vertical", "square"],
+  "fps": 30,
+  "fade_in": 0.3,
+  "fade_out": 1.5,
+  "loudness": -14,
+  "duck": { "db": -13, "fade": 0.35 },
+  "subtitles": true,
+  "clips": [
+    { "id": "praestant", "room": "Kapelle", "camera": "rise", "seconds": 10,
+      "besetzung": { "voices": [ { "track": "Praestant", "stops": ["praestant"] } ] },
+      "midi": { "bpm": 52, "tracks": [ { "name": "Praestant", "vel": 90,
+        "line": [[60, 2], [62, 1], [64, 1], [65, 2], [64, 1], [62, 1], [60, 3]] } ] } },
+    { "id": "choral", "room": "Kapelle", "camera": "orbit", "seconds": 16, "tail": 3,
+      "besetzung": "scripts/video/beispiel.besetzung.json",
+      "midi": { "gen": "beispiel" } },
+    { "id": "plenum", "room": "Kathedrale", "patch": "08 Plenum mit", "camera": "dolly", "seconds": 13,
+      "midi": { "bpm": 60, "tracks": [
+        { "name": "Akkord", "vel": 110, "chords": [[[48, 55, 60, 64, 67, 72], 2], [[48, 53, 57, 60, 65, 69], 2], [[43, 55, 59, 62, 67, 71], 2], [[48, 55, 60, 64, 67, 72], 4]] },
+        { "name": "Pedal", "vel": 110, "chords": [[[36], 2], [[41], 2], [[43], 2], [[36], 4]] } ] } }
+  ],
+  "shots": [
+    { "clip": "praestant", "in": 0.0, "out": 9.0 },
+    { "clip": "choral",    "in": 0.0, "out": 12.0, "transition": "dissolve", "tdur": 0.8 },
+    { "clip": "plenum",    "in": 0.0, "out": 11.8, "transition": "black", "tdur": 0.8 }
+  ],
+  "captions": [
+    { "t": 0.3,  "d": 3.4, "pos": "top", "style": "title", "text": { "de": "um 1440", "en": "around 1440" } },
+    { "t": 3.8,  "d": 4.6, "pos": "top", "text": { "de": "der Preis: zehn Kühe", "en": "the price: ten cows" } },
+    { "t": 8.6,  "d": 5.0, "pos": "top", "text": { "de": "Rysum, Ostfriesland", "en": "Rysum, East Frisia" } },
+    { "t": 13.8, "d": 5.6, "pos": "top", "text": { "de": "eine der ältesten spielbaren Orgeln der Welt", "en": "one of the oldest playable organs in the world" } },
+    { "t": 20.0, "d": 5.5, "pos": "top", "text": { "de": "jetzt: eine Kathedrale, 90 m", "en": "now: a cathedral, 90 m" } },
+    { "t": 26.2, "d": 5.8, "pos": "center", "style": "title", "text": { "de": "Rysum", "en": "Rysum" } }
+  ],
+  "voiceover": [
+    { "slot": "01", "t": 0.6,  "max": 3.0, "text": { "de": "Diese Orgel ist fast sechshundert Jahre alt.", "en": "This organ is almost six hundred years old." } },
+    { "slot": "02", "t": 4.0,  "max": 4.4, "text": { "de": "Die Bauern von Rysum sollen sie mit ihren zehn besten Kühen bezahlt haben.", "en": "The farmers of Rysum are said to have paid for it with their ten best cows." } },
+    { "slot": "03", "t": 9.4,  "max": 4.2, "text": { "de": "Sie steht bis heute in der Dorfkirche, und man kann sie noch spielen.", "en": "It still stands in the village church, and it can still be played." } },
+    { "slot": "04", "t": 14.2, "max": 4.6, "text": { "de": "Ich habe sie Ton für Ton in den Computer geholt.", "en": "I brought it into the computer, note by note." } },
+    { "slot": "05", "t": 20.6, "max": 4.8, "text": { "de": "Jetzt spielt sie in einer Kathedrale, in der sie nie gestanden hat.", "en": "Now it plays in a cathedral it has never stood in." } }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "04-kopfhoerer-auf",
+  "title": { "de": "Kopfhörer auf", "en": "Headphones on" },
+  "formats": ["vertical"],
+  "fps": 30,
+  "fade_in": 0.2,
+  "fade_out": 1.5,
+  "loudness": -14,
+  "duck": { "db": -10, "fade": 0.3 },
+  "subtitles": true,
+  "clips": [
+    { "id": "karussell", "patch": "34 Doppler-Karussell", "camera": "front", "seconds": 11,
+      "midi": { "bpm": 60, "tracks": [
+        { "name": "Akkord", "vel": 95, "chords": [[[48, 55, 60, 64, 67, 72], 5], [[45, 52, 57, 60, 64, 69], 5]] } ] } },
+    { "id": "wolke", "patch": "99 Wolke kreist im Saal", "camera": "orbit", "seconds": 12,
+      "midi": { "bpm": 60, "tracks": [
+        { "name": "Akkord", "vel": 95, "chords": [[[41, 53, 57, 60, 65, 69], 5], [[48, 55, 60, 64, 67, 72], 6]] } ] } }
+  ],
+  "shots": [
+    { "clip": "karussell", "in": 0.0, "out": 10.0 },
+    { "clip": "wolke",     "in": 0.0, "out": 11.5, "transition": "dissolve", "tdur": 0.6 }
+  ],
+  "captions": [
+    { "t": 0.0,  "d": 3.2, "pos": "center", "style": "title", "text": { "de": "Kopfhörer auf", "en": "Headphones on" } },
+    { "t": 3.6,  "d": 5.8, "pos": "top", "text": { "de": "jede Pfeife: eine eigene Klangquelle im Raum", "en": "every pipe: its own sound source in the room" } },
+    { "t": 10.0, "d": 6.0, "pos": "top", "text": { "de": "binaural · Ambisonics · 3D", "en": "binaural · Ambisonics · 3D" } },
+    { "t": 17.4, "d": 3.5, "pos": "center", "style": "title", "text": { "de": "Rysum", "en": "Rysum" } }
+  ],
+  "voiceover": [
+    { "slot": "01", "t": 3.6,  "max": 3.6, "text": { "de": "Jede Pfeife dieser Orgel ist eine eigene Klangquelle.", "en": "Every pipe of this organ is a sound source of its own." } },
+    { "slot": "02", "t": 10.2, "max": 3.4, "text": { "de": "Und die Pfeifen bewegen sich um dich herum.", "en": "And the pipes move around you." } }
+  ]
+}
