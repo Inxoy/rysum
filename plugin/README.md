@@ -1867,6 +1867,25 @@ no download.
 top of the file). It writes `<name>_<format>.video.mp4` (picture only, piped straight into ffmpeg)
 and `<name>.wav`, and the script puts the two together.
 
+### Finished films with a voiceover
+
+`videos\scripts\` holds ideas and shot-by-shot scripts for short films about Rysum. Each has an edit
+plan in `scripts\video\plans\` (JSON): the clips to render, the shots in order with their in and out
+points and transitions, the captions, and the voiceover slots. `scripts\video\assemble-video.ps1`
+makes the finished film from it:
+
+```powershell
+.\scripts\video\assemble-video.ps1 -Plan 03 -Lang de -Sheet   # the lines to record, and which are missing
+.\scripts\video\assemble-video.ps1 -Plan 03 -Lang de          # the film, one .mp4 per format
+```
+
+It renders each clip with RysumVideo and keeps it in a cache, so a changed plan only renders what
+changed. It cuts or dissolves the shots and lays the takes from
+`video-renders\social\voiceover\<plan>\de_01.wav …` into their slots. Under every slot it lowers the
+organ, burns in the captions, sets the loudness to −14 LUFS and writes an `.srt` of the voice lines.
+If a take is missing, the film is a draft (`…_draft.mp4`) with the voice lines as subtitles.
+`-Placeholder` uses test pictures instead of the renderer.
+
 ## 5. Files
 
 ```

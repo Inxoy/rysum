@@ -3692,6 +3692,13 @@ per voice how many notes were moved or dropped. The repository lists suggested o
 editions and each edition's licence (public domain or CC BY-SA). The MIDI files themselves are not part of it. The
 example piece is a chorale written for the purpose by a script.
 
+Finished films with a spoken voice are assembled from an \emph{edit plan} (JSON): the clips to render, the shots
+with their in and out points and transitions, the captions, and the slots of the voiceover. The script
+\fn{scripts/video/assemble-video.ps1} renders each clip once and caches it by its settings. It cuts or cross-fades
+the shots in ffmpeg, lowers the organ under every voice slot with a gain envelope taken from the plan (not from the
+recorded take, so a draft without the voice sounds like the finished film), burns in the captions and sets the
+loudness to $-14$\,LUFS. Recording the voice is then the only manual step.
+
 % =====================================================================
 \section{User interface}
 \label{sec:ui}
