@@ -4799,6 +4799,56 @@ public:
                 std::cout << "arrangement parameters: width/centre set from outside -> layout " << proc->layouts[0].width
                           << " / " << proc->layouts[0].center << "; height/distance on the page -> parameters "
                           << raw("layElev0") << " / " << raw("layDist0") << (p2l && l2p ? "  ok" : "  FAIL") << std::endl;
+                {
+                    // the width modulated (the mod wheel): the views (Raum page, 3D view) draw the pipes where the
+                    // engine sounds them - not where the slider alone would have them
+                    juce::AudioBuffer<float> buf(proc->getTotalNumOutputChannels(), 512);
+                    auto run = [&](std::initializer_list<juce::MidiMessage> ms)
+                    {
+                        juce::MidiBuffer mb;
+                        for (const auto &m : ms)
+                            mb.addEvent(m, 0);
+                        buf.clear();
+                        proc->processBlock(buf, mb);
+                    };
+                    for (int i = 0; i < 4; ++i)
+                        run({});
+                    // (the pipe farthest from the centre, 40 deg: it moves the most)
+                    int far = 0;
+                    {
+                        const auto pp = proc->readParams();
+                        for (int k = 1; k < rysum::kNumKeys; ++k)
+                            if (std::abs(rysum::wrapAz(proc->engine.displayPosition(0, k, pp).az - 40.0f)) >
+                                std::abs(rysum::wrapAz(proc->engine.displayPosition(0, far, pp).az - 40.0f)))
+                                far = k;
+                    }
+                    auto shown = [&] { return proc->engine.displayPosition(0, far, proc->readParams()).az; };
+                    const float az0 = shown();
+                    const int wIdx = proc->getParamIndex("layWidth0");
+                    const int r = proc->addRoute(rysum::srcModWheel, rysum::kGlobalTargetBase + proc->getParamIndex("layWidth0"), -0.3f);
+                    run({juce::MidiMessage::controllerEvent(1, 1, 127)});
+                    for (int i = 0; i < 4; ++i)
+                        run({});
+                    const float az1 = shown();
+                    // the width the modulation gives it now: the pipe's offset from the centre scales with it
+                    const float wNow = proc->getParamAt(wIdx)->convertFrom0to1(proc->getModulatedNorm(wIdx));
+                    const float want = rysum::wrapAz(az0 - 40.0f) * wNow / 200.0f;
+                    run({juce::MidiMessage::controllerEvent(1, 1, 0)});
+                    for (int i = 0; i < 4; ++i)
+                        run({});
+                    const float az2 = shown();
+                    if (r >= 0)
+                        proc->clearRoute(r);
+                    for (int i = 0; i < 4; ++i)
+                        run({});
+                    std::cout << "arrangement width modulated (200 -> " << wNow << " deg): pipe " << far << " shown at " << az0
+                              << " -> " << az1 << " (wheel up, want " << 40.0f + want << ") -> " << az2 << " (down)"
+                              << (r >= 0 && std::abs(rysum::wrapAz(az0 - 40.0f)) > 30.0f &&
+                                          std::abs(rysum::wrapAz(az1 - 40.0f) - want) < 0.5f && std::abs(rysum::wrapAz(az2 - az0)) < 0.5f
+                                      ? "  ok"
+                                      : "  FAIL")
+                              << std::endl;
+                }
                 // "fuer alle Register": stop 3's arrangement and motion on every stop
                 proc->layouts[3] = {2, 77.0f, -50.0f, 12.0f, 5.0f, 9.0f};
                 proc->applyLayout(3);
