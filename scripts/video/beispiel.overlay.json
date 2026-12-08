@@ -1,0 +1,14 @@
+{
+  "about": "An example for RysumVideo --overlay: the Rysum style alone, timed, on a transparent picture to lay over a cut film (times in seconds from the film's start).",
+  "seconds": 12,
+  "fps": 30,
+  "grain": 0,
+  "items": [
+    { "type": "title", "start": 0.0, "end": 3.0, "title": "Rysum", "subtitle": "eine Orgel, die man begehen kann", "credit": "Kapelle · Trompete, Gedackt, Oktave 4" },
+    { "type": "dip", "at": 3.0, "seconds": 0.6 },
+    { "type": "lower", "start": 3.6, "end": 8.0, "title": "Trompete", "subtitle": "8 Fuß · die Melodie" },
+    { "type": "caption", "start": 4.5, "end": 7.5, "text": "Jede Stimme spielt auf ihren eigenen Registern." },
+    { "type": "dip", "at": 9.0 },
+    { "type": "caption", "start": 9.4, "end": 11.5, "text": "Die Pfeifen fliegen, wie sie geworfen wurden." }
+  ]
+}

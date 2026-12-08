@@ -20,7 +20,11 @@
 //     --fps <n>                frames per second (48000 must divide by it; default 30)
 //     --output <mode>          binaural | stereo (default binaural)
 //     --ears <where>           camera | fixed (the listener moves with the camera, or stays at its place)
-//     --caption <text>         a line of text near the bottom (default none)
+//     --caption <text>         a line of text near the bottom, in the Rysum style (default none)
+//     --subtitles <file.srt>   timed captions (SubRip; times from the film's start), in the Rysum style
+//     --style <file.json>      the look (scripts/video/rysum-style.json, or a changed copy; default: built in)
+//     --grain <0..1>           the paper grain over the picture (default: the style's filmGrain, 0.45; 0 = none)
+//     --fade <in,out>          s of fade from and to the background colour (default 0.4,0.6; 0,0 for clips cut later)
 //     --name <base>            the files' names (default the MIDI file's)
 //     --ffmpeg <exe>           default "ffmpeg" (on the PATH)
 //     --crf <n>                H.264 quality (default 18; at most 16 Mbit/s, as the apps take it)
@@ -32,6 +36,10 @@
 //                              player, its figure in the picture) | any preset above (the figure seen from there);
 //                              --room another room (the throws then fly anew in it); --fps defaults to 60
 //     --info                   with --take: print its header (length, acts with their times) as JSON and stop
+//   RysumVideo --overlay <spec.json> --out <folder> [--formats ...] [--name base] [--style f] [--png <s>]:
+//     the Rysum style alone, for an edit: title cards, lower thirds, captions/subtitles, dips and the grain, as a
+//     transparent video (<name>_<format>.overlay.mov, QuickTime Animation with alpha) to lay over the cut film;
+//     --png <s> instead writes the frame at s seconds as <name>_<format>_<s>.png (to check a look)
 //   RysumVideo --test-take <folder> --samples <folder>: records a synthetic take (irregular blocks at 44.1 kHz,
 //     a grab, a throw, a knock, an arrangement, a parameter change, notes) and replays it in a fresh plugin;
 //     every keyframe of the bodies must agree bit for bit, and a take with one act moved a block must not.
@@ -41,6 +49,7 @@
 #include "RoomModels.h"
 #include "RoomSim.h"
 #include "Take.h"
+#include "FilmStyle.h"
 #include "WalkView.h"
 
 #include <cstdio>
@@ -576,11 +585,223 @@ bool settle(RysumProcessor &p, int kBlock)
 
 int testTake(const Args &args);
 
+// ---------------------------------------------------------------------------------------------------------
+// captions and the overlay (FilmStyle.h)
+struct Cue
+{
+    double start = 0, end = 0;
+    juce::String text;
+};
+
+double srtTime(const juce::String &t)
+{
+    // 00:01:02,500
+    juce::StringArray p;
+    p.addTokens(t.trim().replace(",", "."), ":", {});
+    if (p.size() != 3)
+        return -1.0;
+    return p[0].getIntValue() * 3600.0 + p[1].getIntValue() * 60.0 + p[2].getDoubleValue();
+}
+
+std::vector<Cue> readSrt(const juce::File &f)
+{
+    std::vector<Cue> out;
+    juce::StringArray lines;
+    lines.addLines(f.loadFileAsString());
+    for (int i = 0; i < lines.size(); ++i)
+    {
+        if (!lines[i].contains("-->"))
+            continue;
+        Cue c;
+        c.start = srtTime(lines[i].upToFirstOccurrenceOf("-->", false, false));
+        c.end = srtTime(lines[i].fromFirstOccurrenceOf("-->", false, false));
+        juce::StringArray text;
+        for (++i; i < lines.size() && lines[i].trim().isNotEmpty(); ++i)
+            text.add(lines[i].trim());
+        c.text = text.joinIntoString("\n");
+        if (c.start >= 0 && c.end > c.start)
+            out.push_back(c);
+    }
+    return out;
+}
+
+/** the captions due at t, faded in and out */
+void drawCues(juce::Graphics &g, const rysum::film::Style &st, int w, int h, const std::vector<Cue> &cues, double t)
+{
+    for (const auto &c : cues)
+    {
+        const float a = rysum::film::presence(t, c.start, c.end, juce::jmin(0.15, (double)st.fadeIn), juce::jmin(0.15, (double)st.fadeOut));
+        if (a > 0.0f)
+            rysum::film::caption(g, st, w, h, c.text, a);
+    }
+}
+
+/** frames into ffmpeg, as they are drawn (alpha: straight, as QuickTime Animation wants it) */
+FILE *openEncoder(const juce::String &ffmpeg, int w, int h, int fps, const juce::String &codecArgs, const juce::File &file)
+{
+    const juce::String cmd = "\"" + ffmpeg + "\" -hide_banner -loglevel error -y -f rawvideo -pix_fmt bgra -s " + juce::String(w) + "x" +
+                             juce::String(h) + " -r " + juce::String(fps) + " -i - -an " + codecArgs + " \"" + file.getFullPathName() + "\"";
+#if JUCE_WINDOWS
+    return _popen(("\"" + cmd + "\"").toRawUTF8(), "wb");
+#else
+    return popen(cmd.toRawUTF8(), "w");
+#endif
+}
+
+void closeEncoder(FILE *&p)
+{
+    if (p == nullptr)
+        return;
+#if JUCE_WINDOWS
+    _pclose(p);
+#else
+    pclose(p);
+#endif
+    p = nullptr;
+}
+
+/** --overlay: the style's elements alone, timed by a spec, on a transparent picture */
+int renderOverlay(const Args &args)
+{
+    const auto cwd = juce::File::getCurrentWorkingDirectory();
+    const auto specFile = cwd.getChildFile(args.get("overlay"));
+    const auto spec = juce::JSON::parse(specFile);
+    if (!spec.isObject())
+    {
+        std::cout << "the overlay spec " << specFile.getFullPathName() << " is not readable JSON" << std::endl;
+        return 2;
+    }
+    juce::SharedResourcePointer<rysum::ui::Assets> assets;
+    rysum::film::Style st;
+    juce::String err;
+    if (args.has("style") && !st.load(cwd.getChildFile(args.get("style")), err))
+    {
+        std::cout << err << std::endl;
+        return 2;
+    }
+    const int fps = juce::jlimit(1, 120, (int)args.num("fps", spec.hasProperty("fps") ? (double)spec["fps"] : 30.0));
+    const double seconds = juce::jmax(0.1, spec.hasProperty("seconds") ? (double)spec["seconds"] : 10.0);
+    const float grainOver = spec.hasProperty("grain") ? (float)(double)spec["grain"] : 0.0f;
+    std::vector<Cue> cues;
+    if (spec["srt"].isString())
+        cues = readSrt(specFile.getParentDirectory().getChildFile(spec["srt"].toString()));
+    struct Item
+    {
+        juce::String type, title, sub, credit, text;
+        double start = 0, end = 0;
+    };
+    std::vector<Item> items;
+    if (auto *arr = spec["items"].getArray())
+        for (const auto &v : *arr)
+        {
+            Item it;
+            it.type = v["type"].toString();
+            it.title = v["title"].toString();
+            it.sub = v["subtitle"].toString();
+            it.credit = v["credit"].toString();
+            it.text = v["text"].toString();
+            if (it.type == "dip")
+            {
+                const double d = v.hasProperty("seconds") ? (double)v["seconds"] : st.dip;
+                it.start = (double)v["at"] - d * 0.5;
+                it.end = (double)v["at"] + d * 0.5;
+            }
+            else
+            {
+                it.start = (double)v["start"];
+                it.end = (double)v["end"];
+            }
+            if (it.type == "caption")
+                cues.push_back({it.start, it.end, it.text});
+            else
+                items.push_back(it);
+        }
+    const auto outDir = cwd.getChildFile(args.get("out", "."));
+    outDir.createDirectory();
+    const juce::String base = args.get("name", specFile.getFileNameWithoutExtension());
+    juce::StringArray fmts;
+    fmts.addTokens(args.get("formats", spec["formats"].isString() ? spec["formats"].toString() : "vertical"), ",", {});
+    const bool still = args.has("png");
+    const double stillAt = args.num("png", 0.0);
+    const int frames = still ? 1 : (int)std::ceil(seconds * fps);
+    for (auto n : fmts)
+    {
+        const auto fmt = formatFor(n.trim());
+        juce::Image img(juce::Image::ARGB, fmt.w, fmt.h, true);
+        FILE *pipe = nullptr;
+        juce::File file;
+        if (!still)
+        {
+            file = outDir.getChildFile(base + "_" + fmt.name + ".overlay.mov");
+            file.deleteFile();
+            pipe = openEncoder(args.get("ffmpeg", "ffmpeg"), fmt.w, fmt.h, fps, "-c:v qtrle -pix_fmt argb", file);
+            if (pipe == nullptr)
+            {
+                std::cout << "cannot start ffmpeg" << std::endl;
+                return 2;
+            }
+        }
+        std::vector<uint8_t> row((size_t)fmt.w * 4);
+        for (int fr = 0; fr < frames; ++fr)
+        {
+            const double t = still ? stillAt : (double)fr / fps;
+            img.clear(img.getBounds());
+            {
+                juce::Graphics g(img);
+                if (grainOver > 0.0f)
+                    rysum::film::grain(g, img.getBounds().toFloat(), grainOver, st.forFormat(fmt.w, fmt.h).grainScale);
+                for (const auto &it : items)
+                {
+                    if (it.type == "lower")
+                        rysum::film::lowerThird(g, st, fmt.w, fmt.h, it.title, it.sub, t, it.start, it.end);
+                    else if (it.type == "title")
+                        rysum::film::titleCard(g, st, fmt.w, fmt.h, it.title, it.sub, it.credit,
+                                               rysum::film::presence(t, it.start, it.end, st.fadeIn * 1.5, st.fadeOut * 1.5));
+                    else if (it.type == "dip" && t >= it.start && t <= it.end)
+                        rysum::film::dip(g, st, fmt.w, fmt.h, (float)((t - it.start) / juce::jmax(0.01, it.end - it.start)));
+                }
+                drawCues(g, st, fmt.w, fmt.h, cues, t);
+            }
+            if (still)
+            {
+                const auto png = outDir.getChildFile(base + "_" + fmt.name + "_" + juce::String(stillAt, 1) + ".png");
+                png.deleteFile();
+                juce::FileOutputStream os(png);
+                juce::PNGImageFormat().writeImageToStream(img, os);
+                std::cout << "still: " << png.getFullPathName() << std::endl;
+                continue;
+            }
+            juce::Image::BitmapData bd(img, juce::Image::BitmapData::readOnly);
+            for (int y = 0; y < fmt.h; ++y)
+            {
+                // (JUCE keeps colours premultiplied; the file wants them straight)
+                const uint8_t *src = bd.getLinePointer(y);
+                for (int x = 0; x < fmt.w; ++x)
+                {
+                    const uint8_t a = src[x * 4 + 3];
+                    for (int c = 0; c < 3; ++c)
+                        row[(size_t)x * 4 + c] = a == 0 ? 0 : (uint8_t)juce::jmin(255, (src[x * 4 + c] * 255 + a / 2) / a);
+                    row[(size_t)x * 4 + 3] = a;
+                }
+                std::fwrite(row.data(), 4, (size_t)fmt.w, pipe);
+            }
+        }
+        if (!still)
+        {
+            closeEncoder(pipe);
+            std::cout << "overlay: " << file.getFullPathName() << "  " << fmt.w << "x" << fmt.h << ", " << frames << " frames at " << fps << " fps" << std::endl;
+        }
+    }
+    return 0;
+}
+
 int run(const Args &args)
 {
     const auto cwd = juce::File::getCurrentWorkingDirectory();
     if (args.has("test-take"))
         return testTake(args);
+    if (args.has("overlay"))
+        return renderOverlay(args);
     // a take: a performance recorded in the plugin
     std::unique_ptr<rysum::Take> take;
     if (args.has("take"))
@@ -1077,8 +1298,27 @@ int run(const Args &args)
     float followYaw = 0.0f;
     bool followHave = false;
 
+    // the look: the Rysum style (captions, subtitles, the grain, fades through its background colour)
+    rysum::film::Style style;
+    {
+        juce::String err;
+        if (args.has("style") && !style.load(cwd.getChildFile(args.get("style")), err))
+        {
+            std::cout << err << std::endl;
+            return 2;
+        }
+    }
     const juce::String caption = args.get("caption");
-    const double fadeIn = 0.4, fadeOut = cut ? 1.5 : 0.6;
+    std::vector<Cue> cues;
+    if (args.has("subtitles"))
+        cues = readSrt(cwd.getChildFile(args.get("subtitles")));
+    const float filmGrain = (float)args.num("grain", style.filmGrain);
+    double fadeIn = 0.4, fadeOut = cut ? 1.5 : 0.6;
+    if (args.has("fade"))
+    {
+        fadeIn = juce::jmax(0.0, args.get("fade").upToFirstOccurrenceOf(",", false, false).getDoubleValue());
+        fadeOut = juce::jmax(0.0, args.get("fade").fromFirstOccurrenceOf(",", false, false).getDoubleValue());
+    }
     const bool hashFrames = std::getenv("RYSUM_VIDEO_HASH") != nullptr;
     const auto t0 = juce::Time::getMillisecondCounterHiRes();
     for (int fr = 0; fr < frames; ++fr)
@@ -1107,14 +1347,14 @@ int run(const Args &args)
                 const float a = juce::degreesToRadians(followYaw);
                 const V3 fwd{-std::sin(a), std::cos(a), 0.0f};
                 const V3 at{stage.base.x + pose.viewX, stage.base.y + pose.viewY, stage.base.z + pose.viewZ};
-                const V3 eye = inside(stage, {at.x - fwd.x * 3.2f, at.y - fwd.y * 3.2f, at.z + 0.9f});
-                shot = lookAt(eye, {at.x + fwd.x * 2.5f, at.y + fwd.y * 2.5f, at.z - 0.2f});
+                const V3 eye = inside(stage, {at.x - fwd.x * 4.6f, at.y - fwd.y * 4.6f, at.z + 1.3f});
+                shot = lookAt(eye, {at.x + fwd.x * 3.0f, at.y + fwd.y * 3.0f, at.z - 0.4f});
             }
         }
         for (auto &f : films)
         {
             juce::Graphics g(f.frame);
-            g.fillAll(juce::Colour(0xff0c0c0e));
+            g.fillAll(style.bg);
             if (f.walk != nullptr)
             {
                 f.walk->setFilmClock(tFilm * 1000.0);
@@ -1147,20 +1387,15 @@ int run(const Args &args)
                     g.drawRect(fit, 2.0f);
                 }
             }
+            // the paper's grain over the picture, then the captions (above the apps' own buttons and text)
+            if (filmGrain > 0.0f)
+                rysum::film::grain(g, f.frame.getBounds().toFloat(), filmGrain, style.forFormat(f.fmt.w, f.fmt.h).grainScale);
             if (caption.isNotEmpty())
-            {
-                // (above the bottom quarter: the apps lay their own buttons and text over the lowest part)
-                const float fs = (float)f.fmt.w * 0.042f;
-                auto band = juce::Rectangle<float>(0.0f, (float)f.fmt.h * (f.fmt.h > f.fmt.w ? 0.70f : 0.80f), (float)f.fmt.w, fs * 2.2f);
-                g.setColour(juce::Colours::black.withAlpha(0.45f));
-                g.fillRect(band);
-                g.setColour(juce::Colours::white.withAlpha(0.92f));
-                g.setFont(juce::FontOptions(fs));
-                g.drawFittedText(caption, band.reduced(fs, 0.0f).toNearestInt(), juce::Justification::centred, 2);
-            }
-            const double fade = juce::jmin(1.0, tFilm / fadeIn, (seconds - tFilm) / fadeOut);
+                rysum::film::caption(g, style, f.fmt.w, f.fmt.h, caption, 1.0f);
+            drawCues(g, style, f.fmt.w, f.fmt.h, cues, tFilm);
+            const double fade = juce::jmin(1.0, fadeIn > 0.0 ? tFilm / fadeIn : 1.0, fadeOut > 0.0 ? (seconds - tFilm) / fadeOut : 1.0);
             if (fade < 1.0)
-                g.fillAll(juce::Colours::black.withAlpha((float)(1.0 - juce::jmax(0.0, fade))));
+                g.fillAll(style.bg.withAlpha((float)(1.0 - juce::jmax(0.0, fade))));
             juce::Image::BitmapData bd(f.frame, juce::Image::BitmapData::readOnly);
             for (int y = 0; y < f.fmt.h; ++y)
                 std::fwrite(bd.getLinePointer(y), 4, (size_t)f.fmt.w, f.pipe);
@@ -1213,9 +1448,11 @@ int run(const Args &args)
     // the sound: faded in and out like the picture; its loudness reported
     for (int c = 0; c < 2; ++c)
     {
-        audio.applyGainRamp(c, 0, juce::jmin(total, (int)(0.05 * sr)), 0.0f, 1.0f);
+        if (fadeIn > 0.0)
+            audio.applyGainRamp(c, 0, juce::jmin(total, (int)(0.05 * sr)), 0.0f, 1.0f);
         const int fo = juce::jmin(total, (int)(fadeOut * sr));
-        audio.applyGainRamp(c, total - fo, fo, 1.0f, 0.0f);
+        if (fo > 0)
+            audio.applyGainRamp(c, total - fo, fo, 1.0f, 0.0f);
     }
     const float rawPeak = audio.getMagnitude(0, total);
     // (the loudest moment to --peak dBFS, -1 by default: the apps turn films down to their own loudness, never up

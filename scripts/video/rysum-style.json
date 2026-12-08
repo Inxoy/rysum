@@ -1,5 +1,5 @@
 {
-  "_about": "The Rysum look for the films' text and cards, taken from plugin/source/Theme.h (col::) and the plugin's fonts. Read by assemble-video.ps1. Sizes are shares of the frame's shorter side; colours are the col:: palette.",
+  "_about": "The Rysum look for the films' text, cards and transitions, taken from plugin/source/Theme.h (col::) and the plugin's fonts. One palette ('colors') for both renderers. assemble-video.ps1 reads 'styles', 'card', 'fade_ms', 'halo_blur' and 'grain' (sizes there are shares of the frame's shorter side). RysumVideo (--style; FilmStyle.h, drawn with JUCE) reads 'colors', 'look' and 'formats' (pixels of the 1080-wide frame, with the safe margins the apps' own buttons and text leave free) and draws what 'elements' describes.",
   "colors": {
     "bg": "#0d0d0c",
     "ink": "#e9e7e2",
@@ -8,7 +8,8 @@
     "border": "#3f3f3c",
     "paper": "#e2e0da",
     "paperInk": "#151514",
-    "rubric": "#a8442e"
+    "rubric": "#a8442e",
+    "rubricLight": "#cf6a4e"
   },
   "fonts": {
     "roman":   { "file": "plugin/resources/RysumFell-Roman.ttf",        "family": "Rysum Fell", "italic": false },
@@ -26,5 +27,29 @@
   "fade_ms": 280,
   "halo_blur": 6,
   "card": { "color": "bg", "grain": 16 },
-  "grain": 0
+  "grain": 0,
+  "look": {
+    "plateAlpha": 0.80,
+    "filmGrain": 0.45,
+    "cardGrain": 1.0,
+    "fadeIn": 0.35,
+    "fadeOut": 0.35,
+    "ruleDraw": 0.45,
+    "dip": 0.6
+  },
+  "elements": {
+    "caption": "Rysum Fell in ink on a plate of the background colour (plateAlpha) with grain and a hairline in the border colour; centred between the side margins, its foot on the bottom safe margin; at most three lines.",
+    "lowerThird": "The name in spaced capitals, its initial larger in the rubric red; under it the thick-thin double rule (ink 90 % and 45 %) drawn from left to right in ruleDraw seconds, ending in a red lozenge; a second line in italic dim. At the left safe margin, above where captions sit, on a soft shade of the background.",
+    "titleCard": "The whole frame the background colour with the grain (cardGrain); the title in UnifrakturMaguntia, its first letter in the rubric red; the double rule centred under it; a subtitle in italic dim; credits in italic faint at the foot (for a CC BY-SA edition: its credit line).",
+    "dip": "A transition through the background colour and its grain (dip seconds, opaque at the cut), the red lozenge glinting in the middle.",
+    "grain": "The paper's grain over the whole picture at filmGrain; title cards and dips at cardGrain, as on the plugin's panels."
+  },
+  "formats": {
+    "vertical":  { "size": [1080, 1920], "safe": { "top": 250, "bottom": 480, "left": 72, "right": 160 }, "grainScale": 1.5,
+                   "sizes": { "caption": 50, "lowerTitle": 56, "lowerSub": 38, "cardTitle": 132, "cardSub": 46, "cardCredit": 30, "rule": 3 } },
+    "square":    { "size": [1080, 1080], "safe": { "top": 64, "bottom": 110, "left": 64, "right": 64 }, "grainScale": 1.5,
+                   "sizes": { "caption": 44, "lowerTitle": 50, "lowerSub": 34, "cardTitle": 120, "cardSub": 42, "cardCredit": 28, "rule": 3 } },
+    "landscape": { "size": [1920, 1080], "safe": { "top": 64, "bottom": 96, "left": 112, "right": 112 }, "grainScale": 1.5,
+                   "sizes": { "caption": 46, "lowerTitle": 52, "lowerSub": 34, "cardTitle": 140, "cardSub": 44, "cardCredit": 28, "rule": 3 } }
+  }
 }
