@@ -10,6 +10,10 @@ In ¼-comma meantone the major thirds are pure, but the twelve notes don't close
 where A♭ should be, and the fifth G♯–E♭ is far too wide. That is the wolf. C major and E major (all
 their notes exist) sound clean; A♭ major (played as G♯–C–E♭) howls.
 
+**All shots automatic.**
+
+**Look:** a small lesson: the 3D Saal over the Hex page, still cameras, one chord at a time so you can hear each. *As-Dur: der Wolf* as a Fraktur title when the wolf sounds; the rest in Rysum Fell at the top, the voice subtitles above the Hex page.
+
 ## Shots
 
 | TC in–out | On screen | Voiceover (slot, max) | Caption | Cut | Audio |

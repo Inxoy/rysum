@@ -9,7 +9,7 @@
   "duck": { "db": -11, "fade": 0.5 },
   "subtitles": true,
   "clips": [
-    { "id": "gang", "room": "Kathedrale", "patch": "52 Kathedrale", "camera": "nave", "seconds": 30, "tempo": 0.8,
+    { "id": "gang", "take": "02-gang-kathedrale", "room": "Kathedrale", "patch": "52 Kathedrale", "camera": "nave", "seconds": 30, "tempo": 0.8,
       "midi": { "gen": "beispiel" } },
     { "id": "aufstieg", "room": "Kathedrale", "patch": "52 Kathedrale", "camera": "rise", "seconds": 12,
       "midi": { "bpm": 50, "tracks": [

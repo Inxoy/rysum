@@ -10,6 +10,10 @@ Every clip is the same plenum chord (C in five octaves, patch *02 Plenum*), held
 tail. The camera stands still in front of the pipes (`front`), so only the room changes, until the last
 shot rides into the cathedral (`dolly`).
 
+**All shots automatic.**
+
+**Look:** a beat film: hard cuts exactly on the chord's attack, every shot from the same frontal place so only the room changes. Each room's name as a caption at the top, in Rysum Fell with a rubric initial, changing with the cut. Then the cathedral is given time: a slow dolly and the Fraktur wordmark.
+
 ## Shots
 
 | TC in–out | On screen | Voiceover (slot, max) | Caption | Cut | Audio |

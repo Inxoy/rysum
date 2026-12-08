@@ -5,6 +5,10 @@
 **Plan:** `scripts/video/plans/04-kopfhoerer-auf.json`. **Tone:** an invitation; the first two seconds
 must make people reach for their headphones.
 
+**All shots automatic.**
+
+**Look:** *Kopfhörer auf* in Fraktur, centred, before anything else; then the pipes moving around. Slow, hypnotic, one dissolve. Captions short, at the top.
+
 ## Shots
 
 | TC in–out | On screen | Voiceover (slot, max) | Caption | Cut | Audio |

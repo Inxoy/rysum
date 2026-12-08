@@ -10,6 +10,10 @@ The facts come from the organ page of the plugin (`plugin/resources/orgel_en.txt
 Eggerik Beninga's chronicle, one of the oldest playable organs in the world. The organ is still tuned in
 ¼-comma meantone, as it was recorded.
 
+**All shots automatic.**
+
+**Look:** storytelling pace: long shots (9–12 s), slow camera moves, a dissolve and a dip to black, no hard cuts. The year *um 1440* and the closing *Rysum* in Fraktur with the rubric initial; the other captions in Rysum Fell at the top, fading in over 0.3 s. Nothing glitches: this is the film that earns trust.
+
 ## Shots
 
 | TC in–out | On screen | Voiceover (slot, max) | Caption | Cut | Audio |
