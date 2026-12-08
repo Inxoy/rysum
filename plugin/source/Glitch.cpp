@@ -2,6 +2,7 @@
 #include <cmath>
 #include <vector>
 #include <algorithm>
+#include <thread>
 
 namespace rysum::glitch
 {
@@ -18,6 +19,18 @@ inline uint32_t pack (C3 c) noexcept
     return 0xff000000u | (q (c.r) << 16) | (q (c.g) << 8) | q (c.b);
 }
 inline float lum (C3 c) noexcept { return (3.0f * c.r + 6.0f * c.g + c.b) / 2550.0f; }
+
+/** fn (begin, end) over 0 .. n in bands, on all cores (the stages are independent per row, the sort per column) */
+template <typename F> void par (int n, F&& fn)
+{
+    const int t = juce::jlimit (1, 8, (int) std::thread::hardware_concurrency());
+    if (t == 1 || n < 64) { fn (0, n); return; }
+    std::vector<std::thread> th;
+    for (int i = 1; i < t; ++i)
+        th.emplace_back ([&fn, n, t, i] { fn (n * i / t, n * (i + 1) / t); });
+    fn (0, n / t);
+    for (auto& x : th) x.join();
+}
 
 /** the picture as plain pixels (0xAARRGGBB), rows top to bottom */
 void readPixels (const juce::Image& im, std::vector<uint32_t>& px)
@@ -112,7 +125,8 @@ const juce::Image& Pass::run (const juce::Image& src, const Frame& f)
         const int B = std::max (1, roundi (u * (2.0f + 14.0f * a.crush)));
         const int L = std::max (2, roundi (40.0f - 30.0f * a.crush));
         auto q = [L] (float c) { return std::floor (std::floor (c * (float) L / 256.0f) * 255.0f / (float) (L - 1) + 0.5f); };
-        for (int y = 0; y < H; ++y)
+        par (H, [&] (int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
             for (int x = 0; x < W; ++x)
             {
                 const int bx = x / B, by = y / B;
@@ -121,6 +135,7 @@ const juce::Image& Pass::run (const juce::Image& src, const Frame& f)
                 const C3 c = unpack (at (s0, sx, sy));
                 s1[(size_t) y * (size_t) W + (size_t) x] = pack ({ q (c.r), q (c.g), q (c.b) });
             }
+        });
     }
     // 2. Pixel sortieren: per cell (k x k pixels), in the cells' columns
     std::vector<uint32_t> s2 = s1;
@@ -132,7 +147,8 @@ const juce::Image& Pass::run (const juce::Image& src, const Frame& f)
         std::vector<C3> cell ((size_t) cw * (size_t) ch);
         std::vector<float> lm (cell.size());
         std::vector<uint8_t> in (cell.size());
-        for (int cy = 0; cy < ch; ++cy)
+        par (ch, [&] (int r0, int r1) {
+        for (int cy = r0; cy < r1; ++cy)
             for (int cx = 0; cx < cw; ++cx)
             {
                 const size_t i = (size_t) cy * (size_t) cw + (size_t) cx;
@@ -140,39 +156,66 @@ const juce::Image& Pass::run (const juce::Image& src, const Frame& f)
                 lm[i] = lum (cell[i]);
                 in[i] = lm[i] >= lo && lm[i] <= hi ? 1 : 0;
             }
+        });
         constexpr int kWin = 48;                    // (the card looks this many cells up and down)
         const C3 rb { kRubric[0], kRubric[1], kRubric[2] };
         const float tint = 0.2f * a.sort;
         std::vector<C3> res (cell.size());
         std::vector<uint8_t> done (cell.size(), 0);
-        for (int cx = 0; cx < cw; ++cx)
+        auto paint = [&] (int cx, int cy, int start, int end, size_t dk, size_t br)
+        {
+            const size_t i0 = (size_t) cy * (size_t) cw + (size_t) cx;
+            const float t = (float) (cy - start) / (float) std::max (1, end - start);
+            C3 c { cell[dk].r + (cell[br].r - cell[dk].r) * t, cell[dk].g + (cell[br].g - cell[dk].g) * t, cell[dk].b + (cell[br].b - cell[dk].b) * t };
+            res[i0] = { c.r + (rb.r - c.r) * tint, c.g + (rb.g - c.g) * tint, c.b + (rb.b - c.b) * tint };
+            done[i0] = 1;
+        };
+        par (cw, [&] (int c0, int c1) {
+        for (int cx = c0; cx < c1; ++cx)
             for (int cy = 0; cy < ch; ++cy)
             {
                 const size_t i0 = (size_t) cy * (size_t) cw + (size_t) cx;
                 if (! in[i0]) continue;
-                int start = cy, end = cy;
-                for (int d = 1; d <= kWin && cy - d >= 0 && in[(size_t) (cy - d) * (size_t) cw + (size_t) cx]; ++d) start = cy - d;
-                for (int d = 1; d <= kWin && cy + d < ch && in[(size_t) (cy + d) * (size_t) cw + (size_t) cx]; ++d) end = cy + d;
-                // (the darkest and brightest in the window: the first of equals, from the top)
-                size_t dk = (size_t) start * (size_t) cw + (size_t) cx, br = dk;
-                for (int yy = start; yy <= end; ++yy)
+                int e = cy;
+                while (e + 1 < ch && in[(size_t) (e + 1) * (size_t) cw + (size_t) cx]) ++e;
+                if (e - cy <= kWin)
                 {
-                    const size_t j = (size_t) yy * (size_t) cw + (size_t) cx;
-                    if (lm[j] < lm[dk]) dk = j;
-                    if (lm[j] > lm[br]) br = j;
+                    // a run short enough that every cell's window holds all of it: its darkest and brightest once
+                    // (the first of equals, from the top - as the card finds them)
+                    size_t dk = i0, br = i0;
+                    for (int yy = cy; yy <= e; ++yy)
+                    {
+                        const size_t j = (size_t) yy * (size_t) cw + (size_t) cx;
+                        if (lm[j] < lm[dk]) dk = j;
+                        if (lm[j] > lm[br]) br = j;
+                    }
+                    for (int yy = cy; yy <= e; ++yy) paint (cx, yy, cy, e, dk, br);
                 }
-                const float t = (float) (cy - start) / (float) std::max (1, end - start);
-                C3 c { cell[dk].r + (cell[br].r - cell[dk].r) * t, cell[dk].g + (cell[br].g - cell[dk].g) * t, cell[dk].b + (cell[br].b - cell[dk].b) * t };
-                c = { c.r + (rb.r - c.r) * tint, c.g + (rb.g - c.g) * tint, c.b + (rb.b - c.b) * tint };
-                res[i0] = c;
-                done[i0] = 1;
+                else
+                    for (int y0 = cy; y0 <= e; ++y0)
+                    {
+                        // a long run: each cell sees as far as the card's window reaches
+                        const int a0 = std::max (cy, y0 - kWin), a1 = std::min (e, y0 + kWin);
+                        size_t dk = (size_t) a0 * (size_t) cw + (size_t) cx, br = dk;
+                        for (int yy = a0; yy <= a1; ++yy)
+                        {
+                            const size_t j = (size_t) yy * (size_t) cw + (size_t) cx;
+                            if (lm[j] < lm[dk]) dk = j;
+                            if (lm[j] > lm[br]) br = j;
+                        }
+                        paint (cx, y0, a0, a1, dk, br);
+                    }
+                cy = e;
             }
-        for (int y = 0; y < H; ++y)
+        });
+        par (H, [&] (int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
             for (int x = 0; x < W; ++x)
             {
                 const size_t i = (size_t) (y / k) * (size_t) cw + (size_t) (x / k);
                 if (done[i]) s2[(size_t) y * (size_t) W + (size_t) x] = pack (res[i]);
             }
+        });
     }
     // 3. Datamosh, and Stottern
     const bool prevOk = prev.isValid() && prev.getWidth() == W && prev.getHeight() == H;
@@ -187,7 +230,8 @@ const juce::Image& Pass::run (const juce::Image& src, const Frame& f)
         const std::vector<uint32_t> last = s3;
         s3 = s2;
         const int M = std::max (4, roundi (16.0f * u));
-        for (int y = 0; y < H; ++y)
+        par (H, [&] (int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
             for (int x = 0; x < W; ++x)
             {
                 const uint32_t blk = (uint32_t) (x / M) * 65536u + (uint32_t) (y / M);
@@ -198,6 +242,7 @@ const juce::Image& Pass::run (const juce::Image& src, const Frame& f)
                 const int py = clampi (roundi ((float) y - f.flowY * (float) H - jy), 0, H - 1);
                 s3[(size_t) y * (size_t) W + (size_t) x] = at (last, px, py);
             }
+        });
     }
     else
         s3 = s2;
@@ -219,7 +264,8 @@ const juce::Image& Pass::run (const juce::Image& src, const Frame& f)
         const int bh = std::max (1, H / 24);
         const float s = a.split * 20.0f * u;
         const int p = std::max (2, roundi (4.0f * u));
-        for (int y = 0; y < H; ++y)
+        par (H, [&] (int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
         {
             float off = 0.0f;
             if (a.tear > 0.0f)
@@ -247,6 +293,7 @@ const juce::Image& Pass::run (const juce::Image& src, const Frame& f)
                 row[x] = pack (c);
             }
         }
+        });
     }
     juce::ignoreUnused (n);
     lastMs = juce::Time::getMillisecondCounterHiRes() - t0;
