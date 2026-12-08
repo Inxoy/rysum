@@ -24,7 +24,5 @@ references:
     authors:
       - given-names: Christoffer
         family-names: Schöne
-    institution:
-      name: "Technische Universität Berlin"
     year: 2026
     url: "https://github.com/Inxoy/rysum/blob/main/PaperDoc/rysum_paper/main.pdf"
