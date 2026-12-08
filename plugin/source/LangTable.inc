@@ -833,6 +833,7 @@
 {"18 m rund, 15 m hoch: S\xc3\xa4ulenring und Kuppel", "18 m round, 15 m high: ring of pillars and dome"},
 {"24 x 24 m: Umgang um einen Hof mit Brunnen", "24 x 24 m: walk around a courtyard with a fountain"},
 {"9 x 9 x 23 m: hundert Stufen nach oben", "9 x 9 x 23 m: a hundred steps up"},
+{"40 x 90 x 32 m: gotisch, Kreuzrippengew\xc3\xb6lbe, Chorumgang, drei Rosenfenster, Orgel", "40 x 90 x 32 m: Gothic, rib vaults, ambulatory, three rose windows, organ"},
 {"Philips-Pavillon", "Philips Pavilion"},
 {"38 x 29 x 20 m: Schalen von Xenakis, Expo 58, trocken", "38 x 29 x 20 m: Xenakis's shells, Expo 58, dry"},
 {" m\xc2\xb3 \xc2\xb7 Nachhall ", " m\xc2\xb3 \xc2\xb7 reverb "},

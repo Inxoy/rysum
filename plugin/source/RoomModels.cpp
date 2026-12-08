@@ -413,6 +413,641 @@ juce::String makeTreppenturm()
     return o.text();
 }
 
+// ---------------------------------------------------------------------------
+// the cathedral: helpers for pointed arches, vaults, ribs and windows
+struct P3
+{
+    float x, y, z;
+};
+
+/** a pointed arch of half-span w rising R above its springing (R >= w; R == w: round), at |u| from its middle */
+float pointed(float u, float w, float R)
+{
+    R = juce::jmax(R, w);
+    const float x0 = (w * w - R * R) / (2.0f * w), rho = w - x0, a = std::abs(u) - x0;
+    return std::sqrt(juce::jmax(0.0f, rho * rho - a * a));
+}
+
+struct Cathedral
+{
+    Obj &o;
+
+    void face(std::initializer_list<P3> ps)
+    {
+        std::vector<int> id;
+        for (const auto &p : ps)
+            id.push_back(o.v(p.x, p.y, p.z));
+        if (id.size() == 3)
+            o.tri(id[0], id[1], id[2]);
+        else
+            o.quad(id[0], id[1], id[2], id[3]);
+    }
+
+    /** an upright prism (only the caps asked for) */
+    void prism(float cx, float cy, float r, float z0, float z1, int sides, bool bottom, bool top, float turn = 0.0f)
+    {
+        std::vector<int> lo, hi;
+        for (int k = 0; k < sides; ++k)
+        {
+            const float a = turn + 2.0f * kPi * (float)k / (float)sides;
+            lo.push_back(o.v(cx + r * std::cos(a), cy + r * std::sin(a), z0));
+            hi.push_back(o.v(cx + r * std::cos(a), cy + r * std::sin(a), z1));
+        }
+        for (int k = 0; k < sides; ++k)
+            o.quad(lo[(size_t)k], lo[(size_t)((k + 1) % sides)], hi[(size_t)((k + 1) % sides)], hi[(size_t)k]);
+        if (bottom)
+        {
+            const int c = o.v(cx, cy, z0);
+            for (int k = 0; k < sides; ++k)
+                o.tri(c, lo[(size_t)k], lo[(size_t)((k + 1) % sides)]);
+        }
+        if (top)
+        {
+            const int c = o.v(cx, cy, z1);
+            for (int k = 0; k < sides; ++k)
+                o.tri(c, hi[(size_t)k], hi[(size_t)((k + 1) % sides)]);
+        }
+    }
+
+    /** a clustered pier: plinth, a core with four shafts, a capital at 'cap'; 'up' (a direction, or 0/0)
+     *  carries one shaft on up to 'vault' where the ribs spring */
+    void pier(float cx, float cy, float r, float cap, float vault, float upx, float upy, float upx2 = 0.0f,
+              float upy2 = 0.0f)
+    {
+        o.mat("stein");
+        prism(cx, cy, r * 1.5f, 0.0f, 0.55f, 8, false, true, kPi / 8.0f);
+        prism(cx, cy, r, 0.55f, cap - 0.5f, 8, false, false, kPi / 8.0f);
+        for (int k = 0; k < 4; ++k)
+        {
+            const float a = kPi * 0.5f * (float)k;
+            prism(cx + r * std::cos(a), cy + r * std::sin(a), 0.3f * r, 0.55f, cap - 0.5f, 4, false, false, kPi / 4.0f);
+        }
+        o.mat("rippe");
+        prism(cx, cy, r * 1.45f, cap - 0.5f, cap, 8, true, true, kPi / 8.0f);
+        o.mat("stein");
+        for (auto [ux, uy] : {std::pair<float, float>{upx, upy}, {upx2, upy2}})
+            if (ux != 0.0f || uy != 0.0f)
+            {
+                const float sx = cx + ux * r * 1.05f, sy = cy + uy * r * 1.05f;
+                prism(sx, sy, 0.3f * r, cap, vault - 0.35f, 4, false, false, kPi / 4.0f);
+                o.mat("rippe");
+                prism(sx, sy, 0.55f * r, vault - 0.35f, vault, 6, true, true);
+                o.mat("stein");
+            }
+    }
+
+    /** a vault cell: the triangle centre - a - b, meshed k along a..b and m from the centre, its height
+     *  from 'z' (shared edges get the same points, so no cracks) */
+    template <typename Z>
+    void cell(float cx, float cy, float ax, float ay, float bx, float by, int k, int m, Z z)
+    {
+        std::vector<int> prev{o.v(cx, cy, z(cx, cy))};
+        for (int j = 1; j <= m; ++j)
+        {
+            std::vector<int> row;
+            const float f = (float)j / (float)m;
+            for (int i = 0; i <= k; ++i)
+            {
+                const float g = (float)i / (float)k;
+                const float x = cx + f * (ax + g * (bx - ax) - cx), y = cy + f * (ay + g * (by - ay) - cy);
+                row.push_back(o.v(x, y, z(x, y)));
+            }
+            for (int i = 0; i < k; ++i)
+            {
+                if (j == 1)
+                    o.tri(prev[0], row[(size_t)i], row[(size_t)i + 1]);
+                else
+                    o.quad(prev[(size_t)i], prev[(size_t)i + 1], row[(size_t)i + 1], row[(size_t)i]);
+            }
+            prev = row;
+        }
+    }
+
+    /** a rib under a vault: a band along points on the vault's surface, 'w' wide, hanging 'd' below it */
+    void rib(const std::vector<P3> &pts, float w, float d)
+    {
+        for (size_t i = 0; i + 1 < pts.size(); ++i)
+        {
+            const auto &a = pts[i], &b = pts[i + 1];
+            float dx = b.x - a.x, dy = b.y - a.y;
+            const float l = std::sqrt(dx * dx + dy * dy);
+            if (l < 1.0e-5f)
+                continue;
+            dx /= l;
+            dy /= l;
+            const float px = -dy * 0.5f * w, py = dx * 0.5f * w;
+            const P3 a0{a.x + px, a.y + py, a.z + 0.05f}, a1{a.x - px, a.y - py, a.z + 0.05f},
+                b0{b.x + px, b.y + py, b.z + 0.05f}, b1{b.x - px, b.y - py, b.z + 0.05f};
+            // (a chamfered rib: two faces meeting in an edge below the middle)
+            const P3 ac{a.x, a.y, a.z - d}, bc{b.x, b.y, b.z - d};
+            face({a0, b0, bc, ac});
+            face({a1, b1, bc, ac});
+        }
+    }
+    template <typename Z>
+    std::vector<P3> line(float ax, float ay, float bx, float by, int n, Z z)
+    {
+        std::vector<P3> p;
+        for (int i = 0; i <= n; ++i)
+        {
+            const float f = (float)i / (float)n, x = ax + f * (bx - ax), y = ay + f * (by - ay);
+            p.push_back({x, y, z(x, y)});
+        }
+        return p;
+    }
+
+    /** a quadripartite bay over the rectangle x0..x1, y0..y1: two pointed barrels crossing (their groins
+     *  along the diagonals), springing at s, its crown r higher; diagonal and transverse ribs */
+    void bay(float x0, float y0, float x1, float y1, float s, float r, int k, int m, float ribW, bool ribX0,
+             bool ribX1, bool ribY0, bool ribY1)
+    {
+        const float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1), wx = 0.5f * (x1 - x0), wy = 0.5f * (y1 - y0);
+        auto z = [=](float x, float y) { return s + juce::jmax(pointed(x - cx, wx, r), pointed(y - cy, wy, r)); };
+        o.mat("gewoelbe");
+        cell(cx, cy, x0, y0, x1, y0, k, m, z);
+        cell(cx, cy, x1, y0, x1, y1, k, m, z);
+        cell(cx, cy, x1, y1, x0, y1, k, m, z);
+        cell(cx, cy, x0, y1, x0, y0, k, m, z);
+        o.mat("rippe");
+        for (auto [ax, ay] : {std::pair<float, float>{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}})
+            rib(line(ax, ay, cx, cy, m, z), ribW, 1.6f * ribW);
+        // (transverse ribs across x at y0 / y1, wall ribs along y at x0 / x1, where asked)
+        if (ribY0)
+            rib(line(x0, y0, x1, y0, k, z), ribW * 1.3f, 2.0f * ribW);
+        if (ribY1)
+            rib(line(x0, y1, x1, y1, k, z), ribW * 1.3f, 2.0f * ribW);
+        if (ribX0)
+            rib(line(x0, y0, x0, y1, k, z), ribW, 1.4f * ribW);
+        if (ribX1)
+            rib(line(x1, y0, x1, y1, k, z), ribW, 1.4f * ribW);
+    }
+
+    /** an upright wall from a to b (plan), 't' thick about that line, from a lower edge bottom(s) (s = 0 .. 1
+     *  along it) up to 'top', in 'n' slices */
+    template <typename B>
+    void wall(float ax, float ay, float bx, float by, float t, float top, int n, B bottom)
+    {
+        const float l = std::sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+        const float nx = -(by - ay) / l * 0.5f * t, ny = (bx - ax) / l * 0.5f * t;
+        for (int i = 0; i < n; ++i)
+        {
+            const float s0 = (float)i / (float)n, s1 = (float)(i + 1) / (float)n;
+            const float x0 = ax + s0 * (bx - ax), y0 = ay + s0 * (by - ay), x1 = ax + s1 * (bx - ax), y1 = ay + s1 * (by - ay);
+            const float z0 = bottom(s0), z1 = bottom(s1);
+            const float p[8][3]{{x0 + nx, y0 + ny, z0}, {x1 + nx, y1 + ny, z1}, {x1 - nx, y1 - ny, z1}, {x0 - nx, y0 - ny, z0},
+                                {x0 + nx, y0 + ny, top},  {x1 + nx, y1 + ny, top},  {x1 - nx, y1 - ny, top},  {x0 - nx, y0 - ny, top}};
+            o.hexa(p);
+        }
+    }
+    void solidWall(float ax, float ay, float bx, float by, float t, float z0, float top)
+    {
+        wall(ax, ay, bx, by, t, top, 1, [z0](float) { return z0; });
+    }
+    /** a wall carried on a pointed arch: the opening from a to b, springing at 's', its crown 'r' higher */
+    void arcadeWall(float ax, float ay, float bx, float by, float t, float top, float s, float r, int n = 6)
+    {
+        const float l = std::sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+        wall(ax, ay, bx, by, t, top, n, [=](float f) { return s + pointed((f - 0.5f) * l, 0.5f * l, r); });
+    }
+
+    /** a frame in a wall's face: 'o' the point at the face, 'u' along it, 'in' into the room */
+    struct Frame
+    {
+        float ox, oy, ux, uy, nx, ny;
+        P3 at(float u, float z, float n) const
+        {
+            return {ox + ux * u + nx * n, oy + uy * u + ny * n, z};
+        }
+    };
+    /** a lancet window (glass, a mullion and a dark frame) in the face, its middle at u, sill z0, springing zs */
+    void lancet(const Frame &f, float u, float w, float z0, float zs, const char *glass, bool mullion = true)
+    {
+        const int k = 4;
+        auto topAt = [&](float du) { return zs + pointed(du, w, 1.7320508f * w); };
+        o.mat("dunkel");
+        {
+            const float b = 0.16f; // the frame: a little bigger, behind the glass
+            for (int i = 0; i < k; ++i)
+            {
+                const float a0 = -w - b + (2.0f * (w + b)) * (float)i / (float)k, a1 = -w - b + (2.0f * (w + b)) * (float)(i + 1) / (float)k;
+                auto t = [&](float du) { return zs + pointed(du, w + b, 1.7320508f * (w + b)); };
+                face({f.at(u + a0, z0 - b, 0.02f), f.at(u + a1, z0 - b, 0.02f), f.at(u + a1, t(a1), 0.02f), f.at(u + a0, t(a0), 0.02f)});
+            }
+        }
+        o.mat(glass);
+        for (int i = 0; i < k; ++i)
+        {
+            const float a0 = -w + 2.0f * w * (float)i / (float)k, a1 = -w + 2.0f * w * (float)(i + 1) / (float)k;
+            face({f.at(u + a0, z0, 0.04f), f.at(u + a1, z0, 0.04f), f.at(u + a1, topAt(a1), 0.04f), f.at(u + a0, topAt(a0), 0.04f)});
+        }
+        if (mullion)
+        {
+            o.mat("stein");
+            const float m = juce::jmax(0.06f, 0.07f * w);
+            face({f.at(u - m, z0, 0.07f), f.at(u + m, z0, 0.07f), f.at(u + m, topAt(0.0f), 0.07f), f.at(u - m, topAt(0.0f), 0.07f)});
+            // a transom
+            const float zt = z0 + 0.55f * (zs - z0);
+            face({f.at(u - w, zt - m, 0.07f), f.at(u + w, zt - m, 0.07f), f.at(u + w, zt + m, 0.07f), f.at(u - w, zt + m, 0.07f)});
+        }
+    }
+    /** a rose window: rings of glass, petals, tracery, a stone frame */
+    void rose(const Frame &f, float zc, float R)
+    {
+        const int n = 16;
+        const float rr[5]{0.0f, 0.22f * R, 0.5f * R, 0.82f * R, R};
+        const char *ringGlass[4]{"glas_gold", "glas_blau", "glas_rot", "glas_blau"};
+        auto pt = [&](float r, float a, float d) { return f.at(r * std::cos(a), zc + r * std::sin(a), d); };
+        o.mat("dunkel");
+        for (int k = 0; k < n; ++k)
+        {
+            const float a0 = 2.0f * kPi * (float)k / (float)n, a1 = 2.0f * kPi * (float)(k + 1) / (float)n;
+            face({pt(R, a0, 0.02f), pt(R + 0.45f, a0, 0.02f), pt(R + 0.45f, a1, 0.02f), pt(R, a1, 0.02f)});
+        }
+        for (int b = 0; b < 4; ++b)
+            for (int k = 0; k < n; ++k)
+            {
+                const float a0 = 2.0f * kPi * (float)k / (float)n, a1 = 2.0f * kPi * (float)(k + 1) / (float)n;
+                o.mat(b == 2 ? (k % 2 == 0 ? "glas_rot" : "glas_gold") : ringGlass[b]);
+                if (b == 0)
+                    face({pt(0.0f, 0.0f, 0.04f), pt(rr[1], a0, 0.04f), pt(rr[1], a1, 0.04f)});
+                else
+                    face({pt(rr[b], a0, 0.04f), pt(rr[b + 1], a0, 0.04f), pt(rr[b + 1], a1, 0.04f), pt(rr[b], a1, 0.04f)});
+            }
+        o.mat("stein");
+        for (int k = 0; k < n; ++k)
+        {
+            // the spokes, and a ring of stone between the rings of glass
+            const float a = 2.0f * kPi * (float)k / (float)n, da = 0.018f * kPi;
+            face({pt(rr[1], a - da * 2.0f, 0.07f), pt(R, a - da, 0.07f), pt(R, a + da, 0.07f), pt(rr[1], a + da * 2.0f, 0.07f)});
+            const float a1 = 2.0f * kPi * (float)(k + 1) / (float)n;
+            for (int b : {1, 3})
+                face({pt(rr[b] - 0.07f, a, 0.07f), pt(rr[b] + 0.07f, a, 0.07f), pt(rr[b] + 0.07f, a1, 0.07f), pt(rr[b] - 0.07f, a1, 0.07f)});
+        }
+    }
+};
+
+juce::String makeKathedrale()
+{
+    // A Gothic cathedral, cruciform: a nave of seven bays between aisles, a transept with a rose window at
+    // each end and one over the west door, a choir of three bays and an apse with an ambulatory round it.
+    // Clustered piers carry pointed arcades; above them a triforium (blind arches) and a clerestory of
+    // paired lancets; quadripartite rib vaults, 31 m high in the nave and 14 m over the aisles. A west
+    // gallery with an organ, pews, a pulpit, choir stalls and the high altar up three steps.
+    const float cx = 19.8f;                         // the middle of the nave
+    const float nw = 7.0f, aw = 6.0f, wt = 0.8f;    // half the nave's width, an aisle's width, the walls
+    const float xa0 = cx - nw - aw, xn0 = cx - nw, xn1 = cx + nw, xa1 = cx + nw + aw; // 6.8, 12.8, 26.8, 32.8
+    const float yW = 1.6f, yT0 = 46.0f, yT1 = 58.0f, yA = 76.0f; // west face, transept, the apse's centre
+    const float bayN = (yT0 - yW) / 7.0f, bayC = (yA - yT1) / 3.0f;
+    const float sA = 10.0f, rA = 4.0f;   // aisle vaults: springing, rise
+    const float sN = 24.0f, rN = 7.0f;   // high vaults
+    const float arc = 3.5f;              // the arcades' rise above the capitals (at sA)
+    const float topN = 31.9f, topA = 14.7f, lid = 0.3f;
+    const float Ri = 7.0f, Ro = 13.0f;   // the apse's piers, the ambulatory's outer wall
+    const int apseSeg = 5;
+
+    Obj o("Kathedrale");
+    Cathedral c{o};
+    using Frame = Cathedral::Frame;
+
+    // ---- floors: tiles in the nave, plain stone elsewhere
+    o.mat("boden");
+    o.slab(xa0 - wt, 0.0f, xn0, yT0 - wt, 0.0f);
+    o.slab(xn1, 0.0f, xa1 + wt, yT0 - wt, 0.0f);
+    o.slab(xn0, 0.0f, xn1, yW, 0.0f);
+    o.slab(0.0f, yT0 - wt, 2.0f * cx, yT1 + wt, 0.0f);
+    o.slab(xa0 - wt, yT1 + wt, xa1 + wt, yA, 0.0f);
+    {
+        const int nx = 8, ny = 24;
+        const float tx = (xn1 - xn0) / (float)nx, ty = (yT0 - wt - yW) / (float)ny;
+        for (int i = 0; i < nx; ++i)
+            for (int j = 0; j < ny; ++j)
+            {
+                o.mat((i + j) % 2 == 0 ? "boden" : "boden_hell");
+                o.slab(xn0 + tx * (float)i, yW + ty * (float)j, xn0 + tx * (float)(i + 1), yW + ty * (float)(j + 1), 0.0f);
+            }
+    }
+    {
+        // the apse and the ambulatory: half a polygon
+        o.mat("boden");
+        const int cen = o.v(cx, yA, 0.0f);
+        std::vector<int> e;
+        for (int k = 0; k <= apseSeg * 2; ++k)
+        {
+            const float a = kPi * (float)k / (float)(apseSeg * 2);
+            e.push_back(o.v(cx + (Ro + wt) * std::cos(a) / std::cos(kPi / (float)(apseSeg * 2)) , yA + (Ro + wt) * std::sin(a) / std::cos(kPi / (float)(apseSeg * 2)), 0.0f));
+        }
+        for (size_t k = 0; k + 1 < e.size(); ++k)
+            o.tri(cen, e[k], e[k + 1]);
+    }
+
+    // ---- the outer walls
+    o.mat("stein");
+    // west front: the aisles' ends low, the nave's high
+    c.solidWall(xa0 - wt, 0.5f * yW, xn0 - 0.4f, 0.5f * yW, yW, 0.0f, topA + lid);
+    c.solidWall(xn1 + 0.4f, 0.5f * yW, xa1 + wt, 0.5f * yW, yW, 0.0f, topA + lid);
+    c.solidWall(xn0 - 0.4f, 0.5f * yW, xn1 + 0.4f, 0.5f * yW, yW, 0.0f, topN + lid);
+    // the aisles' outer walls (nave and choir)
+    for (float x : {xa0 - 0.5f * wt, xa1 + 0.5f * wt})
+    {
+        c.solidWall(x, yW, x, yT0 - wt, wt, 0.0f, topA + lid);
+        c.solidWall(x, yT1 + wt, x, yA, wt, 0.0f, topA + lid);
+    }
+    // the transept: its ends, and its west and east walls (over the aisles carried on the aisles' arches)
+    c.solidWall(0.5f * wt, yT0 - wt, 0.5f * wt, yT1 + wt, wt, 0.0f, topN + lid);
+    c.solidWall(2.0f * cx - 0.5f * wt, yT0 - wt, 2.0f * cx - 0.5f * wt, yT1 + wt, wt, 0.0f, topN + lid);
+    for (float y : {yT0 - 0.5f * wt, yT1 + 0.5f * wt})
+    {
+        c.solidWall(0.0f, y, xa0, y, wt, 0.0f, topN + lid);
+        c.solidWall(2.0f * cx, y, xa1, y, wt, 0.0f, topN + lid);
+        c.arcadeWall(xa0, y, xn0, y, wt, topN + lid, sA, rA);
+        c.arcadeWall(xn1, y, xa1, y, wt, topN + lid, sA, rA);
+    }
+    // the nave's and the choir's walls: arcades, then triforium and clerestory
+    for (float x : {xn0, xn1})
+    {
+        for (int b = 0; b < 7; ++b)
+            c.arcadeWall(x, yW + bayN * (float)b, x, yW + bayN * (float)(b + 1), wt, topN + lid, sA, arc);
+        for (int b = 0; b < 3; ++b)
+            c.arcadeWall(x, yT1 + bayC * (float)b, x, yT1 + bayC * (float)(b + 1), wt, topN + lid, sA, arc);
+    }
+    // the apse: arcades between its piers, the ambulatory's wall round it
+    auto apseP = [&](float r, int k)
+    {
+        const float a = kPi * (float)k / (float)apseSeg;
+        return std::pair<float, float>{cx + r * std::cos(a), yA + r * std::sin(a)};
+    };
+    for (int k = 0; k < apseSeg; ++k)
+    {
+        const auto a = apseP(Ri, k), b = apseP(Ri, k + 1);
+        c.arcadeWall(b.first, b.second, a.first, a.second, wt, topN + lid, sA, arc, 5);
+        const auto p0 = apseP(Ro, k), p1 = apseP(Ro, k + 1), q0 = apseP(Ro + wt, k), q1 = apseP(Ro + wt, k + 1);
+        const float p[8][3]{{p0.first, p0.second, 0.0f}, {p1.first, p1.second, 0.0f}, {q1.first, q1.second, 0.0f}, {q0.first, q0.second, 0.0f},
+                            {p0.first, p0.second, topA + lid}, {p1.first, p1.second, topA + lid}, {q1.first, q1.second, topA + lid}, {q0.first, q0.second, topA + lid}};
+        o.hexa(p);
+    }
+
+    // ---- the lids over the vaults (closing the room above)
+    o.mat("hell");
+    o.box(xn0 - 0.4f, 0.0f, topN, xn1 + 0.4f, yT0 - wt, topN + lid);
+    o.box(0.0f, yT0 - wt, topN, 2.0f * cx, yT1 + wt, topN + lid);
+    o.box(xn0 - 0.4f, yT1 + wt, topN, xn1 + 0.4f, yA, topN + lid);
+    o.box(xa0 - wt, 0.0f, topA, xn0 - 0.4f, yT0 - wt, topA + lid);
+    o.box(xn1 + 0.4f, 0.0f, topA, xa1 + wt, yT0 - wt, topA + lid);
+    o.box(xa0 - wt, yT1 + wt, topA, xn0 - 0.4f, yA, topA + lid);
+    o.box(xn1 + 0.4f, yT1 + wt, topA, xa1 + wt, yA, topA + lid);
+    {
+        const int hiC = o.v(cx, yA, topN + lid);
+        for (int k = 0; k < apseSeg; ++k)
+        {
+            const auto a = apseP(Ri + 0.8f, k), b = apseP(Ri + 0.8f, k + 1);
+            o.tri(hiC, o.v(a.first, a.second, topN + lid), o.v(b.first, b.second, topN + lid));
+            const auto ai = apseP(Ri, k), bi = apseP(Ri, k + 1), ao = apseP(Ro + wt, k), bo = apseP(Ro + wt, k + 1);
+            o.quad(o.v(ai.first, ai.second, topA + lid), o.v(bi.first, bi.second, topA + lid), o.v(bo.first, bo.second, topA + lid),
+                   o.v(ao.first, ao.second, topA + lid));
+        }
+    }
+
+    // ---- the vaults
+    for (int b = 0; b < 7; ++b)
+    {
+        const float y0 = yW + bayN * (float)b, y1 = y0 + bayN;
+        c.bay(xn0, y0, xn1, y1, sN, rN, 6, 4, 0.32f, false, false, b == 0, true);
+        c.bay(xa0, y0, xn0, y1, sA, rA, 4, 3, 0.22f, false, false, b == 0, true);
+        c.bay(xn1, y0, xa1, y1, sA, rA, 4, 3, 0.22f, false, false, b == 0, true);
+    }
+    c.bay(xn0, yT0, xn1, yT1, sN, rN, 6, 4, 0.36f, true, true, false, true); // the crossing
+    c.bay(wt, yT0, xn0, yT1, sN, rN, 6, 4, 0.32f, true, false, false, false); // the transept's arms
+    c.bay(xn1, yT0, 2.0f * cx - wt, yT1, sN, rN, 6, 4, 0.32f, false, true, false, false);
+    for (int b = 0; b < 3; ++b)
+    {
+        const float y0 = yT1 + bayC * (float)b, y1 = y0 + bayC;
+        c.bay(xn0, y0, xn1, y1, sN, rN, 6, 4, 0.32f, false, false, false, true);
+        c.bay(xa0, y0, xn0, y1, sA, rA, 4, 3, 0.22f, false, false, b == 0, true);
+        c.bay(xn1, y0, xa1, y1, sA, rA, 4, 3, 0.22f, false, false, b == 0, true);
+    }
+    {
+        // the apse: a ribbed half dome, its ribs from the keystone down to the piers
+        auto dome = [=](float x, float y)
+        {
+            const float r = std::sqrt((x - cx) * (x - cx) + (y - yA) * (y - yA));
+            return sN + pointed(juce::jmin(r, Ri), Ri, rN);
+        };
+        o.mat("gewoelbe");
+        for (int k = 0; k < apseSeg; ++k)
+        {
+            const auto a = apseP(Ri, k), b = apseP(Ri, k + 1);
+            c.cell(cx, yA, a.first, a.second, b.first, b.second, 4, 4, dome);
+        }
+        o.mat("rippe");
+        for (int k = 1; k < apseSeg; ++k)
+        {
+            const auto a = apseP(Ri, k);
+            c.rib(c.line(cx, yA, a.first, a.second, 6, dome), 0.32f, 0.5f);
+        }
+        // the ambulatory: a groined vault in each segment (a quadrilateral, mapped)
+        for (int k = 0; k < apseSeg; ++k)
+        {
+            const auto i0 = apseP(Ri, k), i1 = apseP(Ri, k + 1), o0 = apseP(Ro, k), o1 = apseP(Ro, k + 1);
+            const float mx = 0.25f * (i0.first + i1.first + o0.first + o1.first), my = 0.25f * (i0.second + i1.second + o0.second + o1.second);
+            // in the segment: s across (from one radial edge to the next), t outwards; height from both
+            auto st = [=](float x, float y, float &s, float &t)
+            {
+                const float r = std::sqrt((x - cx) * (x - cx) + (y - yA) * (y - yA));
+                const float a = std::atan2(y - yA, x - cx), a0 = kPi * (float)k / (float)apseSeg, a1 = kPi * (float)(k + 1) / (float)apseSeg;
+                s = juce::jlimit(-1.0f, 1.0f, 2.0f * (a - a0) / (a1 - a0) - 1.0f);
+                // (r measured as the segment's edges have it: a straight line between the corners)
+                const float rc = r * std::cos(a - 0.5f * (a0 + a1)) / std::cos(0.5f * (a1 - a0));
+                t = juce::jlimit(-1.0f, 1.0f, 2.0f * (juce::jlimit(Ri, Ro, rc) - Ri) / (Ro - Ri) - 1.0f);
+            };
+            auto z = [=](float x, float y)
+            {
+                float s, t;
+                st(x, y, s, t);
+                return sA + juce::jmax(pointed(s * 0.5f * (Ro - Ri), 0.5f * (Ro - Ri), rA), pointed(t * 0.5f * (Ro - Ri), 0.5f * (Ro - Ri), rA));
+            };
+            o.mat("gewoelbe");
+            c.cell(mx, my, i0.first, i0.second, i1.first, i1.second, 3, 3, z);
+            c.cell(mx, my, i1.first, i1.second, o1.first, o1.second, 3, 3, z);
+            c.cell(mx, my, o1.first, o1.second, o0.first, o0.second, 3, 3, z);
+            c.cell(mx, my, o0.first, o0.second, i0.first, i0.second, 3, 3, z);
+            o.mat("rippe");
+            for (auto p : {i0, i1, o0, o1})
+                c.rib(c.line(p.first, p.second, mx, my, 3, z), 0.22f, 0.35f);
+            if (k > 0)
+                c.rib(c.line(i0.first, i0.second, o0.first, o0.second, 6, z), 0.28f, 0.44f);
+        }
+    }
+
+    // ---- the piers
+    for (int b = 1; b < 7; ++b)
+        for (float x : {xn0, xn1})
+            c.pier(x, yW + bayN * (float)b, 0.62f, sA, sN, x < cx ? 1.0f : -1.0f, 0.0f);
+    for (float y : {yT0, yT1})
+        for (float x : {xn0, xn1})
+            c.pier(x, y, 0.85f, sA, sN, x < cx ? 1.0f : -1.0f, 0.0f, 0.0f, y < 50.0f ? 1.0f : -1.0f);
+    for (int b = 1; b <= 3; ++b)
+        for (float x : {xn0, xn1})
+            c.pier(x, yT1 + bayC * (float)b, 0.62f, sA, sN, x < cx ? 1.0f : -1.0f, 0.0f);
+    for (int k = 1; k < apseSeg; ++k)
+    {
+        const auto p = apseP(Ri, k);
+        const float a = kPi * (float)k / (float)apseSeg;
+        c.pier(p.first, p.second, 0.55f, sA, sN, -std::cos(a), -std::sin(a));
+    }
+
+    // ---- windows
+    const char *glass[3]{"glas_blau", "glas_rot", "glas_gold"};
+    // aisles: one lancet a bay; clerestory: two a bay; triforium: four blind arches a bay
+    for (int side = 0; side < 2; ++side)
+    {
+        const float sx = side == 0 ? 1.0f : -1.0f;
+        const Frame outer{side == 0 ? xa0 : xa1, 0.0f, 0.0f, 1.0f, sx, 0.0f};
+        const Frame clere{side == 0 ? xn0 + 0.4f : xn1 - 0.4f, 0.0f, 0.0f, 1.0f, sx, 0.0f};
+        std::vector<std::pair<float, float>> bays;
+        for (int b = 0; b < 7; ++b)
+            bays.push_back({yW + bayN * ((float)b + 0.5f), bayN});
+        for (int b = 0; b < 3; ++b)
+            bays.push_back({yT1 + bayC * ((float)b + 0.5f), bayC});
+        int g = side;
+        for (auto [y, len] : bays)
+        {
+            c.lancet(outer, y, 1.0f, 3.2f, 8.0f, glass[g++ % 3]);
+            c.lancet(clere, y - 0.27f * len, 0.75f, 17.6f, 23.2f, glass[g % 3], false);
+            c.lancet(clere, y + 0.27f * len, 0.75f, 17.6f, 23.2f, glass[(g + 1) % 3], false);
+            o.mat("dunkel");
+            for (int i = 0; i < 4; ++i)
+            {
+                const float u = y + len * (-0.375f + 0.25f * (float)i), w = 0.12f * len;
+                for (int j = 0; j < 3; ++j)
+                {
+                    const float a0 = -w + 2.0f * w * (float)j / 3.0f, a1 = -w + 2.0f * w * (float)(j + 1) / 3.0f;
+                    c.face({clere.at(u + a0, 14.8f, 0.03f), clere.at(u + a1, 14.8f, 0.03f),
+                            clere.at(u + a1, 16.0f + pointed(a1, w, 1.7f * w), 0.03f), clere.at(u + a0, 16.0f + pointed(a0, w, 1.7f * w), 0.03f)});
+                }
+            }
+            o.mat("rippe");
+            c.face({clere.at(y - 0.5f * len, 14.4f, 0.05f), clere.at(y + 0.5f * len, 14.4f, 0.05f), clere.at(y + 0.5f * len, 14.65f, 0.05f),
+                    clere.at(y - 0.5f * len, 14.65f, 0.05f)});
+            c.face({clere.at(y - 0.5f * len, 17.0f, 0.05f), clere.at(y + 0.5f * len, 17.0f, 0.05f), clere.at(y + 0.5f * len, 17.25f, 0.05f),
+                    clere.at(y - 0.5f * len, 17.25f, 0.05f)});
+        }
+    }
+    // the transept: a rose over three lancets at each end, a tall lancet in each side wall
+    for (int side = 0; side < 2; ++side)
+    {
+        const float sx = side == 0 ? 1.0f : -1.0f;
+        const Frame end{side == 0 ? wt : 2.0f * cx - wt, 0.5f * (yT0 + yT1), 0.0f, -sx, sx, 0.0f};
+        c.rose(end, 20.0f, 4.2f);
+        for (int i = -1; i <= 1; ++i)
+            c.lancet(end, 3.0f * (float)i, 1.0f, 3.0f, 10.5f, glass[(i + 3 + side) % 3]);
+        const float xm = side == 0 ? 0.5f * (wt + xa0) : 2.0f * cx - 0.5f * (wt + xa0);
+        c.lancet(Frame{0.0f, yT0, 1.0f, 0.0f, 0.0f, 1.0f}, xm, 1.1f, 12.0f, 23.0f, glass[side]);
+        c.lancet(Frame{0.0f, yT1, 1.0f, 0.0f, 0.0f, -1.0f}, xm, 1.1f, 12.0f, 23.0f, glass[side + 1]);
+    }
+    // the west front: the rose, and a lancet at the end of each aisle
+    {
+        const Frame west{cx, yW, -1.0f, 0.0f, 0.0f, 1.0f};
+        c.rose(west, 22.0f, 4.6f);
+        c.lancet(Frame{0.0f, yW, 1.0f, 0.0f, 0.0f, 1.0f}, 0.5f * (xa0 + xn0), 1.0f, 3.2f, 8.0f, "glas_blau");
+        c.lancet(Frame{0.0f, yW, 1.0f, 0.0f, 0.0f, 1.0f}, 0.5f * (xa1 + xn1), 1.0f, 3.2f, 8.0f, "glas_rot");
+        // the west door
+        o.mat("holz");
+        for (int i = 0; i < 4; ++i)
+        {
+            const float w = 1.6f, a0 = -w + 2.0f * w * (float)i / 4.0f, a1 = -w + 2.0f * w * (float)(i + 1) / 4.0f;
+            c.face({west.at(a0, 0.0f, 0.05f), west.at(a1, 0.0f, 0.05f), west.at(a1, 3.4f + pointed(a1, w, 1.7f * w), 0.05f),
+                    west.at(a0, 3.4f + pointed(a0, w, 1.7f * w), 0.05f)}); // (under the gallery)
+        }
+    }
+    // the apse: a tall lancet in each segment of the clerestory and of the ambulatory
+    for (int k = 0; k < apseSeg; ++k)
+    {
+        const float am = kPi * ((float)k + 0.5f) / (float)apseSeg;
+        const float ux = -std::sin(am), uy = std::cos(am), nx = -std::cos(am), ny = -std::sin(am);
+        const float ri = Ri * std::cos(0.5f * kPi / (float)apseSeg) - 0.4f, ro = Ro * std::cos(0.5f * kPi / (float)apseSeg);
+        c.lancet(Frame{cx + ri * std::cos(am), yA + ri * std::sin(am), ux, uy, nx, ny}, 0.0f, 0.8f, 15.2f, 22.6f, glass[k % 3]);
+        c.lancet(Frame{cx + ro * std::cos(am), yA + ro * std::sin(am), ux, uy, nx, ny}, 0.0f, 1.3f, 3.2f, 8.6f, glass[(k + 1) % 3]);
+    }
+
+    // ---- the furnishings
+    // the west gallery and the organ on it
+    {
+        const float gz = 7.0f, gy = yW + 3.8f;
+        o.mat("holz");
+        o.box(xn0 + 0.7f, yW, gz - 0.4f, xn1 - 0.7f, gy, gz);
+        o.box(xn0 + 0.7f, gy - 0.2f, gz, xn1 - 0.7f, gy, gz + 1.0f);
+        o.mat("stein");
+        for (float x : {xn0 + 2.4f, xn1 - 2.4f})
+            c.prism(x, gy - 0.5f, 0.3f, 0.0f, gz - 0.4f, 8, false, false);
+        // the case: three towers of pipes, two flats between them
+        o.mat("holz");
+        o.box(cx - 5.2f, yW, gz, cx + 5.2f, yW + 1.3f, gz + 7.6f);
+        o.box(cx - 5.4f, yW, gz + 7.6f, cx + 5.4f, yW + 1.5f, gz + 8.0f);
+        o.box(cx - 1.4f, yW, gz + 8.0f, cx + 1.4f, yW + 1.7f, gz + 9.4f); // the middle tower's crown
+        o.mat("metall");
+        const float py = yW + 1.55f;
+        auto pipes = [&](float x0, float x1, int n, float zLow, float hiLen, float loLen, float r)
+        {
+            for (int i = 0; i < n; ++i)
+            {
+                const float f = n > 1 ? (float)i / (float)(n - 1) : 0.5f;
+                const float x = x0 + f * (x1 - x0), len = hiLen + (loLen - hiLen) * (1.0f - std::abs(2.0f * f - 1.0f));
+                c.prism(x, py, r, zLow, zLow + len, 6, false, true);
+                c.prism(x, py, r * 0.95f, zLow - 0.6f, zLow, 6, false, false); // the foot
+            }
+        };
+        pipes(cx - 1.1f, cx + 1.1f, 5, gz + 1.6f, 5.4f, 6.4f, 0.2f);   // the middle tower (longest in its middle)
+        pipes(cx - 4.8f, cx - 3.4f, 4, gz + 1.6f, 5.2f, 5.4f, 0.17f);  // the side towers
+        pipes(cx + 3.4f, cx + 4.8f, 4, gz + 1.6f, 5.2f, 5.4f, 0.17f);
+        pipes(cx - 3.0f, cx - 1.5f, 5, gz + 1.8f, 2.4f, 3.4f, 0.11f);  // the flats
+        pipes(cx + 1.5f, cx + 3.0f, 5, gz + 1.8f, 2.4f, 3.4f, 0.11f);
+    }
+    // pews in the nave, left and right of the middle aisle
+    o.mat("holz");
+    for (int i = 0; i < 14; ++i)
+    {
+        const float y = 11.5f + 1.8f * (float)i;
+        for (auto [x0, x1] : {std::pair<float, float>{xn0 + 1.3f, cx - 1.3f}, {cx + 1.3f, xn1 - 1.3f}})
+        {
+            o.box(x0, y, 0.0f, x1, y + 0.5f, 0.45f);
+            o.box(x0, y + 0.5f, 0.0f, x1, y + 0.6f, 0.95f);
+        }
+    }
+    // the pulpit at a pier on the north side, its sounding board above
+    {
+        const float px = xn0 + 1.45f, py = yW + bayN * 4.0f;
+        o.mat("stein");
+        c.prism(px, py, 0.25f, 0.0f, 2.4f, 6, false, false);
+        o.mat("holz");
+        c.prism(px, py, 0.75f, 2.4f, 3.5f, 6, true, true);
+        c.prism(px, py, 0.95f, 5.6f, 5.8f, 6, true, true);
+    }
+    // the choir: three steps up, stalls along the sides, the high altar, and three steps down to the apse
+    {
+        o.mat("hell");
+        const float x0 = xn0 + 0.9f, x1 = xn1 - 0.9f;
+        for (int s = 0; s < 3; ++s)
+            o.box(x0, yT1 + 0.4f * (float)s, 0.18f * (float)s, x1, yA - 0.4f * (float)s, 0.18f * (float)(s + 1));
+        const float zf = 0.54f;
+        o.mat("holz");
+        for (float sx : {x0, x1 - 1.1f})
+        {
+            o.box(sx, yT1 + 2.5f, zf, sx + 1.1f, yA - 6.0f, zf + 0.5f);
+            o.box(sx < cx ? sx : sx + 0.9f, yT1 + 2.5f, zf, sx < cx ? sx + 0.2f : sx + 1.1f, yA - 6.0f, zf + 2.2f);
+        }
+        o.mat("hell");
+        o.box(cx - 2.0f, yA - 4.4f, zf, cx + 2.0f, yA - 2.6f, zf + 0.3f);
+        o.mat("stein");
+        o.box(cx - 1.6f, yA - 4.1f, zf + 0.3f, cx + 1.6f, yA - 2.9f, zf + 1.3f);
+        o.mat("hell");
+        o.box(cx - 1.75f, yA - 4.25f, zf + 1.3f, cx + 1.75f, yA - 2.75f, zf + 1.42f);
+        o.mat("metall");
+        o.box(cx - 0.06f, yA - 3.55f, zf + 1.42f, cx + 0.06f, yA - 3.45f, zf + 2.6f); // a cross
+        o.box(cx - 0.4f, yA - 3.55f, zf + 2.1f, cx + 0.4f, yA - 3.45f, zf + 2.22f);
+    }
+    return o.text();
+}
+
 juce::String makePhilipsPavillon()
 {
     // The Philips Pavilion (Le Corbusier / Iannis Xenakis, Expo 58, Brussels; pulled down in 1959): a
@@ -434,6 +1069,10 @@ const std::vector<BuiltInRoom> &builtInRooms()
         {"rysum_rotunde.obj", "Rotunde", "18 m rund, 15 m hoch: S\xc3\xa4ulenring und Kuppel", 0.5f, 0.5f, makeRotunde},
         {"rysum_kreuzgang.obj", "Kreuzgang", "24 x 24 m: Umgang um einen Hof mit Brunnen", 0.5f, 0.5f, makeKreuzgang},
         {"rysum_treppenturm.obj", "Treppenturm", "9 x 9 x 23 m: hundert Stufen nach oben", 0.5f, 0.5f, makeTreppenturm},
+        // stone, high and long: the Saal page's own "Kathedrale" lining (the pews take a little)
+        {"rysum_kathedrale.obj", "Kathedrale",
+         "40 x 90 x 32 m: gotisch, Kreuzrippengew\xc3\xb6lbe, Chorumgang, drei Rosenfenster, Orgel", 0.5f, 0.354f,
+         makeKathedrale, 0.04f, 0.10f, 0.35f, 0.5f},
         // the pavilion's shells were lined with asbestos: it swallowed most of the sound (a
         // reverberation time of about 0.7 s, as reconstructed; the floor bare concrete)
         {"rysum_philips_pavillon.obj", "Philips-Pavillon", "38 x 29 x 20 m: Schalen von Xenakis, Expo 58, trocken", 0.6f,
@@ -613,6 +1252,14 @@ juce::String builtInRoomMaterials()
            "newmtl dunkel\nKd 0.34 0.33 0.31\n"
            "newmtl holz\nKd 0.42 0.36 0.28\n"
            "newmtl boden\nKd 0.50 0.49 0.46\n"
+           // (the cathedral: light vaults, darker ribs, tiles in two tones, organ metal, stained glass)
+           "newmtl gewoelbe\nKd 0.86 0.83 0.77\n"
+           "newmtl rippe\nKd 0.50 0.47 0.43\n"
+           "newmtl boden_hell\nKd 0.72 0.70 0.65\n"
+           "newmtl metall\nKd 0.74 0.75 0.77\n"
+           "newmtl glas_blau\nKd 0.16 0.24 0.55\n"
+           "newmtl glas_rot\nKd 0.58 0.14 0.12\n"
+           "newmtl glas_gold\nKd 0.80 0.62 0.22\n"
            // a shell (the Philips Pavilion): the 3D view draws it as a wall however it lies
            "newmtl schale\nKd 0.80 0.78 0.74\n";
 }
