@@ -1054,6 +1054,10 @@ private:
         double facePhase = 0.0; // (taken from the pipe's own turn when the note starts)
         float dif0 = 0.0f, dif1 = 0.0f;
         float widNow = 0.0f, dirNow = 1.0f; // Ausdehnung now, the direct sound's share of the pattern
+        // the modulation as it glides (~5 ms): a stepped source - the mod wheel's 128 steps, a MIDI
+        // controller, a stepped LFO - moves the pipe without a click
+        std::array<float, kNumPipeTargets> pmGlide{};
+        float widGlide = 0.0f, patGlide = 0.0f;
         // the room keyboard: the direction it is pulled to (unit vector, smoothed) and how far
         float pullX = 0.0f, pullY = 1.0f, pullZ = 0.0f, pullAmt = 0.0f;
         // freeze

@@ -987,6 +987,19 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
             pm[(size_t)r.target] += r.amount * shapeSource(r.src, voiceSource(v, r.src, p), r.uni);
             anyMod = true;
         }
+    // where the pipe is, how loud and how bright: the modulation glides there (~5 ms) instead of
+    // stepping every slice - a step of the mod wheel or a stepped LFO would click
+    const float glide = v.fresh ? 1.0f : 1.0f - std::exp(-(float)blockSeconds / 0.005f);
+    for (const int t : {(int)tgtAz, (int)tgtEl, (int)tgtDist, (int)tgtLevel, (int)tgtBright, (int)tgtSend,
+                        (int)tgtFacing})
+    {
+        auto &gl = v.pmGlide[(size_t)t];
+        gl += glide * (pm[(size_t)t] - gl);
+        if (std::abs(gl - pm[(size_t)t]) < 1.0e-6f)
+            gl = pm[(size_t)t];
+        pm[(size_t)t] = gl;
+        anyMod = anyMod || gl != 0.0f; // (a routing just removed glides back too)
+    }
 
     Pos pos = currentPosition(v.stop, v.key, p, v.placeOn ? &v.place : nullptr);
     // Verlauf: per-pipe lanes, each pipe at its own moment of a gesture spreading through the room
@@ -1198,7 +1211,9 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
         // sound leaves it towards the listener; the reflections take the pattern where they leave
         // (renderErGroup), the room as much as the pattern sends into all directions.
         const auto st = (size_t)v.stop;
-        const float pat = juce::jlimit(0.0f, 1.0f, p.stopDirPat[st] + pm[tgtDirPat]);
+        // (the pattern and the Ausdehnung glide too: the stop's own setting and its modulation)
+        v.patGlide += glide * (juce::jlimit(0.0f, 1.0f, p.stopDirPat[st] + pm[tgtDirPat]) - v.patGlide);
+        const float pat = v.patGlide;
         const float spin = p.stopSpin[st] + 4.0f * pm[tgtSpin];
         v.facePhase =
             v.fresh ? v.facePhase : std::fmod(v.facePhase + 360.0 * (double)spin * blockSeconds, 360.0);
@@ -1214,7 +1229,8 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
         v.dirNow = pat > 1.0e-4f ? (1.0f - pat) + pat * std::cos(juce::degreesToRadians(dpos.el)) *
                                                       std::cos(juce::degreesToRadians(v.erFace))
                                  : 1.0f;
-        v.widNow = juce::jlimit(0.0f, 1.0f, p.stopWidth[st] + pm[tgtWidth]);
+        v.widGlide += glide * (juce::jlimit(0.0f, 1.0f, p.stopWidth[st] + pm[tgtWidth]) - v.widGlide);
+        v.widNow = v.widGlide;
         if (nearDryNow > 0.0f) // (Tiefe: at the head the sound is everywhere at once)
             v.widNow = juce::jmax(v.widNow, 0.5f * nearDryNow);
         g *= v.dirNow;
