@@ -55,7 +55,7 @@
 \definecolor{s1}{HTML}{D9D5C9}
 \pagecolor{bg}\color{ink}
 \tikzset{every picture/.style={color=ink}}
-\AddToShipoutPictureBG*{\AtPageLowerLeft{%      % grain, as on the plug-in's panels
+\AddToShipoutPictureBG{\AtPageLowerLeft{%       % grain, as on the plug-in's panels (on every page, not only the first)
   \includegraphics[width=\paperwidth,height=\paperheight]{fonts/grain_page.png}}}
 
 \setkomafont{disposition}{\normalfont\color{ink}}
