@@ -4852,12 +4852,65 @@ public:
                     proc->processBlock(buf, mb);
                 };
                 run({});
-                run({juce::MidiMessage::noteOn(1, 69, (juce::uint8)100), juce::MidiMessage::noteOn(1, 100, (juce::uint8)100)});
+                run({juce::MidiMessage::noteOn(1, 69, (juce::uint8)100), juce::MidiMessage::noteOn(1, 70, (juce::uint8)100),
+                     juce::MidiMessage::noteOn(1, 100, (juce::uint8)100)});
                 run({});
-                int k69 = -1, k100 = -1;
+                int k69 = -1, k70 = -1, k100 = -1;
                 proc->engine.heldVoicesOfNote(69, &k69, 1);
+                proc->engine.heldVoicesOfNote(70, &k70, 1);
                 proc->engine.heldVoicesOfNote(100, &k100, 1);
-                run({juce::MidiMessage::noteOff(1, 69), juce::MidiMessage::noteOff(1, 100)});
+                // per-note places: a' and one step up (38.7 ct) share the a' pipe, but the step stands 11.6 deg
+                // further round the helix; dragging the pipe carries both
+                const auto ep = proc->readParams();
+                rysum::Pos n69, n70, n69b, n70b;
+                const bool got = proc->engine.notePlaceForTest(69, 1, ep, n69) && proc->engine.notePlaceForTest(70, 1, ep, n70);
+                const int ownPlaces = proc->engine.notePlacesOnForTest();
+                const rysum::Pos pipeWas{proc->engine.baseAz[1][(size_t)juce::jmax(0, k69)].load(),
+                                         proc->engine.baseEl[1][(size_t)juce::jmax(0, k69)].load(),
+                                         proc->engine.baseDist[1][(size_t)juce::jmax(0, k69)].load()};
+                proc->setPipePosition(1, juce::jmax(0, k69), {pipeWas.az + 20.0f, pipeWas.el, pipeWas.dist});
+                proc->engine.notePlaceForTest(69, 1, ep, n69b);
+                proc->engine.notePlaceForTest(70, 1, ep, n70b);
+                proc->setPipePosition(1, juce::jmax(0, k69), pipeWas);
+                const float stepDeg = rysum::wrapAz(n70.az - n69.az);
+                std::cout << "per-note places, helix in 31edo: a' and the step above on pipes " << k69 << " / " << k70
+                          << ", " << stepDeg << " deg apart (want -11.6), " << ownPlaces
+                          << " voice(s) with a place of their own; the pipe dragged 20 deg: a' moved "
+                          << rysum::wrapAz(n69b.az - n69.az) << ", the step " << rysum::wrapAz(n70b.az - n70.az)
+                          << (got && k70 == k69 && std::abs(stepDeg + 360.0f * 38.7097f / 1200.0f) < 0.05f && ownPlaces == 1 &&
+                                      std::abs(rysum::wrapAz(n69b.az - n69.az) - 20.0f) < 0.05f &&
+                                      std::abs(rysum::wrapAz(n70b.az - n70.az) - 20.0f) < 0.05f
+                                  ? "  ok"
+                                  : "  FAIL")
+                          << std::endl;
+                run({juce::MidiMessage::noteOff(1, 69), juce::MidiMessage::noteOff(1, 70), juce::MidiMessage::noteOff(1, 100)});
+                for (int i = 0; i < 8; ++i)
+                    run({});
+                {
+                    // a new tuning and a note in the same block, before the layouts follow: the old rule is not used;
+                    // a 12-note temperament and the tuning as recorded: no note has a place of its own
+                    setN("temperament", 15.0f);
+                    run({juce::MidiMessage::noteOn(1, 70, (juce::uint8)100)});
+                    const int stale = proc->engine.notePlacesOnForTest();
+                    run({juce::MidiMessage::noteOff(1, 70)});
+                    int twelve = 0;
+                    for (float tt : {2.0f, 0.0f})
+                    {
+                        setN("temperament", tt);
+                        proc->followTuningLayouts();
+                        for (int i = 0; i < 8; ++i)
+                            run({});
+                        run({juce::MidiMessage::noteOn(1, 60, (juce::uint8)100), juce::MidiMessage::noteOn(1, 64, (juce::uint8)100),
+                             juce::MidiMessage::noteOn(1, 67, (juce::uint8)100)});
+                        run({});
+                        twelve += proc->engine.notePlacesOnForTest();
+                        run({juce::MidiMessage::noteOff(1, 60), juce::MidiMessage::noteOff(1, 64), juce::MidiMessage::noteOff(1, 67)});
+                    }
+                    std::cout << "per-note places: with a rule of the old tuning " << stale << ", in Werckmeister III and as recorded "
+                              << twelve << (stale == 0 && twelve == 0 ? "  ok" : "  FAIL") << std::endl;
+                    setN("temperament", 14.0f);
+                    proc->followTuningLayouts();
+                }
                 const auto at = [&](int k)
                 {
                     return k < 0 ? rysum::Pos{} : rysum::Pos{proc->engine.baseAz[1][(size_t)k].load(),
