@@ -657,6 +657,41 @@ public:
     std::atomic<float> viewX{0.0f}, viewY{0.0f}, viewYaw{0.0f};
     std::atomic<float> viewPitch{0.0f}; // degrees, up = + (the AmbiX out tilts with it)
     std::atomic<float> viewZ{0.0f}; // m above standing on the Saal's floor (a jump, a step)
+    // what the 3D view shows (its camera, offset from the listener's place like viewX; may differ from
+    // the ears: ears left behind, VR). Only recorded into takes, never heard.
+    std::atomic<float> camX{0.0f}, camY{0.0f}, camZ{0.0f}, camYaw{0.0f}, camPitch{0.0f}, camFov{70.0f};
+
+    /** Everything the player's hands and walk give the engine, read once at the start of each block (the
+        audio thread uses only this copy, never the atomics in between): a take records it per block and
+        a replay puts it back, so the pipes fly exactly as they flew. */
+    struct PlayerIn
+    {
+        uint8_t walkOn = 0, freeze = 0, pause = 0, lenReset = 0;
+        int32_t grabStop = -1, grabKey = -1, magnetMode = 0;
+        float viewX = 0, viewY = 0, viewZ = 0, viewYaw = 0, viewPitch = 0;
+        float grabX = 0, grabY = 0, grabZ = 0, pace = 1, magX = 0, magY = 0, magZ = 0;
+        float camX = 0, camY = 0, camZ = 0, camYaw = 0, camPitch = 0, camFov = 70;
+        std::array<uint64_t, kNumStops> pin{}, magMask{};
+    };
+    PlayerIn plin;
+    bool plinLatched = false; // (the processor latched it this block; process() does it otherwise)
+    int chunkStartNow = 0;    // (where in the block the slice being rendered starts)
+    void latchPlayer() noexcept;
+
+    /** The pipes as bodies, their clocks and the walked listener: what a replay needs to start where a
+        take started (plain data, copied as it is). */
+    struct World;
+    void saveWorld(World &w) const noexcept;
+    void loadWorld(const World &w) noexcept;
+    /** a fingerprint of every body (place, speed, state, random generator): equal = the same flight */
+    uint64_t bodyHash() const noexcept;
+    /** takes: the acts handleActs took from the queue this block (and the places an Arrange took) */
+    struct TapGo
+    {
+        int16_t s = 0, k = 0;
+        float x = 0, y = 0, z = 0;
+    };
+    static constexpr int kTapActs = 64, kTapGos = kNumStops * kNumKeys;
     /** a loaded room model (Saal 1): pipes behind its walls are heard around them. Message thread;
         the caller keeps the model alive for as long as the engine may use it. */
     void setMesh(std::shared_ptr<const MeshAcoustics> m) noexcept
@@ -1864,6 +1899,14 @@ private:
     };
     juce::AbstractFifo actFifo{128};
     std::array<ActCmd, 128> actQueue{};
+  public:
+    // takes: the acts drained this block (actTapOn: record them), the go-places of each Arrange
+    bool actTapOn = false;
+    int actTapN = 0, goTapN = 0;
+    std::array<ActCmd, kTapActs> actTap{};
+    std::array<int, kTapActs> actTapGos{}; // how many of goTap belong to each act
+    std::array<TapGo, kTapGos> goTap{};
+  private:
     float homing = 0.0f; // s left of the flight home
     float whirlLeft = 0.0f, whirlAmt = 1.0f; // s left of a whirlwind, and how strong
     Vec3f whirlAt;
@@ -2085,5 +2128,25 @@ private:
     // preview FIFO (UI -> audio)
     juce::AbstractFifo previewFifo{32};
     std::array<std::pair<int, int>, 32> previewQueue{};
+
+  public:
+    struct World
+    {
+        std::array<std::array<Body, kNumKeys>, kNumStops> bodies{};
+        std::array<int, kNumStops> bodyMode{};
+        std::array<uint8_t, kNumStops> bodyOn{};
+        std::array<PlanGeo, kNumStops> bodyGeoWas{};
+        std::array<int, kNumStops> bodyRoomWas{};
+        int64_t bodySamples = 0;
+        uint32_t bodyStepCount = 0;
+        std::array<Vec3f, kNumRooms> playerPos{}, playerVel{}, erListener{};
+        std::array<uint8_t, kNumRooms> playerOk{};
+        float homing = 0, whirlLeft = 0, whirlAmt = 1;
+        Vec3f whirlAt{};
+        float walkX = 0, walkY = 0, walkZ = 0;
+        double walkPhase = 0;
+        std::array<double, kNumStops> motionPhase{};
+        std::array<double, kNumLfos> lfoPhase{};
+    };
 };
 } // namespace rysum

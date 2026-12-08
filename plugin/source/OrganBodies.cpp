@@ -140,7 +140,7 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
     const int64_t due = (int64_t) std::floor ((double) bodySamples / (kBodyStep * sr) + 1.0e-9);
     int steps = (int) juce::jlimit ((int64_t) 0, (int64_t) 2400, due - (int64_t) bodyStepCount);
     if (due - (int64_t) bodyStepCount > 2400) bodyStepCount = (uint32_t) (due - 2400);     // (a stalled host: never minutes of catching up)
-    const float h = (float) kBodyStep * juce::jlimit (0.0f, 1.0f, bodyPace.load());      // (slow motion: the pipes' time runs slower)
+    const float h = (float) kBodyStep * juce::jlimit (0.0f, 1.0f, plin.pace);      // (slow motion: the pipes' time runs slower)
     const auto& lv = p.live;
 
     for (int s = 0; s < kNumStops; ++s)
@@ -195,8 +195,8 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
                     auto& b = bs[(size_t) k];
                     // (the pipe in this listener's own hand: where the hand is, at once - the player's
                     //  answer comes a delay later)
-                    const bool mine = grabStop.load() == s && grabKey.load() == k;
-                    const Vec3f q = mine ? Vec3f { grabX.load(), grabY.load(), grabZ.load() } : followPos[(size_t) s][(size_t) k];
+                    const bool mine = plin.grabStop == s && plin.grabKey == k;
+                    const Vec3f q = mine ? Vec3f { plin.grabX, plin.grabY, plin.grabZ } : followPos[(size_t) s][(size_t) k];
                     const float dx = q.x - b.x, dy = q.y - b.y, dz = q.z - b.z;
                     // (far off - the first places, a pipe thrown across the Saal: there at once)
                     const bool jump = dx * dx + dy * dy + dz * dz > 25.0f;
@@ -246,12 +246,12 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
         }
         const float eFloor = falls ? 0.3f + 0.65f * depth : eWall;
         // the player's hands: everything held still (freeze), one pipe carried, all of them called home
-        const bool frozen = actFreeze.load() || actPause.load();
-        const uint64_t pinned = pinMask[(size_t) s].load();
+        const bool frozen = plin.freeze != 0 || plin.pause != 0;
+        const uint64_t pinned = plin.pin[(size_t) s];
         const bool whirl = whirlLeft > 0.0f;
         const float whirlFade = juce::jlimit (0.0f, 1.0f, whirlLeft / 1.5f) * whirlAmt;
-        const int heldKey = grabStop.load() == s ? grabKey.load() : -1;
-        const Vec3f hand { grabX.load(), grabY.load(), grabZ.load() };
+        const int heldKey = plin.grabStop == s ? plin.grabKey : -1;
+        const Vec3f hand { plin.grabX, plin.grabY, plin.grabZ };
         // the choreography: the bodies fly through the figure too, around where they were when it started
         // (seen from the listening place, as the figure is drawn), and come back there
         const int chPat = followPlayer ? -1 : choreoPat.load (std::memory_order_relaxed);
@@ -283,9 +283,9 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
             hands[(size_t) g + 1] = { gh.x.load(), gh.y.load(), gh.z.load() };
         }
         const bool goHome = homing > 0.0f;
-        const int magnet = magnetMode.load();
-        const uint64_t magnetBits = magnetMask[(size_t) s].load();
-        const Vec3f mag { magnetX.load(), magnetY.load(), magnetZ.load() };
+        const int magnet = plin.magnetMode;
+        const uint64_t magnetBits = plin.magMask[(size_t) s];
+        const Vec3f mag { plin.magX, plin.magY, plin.magZ };
 
         // Schwarm: the flock's middle and heading, once per 1/60 s (flocking per stop)
         float cx = 0, cy = 0, cz = 0, ax = 0, ay = 0, az = 0;
@@ -792,7 +792,7 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
         bodyOn[(size_t) s] = true;
     }
     bodyStepCount += (uint32_t) steps;
-    if (whirlLeft > 0.0f) whirlLeft -= (float) blockSeconds * juce::jlimit (0.0f, 1.0f, bodyPace.load());
+    if (whirlLeft > 0.0f) whirlLeft -= (float) blockSeconds * juce::jlimit (0.0f, 1.0f, plin.pace);
     if (homing > 0.0f)
     {
         homing -= (float) blockSeconds;
@@ -822,9 +822,112 @@ void OrganEngine::localAct (Act a, int stop, int key, Vec3f v, float amount) noe
     else if (scope.blockSize2 > 0) actQueue[(size_t) scope.startIndex2] = c;
 }
 
+// ---------------------------------------------------------------------------
+// takes: the player's inputs once per block, and the world a take starts from
+// ---------------------------------------------------------------------------
+void OrganEngine::latchPlayer() noexcept
+{
+    auto& q = plin;
+    q.walkOn = viewWalkOn.load() ? 1 : 0;
+    q.viewX = viewX.load(); q.viewY = viewY.load(); q.viewZ = viewZ.load();
+    q.viewYaw = viewYaw.load(); q.viewPitch = viewPitch.load();
+    q.grabStop = grabStop.load(); q.grabKey = grabKey.load();
+    q.grabX = grabX.load(); q.grabY = grabY.load(); q.grabZ = grabZ.load();
+    q.freeze = actFreeze.load() ? 1 : 0;
+    q.pause = actPause.load() ? 1 : 0;
+    q.pace = bodyPace.load();
+    q.magnetMode = magnetMode.load();
+    q.magX = magnetX.load(); q.magY = magnetY.load(); q.magZ = magnetZ.load();
+    q.lenReset = pipeLenReset.exchange (false) ? 1 : 0;
+    q.camX = camX.load(); q.camY = camY.load(); q.camZ = camZ.load();
+    q.camYaw = camYaw.load(); q.camPitch = camPitch.load(); q.camFov = camFov.load();
+    for (int s = 0; s < kNumStops; ++s)
+    {
+        q.pin[(size_t) s] = pinMask[(size_t) s].load();
+        q.magMask[(size_t) s] = magnetMask[(size_t) s].load();
+    }
+    plinLatched = true;
+}
+
+void OrganEngine::saveWorld (World& w) const noexcept
+{
+    w.bodies = bodies;
+    w.bodyMode = bodyMode;
+    for (int s = 0; s < kNumStops; ++s) w.bodyOn[(size_t) s] = bodyOn[(size_t) s].load() ? 1 : 0;
+    w.bodyGeoWas = bodyGeoWas;
+    w.bodyRoomWas = bodyRoomWas;
+    w.bodySamples = bodySamples;
+    w.bodyStepCount = bodyStepCount;
+    w.playerPos = playerPos; w.playerVel = playerVel; w.erListener = erListener;
+    for (int r = 0; r < kNumRooms; ++r) w.playerOk[(size_t) r] = playerOk[(size_t) r] ? 1 : 0;
+    w.homing = homing; w.whirlLeft = whirlLeft; w.whirlAmt = whirlAmt; w.whirlAt = whirlAt;
+    w.walkX = walkX; w.walkY = walkY; w.walkZ = walkZ; w.walkPhase = walkPhase;
+    for (int s = 0; s < kNumStops; ++s) w.motionPhase[(size_t) s] = motionPhase[(size_t) s].load();
+    w.lfoPhase = lfoPhase;
+}
+
+void OrganEngine::loadWorld (const World& w) noexcept
+{
+    bodies = w.bodies;
+    bodyMode = w.bodyMode;
+    for (int s = 0; s < kNumStops; ++s) bodyOn[(size_t) s] = w.bodyOn[(size_t) s] != 0;
+    bodyGeoWas = w.bodyGeoWas;
+    bodyRoomWas = w.bodyRoomWas;
+    bodySamples = w.bodySamples;
+    bodyStepCount = w.bodyStepCount;
+    playerPos = w.playerPos; playerVel = w.playerVel; erListener = w.erListener;
+    for (int r = 0; r < kNumRooms; ++r) playerOk[(size_t) r] = w.playerOk[(size_t) r] != 0;
+    homing = w.homing; whirlLeft = w.whirlLeft; whirlAmt = w.whirlAmt; whirlAt = w.whirlAt;
+    walkX = w.walkX; walkY = w.walkY; walkZ = w.walkZ; walkPhase = w.walkPhase;
+    for (int s = 0; s < kNumStops; ++s) motionPhase[(size_t) s] = w.motionPhase[(size_t) s];
+    lfoPhase = w.lfoPhase;
+    for (int i = 0; i < kNumLfos; ++i) lfoPhaseOut[(size_t) i] = lfoPhase[(size_t) i];
+    // (the room model loaded here is taken as the one the world was saved in: its number differs from run to run,
+    //  and a "new" model would make every body look for its floors again)
+    {
+        const auto m = std::atomic_load (&bodyMeshShared);
+        bodyMeshSerial = m != nullptr ? m->serial : 0u;
+    }
+    for (int s = 0; s < kNumStops; ++s)
+        for (int k = 0; k < kNumKeys; ++k)
+        {
+            const auto& b = bodies[(size_t) s][(size_t) k];
+            bodyX[(size_t) s][(size_t) k] = b.x; bodyY[(size_t) s][(size_t) k] = b.y; bodyZ[(size_t) s][(size_t) k] = b.z;
+        }
+}
+
+uint64_t OrganEngine::bodyHash() const noexcept
+{
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&h] (const void* d, size_t n)
+    {
+        const auto* c = static_cast<const unsigned char*> (d);
+        for (size_t i = 0; i < n; ++i) { h ^= c[i]; h *= 1099511628211ull; }
+    };
+    for (int s = 0; s < kNumStops; ++s)
+    {
+        const bool on = bodyOn[(size_t) s].load();
+        mix (&on, 1);
+        if (! on) continue;
+        for (const auto& b : bodies[(size_t) s])
+        {
+            const float f[] = { b.x, b.y, b.z, b.vx, b.vy, b.vz, b.rest, b.hx, b.hy, b.hz, b.pushed, b.clear,
+                                b.meshClear, b.tx, b.ty, b.tz, b.going };
+            mix (f, sizeof (f));
+            const uint8_t flags[] = { (uint8_t) b.meshGround, (uint8_t) b.meshInside, (uint8_t) b.loose };
+            mix (flags, sizeof (flags));
+            mix (&b.rng.s, sizeof (b.rng.s));
+        }
+    }
+    mix (&bodyStepCount, sizeof (bodyStepCount));
+    return h;
+}
+
 void OrganEngine::handleActs (const EngineParams& p) noexcept
 {
-    const int ready = actFifo.getNumReady();
+    // (the hands' acts only at the start of a block: what a block took is then exactly what a take records
+    //  for it, and a replay gives it back at the same place)
+    const int ready = chunkStartNow == 0 ? actFifo.getNumReady() : 0;
     const int remote = numRemoteActs;   // (Konzert, the listener: the player's claps and bursts)
     numRemoteActs = 0;
     if (ready <= 0 && remote <= 0) return;
@@ -844,6 +947,12 @@ void OrganEngine::handleActs (const EngineParams& p) noexcept
     {
         const ActCmd c = i >= fromFifo ? remoteActs[(size_t) (i - fromFifo)]
                                        : actQueue[(size_t) (i < scope.blockSize1 ? scope.startIndex1 + i : scope.startIndex2 + i - scope.blockSize1)];
+        if (actTapOn && i < fromFifo && actTapN < kTapActs)
+        {
+            actTap[(size_t) actTapN] = c;
+            actTapGos[(size_t) actTapN] = 0;
+            ++actTapN;
+        }
         if (tapSounds && i < fromFifo && numTapped < (int) tapped.size()
             && (c.act == Act::Clap || c.act == Act::ClapAt || c.act == Act::Shock || c.act == Act::BowOn || c.act == Act::BowOff))
         {
@@ -1001,6 +1110,12 @@ void OrganEngine::handleActs (const EngineParams& p) noexcept
                     for (int k = 0; k < kNumKeys; ++k)
                         if (((m >> k) & 1u) != 0u)
                         {
+                            if (actTapOn && i < fromFifo && actTapN > 0 && goTapN < kTapGos)
+                            {
+                                goTap[(size_t) goTapN++] = { (int16_t) s, (int16_t) k, goX[(size_t) s][(size_t) k].load(),
+                                                             goY[(size_t) s][(size_t) k].load(), goZ[(size_t) s][(size_t) k].load() };
+                                ++actTapGos[(size_t) actTapN - 1];
+                            }
                             auto& b = bodies[(size_t) s][(size_t) k];
                             b.tx = goX[(size_t) s][(size_t) k].load();
                             b.ty = goY[(size_t) s][(size_t) k].load();
@@ -1283,7 +1398,7 @@ void OrganEngine::stepGrowth (const EngineParams& p, double blockSeconds) noexce
                 }
         return;
     }
-    if (pipeLenReset.exchange (false))
+    if (plin.lenReset != 0)
     {
         for (auto& st : pipeLen) for (auto& l : st) l = 1.0f;
         lenOff = false;

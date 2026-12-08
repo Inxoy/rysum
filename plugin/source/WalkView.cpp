@@ -580,6 +580,9 @@ void WalkView::pushPose()
     proc.engine.viewYaw = earsAway ? earPose[2] : viewYawNow();
     proc.engine.viewPitch = earsAway ? 0.0f : viewPitchNow();  // (the ears left behind look straight ahead)
     proc.engine.viewZ = earsAway ? earPose[3] : fz;          // (a jump, a step of the model: the ears go up with it)
+    // (what is shown: a take records it for its films)
+    proc.engine.camX = px; proc.engine.camY = py; proc.engine.camZ = fz;
+    proc.engine.camYaw = viewYawNow(); proc.engine.camPitch = viewPitchNow(); proc.engine.camFov = fov;
 }
 
 void WalkView::setFilmMode (bool on)
@@ -609,6 +612,23 @@ void WalkView::setFilmCamera (float x, float y, float z, float yawDeg, float pit
     vx = vy = vz = turnV = 0.0f;
     bobAmt = 0.0f;
     pushPose();
+}
+
+void WalkView::setFilmPose (float x, float y, float z, float yawDeg, float pitchDeg, float fovDeg)
+{
+    px = x; py = y; fz = z;
+    yaw = yawT = wrapAz (yawDeg);
+    pitch = pitchT = juce::jlimit (-89.0f, 89.0f, pitchDeg);
+    fov = juce::jlimit (20.0f, 120.0f, fovDeg);
+    vx = vy = vz = turnV = 0.0f;
+    bobAmt = 0.0f;
+    pushPose();
+}
+
+void WalkView::setFilmFigure (bool on, float x, float y, float z, float yawDeg)
+{
+    filmFigOn = on;
+    filmFig[0] = x; filmFig[1] = y; filmFig[2] = z; filmFig[3] = yawDeg;
 }
 
 RoomParams WalkView::roomNow() const
@@ -3462,6 +3482,12 @@ void WalkView::buildScene (float phys)
             scene.figureLabels.push_back ({ { feet.x, feet.y, feet.z + h + 0.18f }, f.name });
         }
         figSmooth = std::move (next);
+        if (filmFigOn)
+        {
+            // (a take seen from outside: the one who played it, where it stood)
+            const V3 feet { homeP.x + filmFig[0], homeP.y + filmFig[1], juce::jmax (0.0f, filmFig[2]) };
+            addFigure (feet, juce::jlimit (1.2f, 2.0f, homeP.z + 0.12f), filmFig[3], true);
+        }
     }
     // impacts: a short white flash where a pipe hit (new ones from the engine's ring of the last 16)
     {

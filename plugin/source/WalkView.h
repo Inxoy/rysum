@@ -201,6 +201,10 @@ public:
         height above the floor, looking along yaw (0 = along the Saal, +90 = to the left) and pitch (up), fov
         the view's width in degrees. The ears go with it (the listener is the camera). */
     void setFilmCamera (float x, float y, float z, float yawDeg, float pitchDeg, float fovDeg);
+    /** (RysumVideo, takes) the camera as offsets from the listener's place, as a take records it */
+    void setFilmPose (float px, float py, float pz, float yawDeg, float pitchDeg, float fovDeg);
+    /** (RysumVideo, takes) the performer seen from outside: its figure where it stood (offsets as above) */
+    void setFilmFigure (bool on, float px = 0.0f, float py = 0.0f, float pz = 0.0f, float yawDeg = 0.0f);
     /** filming: the Saal now, and where the pipes drawn in the last frame are (false: none drawn) */
     RoomParams filmRoom() const { return roomNow(); }
     bool filmPipeBounds (V3& lo, V3& hi) const
@@ -265,6 +269,8 @@ private:
     bool testMode = false;
     bool filmMode = false;          // (RysumVideo: the picture alone, on the film's clock)
     double filmMs = -1.0;
+    bool filmFigOn = false;
+    float filmFig[4] {};
     double clockMs() const { return filmMs >= 0.0 ? filmMs : juce::Time::getMillisecondCounterHiRes(); }
     Material::Kind wallLook = Material::plain;
     bool wallsMixed = false; // (the walls are of several materials)

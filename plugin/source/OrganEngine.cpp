@@ -6352,6 +6352,9 @@ void OrganEngine::process(juce::AudioBuffer<float> &out, const juce::MidiBuffer 
     if (n <= 0)
         return;
     placeTagNow = pIn.placeTag;
+    if (!plinLatched)
+        latchPlayer(); // (hosted without the processor: the inputs as they are now)
+    plinLatched = false;
     for (auto &r : roomSend)
         if ((int)r.size() < n)
             r.assign((size_t)n, 0.0f); // safety (prepare() sizes them)
@@ -6360,6 +6363,7 @@ void OrganEngine::process(juce::AudioBuffer<float> &out, const juce::MidiBuffer 
     for (int start = 0; start < n; start += kSubBlock)
     {
         const int len = juce::jmin(kSubBlock, n - start);
+        chunkStartNow = start;
         juce::AudioBuffer<float> view(out.getArrayOfWritePointers(), out.getNumChannels(), start,
                                       len);
         chunkMidi.clear();
@@ -7124,7 +7128,7 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
         else
         {
             // (the player holds everything still: "freeze" in the 3D view)
-            const double scale = actFreeze.load() ? 0.0 : (p.sync ? p.bpm / 120.0 : 1.0);
+            const double scale = plin.freeze != 0 ? 0.0 : (p.sync ? p.bpm / 120.0 : 1.0);
             ph = motionPhase[(size_t)s].load() +
                  (double)p.motionRate[(size_t)s] * scale * blockSeconds;
         }

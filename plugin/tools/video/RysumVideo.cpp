@@ -26,11 +26,21 @@
 //     --crf <n>                H.264 quality (default 18; at most 16 Mbit/s, as the apps take it)
 //     --save-patch <name>      also save the patch as the film plays it (stops, Kanalregister) in the patch folder
 //     --peak <dB>              the loudest moment of the sound (default -1 dBFS; 0 = as played)
+//     --take <file.rysumtake>  a performance recorded in the plugin (F9 in the 3D view): replayed block by block,
+//                              the pipes flying exactly as they flew; --patch, --midi and --besetzung do not apply.
+//                              With a take: --camera performed (default: what the player saw) | follow (behind the
+//                              player, its figure in the picture) | any preset above (the figure seen from there);
+//                              --room another room (the throws then fly anew in it); --fps defaults to 60
+//     --info                   with --take: print its header (length, acts with their times) as JSON and stop
+//   RysumVideo --test-take <folder> --samples <folder>: records a synthetic take (irregular blocks at 44.1 kHz,
+//     a grab, a throw, a knock, an arrangement, a parameter change, notes) and replays it in a fresh plugin;
+//     every keyframe of the bodies must agree bit for bit, and a take with one act moved a block must not.
 //   RYSUM_VIDEO_HASH=1 prints a hash of every frame as drawn (before the encoder): two takes must agree.
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 #include "RoomModels.h"
 #include "RoomSim.h"
+#include "Take.h"
 #include "WalkView.h"
 
 #include <cstdio>
@@ -384,6 +394,7 @@ struct Stage
     float dx = 0, dy = -1; // from the organ towards the listener's place (level)
     float homeDist = 8;
     V3 home{5, 8, 1.6f};
+    V3 base{5, 8, 1.6f}; // the listener's place itself (what a take's offsets count from)
     float homeYaw = 0, homePitch = 0;
     // (with a room model: the farthest place along the axis and the widest orbit that still see the pipes -
     //  not inside a wall or behind a pillar; < 0 = from the Saal's box alone)
@@ -497,12 +508,12 @@ struct Film
     juce::Image frame;
 };
 
-void writeWav(const juce::File &f, const juce::AudioBuffer<float> &buf, int len)
+void writeWav(const juce::File &f, const juce::AudioBuffer<float> &buf, int len, double rate)
 {
     f.deleteFile();
     juce::WavAudioFormat wav;
     std::unique_ptr<juce::OutputStream> os(f.createOutputStream());
-    if (auto w = wav.createWriterFor(os, juce::AudioFormatWriterOptions().withSampleRate(48000.0).withNumChannels(2).withBitsPerSample(24)))
+    if (auto w = wav.createWriterFor(os, juce::AudioFormatWriterOptions().withSampleRate(rate).withNumChannels(2).withBitsPerSample(24)))
         w->writeFromAudioSampleBuffer(buf, 0, len);
 }
 
@@ -520,16 +531,85 @@ juce::File findPatch(const juce::String &what)
     return {};
 }
 
+/** the room's tails and the headphone decoder built and taken over by the audio thread (the same number of blocks
+    every time, however long the building takes) */
+bool settle(RysumProcessor &p, int kBlock)
+{
+    juce::AudioBuffer<float> buf(juce::jmax(p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()), kBlock);
+    juce::MidiBuffer none;
+    auto *proc = &p;
+    auto silence = [&](int blocks)
+    {
+        for (int i = 0; i < blocks; ++i)
+        {
+            buf.clear();
+            proc->processBlock(buf, none);
+        }
+    };
+    {
+        // (the same number of blocks every time, however long the building takes: the engine's state - its
+        //  dice, its slow movements - is then the same in every take. While it builds, only messages run.)
+        // (first two seconds: the room as heard glides to its new size; then, round by round, wait for what is
+        //  built from it and let the audio thread take it over)
+        silence(120);
+        int waited = 0, rounds = 0;
+        bool ok = false;
+        for (; rounds < 6 && !ok; ++rounds)
+        {
+            for (int w = 0; w < 2400; ++w, ++waited)
+            {
+                pump(25);
+                if (w > 24 && proc->settledForRender(false))
+                    break;
+            }
+            silence(60); // (a second of nothing: the new responses taken over and faded in)
+            ok = proc->settledForRender();
+        }
+        std::cout << "settled in " << rounds << " round(s)" << std::endl;
+        std::cout << "ready after " << juce::String(waited * 0.025, 1) << " s" << (ok ? "" : " (NOT SETTLED)") << ", "
+                  << proc->getRoomStatus() << " / " << proc->getBinauralStatus() << std::endl;
+        if (!ok)
+            std::cout << "  output ready " << (int)proc->outputReady() << ", binaural " << (int)proc->isBinaural() << std::endl;
+    }
+    return proc->settledForRender();
+}
+
+int testTake(const Args &args);
+
 int run(const Args &args)
 {
     const auto cwd = juce::File::getCurrentWorkingDirectory();
+    if (args.has("test-take"))
+        return testTake(args);
+    // a take: a performance recorded in the plugin
+    std::unique_ptr<rysum::Take> take;
+    if (args.has("take"))
+    {
+        take = std::make_unique<rysum::Take>();
+        juce::String err;
+        if (!take->load(cwd.getChildFile(args.get("take")), err))
+        {
+            std::cout << err << std::endl;
+            return 2;
+        }
+        if (args.has("info"))
+        {
+            auto h = take->header;
+            if (auto *o = h.getDynamicObject())
+                o->removeProperty("params");
+            std::cout << juce::JSON::toString(h, false) << std::endl;
+            return 0;
+        }
+    }
     if (!args.has("samples") || !args.has("out"))
     {
         std::cout << "usage: RysumVideo --samples <folder> --out <folder> [--midi f.mid] [--besetzung f.json] [--list]\n"
                      "       [--patch name] [--room name] [--camera front|orbit|nave|dolly|rise|still]\n"
                      "       [--view saal|page:<name>|split:<name>] [--formats vertical,square,landscape]\n"
                      "       [--seconds s] [--start s] [--tail s] [--tempo f] [--fps n] [--output binaural|stereo]\n"
-                     "       [--ears camera|fixed] [--caption text] [--name base] [--ffmpeg exe] [--crf n]"
+                     "       [--ears camera|fixed] [--caption text] [--name base] [--ffmpeg exe] [--crf n]\n"
+                     "       RysumVideo --take f.rysumtake [--info] [--camera performed|follow|<preset>] ...\n"
+                     "       RysumVideo --test-take <folder> --samples <folder>"
                   << std::endl;
         return 2;
     }
@@ -551,7 +631,9 @@ int run(const Args &args)
     double pieceEnd = 0.0;
     std::vector<TimedMidi> piece;
     const juce::File midiFile = args.has("midi") ? cwd.getChildFile(args.get("midi")) : juce::File();
-    if (args.has("midi"))
+    if (take != nullptr)
+        pieceEnd = take->seconds();
+    else if (args.has("midi"))
     {
         piece = loadPiece(midiFile, bes, args.has("list"), pieceEnd);
         if (args.has("list"))
@@ -562,23 +644,26 @@ int run(const Args &args)
     else
         piece = demoPiece(pieceEnd);
 
-    const int fps = juce::jlimit(1, 120, (int)args.num("fps", 30));
-    if (48000 % fps != 0)
+    const int fps = juce::jlimit(1, 120, (int)args.num("fps", take != nullptr ? 60 : 30));
+    // (a take plays at the rate it was recorded at; its blocks fall where they fell, the frames between them)
+    const double sr = take != nullptr ? take->sampleRate : 48000.0;
+    if (take == nullptr && 48000 % fps != 0)
     {
         std::cout << "48000 must divide by the frame rate (24, 25, 30, 48, 50, 60 ...)" << std::endl;
         return 2;
     }
     const int spf = 48000 / fps;
     const double start = juce::jmax(0.0, args.num("start", 0.0));
-    const double tail = juce::jmax(0.0, args.num("tail", 4.0));
+    const double tail = juce::jmax(0.0, args.num("tail", take != nullptr ? 2.0 : 4.0));
     const double seconds = args.has("seconds") ? juce::jmax(1.0, args.num("seconds", 10.0))
                                                : juce::jmin(90.0, juce::jmax(2.0, pieceEnd - start + tail));
     const bool cut = start + seconds < pieceEnd + tail - 0.01;
     const int frames = (int)std::ceil(seconds * fps);
-    const int total = frames * spf;
+    const int total = take != nullptr ? (int)std::llround(frames * sr / fps) : frames * spf;
     const auto outDir = cwd.getChildFile(args.get("out"));
     outDir.createDirectory();
-    const juce::String base = args.get("name", midiFile.existsAsFile() ? midiFile.getFileNameWithoutExtension() : "rysum");
+    const juce::String base = args.get("name", take != nullptr ? cwd.getChildFile(args.get("take")).getFileNameWithoutExtension()
+                                                : midiFile.existsAsFile() ? midiFile.getFileNameWithoutExtension() : "rysum");
 
     // the plugin, as in a host
     auto proc = std::make_unique<RysumProcessor>();
@@ -599,14 +684,25 @@ int run(const Args &args)
     proc->setBusesLayout(lay);
     proc->setNonRealtime(true);
     constexpr int kBlock = 800;
-    proc->setRateAndBufferSizeDetails(48000.0, kBlock);
-    proc->prepareToPlay(48000.0, kBlock);
+    const int maxBlock = juce::jmax(kBlock, take != nullptr ? take->maxBlock : 0);
+    proc->setRateAndBufferSizeDetails(sr, maxBlock);
+    proc->prepareToPlay(sr, maxBlock);
     auto setReal = [&](const juce::String &id, float v)
     {
         if (auto *q = proc->apvts.getParameter(id))
             q->setValueNotifyingHost(q->convertTo0to1(v));
     };
-    const juce::String patchName = args.get("patch", bes.patch);
+    const juce::String patchName = take != nullptr ? juce::String() : args.get("patch", bes.patch);
+    std::unique_ptr<rysum::TakePlayer> player;
+    if (take != nullptr)
+    {
+        // the plugin as it was when the take began (its patch, its room, its stops)
+        proc->setStateInformation(take->state.getData(), (int)take->state.getSize());
+        pump(400);
+        player = std::make_unique<rysum::TakePlayer>(*take, *proc, [&](const juce::String &id) { return proc->apvts.getRawParameterValue(id); });
+        std::cout << "take: " << juce::String(take->seconds(), 2) << " s at " << take->sampleRate << " Hz, " << take->blocks.size()
+                  << " blocks, " << take->keys.size() << " keyframes, " << (int)take->header["notes"] << " notes" << std::endl;
+    }
     if (patchName.isNotEmpty())
     {
         const auto pf = findPatch(patchName);
@@ -617,7 +713,8 @@ int run(const Args &args)
         }
         std::cout << "patch: " << pf.getFileNameWithoutExtension() << std::endl;
     }
-    setReal("output", args.get("output", "binaural") == "stereo" ? 0.0f : (float)RysumProcessor::kBinauralOutput);
+    if (take == nullptr || args.has("output"))
+        setReal("output", args.get("output", "binaural") == "stereo" ? 0.0f : (float)RysumProcessor::kBinauralOutput);
     // the Besetzung: the stops of all voices pulled (the others pushed in), each channel its own
     if (!bes.voices.empty())
     {
@@ -705,7 +802,7 @@ int run(const Args &args)
     if (films.empty())
         return 2;
     // the room: one of the built-in ones (its model heard), as the 3D view's menu loads it
-    const juce::String roomName = args.get("room", bes.room);
+    const juce::String roomName = args.get("room", take != nullptr ? juce::String() : bes.room);
     if (roomName.isNotEmpty())
     {
         int idx = -1;
@@ -733,51 +830,34 @@ int run(const Args &args)
         }
         wv->loadBuiltInRoomForTest(idx);
         setReal("simOn", 1.0f);
+        if (player != nullptr)
+        {
+            // (another room than the take's: its walls are elsewhere - the pipes fly anew, not as recorded)
+            player->checkKeys = false;
+            std::cout << "the take in another room: the throws are simulated anew there" << std::endl;
+        }
         std::cout << "room: " << juce::String::fromUTF8(rooms[(size_t)idx].name) << std::endl;
     }
     // settle: the room's tails and the headphone decoder built and taken over by the audio thread
-    juce::AudioBuffer<float> buf(juce::jmax(proc->getTotalNumInputChannels(), proc->getTotalNumOutputChannels()), kBlock);
-    juce::MidiBuffer none;
-    auto silence = [&](int blocks)
+    if (take != nullptr)
+        player->applyBaseline();
+    settle(*proc, kBlock);
+    if (take != nullptr)
     {
-        for (int i = 0; i < blocks; ++i)
-        {
-            buf.clear();
-            proc->processBlock(buf, none);
-        }
-    };
-    {
-        // (the same number of blocks every time, however long the building takes: the engine's state - its
-        //  dice, its slow movements - is then the same in every take. While it builds, only messages run.)
-        // (first two seconds: the room as heard glides to its new size; then, round by round, wait for what is
-        //  built from it and let the audio thread take it over)
-        silence(120);
-        int waited = 0, rounds = 0;
-        bool ok = false;
-        for (; rounds < 6 && !ok; ++rounds)
-        {
-            for (int w = 0; w < 2400; ++w, ++waited)
-            {
-                pump(25);
-                if (w > 24 && proc->settledForRender(false))
-                    break;
-            }
-            silence(60); // (a second of nothing: the new responses taken over and faded in)
-            ok = proc->settledForRender();
-        }
-        std::cout << "settled in " << rounds << " round(s)" << std::endl;
-        std::cout << "ready after " << juce::String(waited * 0.025, 1) << " s" << (ok ? "" : " (NOT SETTLED)") << ", "
-                  << proc->getRoomStatus() << " / " << proc->getBinauralStatus() << std::endl;
-        if (!ok)
-            std::cout << "  output ready " << (int)proc->outputReady() << ", binaural " << (int)proc->isBinaural() << std::endl;
+        // the take's world: where every pipe was, how fast it flew, the clocks - as when it was recorded
+        player->applyBaseline();
+        proc->engine.loadWorld(*take->world);
     }
+    juce::AudioBuffer<float> buf(juce::jmax(proc->getTotalNumInputChannels(), proc->getTotalNumOutputChannels()),
+                                 juce::jmax(kBlock, take != nullptr ? take->maxBlock : 0));
+    juce::MidiBuffer none;
     // the stage: the room and the pipes (from a first frame)
     Stage stage;
     rysum::ui::WalkView *first = nullptr;
     for (auto &f : films)
         if (f.walk != nullptr && first == nullptr)
             first = f.walk.get();
-    const juce::String camera = args.get("camera", "orbit");
+    const juce::String camera = args.get("camera", take != nullptr ? "performed" : "orbit");
     if (first != nullptr)
     {
         first->createComponentSnapshot(first->getLocalBounds(), true, 1.0f);
@@ -786,6 +866,7 @@ int run(const Args &args)
         stage.L = r.L();
         stage.H = r.H();
         const auto hp = rysum::listenerPos(r);
+        stage.base = {hp.x, hp.y, hp.z};
         stage.home = {hp.x + proc->walkPose[0].load(), hp.y + proc->walkPose[1].load(), hp.z};
         stage.homeYaw = proc->walkPose[2].load();
         stage.homePitch = proc->walkPose[3].load();
@@ -901,6 +982,101 @@ int run(const Args &args)
             proc->processBlock(buf, mb);
         }
     }
+    // the sound up to a sample of the film (from its start): the piece in blocks of 800, its notes at their samples;
+    // a take in its own blocks, its inputs given back block by block
+    int64_t done = 0;
+    auto keep = [&](const juce::AudioBuffer<float> &blk, int64_t at, int n)
+    {
+        // (the part of a block inside the film)
+        const int64_t a = juce::jmax((int64_t)0, at), b = juce::jmin((int64_t)(total + latency), at + n);
+        for (int c = 0; c < 2 && a < b; ++c)
+            audio.copyFrom(c, (int)a, blk, c, (int)(a - at), (int)(b - a));
+    };
+    int takeBlock = 0, badKeys = 0;
+    const int64_t takeStart = take != nullptr ? (int64_t)std::llround(start * sr) : 0;
+    auto takeStep = [&]
+    {
+        int n = 512;
+        if (takeBlock < (int)take->blocks.size())
+        {
+            player->prepareBlock(takeBlock);
+            n = take->blocks[(size_t)takeBlock].n;
+        }
+        else
+            player->hold(); // (after the take: everything as it was left, nothing new)
+        juce::AudioBuffer<float> blk(buf.getArrayOfWritePointers(), buf.getNumChannels(), n);
+        blk.clear();
+        proc->processBlock(blk, none);
+        if (!player->blockEnd(proc->engine))
+            ++badKeys;
+        keep(blk, done - takeStart, n);
+        done += n;
+        ++takeBlock;
+    };
+    auto advance = [&](int64_t upto)
+    {
+        if (take != nullptr)
+        {
+            while (done - takeStart < upto)
+            {
+                // ('done' counts from the take's first sample, the film from 'start')
+                takeStep();
+            }
+            return;
+        }
+        while (done < upto)
+        {
+            const int n = (int)juce::jmin((int64_t)kBlock, upto - done);
+            const double tEnd = start + (double)(done + n) / 48000.0;
+            juce::MidiBuffer mb;
+            while (next < piece.size() && piece[next].t < tEnd)
+            {
+                const int at = juce::jlimit(0, n - 1, (int)std::floor((piece[next].t - start) * 48000.0) - (int)done);
+                mb.addEvent(piece[next].m, at);
+                ++next;
+            }
+            juce::AudioBuffer<float> blk(buf.getArrayOfWritePointers(), buf.getNumChannels(), n);
+            blk.clear();
+            proc->processBlock(blk, mb);
+            keep(blk, done, n);
+            done += n;
+        }
+    };
+    if (take != nullptr)
+        proc->takePlayer = player.get();
+    // (a take begun later than its first sample: what came before is played - unheard, unseen - so the pipes are
+    //  where they were then)
+    if (take != nullptr)
+        while (done < takeStart)
+            takeStep();
+
+    // a take's camera: the player's inputs at a sample (between two blocks: eased from one to the next)
+    auto poseAt = [&](int64_t t) -> rysum::OrganEngine::PlayerIn
+    {
+        const int b = take->blockAt(t);
+        auto a = take->blocks[(size_t)b].plin;
+        if (b + 1 < (int)take->blocks.size())
+        {
+            const auto &nb = take->blocks[(size_t)b + 1];
+            const float u = (float)juce::jlimit(0.0, 1.0, (double)(t - take->blocks[(size_t)b].start) / juce::jmax(1, take->blocks[(size_t)b].n));
+            const auto &q = nb.plin;
+            auto mix = [u](float x, float y) { return x + u * (y - x); };
+            auto mixAz = [u](float x, float y) { return x + u * (std::fmod(y - x + 540.0f, 360.0f) - 180.0f); };
+            a.camX = mix(a.camX, q.camX);
+            a.camY = mix(a.camY, q.camY);
+            a.camZ = mix(a.camZ, q.camZ);
+            a.camYaw = mixAz(a.camYaw, q.camYaw);
+            a.camPitch = mix(a.camPitch, q.camPitch);
+            a.viewX = mix(a.viewX, q.viewX);
+            a.viewY = mix(a.viewY, q.viewY);
+            a.viewZ = mix(a.viewZ, q.viewZ);
+            a.viewYaw = mixAz(a.viewYaw, q.viewYaw);
+        }
+        return a;
+    };
+    float followYaw = 0.0f;
+    bool followHave = false;
+
     const juce::String caption = args.get("caption");
     const double fadeIn = 0.4, fadeOut = cut ? 1.5 : 0.6;
     const bool hashFrames = std::getenv("RYSUM_VIDEO_HASH") != nullptr;
@@ -909,7 +1085,32 @@ int run(const Args &args)
     {
         const double tFilm = (double)fr / fps;
         const float u = (float)(tFilm / juce::jmax(0.001, seconds));
-        const auto shot = cameraAt(camera, stage, u);
+        // (a take: its blocks up to this frame first - the picture shows where the pipes are now)
+        if (take != nullptr)
+            advance((int64_t)std::llround(tFilm * sr));
+        auto shot = cameraAt(camera == "performed" || camera == "follow" ? juce::String("front") : camera, stage, u);
+        rysum::OrganEngine::PlayerIn pose;
+        bool performed = false, figure = false;
+        if (take != nullptr)
+        {
+            pose = poseAt(takeStart + (int64_t)std::llround(tFilm * sr));
+            const bool inSaal = pose.walkOn != 0;
+            performed = camera == "performed" && inSaal;
+            figure = inSaal && !performed;
+            if (camera == "follow" && inSaal)
+            {
+                // behind the player, a little above, its heading eased (a glance aside does not swing the camera)
+                if (!followHave)
+                    followYaw = pose.camYaw;
+                followHave = true;
+                followYaw += 0.08f * (std::fmod(pose.camYaw - followYaw + 540.0f, 360.0f) - 180.0f);
+                const float a = juce::degreesToRadians(followYaw);
+                const V3 fwd{-std::sin(a), std::cos(a), 0.0f};
+                const V3 at{stage.base.x + pose.viewX, stage.base.y + pose.viewY, stage.base.z + pose.viewZ};
+                const V3 eye = inside(stage, {at.x - fwd.x * 3.2f, at.y - fwd.y * 3.2f, at.z + 0.9f});
+                shot = lookAt(eye, {at.x + fwd.x * 2.5f, at.y + fwd.y * 2.5f, at.z - 0.2f});
+            }
+        }
         for (auto &f : films)
         {
             juce::Graphics g(f.frame);
@@ -917,8 +1118,12 @@ int run(const Args &args)
             if (f.walk != nullptr)
             {
                 f.walk->setFilmClock(tFilm * 1000.0);
-                f.walk->setFilmCamera(shot.x, shot.y, shot.z, shot.yaw, shot.pitch, f.fmt.fov);
-                if (earsFixed)
+                if (performed)
+                    f.walk->setFilmPose(pose.camX, pose.camY, pose.camZ, pose.camYaw, pose.camPitch, f.fmt.fov * juce::jlimit(0.5f, 1.6f, pose.camFov / 70.0f));
+                else
+                    f.walk->setFilmCamera(shot.x, shot.y, shot.z, shot.yaw, shot.pitch, f.fmt.fov);
+                f.walk->setFilmFigure(figure, pose.viewX, pose.viewY, pose.viewZ, pose.camYaw);
+                if (earsFixed && take == nullptr)
                 {
                     proc->engine.viewX = fixX;
                     proc->engine.viewY = fixY;
@@ -973,25 +1178,9 @@ int run(const Args &args)
                 std::cout << "frame " << fr << " " << f.fmt.name << " " << juce::String::toHexString((juce::int64)hsh) << std::endl;
             }
         }
-        // its sound, in blocks; the notes at their samples
-        const int s0 = fr * spf;
-        for (int off = 0; off < spf; off += kBlock)
-        {
-            const int n = juce::jmin(kBlock, spf - off);
-            const double tEnd = start + (double)(s0 + off + n) / 48000.0;
-            juce::MidiBuffer mb;
-            while (next < piece.size() && piece[next].t < tEnd)
-            {
-                const int at = juce::jlimit(0, n - 1, (int)std::floor((piece[next].t - start) * 48000.0) - (s0 + off));
-                mb.addEvent(piece[next].m, at);
-                ++next;
-            }
-            juce::AudioBuffer<float> blk(buf.getArrayOfWritePointers(), buf.getNumChannels(), n);
-            blk.clear();
-            proc->processBlock(blk, mb);
-            for (int c = 0; c < 2; ++c)
-                audio.copyFrom(c, s0 + off, blk, c, 0, n);
-        }
+        // its sound (the piece: this frame's samples, after its picture)
+        if (take == nullptr)
+            advance((int64_t)(fr + 1) * spf);
         if (fr % (fps * 2) == 0)
         {
             const double el = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
@@ -1008,14 +1197,15 @@ int run(const Args &args)
 #endif
         f.pipe = nullptr;
     }
-    for (int off = total; off < total + latency; off += kBlock)
+    advance(total + latency);
+    proc->takePlayer = nullptr;
+    if (take != nullptr)
     {
-        const int n = juce::jmin(kBlock, total + latency - off);
-        juce::AudioBuffer<float> blk(buf.getArrayOfWritePointers(), buf.getNumChannels(), n);
-        blk.clear();
-        proc->processBlock(blk, none);
-        for (int c = 0; c < 2; ++c)
-            audio.copyFrom(c, off, blk, c, 0, n);
+        if (player->checkKeys)
+            std::cout << "take: " << player->compared << " keyframes compared, "
+                      << (player->firstBad < 0 ? juce::String("all as recorded")
+                                               : "the bodies differ from keyframe " + juce::String(player->firstBad) + " on (" + juce::String(badKeys) + " differ)")
+                      << std::endl;
     }
     if (latency > 0)
         for (int c = 0; c < 2; ++c)
@@ -1023,8 +1213,8 @@ int run(const Args &args)
     // the sound: faded in and out like the picture; its loudness reported
     for (int c = 0; c < 2; ++c)
     {
-        audio.applyGainRamp(c, 0, juce::jmin(total, (int)(0.05 * 48000)), 0.0f, 1.0f);
-        const int fo = juce::jmin(total, (int)(fadeOut * 48000));
+        audio.applyGainRamp(c, 0, juce::jmin(total, (int)(0.05 * sr)), 0.0f, 1.0f);
+        const int fo = juce::jmin(total, (int)(fadeOut * sr));
         audio.applyGainRamp(c, total - fo, fo, 1.0f, 0.0f);
     }
     const float rawPeak = audio.getMagnitude(0, total);
@@ -1036,7 +1226,7 @@ int run(const Args &args)
     std::cout << "the plugin's peak " << juce::String(juce::Decibels::gainToDecibels(rawPeak), 1) << " dBFS" << std::endl;
     const float peak = audio.getMagnitude(0, total);
     const auto wavFile = outDir.getChildFile(base + ".wav");
-    writeWav(wavFile, audio, total);
+    writeWav(wavFile, audio, total, sr);
     std::cout << "sound: " << wavFile.getFullPathName() << "  peak " << juce::String(juce::Decibels::gainToDecibels(peak), 1)
               << " dBFS" << (peak > 0.999f ? "  (CLIPPED - turn the patch down)" : "") << std::endl;
     for (auto &f : films)
@@ -1050,6 +1240,261 @@ int run(const Args &args)
     editor.reset();
     proc.reset();
     return 0;
+}
+// ---------------------------------------------------------------------------------------------------------
+// --test-take: a take recorded and replayed without a screen
+std::unique_ptr<RysumProcessor> makeProc(const juce::File &samples, double rate, int maxBlock)
+{
+    auto p = std::make_unique<RysumProcessor>();
+    p->loadSamples(samples);
+    for (int i = 0; i < 1200 && p->getLibrary() == nullptr; ++i)
+        pump(50);
+    if (p->getLibrary() == nullptr)
+        return nullptr;
+    pump(400);
+    juce::AudioProcessor::BusesLayout lay;
+    lay.inputBuses.add(juce::AudioChannelSet::stereo());
+    lay.inputBuses.add(juce::AudioChannelSet::stereo());
+    lay.outputBuses.add(juce::AudioChannelSet::stereo());
+    p->setBusesLayout(lay);
+    p->setNonRealtime(true);
+    p->setRateAndBufferSizeDetails(rate, maxBlock);
+    p->prepareToPlay(rate, maxBlock);
+    return p;
+}
+
+/** replays a take in a fresh plugin, as RysumVideo does; returns the keyframes compared and the first that differed */
+std::pair<int, int> replayTake(const juce::File &samples, const rysum::Take &take)
+{
+    auto p = makeProc(samples, take.sampleRate, juce::jmax(800, take.maxBlock));
+    if (p == nullptr)
+        return {0, -2};
+    p->setStateInformation(take.state.getData(), (int)take.state.getSize());
+    pump(400);
+    rysum::TakePlayer pl(take, *p, [&](const juce::String &id) { return p->apvts.getRawParameterValue(id); });
+    pl.applyBaseline();
+    settle(*p, 800);
+    pl.applyBaseline();
+    p->engine.loadWorld(*take.world);
+    p->takePlayer = &pl;
+    juce::AudioBuffer<float> buf(juce::jmax(p->getTotalNumInputChannels(), p->getTotalNumOutputChannels()), take.maxBlock);
+    juce::MidiBuffer none;
+    for (int b = 0; b < (int)take.blocks.size(); ++b)
+    {
+        pl.prepareBlock(b);
+        juce::AudioBuffer<float> blk(buf.getArrayOfWritePointers(), buf.getNumChannels(), take.blocks[(size_t)b].n);
+        blk.clear();
+        p->processBlock(blk, none);
+        pl.blockEnd(p->engine);
+    }
+    p->takePlayer = nullptr;
+    return {pl.compared, pl.firstBad};
+}
+
+int testTake(const Args &args)
+{
+    const auto cwd = juce::File::getCurrentWorkingDirectory();
+    const auto samples = cwd.getChildFile(args.get("samples"));
+    const auto outDir = cwd.getChildFile(args.get("test-take"));
+    outDir.createDirectory();
+    const auto file = outDir.getChildFile("test.rysumtake");
+    int fails = 0;
+    auto check = [&](bool ok, const juce::String &what)
+    {
+        std::cout << (ok ? "  ok    " : "  FAIL  ") << what << std::endl;
+        fails += ok ? 0 : 1;
+    };
+
+    // ---- the performance: at 44.1 kHz in blocks of every size, the pipes of two stops bodies in the Saal
+    constexpr double rate = 44100.0;
+    auto a = makeProc(samples, rate, 1024);
+    if (a == nullptr)
+    {
+        std::cout << "the samples did not load" << std::endl;
+        return 2;
+    }
+    auto setReal = [&](const juce::String &id, float v)
+    {
+        if (auto *q = a->apvts.getParameter(id))
+            q->setValueNotifyingHost(q->convertTo0to1(v));
+    };
+    if (args.has("room"))
+    {
+        // (in a room model: the pipes bounce off its walls, pillars and floors - its mesh must come back too)
+        const auto &rooms = rysum::builtInRooms();
+        int idx = -1;
+        for (int i = 0; i < (int)rooms.size(); ++i)
+            if (juce::String::fromUTF8(rooms[(size_t)i].name).startsWithIgnoreCase(args.get("room")))
+                idx = i;
+        if (idx < 0)
+        {
+            std::cout << "unknown room" << std::endl;
+            return 2;
+        }
+        rysum::ui::WalkView wv(*a);
+        wv.loadBuiltInRoomForTest(idx);
+        setReal("simOn", 1.0f);
+        settle(*a, 512);
+        std::cout << "room: " << juce::String::fromUTF8(rooms[(size_t)idx].name) << (a->getWalkAcoustics() != nullptr ? " (its model)" : "") << std::endl;
+    }
+    setReal(RysumProcessor::stopParamId(0), 1.0f);
+    setReal(RysumProcessor::stopParamId(1), 1.0f);
+    setReal(RysumProcessor::motionParamId(0), (float)rysum::Motion::Fall);
+    setReal(RysumProcessor::motionParamId(1), (float)rysum::Motion::Hover);
+    auto &en = a->engine;
+    const int sizes[] = {256, 512, 333, 1024, 97, 480, 700, 128, 64, 1000};
+    juce::AudioBuffer<float> buf(juce::jmax(a->getTotalNumInputChannels(), a->getTotalNumOutputChannels()), 1024);
+    int si = 0;
+    double t = 0.0; // s since the take began (< 0: before)
+    auto block = [&](juce::MidiBuffer &mb)
+    {
+        const int n = sizes[si++ % (int)std::size(sizes)];
+        juce::AudioBuffer<float> blk(buf.getArrayOfWritePointers(), buf.getNumChannels(), n);
+        blk.clear();
+        a->processBlock(blk, mb);
+        t += n / rate;
+    };
+    juce::MidiBuffer none;
+    // before the take: the pipes moving already, one thrown (the take must start from this world, not a fresh one)
+    t = -2.0;
+    bool thrownBefore = false;
+    while (t < 0.0)
+    {
+        if (!thrownBefore && t > -1.4)
+        {
+            en.playerAct(rysum::OrganEngine::Act::Throw, 0, 3, {3.0f, 2.0f, 4.0f});
+            thrownBefore = true;
+        }
+        block(none);
+    }
+    juce::String err;
+    check(a->startTake(file, err), "the take starts " + err);
+    en.viewWalkOn = true;
+    bool thrown = false, knocked = false, arranged = false, changed = false, pinned = false, noteOn = false, noteOff = false;
+    t = 0.0;
+    while (t < 6.0)
+    {
+        // walking, looking around
+        en.viewX = 0.6f * (float)std::sin(t);
+        en.viewY = 0.35f * (float)t;
+        en.viewYaw = 25.0f * (float)std::sin(t * 0.7);
+        en.camX = en.viewX.load();
+        en.camY = en.viewY.load();
+        en.camYaw = en.viewYaw.load();
+        // a pipe carried from 1 s, thrown at 2.5 s
+        if (t >= 1.0 && t < 2.5)
+        {
+            en.grabStop = 0;
+            en.grabKey = 5;
+            en.grabX = 4.0f + (float)t;
+            en.grabY = 6.0f + 0.5f * (float)std::sin(t * 3.0);
+            en.grabZ = 1.4f;
+        }
+        else if (t >= 2.5 && !thrown)
+        {
+            en.playerAct(rysum::OrganEngine::Act::Throw, 0, 5, {5.0f, 3.0f, 2.0f});
+            en.grabStop = -1;
+            en.grabKey = -1;
+            thrown = true;
+        }
+        if (t >= 3.0 && !changed)
+        {
+            setReal(RysumProcessor::rateParamId(0), 0.37f); // (a parameter turned while playing)
+            changed = true;
+        }
+        if (t >= 3.5 && !pinned)
+        {
+            en.pinMask[0].fetch_or((uint64_t)1 << 7);
+            pinned = true;
+        }
+        if (t >= 4.0 && !knocked)
+        {
+            en.playerAct(rysum::OrganEngine::Act::Shock);
+            knocked = true;
+        }
+        if (t >= 4.5 && !arranged)
+        {
+            for (int k = 0; k < 4; ++k)
+            {
+                en.goX[1][(size_t)k] = 2.0f + (float)k;
+                en.goY[1][(size_t)k] = 3.0f;
+                en.goZ[1][(size_t)k] = 2.0f;
+                en.goMask[1].fetch_or((uint64_t)1 << k);
+            }
+            en.playerAct(rysum::OrganEngine::Act::Arrange);
+            arranged = true;
+        }
+        en.magnetMode = (t >= 5.0 && t < 5.5) ? 1 : 0;
+        if (t >= 5.0)
+        {
+            en.magnetX = 5.0f;
+            en.magnetY = 8.0f;
+            en.magnetZ = 2.0f;
+            for (auto &m : en.magnetMask)
+                m = ~(uint64_t)0;
+        }
+        juce::MidiBuffer mb;
+        if (t >= 0.5 && !noteOn)
+        {
+            mb.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100), 17);
+            noteOn = true;
+        }
+        if (t >= 1.5 && !noteOff)
+        {
+            mb.addEvent(juce::MidiMessage::noteOff(1, 60), 3);
+            noteOff = true;
+        }
+        block(mb);
+    }
+    juce::File written;
+    check(a->stopTake(err, &written), "the take is written " + err);
+    const auto ownHash = a->engine.bodyHash();
+    juce::ignoreUnused(ownHash);
+    a.reset();
+
+    rysum::Take take;
+    check(take.load(file, err), "the take reads back " + err);
+    if (fails > 0)
+        return 1;
+    int throws = 0;
+    for (const auto &b : take.blocks)
+        for (const auto &ac : b.acts)
+            throws += ac.act == (int)rysum::OrganEngine::Act::Throw ? 1 : 0;
+    std::cout << "take: " << take.blocks.size() << " blocks, " << juce::String(take.seconds(), 2) << " s, " << take.keys.size()
+              << " keyframes, " << (int)take.header["notes"] << " notes, " << throws << " throw(s), header acts "
+              << (take.header["acts"].getArray() != nullptr ? take.header["acts"].getArray()->size() : 0) << std::endl;
+    check(take.sampleRate == rate, "the sample rate kept");
+    check(throws == 1, "the throw recorded (the one before the take is in its world)");
+    check(take.keys.size() >= 10, "keyframes every half second");
+    bool bodiesMove = false;
+    for (const auto &k : take.keys)
+        for (const auto &bd : k.bodies)
+            bodiesMove = bodiesMove || std::abs(bd.vx) + std::abs(bd.vy) + std::abs(bd.vz) > 0.1f;
+    check(bodiesMove, "the pipes fly in the take");
+
+    // ---- replayed in a fresh plugin: every keyframe as recorded, bit for bit
+    const auto [compared, bad] = replayTake(samples, take);
+    std::cout << "replay: " << compared << " keyframes compared, first differing " << bad << std::endl;
+    check(compared == (int)take.keys.size() && bad == -1, "the replay flies exactly as the take");
+
+    // ---- the negative control: the throw a block later - the bodies must differ
+    for (size_t b = 0; b + 1 < take.blocks.size(); ++b)
+    {
+        auto &acts = take.blocks[b].acts;
+        auto it = std::find_if(acts.begin(), acts.end(), [](const rysum::Take::Act &x) { return x.act == (int)rysum::OrganEngine::Act::Throw; });
+        if (it != acts.end())
+        {
+            take.blocks[b + 1].acts.push_back(*it);
+            acts.erase(it);
+            break;
+        }
+    }
+    const auto [compared2, bad2] = replayTake(samples, take);
+    std::cout << "moved throw: " << compared2 << " keyframes compared, first differing " << bad2 << std::endl;
+    check(bad2 >= 0, "a throw one block late is noticed");
+
+    std::cout << (fails == 0 ? "ALL OK" : juce::String(fails) + " FAILED") << std::endl;
+    return fails == 0 ? 0 : 1;
 }
 } // namespace
 

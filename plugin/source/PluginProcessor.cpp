@@ -4,6 +4,7 @@
 #include "RysumBinaryData.h"
 #include "libMTSClient.h"
 #include "HexLink.h"
+#include "Take.h"
 
 using namespace rysum;
 
@@ -2238,6 +2239,14 @@ bool RysumProcessor::setAudience(bool on, bool loopbackOnly)
 
 RysumProcessor::~RysumProcessor()
 {
+    if (takeRec != nullptr)
+    {
+        // (a take still running when the plugin goes: written, not lost)
+        takeState = 4;
+        juce::String err;
+        takeRec->finish(err);
+        takeRec.reset();
+    }
     hexLinkPtr.reset(); // (a LinnStrument leaves User Firmware Mode)
     audience.reset(); // (the port closes before anything it plays to goes)
     for (auto *prm : prmList)
@@ -3086,6 +3095,25 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
             std::atomic_exchange(&pendingLibrary, std::shared_ptr<const SampleLibrary>()))
         engine.setLibrary(std::move(pending)); // the old one is still referenced by retiredLibrary
 
+    // takes: the player's inputs for this block, read once; a take records them (and all else the engine is
+    // given), a replayed take puts its own in their place
+    engine.latchPlayer();
+    if (takePlayer != nullptr)
+        takePlayer->blockStart(engine);
+    TakeRecorder *rec = nullptr;
+    {
+        int st = takeState.load();
+        if (st == 1 && takeState.compare_exchange_strong(st, 2))
+            st = 2;
+        if (st == 3 && takeState.compare_exchange_strong(st, 4))
+            st = 4;
+        if (st == 2 && takeRec != nullptr)
+        {
+            rec = takeRec.get();
+            rec->beginBlock(engine, buffer.getNumSamples());
+        }
+    }
+
     // Konzert: the audio clock everything is timed by; a listener plays only what the player plays
     const double concertSr = getSampleRate() > 0 ? getSampleRate() : 48000.0;
     const double concertBlockTime = concertAudioTime;
@@ -3130,6 +3158,11 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
     }
 
     keyboardState.processNextMidiBuffer(midi, 0, buffer.getNumSamples(), true);
+    // (a take: the notes as played from here on - the screen's keyboard and pads included)
+    if (takePlayer != nullptr)
+        takePlayer->midi(midi);
+    if (rec != nullptr)
+        rec->midi(midi);
     applyLatch(midi, buffer.getNumSamples());
     applyNoteArp(midi, buffer.getNumSamples());
 
@@ -3455,8 +3488,8 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         if (binaural)
         {
             yaw = haveModVals ? modVals[(size_t)ix.binYaw] : binYawParam->load();
-            if (engine.viewWalkOn.load())
-                yaw = rysum::wrapAz(yaw + engine.viewYaw.load());
+            if (engine.plin.walkOn != 0)
+                yaw = rysum::wrapAz(yaw + engine.plin.viewYaw);
         }
         engine.headYaw = yaw;
         // (not in "Gelernter Raum": the ear signals carry time differences, and the speakers no ears)
@@ -3695,9 +3728,9 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         int order = juce::jmin(params.outputMode, kMaxOrder);
         while (order > 0 && (order + 1) * (order + 1) > buffer.getNumChannels())
             --order; // (a host bus with fewer channels: only the orders it carries)
-        const bool view = engine.viewWalkOn.load();
-        const float yaw = view ? engine.viewYaw.load() : 0.0f;
-        const float pitch = view ? juce::jlimit(-89.0f, 89.0f, engine.viewPitch.load()) : 0.0f; // (looking up and down too)
+        const bool view = engine.plin.walkOn != 0;
+        const float yaw = view ? engine.plin.viewYaw : 0.0f;
+        const float pitch = view ? juce::jlimit(-89.0f, 89.0f, engine.plin.viewPitch) : 0.0f; // (looking up and down too)
         if (order > 0)
             ambiViewRot.process(buffer.getArrayOfWritePointers(), n, order, yaw, pitch);
     }
@@ -3708,8 +3741,8 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
     if (binaural)
     {
         float yaw = haveModVals ? modVals[(size_t)ix.binYaw] : binYawParam->load();
-        if (engine.viewWalkOn.load())
-            yaw = rysum::wrapAz(yaw + engine.viewYaw.load()); // looking around in the 3D view
+        if (engine.plin.walkOn != 0)
+            yaw = rysum::wrapAz(yaw + engine.plin.viewYaw); // looking around in the 3D view
         float *l = buffer.getWritePointer(0);
         if (buffer.getNumChannels() > 1)
         {
@@ -3847,6 +3880,8 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
             }
         }
     }
+    if (rec != nullptr)
+        rec->endBlock(engine);
 }
 
 // ---------------------------------------------------------------------------
@@ -10914,4 +10949,69 @@ void RysumProcessor::setChanStopsState(const juce::ValueTree &t)
         }
         setChanStops(c, m);
     }
+}
+
+// ---------------------------------------------------------------------------
+// takes (Take.h)
+// ---------------------------------------------------------------------------
+juce::File RysumProcessor::getTakeFolder()
+{
+    return getPatchFolder().getParentDirectory().getChildFile("Takes");
+}
+
+bool RysumProcessor::startTake(const juce::File &file, juce::String &error)
+{
+    if (takeState.load() == 1 || takeState.load() == 2)
+    {
+        error = "a take is already being recorded";
+        return false;
+    }
+    if (takeRec != nullptr)
+    {
+        // (the last one stopped but was not written: it is now)
+        juce::String e;
+        takeRec->finish(e);
+        takeRec.reset();
+    }
+    std::vector<TakeParam> ps;
+    for (auto *p : getParameters())
+        if (auto *r = dynamic_cast<juce::RangedAudioParameter *>(p))
+            ps.push_back({r->getParameterID(), r, apvts.getRawParameterValue(r->getParameterID())});
+    juce::MemoryBlock state;
+    getStateInformation(state);
+    takeRec = std::make_unique<TakeRecorder>(file, state, getSampleRate(), std::move(ps), juce::String());
+    takeState = 1; // (the audio thread begins it with its next block)
+    return true;
+}
+
+bool RysumProcessor::stopTake(juce::String &error, juce::File *written)
+{
+    if (takeRec == nullptr)
+    {
+        error = "no take is being recorded";
+        return false;
+    }
+    int st = takeState.load();
+    if (st == 1 && takeState.compare_exchange_strong(st, 4))
+        st = 4; // (armed, never begun)
+    if (st == 2 && takeState.compare_exchange_strong(st, 3))
+        st = 3;
+    // the audio thread finishes its block and lets go (or is not running at all)
+    for (int i = 0; i < 100 && takeState.load() == 3; ++i)
+        juce::Thread::sleep(5);
+    st = 3;
+    takeState.compare_exchange_strong(st, 4);
+    const bool ok = takeRec->finish(error);
+    if (ok && takeRec->lost())
+        error = "the disk did not keep up: parts of the take are missing";
+    if (written != nullptr)
+        *written = takeRec->file();
+    takeRec.reset();
+    takeState = 0;
+    return ok;
+}
+
+double RysumProcessor::takeSeconds() const noexcept
+{
+    return takeRec != nullptr ? takeRec->seconds() : 0.0;
 }

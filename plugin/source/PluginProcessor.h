@@ -41,6 +41,8 @@ struct MTSClient;
 namespace rysum
 {
 class HexLink;
+class TakeRecorder;
+class TakePlayer;
 }
 
 class RysumProcessor : public juce::AudioProcessor,
@@ -708,6 +710,18 @@ public:
     {
         return binUi != nullptr && binUi->tag == (isLearned() ? 1 : 0);
     }
+    // ---- takes (Take.h): the performance recorded as it is made, for films replayed at full quality
+    /** starts recording into file (message thread); false and why when it cannot */
+    bool startTake(const juce::File &file, juce::String &error);
+    /** stops and writes the file (message thread); written: where it went */
+    bool stopTake(juce::String &error, juce::File *written = nullptr);
+    bool takeRecording() const noexcept { return takeState.load() == 1 || takeState.load() == 2; }
+    double takeSeconds() const noexcept;
+    /** where takes go: Documents/Rysum/Takes */
+    static juce::File getTakeFolder();
+    /** (RysumVideo, tests) a take being replayed: its blocks' inputs replace the live ones */
+    rysum::TakePlayer *takePlayer = nullptr;
+
     /** (offline renders, RysumVideo) nothing is being built or waiting for the audio thread: the rooms'
         tails as heard now and the output's decoder */
     bool settledForRender(bool takenOver = true) const
@@ -1293,6 +1307,10 @@ public:
     std::array<std::atomic<uint32_t>, 4> roomKeysHeld{};
 
 private:
+    // takes: 0 none, 1 armed (the next block starts it), 2 recording, 3 to stop, 4 stopped
+    std::unique_ptr<rysum::TakeRecorder> takeRec;
+    std::atomic<int> takeState{0};
+
     void updateNoteMaps();
     bool handleTrigger(int code, int channel, int value); // audio thread; true = mapped
     int savedMapVersion = 0;
