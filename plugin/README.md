@@ -1836,9 +1836,11 @@ all three formats takes about four minutes. ffmpeg and ffprobe must be on the PA
   cuts a part out; a cut fades out over 1.5 s. `-Tempo 0.9` plays slower.
 - **Sound:** `-Output binaural` (default) or `stereo`. `-Ears fixed` keeps the listener at its place
   while the camera moves. The loudest moment is set to −1 dBFS.
-- `-Caption "text"` writes a line of text above the bottom quarter, where the apps put their own
-  buttons. `-List` shows a MIDI file's tracks (number, name, notes, range, channels) and renders
-  nothing.
+- `-Caption "text"` writes a line of text in the Rysum style (see below) above where the apps put their
+  own buttons; `-Subtitles file.srt` writes timed ones (SubRip, times from the film's start).
+  `-Grain 0` turns off the paper grain over the picture, `-Fade 0,0` the fades at the start and end
+  (for clips that are cut into an edit later). `-List` shows a MIDI file's tracks (number, name,
+  notes, range, channels) and renders nothing.
 
 **The Besetzung** says which MIDI track plays which stops. It is a small JSON file
 (`scripts\video\beispiel.besetzung.json`):
@@ -1875,6 +1877,80 @@ no download.
 [--besetzung …] [--camera …] [--formats vertical,square,landscape] …` (all options are listed at the
 top of the file). It writes `<name>_<format>.video.mp4` (picture only, piped straight into ffmpeg)
 and `<name>.wav`, and the script puts the two together.
+
+### Takes: films of what you played
+
+A film can also show a performance: you walk through the 3D Saal, look around, grab, carry and
+throw pipes, knock them with the shockwave, play MIDI, turn knobs, and Rysum records **what you did**,
+not the screen. Press **F9** in the 3D view to start a take; a red *REC* with the time shows in the
+top left corner, and F9 again ends it. The take goes to `Documents\Rysum\Takes\take_<date>.rysumtake`.
+Then:
+
+```powershell
+.\scripts\make-video.ps1 -Take "$env:USERPROFILE\Documents\Rysum\Takes\take_2026-12-08_20-15-00.rysumtake"
+.\scripts\make-video.ps1 -Take <file> -Camera follow -Subtitles wurf.srt     # from behind you, with captions
+```
+
+The take is replayed at full quality and a steady 60 fps, in all three formats, with the engine's own
+sound. `-Camera performed` (the default) shows what you saw. `-Camera follow` films you from behind
+and a little above, with your figure in the picture. Every other camera (`front`, `orbit`, …) shows
+your figure from there. `-Room <another>` plays the take in another room. The throws are then
+simulated anew between its walls, so they land elsewhere.
+
+**Why the throws come out the same.** The pipes in the room modes are bodies with a fixed time step,
+and every random generator in them is seeded, so given the same inputs on the same blocks they fly
+the same way. A take therefore records, block by block, everything the engine is given:
+- the parameters that changed;
+- the MIDI as it reached the engine (the screen keyboard and pads included);
+- your walk, look and hands (where the hand holds a pipe, the magnet, frozen or slow motion, pinned
+  pipes);
+- the acts of your hands (throw, knock, clap, arrange, whirl) at the block that took them.
+
+It also records the length of every block and the sample rate. At the start it saves the state of
+the plugin and the whole world of the bodies, with their places, speeds and dice, so a replay starts
+where you were, thrown pipes lying around included. Every half second it stores a fingerprint of all
+bodies. The replay checks each one and reports `take: 12 keyframes compared, all as recorded`; when
+one differs, the film still renders and the report says from where. To make this exact, the engine
+now reads the player's inputs once at the start of each block and takes the hands' acts only there.
+They used to be read at any 64-sample slice, wherever the screen's timer happened to write them.
+
+Things a take does not record: settings that are not parameters, changed while recording (a new room
+model, the stops' places in the layout editor, the Kanalregister). Set those up before pressing F9. Notes
+that already sound when you press F9 are not in the take either. A take belongs to the version of
+Rysum that recorded it: its header gives the layout's sizes, and another version refuses it instead
+of replaying it wrongly.
+
+`RysumVideo --take <file> --info` prints the take's header as JSON: length, sample rate, notes, and
+the acts with their times (`{"t": 2.502, "act": "throw", "stop": 0, "key": 5}`), so an edit plan can
+cut to the throw. `RysumVideo --test-take <folder> --samples <folder> [--room Kathedrale]` checks it
+all without a screen. It records a synthetic take at 44.1 kHz in blocks of ten different sizes, with
+pipes already flying before the take, a grab, a carry, a throw, a pinned pipe, a shockwave, an
+arrangement, the magnet, a parameter change and a note. It then replays the take in a fresh plugin
+the way RysumVideo does, and every keyframe must agree bit for bit. A copy with the throw moved one
+block later must not agree.
+
+### The Rysum style for films
+
+Captions, subtitles, title cards, lower thirds and transitions look like the plugin. They use its
+palette (black and white, one rubric red), Rysum Fell (roman for text, italic for second lines),
+Unifraktur for titles, the thick-thin double rule with the red lozenge, the red initial of its
+section heads, and the grain of its panels and of this paper's pages. The definition is
+`scripts\video\rysum-style.json`: colours, fonts (with their files), the grain, the timings, and per
+format the text sizes and the **safe margins**. The vertical format keeps 250 px free at the top,
+480 px at the bottom and 160 px on the right, where Reels and TikTok put their buttons and text.
+RysumVideo has the same values built in; `--style <file>` reads a changed copy. Everything is drawn
+by RysumVideo with JUCE, not by ffmpeg's drawtext:
+
+- in a film: `--caption`, `--subtitles`, the grain (`--grain`), and fades through the background
+  colour (`--fade`);
+- for an edit: `RysumVideo --overlay spec.json --out <folder> --formats vertical,square,landscape`
+  renders the style's elements alone, on a transparent picture
+  (`<name>_<format>.overlay.mov`, PNG frames with alpha, about 9 MB per second while a title card
+  is up), timed by a small JSON file (`scripts\video\beispiel.overlay.json`):
+  `title` (title, subtitle, credit), `lower` (title, subtitle), `caption` (text), `dip` (a
+  transition through the background colour at `at`), `srt` (a subtitle file), `grain`. ffmpeg lays
+  it over the cut film: `[film][overlay]overlay=format=auto`. `--png 2.5` writes the frame at 2.5 s
+  as a PNG instead, to check a look.
 
 ### Finished films with a voiceover
 

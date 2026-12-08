@@ -3715,7 +3715,49 @@ crush encodes the segment at a fraction of its size with the coarsest quantiser 
 neighbour. Stutter, RGB split, scan-line tears, scanlines, trails and flashes are ffmpeg filters switched on by
 \texttt{enable} expressions. Every random choice is seeded from the plan, so the same plan gives the same film.
 A \emph{performed} shot (walking, looking round, throwing pipes) is played once in the standalone as a take and
-replayed offline by the renderer; while the take is missing, a camera preset stands in.
+replayed offline by the renderer; while the take is missing, a camera preset stands in (\Sef{sec:takes}).
+
+\subsection{Takes: a performance replayed}
+\label{sec:takes}
+A film may also show someone playing: walking in the Saal, grabbing a pipe, carrying it and throwing it at the others.
+Capturing the screen would bring back all the problems above, so Rysum records the performance instead (the key F9 in the
+3D view starts and ends a \emph{take}), and \fn{RysumVideo} replays it at full quality and \SI{60}{fps}. The pipes in the
+room modes (\S\ref{sec:ui}) are bodies integrated in fixed steps of \SI{1/480}{s}, counted in whole samples so that any
+block size reaches the same step at the same sample, and every random generator in them is seeded per pipe. Given the
+same inputs at the same blocks they therefore fly the same way. One thing stood in the way: the 3D view writes the
+player's inputs (the head's place and turn, the hand's place, the carried pipe, the magnet, pinned pipes, freeze and
+slow motion) into atomics on the message thread, and the engine read them wherever it needed them, in any of the
+\SI{64}{sample} slices of a block. A write from the screen's timer could fall between two slices, and a throw could
+land in the third slice of one block or the first of the next. The engine now reads all of these once, at the start
+of a block, into one plain structure, and takes the hands' queued acts (throw, knock, clap, arrange, whirl, the
+choreography) only in a block's first slice.
+
+A take is then a list of blocks. Each block holds its length in samples, the parameters whose value changed (the value
+the audio thread read, bit for bit), the MIDI as it reached the engine (after the screen keyboard and the pads), the
+player's inputs when they changed, and the acts the block took, with the places an arrangement sent the pipes to. At
+the start the take holds the plug-in's state and the whole world of the bodies (places, speeds, resting places, dice,
+step counters, the clocks of the motions and LFOs, the walked listener), since recording begins in the middle of
+playing, with pipes already lying where they were thrown. A replay loads the state, waits as above until the room is
+built, puts the world back, and plays the blocks with their own lengths at the recorded sample rate, the inputs of
+each block replacing the live ones. Frames fall between blocks. The camera is the recorded view eased between two
+blocks, or a follow camera behind and above the player, whose figure is then drawn. Every half second the take stores
+a fingerprint of all bodies, which the replay compares. A synthetic take at \SI{44.1}{kHz} in blocks of ten
+different sizes, with pipes in flight before it began, a grab, a carry, a throw, a pinned pipe, a shockwave, an
+arrangement, the magnet, a parameter change and a note, replays with all twelve fingerprints equal, also in the
+Kathedrale's model, whose surfaces the pipes bounce off. A copy with the throw moved one block later differs from the
+throw on. In another room the throws are simulated anew, which is the point of that option.
+
+\subsection{The look of the films}
+\label{sec:filmstyle}
+Text in the films is set like the plug-in and this paper. Captions and subtitles are in Rysum Fell on a plate of the
+background colour with the grain and a hairline. A lower third gives a name in spaced capitals with a larger red
+initial, the thick-thin rule drawn in under it and ending in the red lozenge, and a line in italic. A title card fills
+the frame with the background and its grain, the title in Unifraktur with its first letter in the rubric red. A
+transition dips through the background colour and its grain. The definition is a JSON file with the palette, the
+typefaces, the grain, the timings, and per format the text sizes and the safe margins that the apps' own buttons leave
+free (in the tall format \SI{250}{px} at the top, \SI{480}{px} at the bottom, \SI{160}{px} on the right). The same
+program draws all of it with JUCE, into the film itself or, for an edit, onto a transparent picture that ffmpeg lays
+over the cut film.
 
 % =====================================================================
 \section{User interface}
