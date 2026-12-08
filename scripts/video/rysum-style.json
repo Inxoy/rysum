@@ -1,0 +1,30 @@
+{
+  "_about": "The Rysum look for the films' text and cards, taken from plugin/source/Theme.h (col::) and the plugin's fonts. Read by assemble-video.ps1. Sizes are shares of the frame's shorter side; colours are the col:: palette.",
+  "colors": {
+    "bg": "#0d0d0c",
+    "ink": "#e9e7e2",
+    "dim": "#b9b7b2",
+    "faint": "#858380",
+    "border": "#3f3f3c",
+    "paper": "#e2e0da",
+    "paperInk": "#151514",
+    "rubric": "#a8442e"
+  },
+  "fonts": {
+    "roman":   { "file": "plugin/resources/RysumFell-Roman.ttf",        "family": "Rysum Fell", "italic": false },
+    "italic":  { "file": "plugin/resources/RysumFell-Italic.ttf",       "family": "Rysum Fell", "italic": true },
+    "fraktur": { "file": "plugin/resources/UnifrakturMaguntia-Book.ttf", "family": "UnifrakturMaguntia", "italic": false }
+  },
+  "styles": {
+    "line":  { "font": "roman",   "size": 0.072, "color": "ink",      "halo": "bg",  "initial": "rubric" },
+    "title": { "font": "fraktur", "size": 0.130, "color": "ink",      "halo": "bg",  "initial": "rubric" },
+    "sub":   { "font": "italic",  "size": 0.062, "color": "ink",      "halo": "bg" },
+    "small": { "font": "italic",  "size": 0.042, "color": "dim",      "halo": "bg" },
+    "label": { "font": "fraktur", "size": 0.062, "color": "paperInk", "plate": "paper" },
+    "lower": { "font": "roman",   "size": 0.056, "color": "ink",      "halo": "bg",  "initial": "rubric", "rule": "rubric", "align": "left" }
+  },
+  "fade_ms": 280,
+  "halo_blur": 6,
+  "card": { "color": "bg", "grain": 16 },
+  "grain": 0
+}

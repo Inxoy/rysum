@@ -15,7 +15,8 @@ or {"gen": "beispiel"} for the little chorale of make_example_midi.py (an own pi
 Per track: "chords" holds [[notes], beats] (all notes of a chord together), "line" holds [note, beats]
 (null = a rest), "arp" holds [[notes], beats] played one after the other every "step" beats, "notes"
 holds raw [start beat, beats, note, velocity]. "start" (beats) moves the whole track, "vel" is the
-velocity (default 90). "preroll" (seconds, set by assemble-video.ps1) moves every note later. Standard library only; the files belong outside the repository.
+velocity (default 90). "preroll" (seconds, set by assemble-video.ps1) moves every note later. The note-on times (seconds)
+are written beside the file as <out.mid>.onsets.json. Standard library only; the files belong outside the repository.
 """
 
 import json
@@ -127,6 +128,10 @@ def main():
         f.write(b"MThd" + struct.pack(">IHHH", 6, 1, len(chunks), PPQ))
         for c in chunks:
             f.write(c)
+    # the note-on times in seconds (for effects that land on the attacks), beside the file
+    ons = sorted({round(s * 60.0 / bpm, 4) for _, notes in tracks for s, _, _, _ in notes})
+    with open(sys.argv[2] + ".onsets.json", "w") as f:
+        json.dump(ons, f)
     print("wrote", sys.argv[2])
 
 
