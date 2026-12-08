@@ -5820,7 +5820,11 @@ void OrganEngine::advanceModulation(const EngineParams &p, double dt) noexcept
     {
         auto &e = globalEnv[(size_t)j];
         if (globalTrig)
+        { // every key starts it again from zero, like a pipe's own envelope (the modulation
+          // glide takes out the step)
+            e.reset();
             e.trigger();
+        }
         if (!any && e.gate)
             e.releaseGate();
         e.advance(m.env[(size_t)j], (float)dt);
