@@ -3715,14 +3715,14 @@ crush encodes the segment at a fraction of its size with the coarsest quantiser 
 neighbour. Stutter, RGB split, scan-line tears, scanlines, trails and flashes are ffmpeg filters switched on by
 \texttt{enable} expressions. Every random choice is seeded from the plan, so the same plan gives the same film.
 A \emph{performed} shot (walking, looking round, throwing pipes) is played once in the standalone as a take and
-replayed offline by the renderer; while the take is missing, a camera preset stands in (\Sef{sec:takes}).
+replayed offline by the renderer; while the take is missing, a camera preset stands in (\S\ref{sec:takes}).
 
 \subsection{Takes: a performance replayed}
 \label{sec:takes}
 A film may also show someone playing: walking in the Saal, grabbing a pipe, carrying it and throwing it at the others.
 Capturing the screen would bring back all the problems above, so Rysum records the performance instead (the key F9 in the
 3D view starts and ends a \emph{take}), and \fn{RysumVideo} replays it at full quality and \SI{60}{fps}. The pipes in the
-room modes (\S\ref{sec:ui}) are bodies integrated in fixed steps of \SI{1/480}{s}, counted in whole samples so that any
+room modes (\S\ref{sec:roommotion}) are bodies integrated in fixed steps of $1/480$\,s, counted in whole samples so that any
 block size reaches the same step at the same sample, and every random generator in them is seeded per pipe. Given the
 same inputs at the same blocks they therefore fly the same way. One thing stood in the way: the 3D view writes the
 player's inputs (the head's place and turn, the hand's place, the carried pipe, the magnet, pinned pipes, freeze and
