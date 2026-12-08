@@ -4268,8 +4268,87 @@ static void testModal(std::shared_ptr<const SampleLibrary> lib, const juce::File
     }
 }
 
+/** "Kanalregister": every MIDI channel its own stops - two channels on one key, one letting go, a stop
+    pulled while a key is held, and the same in free tuning (every note its own pipe) */
+static void testKanalregister()
+{
+    std::cout << "Kanalregister: each MIDI channel its own stops" << std::endl;
+    constexpr double sampleRate = 48000.0;
+    auto library = std::make_shared<SampleLibrary>();
+    auto sample = std::make_shared<Sample>();
+    sample->sampleRate = sampleRate;
+    sample->data.resize(96000);
+    for (std::size_t i = 0; i < sample->data.size(); ++i)
+        sample->data[i] = static_cast<float>(0.3 * std::sin(2.0 * std::acos(-1.0) * 220.0 *
+                                                            static_cast<double>(i) / sampleRate));
+    for (int s = 0; s < kNumStops; ++s)
+        for (int k = 0; k < kNumKeys; ++k)
+        {
+            auto &pipe = library->pipes[(size_t)s][static_cast<std::size_t>(k)];
+            pipe.valid = true;
+            pipe.sample = sample;
+            pipe.midi = kPhysKeys[static_cast<std::size_t>(k)];
+            pipe.nominalHz = meantoneHz(pipe.midi);
+            pipe.calibrationRatio = pipe.nominalHz / 220.0;
+            pipe.release = 72000;
+            pipe.loopStart = 4800;
+            pipe.loopEnd = 48000;
+        }
+    for (const bool freeTuning : {false, true})
+    {
+        OrganEngine e;
+        e.prepare(sampleRate, 512);
+        e.setLibrary(library);
+        EngineParams p;
+        p.stopOn = {};
+        p.stopOn[1] = p.stopOn[6] = true; // Gedackt, Trompete
+        p.clickLevel = 0;
+        p.correctSamplePitch = freeTuning;
+        p.chanStops[0] = 1 << 1;   // channel 1: the Gedackt
+        p.chanStops[1] = 1 << 6;   // channel 2: the Trompete
+        p.chanStopsOn = true;      // channel 3: every pulled stop
+        juce::AudioBuffer<float> b(2, 512);
+        auto run = [&](std::initializer_list<juce::MidiMessage> msgs)
+        {
+            juce::MidiBuffer mb;
+            for (const auto &m : msgs)
+                mb.addEvent(m, 0);
+            for (int i = 0; i < 4; ++i)
+            {
+                e.process(b, mb, p);
+                mb.clear();
+            }
+            return e.stopsHeldNow();
+        };
+        const juce::String tag = freeTuning ? " (free tuning)" : "";
+        const uint32_t a = run({juce::MidiMessage::noteOn(1, 60, (juce::uint8)100)});
+        const uint32_t ab = run({juce::MidiMessage::noteOn(2, 60, (juce::uint8)100)});
+        const uint32_t b2 = run({juce::MidiMessage::noteOff(1, 60)});
+        const uint32_t none = run({juce::MidiMessage::noteOff(2, 60)});
+        std::cout << "  held stops: ch1 " << a << ", +ch2 same key " << ab << ", ch1 up " << b2 << ", ch2 up " << none
+                  << std::endl;
+        check(a == (1u << 1) && ab == ((1u << 1) | (1u << 6)) && b2 == (1u << 6) && none == 0,
+              "Kanalregister" + tag + ": two channels on one key sound their own stops, each lets go of its own");
+        const uint32_t all = run({juce::MidiMessage::noteOn(3, 64, (juce::uint8)100)});
+        run({juce::MidiMessage::noteOff(3, 64)});
+        check(all == ((1u << 1) | (1u << 6)), "Kanalregister" + tag + ": a free channel plays every pulled stop");
+        run({juce::MidiMessage::noteOn(1, 60, (juce::uint8)100)});
+        p.stopOn[0] = true; // the Praestant pulled while channel 1 holds its key: not channel 1's stop
+        const uint32_t pulled = run({});
+        p.stopOn[0] = false;
+        run({juce::MidiMessage::noteOff(1, 60)});
+        check(pulled == (1u << 1), "Kanalregister" + tag + ": a stop pulled during a held note joins only its channels");
+    }
+}
+
 int main(int argc, char **argv)
 {
+    if (std::getenv("RYSUM_ONLY_KANAL") != nullptr)
+    {
+        testKanalregister();
+        std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures)) << std::endl;
+        return failures;
+    }
     if (std::getenv("RYSUM_ONLY_GLIDE") != nullptr)
     {
         testGlideAndRange();
@@ -4290,6 +4369,7 @@ int main(int argc, char **argv)
     testHeldPipeTuning();
     testGlideAndRange();
     testHexboard();
+    testKanalregister();
     const bool onlyRoom =
         std::getenv("RYSUM_ONLY_ROOM") != nullptr; // quick run: just the room tests
     const bool onlyWind = onlyRoom || std::getenv("RYSUM_ONLY_WIND") !=

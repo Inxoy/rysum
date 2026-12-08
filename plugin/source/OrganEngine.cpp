@@ -1963,7 +1963,7 @@ void OrganEngine::noteOnFree(const juce::MidiMessage &m, const EngineParams &p)
     fn.sustained = false;
     fn.key = k;
     ++keyNoteCount[(size_t)k];
-    keyDown(k, m.getFloatVelocity(), p, id);
+    keyDown(k, m.getFloatVelocity(), p, id, p.chanStopsOn ? chanStopMask(m.getChannel(), p) : (uint8_t)0xFF);
 }
 
 void OrganEngine::noteOffFree(const juce::MidiMessage &m, const EngineParams &p)
@@ -2083,7 +2083,7 @@ void OrganEngine::setupResonators(NoiseVoice &nv, int key, float velocity,
     nv.resTail = (int)(decay * 6.0 * sr);
 }
 
-void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int noteId)
+void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int noteId, uint8_t stopMask)
 {
     keyHeld[(size_t)key] = true;
     keySustained[(size_t)key] = false;
@@ -2158,6 +2158,8 @@ void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int no
     for (int s = 0; s < kNumStops; ++s)
         if (p.stopOn[(size_t)s] && !laneOwns(s, p))
         {
+            if (!((stopMask >> s) & 1))
+                continue; // ("Kanalregister": not a stop of this note's channel)
             releaseStopKey(s, key, noteId);
             if (arp ? !(arpIn[(size_t)s] || (only >= 0 && s == only)) : (only != -2 && s != only))
                 continue;
@@ -2293,7 +2295,7 @@ void OrganEngine::stepStopArp(const EngineParams &p, double seconds) noexcept
             for (int id = 0; id < NoteTable::kSize; ++id)
             {
                 const auto &fn = freeNotes[(size_t)id];
-                if (!fn.held || fn.key < 0 || keySpreadStop[(size_t)fn.key] == s)
+                if (!fn.held || fn.key < 0 || keySpreadStop[(size_t)fn.key] == s || !stopPlays(s, fn.key, id, p))
                     continue;
                 releaseStopKey(s, fn.key, id);
                 if (want[(size_t)s] && p.stopOn[(size_t)s])
@@ -2303,7 +2305,7 @@ void OrganEngine::stepStopArp(const EngineParams &p, double seconds) noexcept
         }
         for (int k = 0; k < kNumKeys; ++k)
         {
-            if (!(keyHeld[(size_t)k] || keySustained[(size_t)k]) || keySpreadStop[(size_t)k] == s)
+            if (!(keyHeld[(size_t)k] || keySustained[(size_t)k]) || keySpreadStop[(size_t)k] == s || !stopPlays(s, k, -1, p))
                 continue; // (a note's own stop of "Toene verteilen" sounds throughout)
             if (want[(size_t)s] && p.stopOn[(size_t)s])
             {
@@ -2442,7 +2444,19 @@ void OrganEngine::handleMidi(const juce::MidiMessage &m, const EngineParams &p)
         }
         const int k = keyIndexForMidi(m.getNoteNumber());
         if (k >= 0)
-            keyDown(k, m.getFloatVelocity(), p);
+        {
+            uint8_t mask = 0xFF;
+            if (p.chanStopsOn)
+            {
+                // "Kanalregister": the key sounds the stops of every channel holding it
+                if (!keyHeld[(size_t)k])
+                    keyChans[(size_t)k] = 0;
+                keyChans[(size_t)k] |= (uint16_t)(1u << (ch - 1));
+                keyBlocked[(size_t)k] = (uint8_t)~keyChansMask(k, p);
+                mask = chanStopMask(ch, p);
+            }
+            keyDown(k, m.getFloatVelocity(), p, -1, mask);
+        }
     }
     else if (m.isNoteOff())
     {
@@ -2454,6 +2468,25 @@ void OrganEngine::handleMidi(const juce::MidiMessage &m, const EngineParams &p)
         const int k = keyIndexForMidi(m.getNoteNumber());
         if (k < 0)
             return;
+        if (p.chanStopsOn && keyHeld[(size_t)k] && keyChans[(size_t)k] != 0)
+        {
+            // "Kanalregister": another channel still holds the key - only this channel's own stops let go
+            const uint16_t bit = (uint16_t)(1u << (ch - 1));
+            if ((keyChans[(size_t)k] & bit) == 0)
+                return;
+            keyChans[(size_t)k] &= (uint16_t)~bit;
+            if (keyChans[(size_t)k] != 0)
+            {
+                const uint8_t rest = keyChansMask(k, p);
+                const uint8_t mine = (uint8_t)(chanStopMask(ch, p) & ~rest);
+                keyBlocked[(size_t)k] = (uint8_t)~rest;
+                if (!sustainPedal)
+                    for (int s = 0; s < kNumStops; ++s)
+                        if ((mine >> s) & 1)
+                            releaseStopKey(s, k);
+                return;
+            }
+        }
         if (sustainPedal)
         {
             keySustained[(size_t)k] = true;
@@ -7040,14 +7073,14 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
         for (int k = 0; k < kNumKeys; ++k)
         {
             if (p.stopOn[(size_t)s] && keyHeld[(size_t)k] && !freeMode && p.noteSpread == 0 && p.stopArp == 0 &&
-                !laneOwns(s, p))
+                !laneOwns(s, p) && stopPlays(s, k, -1, p))
                 startVoice(s, k);
             if (!p.stopOn[(size_t)s])
                 releaseStopKey(s, k);
         }
         if (p.stopOn[(size_t)s] && freeMode && p.noteSpread == 0 && p.stopArp == 0 && !laneOwns(s, p))
             for (int id = 0; id < NoteTable::kSize; ++id)
-                if (freeNotes[(size_t)id].held)
+                if (freeNotes[(size_t)id].held && stopPlays(s, freeNotes[(size_t)id].key, id, p))
                     startVoice(s, freeNotes[(size_t)id].key, -1, id);
     }
     lastStopOn = p.stopOn;

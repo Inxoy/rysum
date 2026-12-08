@@ -426,6 +426,11 @@ struct EngineParams
     {
         return i <= 0 ? room : moreRooms[(size_t)juce::jmin(kNumRooms - 2, i - 1)];
     }
+    /** "Kanalregister": the pulled stops each MIDI channel (1..16) plays, as bits of the stop index
+        (0 = all of them, as an organ). A piece's voices on channels of their own each get their own
+        registration - a MIDI file orchestrated on the one manual */
+    std::array<uint8_t, 16> chanStops{};
+    bool chanStopsOn = false; // (any channel restricted)
     /** notes to single pipes: 0 = every pulled stop sounds (as an organ), 1 = one stop per note in
        turn, 2 = by position among the held notes (lowest -> first stop), 3 = random */
     int noteSpread = 0;
@@ -1191,8 +1196,33 @@ private:
     };
 
     void handleMidi(const juce::MidiMessage &m, const EngineParams &p);
-    void keyDown(int key, float velocity, const EngineParams &p, int noteId = -1);
+    void keyDown(int key, float velocity, const EngineParams &p, int noteId = -1, uint8_t stopMask = 0xFF);
     void keyUp(int key, const EngineParams &p, int noteId = -1);
+    // "Kanalregister": the channels holding each key (bits), the stops none of them plays (bits)
+    std::array<uint16_t, kNumKeys> keyChans{};
+    std::array<uint8_t, kNumKeys> keyBlocked{};
+    static uint8_t chanStopMask(int ch, const EngineParams &p) noexcept
+    {
+        const uint8_t m = p.chanStops[(size_t)juce::jlimit(0, 15, ch - 1)];
+        return m != 0 ? m : (uint8_t)0xFF;
+    }
+    uint8_t keyChansMask(int key, const EngineParams &p) const noexcept
+    {
+        uint8_t m = 0;
+        for (int c = 0; c < 16; ++c)
+            if ((keyChans[(size_t)key] >> c) & 1)
+                m |= chanStopMask(c + 1, p);
+        return m;
+    }
+    /** the stop sounds on this key / free note (its channel's registration) */
+    bool stopPlays(int stop, int key, int noteId, const EngineParams &p) const noexcept
+    {
+        if (!p.chanStopsOn)
+            return true;
+        if (noteId >= 0)
+            return (chanStopMask(noteId / 128 + 1, p) >> stop) & 1;
+        return key < 0 || !((keyBlocked[(size_t)key] >> stop) & 1);
+    }
     Voice *startVoice(int stop, int key, int previewSamples = -1, int noteId = -1);
     // free tuning
     void noteOnFree(const juce::MidiMessage &m, const EngineParams &p);

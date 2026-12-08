@@ -88,7 +88,7 @@ void OrganEngine::laneStep(int lane, const EngineParams &p)
                 return;
         }
         for (int s = 0; s < kNumStops; ++s)
-            if (p.stopOn[(size_t)s] && p.stopLane[(size_t)s] == lane + 1)
+            if (p.stopOn[(size_t)s] && p.stopLane[(size_t)s] == lane + 1 && stopPlays(s, k.key, k.noteId, p))
                 if (auto *v = startVoice(s, key, -1, id))
                 {
                     v->lane = (int8_t)(lane + 1);
@@ -153,12 +153,12 @@ void OrganEngine::stepLanes(const EngineParams &p, double seconds)
             if (freeMode)
             {
                 for (int id = 0; id < NoteTable::kSize; ++id)
-                    if (freeNotes[(size_t)id].held)
+                    if (freeNotes[(size_t)id].held && stopPlays(s, freeNotes[(size_t)id].key, id, p))
                         startVoice(s, freeNotes[(size_t)id].key, -1, id);
             }
             else
                 for (int k = 0; k < kNumKeys; ++k)
-                    if (keyHeld[(size_t)k] || keySustained[(size_t)k])
+                    if ((keyHeld[(size_t)k] || keySustained[(size_t)k]) && stopPlays(s, k, -1, p))
                         startVoice(s, k);
         }
     }

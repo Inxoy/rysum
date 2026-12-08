@@ -2397,6 +2397,11 @@ EngineParams RysumProcessor::readParams(const float *vals) const
         p.correctSamplePitch =
             p.notes != nullptr || (t != 0 && t != kScalaTuning && t != kMtsTuning);
         p.extendedRange = p.correctSamplePitch && extendedRange.load();
+        for (int c = 0; c < 16; ++c)
+        {
+            p.chanStops[(size_t)c] = (uint8_t)chanStops[(size_t)c].load();
+            p.chanStopsOn = p.chanStopsOn || p.chanStops[(size_t)c] != 0;
+        }
         p.placeTag = placeTagFor(t, scalaVersionSeen, extendedRange.load());
         p.pitchCents = (t == 0 || t == kScalaTuning || t == kMtsTuning)
                           ? 0.0
@@ -5863,6 +5868,8 @@ juce::ValueTree RysumProcessor::makeState(bool forPatch)
     if (!forPatch && lucPiece.recordingFile.isNotEmpty())
         extra.setProperty("lucRecording", lucPiece.recordingFile, nullptr);
     extra.appendChild(scenesState(), nullptr);
+    if (auto cs = chanStopsState(); cs.isValid())
+        extra.appendChild(cs, nullptr); // ("Kanalregister": only when a channel has its own)
     {
         // the drawn floor plans (only the ones that were drawn)
         juce::ValueTree plans("SAALPLAN");
@@ -6224,6 +6231,7 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
             }
         }
         applyScenesState(extra.getChildWithName("SCENES"));
+        setChanStopsState(extra.getChildWithName("KANALREGISTER"));
         if (forPatch)
         {
             // (only patches that bring a room change it: the others keep the model and the light)
@@ -10870,4 +10878,40 @@ juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter()
     rysum::setUpKonzertPlugin(*p);
 #endif
     return p;
+}
+
+// ---------------------------------------------------------------------------
+// "Kanalregister": each MIDI channel its own stops (a piece's voices orchestrated on the one manual)
+// ---------------------------------------------------------------------------
+juce::ValueTree RysumProcessor::chanStopsState() const
+{
+    juce::ValueTree t("KANALREGISTER");
+    for (int c = 1; c <= 16; ++c)
+        if (const int m = getChanStops(c); m != 0)
+        {
+            juce::StringArray ids;
+            for (int s = 0; s < rysum::kNumStops; ++s)
+                if ((m >> s) & 1)
+                    ids.add(rysum::kStops[(size_t)s].id);
+            t.setProperty("ch" + juce::String(c), ids.joinIntoString(" "), nullptr);
+        }
+    return t.getNumProperties() > 0 ? t : juce::ValueTree();
+}
+
+void RysumProcessor::setChanStopsState(const juce::ValueTree &t)
+{
+    // (none stored: every channel plays every pulled stop)
+    for (int c = 1; c <= 16; ++c)
+    {
+        int m = 0;
+        if (t.isValid())
+        {
+            juce::StringArray ids;
+            ids.addTokens(t["ch" + juce::String(c)].toString(), " ", {});
+            for (const auto &id : ids)
+                if (const int s = rysum::stopIndexForId(id); s >= 0)
+                    m |= 1 << s;
+        }
+        setChanStops(c, m);
+    }
 }

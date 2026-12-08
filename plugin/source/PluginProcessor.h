@@ -350,6 +350,13 @@ public:
     void clearKbm();
     std::atomic<bool> loadPresetTuning{true};
     std::atomic<bool> extendedRange{false};
+    /** "Kanalregister": the pulled stops MIDI channel ch (1..16) plays, bits of the stop index, 0 = all
+        (saved with the patch, child KANALREGISTER) */
+    std::array<std::atomic<int>, 16> chanStops{};
+    void setChanStops(int ch, int mask) { chanStops[(size_t)juce::jlimit(1, 16, ch) - 1] = mask & 0xFF; }
+    int getChanStops(int ch) const { return chanStops[(size_t)juce::jlimit(1, 16, ch) - 1].load(); }
+    juce::ValueTree chanStopsState() const;
+    void setChanStopsState(const juce::ValueTree &t);
     bool usesExtendedRange() const
     {
         return extendedRange.load() && apvts.getRawParameterValue("temperament")->load() > 0.5f;
