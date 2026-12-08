@@ -174,6 +174,8 @@ juce::Array<juce::File> SampleLibrary::candidateFolders()
     // next to the plugin / app (VST3 bundles: <...>/Rysum.vst3/Contents/x86_64-win/Rysum.vst3)
     for (auto d = exe.getParentDirectory(); d.exists() && !d.isRoot(); d = d.getParentDirectory())
     {
+        // (a working copy: the library as released, every pipe of a stop equally loud, before the recorded one)
+        c.add(d.getChildFile("samples_declicked_loudnorm"));
         c.add(d.getChildFile("rysum-samples"));
         c.add(d.getChildFile("RysumSamples"));
         c.add(d.getChildFile("samples"));
@@ -196,6 +198,7 @@ juce::Array<juce::File> SampleLibrary::candidateFolders()
     c.add(juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
               .getChildFile("RysumSamples"));
 #if JUCE_WINDOWS
+    c.add(juce::File("D:\\RYSUM_plugin\\rysum_plugin\\samples_declicked_loudnorm"));
     c.add(juce::File("D:\\RYSUM_plugin\\rysum_plugin\\rysum-samples"));
     c.add(juce::File("D:\\RYSUM_plugin\\rysum_plugin\\samples"));
 #endif
