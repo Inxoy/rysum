@@ -2428,7 +2428,7 @@ the pipe's axis, find the surface it would pass through. The pipe bounces off it
 of the model (a gallery, a step, a landing) and knocks where it hits (\S\ref{sec:roommotion}). A pipe that starts inside a solid passes through until
 it is out, so a model loaded around flying pipes does not trap them.
 
-\paragraph{Built-in rooms.} Seven rooms come with the plug-in, in the menu of \ui{Raummodell laden \dots}; the churches are made in code
+\paragraph{Built-in rooms.} Eight rooms come with the plug-in, in the menu of \ui{Raummodell laden \dots}; the churches are made in code
 (\fn{RoomModels.cpp}), the pavilion is a file shipped with the plug-in and written as ordinary OBJ files with a shared MTL into \fn{Documents/Rysum/Modelle} when chosen, so they can also be
 opened elsewhere:
 \begin{center}\small
@@ -2442,11 +2442,26 @@ Room & Size (m) & What is in it \\
 \ui{Rotunde}      & 18 round, 15 high    & a ring of eight columns under a dome \\
 \ui{Kreuzgang}    & $25\times25\times9$  & a covered walk around an open court with a well \\
 \ui{Treppenturm}  & $9\times9\times23$   & five flights of twenty steps up to a landing \SI{20}{m} above the floor \\
+\ui{Kathedrale}   & $40\times90\times32$ & Gothic, cruciform: nave, aisles, transept, choir, apse with ambulatory; rib vaults, three roses, the organ on a west gallery \\
 \ui{Philips-Pavillon} & $38\times29\times20$ & a cleaned model of its concrete shells, three spikes; dry (below) \\
 \bottomrule
 \end{tabularx}
 \end{center}
-The six churches have between 724 and 1466 triangles, the pavilion 17{,}837. They are closed (except the court and the pavilion's doorways), their walls have a thickness, and their steps are
+The six smaller churches have between 724 and 1466 triangles, the cathedral 18{,}053, the pavilion 17{,}837.
+
+\paragraph{The cathedral.} Added on 8 December 2026, it is made in code like the churches but from a few shapes of Gothic
+building. A pointed arch of half-span $w$ rising $R \ge w$ is two circular arcs whose centres lie on the springing line at
+$x_0 = (w^2 - R^2)/2w$ (equilateral: $R = \sqrt3\,w$; round: $R = w$), so its height at $u$ from the middle is
+$\sqrt{(w - x_0)^2 - (|u| - x_0)^2}$. Each bay of the vault is two such pointed barrels crossing,
+$z = s + \max(p_x, p_y)$ with the same rise $R$ both ways, meshed in four triangular cells from its middle so that the
+groins lie along the diagonals; neighbouring bays, the crossing, the transept's arms and the ambulatory share their edge
+arches exactly, so the vault has no cracks. The walls above the arcades are carried on the arcades' own pointed arches
+(their lower edge sliced along the arch), and every vault springs from a wall that goes on above its crown to a lid, so
+the room is closed. Ribs are chamfered bands hanging below the vault along its diagonals and transverse arches; the
+apse is a ribbed half dome, the ambulatory five groined quadrilaterals. Nave and choir vaults spring at \SI{24}{m} and
+crown at \SI{31}{m}, the aisles' at \SI{10}{m} and \SI{14}{m}. Windows (lancets with mullion and transom, three roses of
+sixteen segments) are coloured panels in front of the walls, in three glasses. Choosing it sets the Saal's lining to the
+Saal page's own \ui{Kathedrale} preset (walls 0.04, floor 0.10, high damping 0.35, scattering 0.5). They are closed (except the court and the pavilion's doorways), their walls have a thickness, and their steps are
 \SIrange{18}{20}{cm}, so that everything meant to be climbed can be climbed. Choosing one loads it z-up in metres, gives the Saal its size and puts
 the listener at a free place in it. A patch saved in a built-in room keeps that room and the light (\S\ref{sec:architecture}); the factory set~17
 (Appendix~\ref{app:patches}) uses this for twelve of its sixteen patches.
