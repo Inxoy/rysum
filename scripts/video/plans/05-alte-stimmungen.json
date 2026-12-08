@@ -8,11 +8,13 @@
   "loudness": -14,
   "duck": { "db": -12, "fade": 0.35 },
   "subtitles": true,
+  "subtitle_bottom": 0.63,
   "clips": [
-    { "id": "mittelton", "patch": "187 Mittelton", "camera": "front", "view": "split:hex", "seconds": 13.5,
+    { "id": "mittelton", "patch": "02 Plenum", "room": "Kapelle", "camera": "front", "view": "split:hex", "seconds": 13.5,
+      "besetzung": { "voices": [ { "track": "Akkorde", "stops": ["praestant", "gedackt", "oktave4"] } ] },
       "midi": { "bpm": 60, "tracks": [
         { "name": "Akkorde", "vel": 95, "chords": [[[48, 60, 64, 67], 3.5], [[52, 59, 64, 68], 3.5], [[44, 56, 60, 63], 4.5]] } ] } },
-    { "id": "pythagoreisch", "patch": "186 Pythagoreisch", "camera": "front", "view": "split:hex", "seconds": 10.5,
+    { "id": "pythagoreisch", "patch": "186 Pythagoreisch", "room": "Kapelle", "camera": "front", "view": "split:hex", "seconds": 10.5,
       "midi": { "bpm": 60, "tracks": [
         { "name": "Quinten", "vel": 95, "chords": [[[48, 55, 60, 67], 4], [[48, 60, 64, 67], 3.5], [[50, 57, 62], 2.5]] } ] } },
     { "id": "stimmungsraum", "patch": "147 Die Stimmung wird Raum", "camera": "rise", "view": "split:hex", "seconds": 11,

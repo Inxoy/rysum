@@ -373,6 +373,7 @@ foreach ($planFile in $plans) {
         $subsOn = -not $NoSubtitles -and ($isDraft -or [bool](P $pl 'subtitles' $true))
         if ($subsOn) { foreach ($s in $slots) { $caps += @{ t = [double]$s.t; d = [double]$s.max; text = (Text-Of $s.text); pos = 'sub'; style = 'sub' } } }
         $short = [Math]::Min($W, $H)
+        $subBottom = if ($H -gt $W) { P $pl 'subtitle_bottom' $null } else { $null }   # (tall frames: above a page in split views)
         $vf = "[$vacc]"
         $ci = 0
         foreach ($c in $caps) {
@@ -387,7 +388,7 @@ foreach ($planFile in $plans) {
                 'top' { if ($tall) { 'h*0.10' } else { 'h*0.08' } }
                 'center' { '(h-text_h)/2' }
                 'lower' { if ($tall) { 'h*0.66-text_h' } else { 'h*0.84-text_h' } }
-                'sub' { if ($tall) { 'h*0.73-text_h' } else { 'h*0.92-text_h' } }
+                'sub' { if ($subBottom) { "h*$(N $subBottom)-text_h" } elseif ($tall) { 'h*0.73-text_h' } else { 'h*0.92-text_h' } }
                 default { if ($tall) { 'h*0.22' } else { 'h*0.12' } }   # upper
             }
             $a = $c.t; $b = $c.t + $c.d; $f = 0.25

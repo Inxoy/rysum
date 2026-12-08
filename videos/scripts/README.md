@@ -85,6 +85,7 @@ take missing) always shows the voice lines as subtitles, so it can be judged wit
   "duck": { "db": -12, "fade": 0.3 },         // the organ under every voice slot
   "voice_db": 0,                              // the voice's gain before the mix
   "subtitles": true,                          // the voice lines on screen also in the finished film
+  "subtitle_bottom": 0.63,                    // (optional) where they end in 9:16, as a share of the height
   "clips": [                                  // what RysumVideo renders (cached by its settings)
     { "id": "kapelle", "room": "Kapelle", "patch": "02 Plenum", "camera": "front", "view": "saal",
       "seconds": 5, "tail": 4, "start": 0, "tempo": 0, "output": "binaural", "ears": "camera",
