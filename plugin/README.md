@@ -1922,7 +1922,9 @@ of replaying it wrongly.
 
 `RysumVideo --take <file> --info` prints the take's header as JSON: length, sample rate, notes, and
 the acts with their times (`{"t": 2.502, "act": "throw", "stop": 0, "key": 5}`), so an edit plan can
-cut to the throw. `RysumVideo --test-take <folder> --samples <folder> [--room Kathedrale]` checks it
+cut to the throw. `RysumVideo --take <file> --notes attacks.csv` writes the note attacks the take
+played (`seconds,note,velocity,channel`, seconds from the take's start), for effects that follow
+them. `RysumVideo --test-take <folder> --samples <folder> [--room Kathedrale]` checks it
 all without a screen. It records a synthetic take at 44.1 kHz in blocks of ten different sizes, with
 pipes already flying before the take, a grab, a carry, a throw, a pinned pipe, a shockwave, an
 arrangement, the magnet, a parameter change and a note. It then replays the take in a fresh plugin

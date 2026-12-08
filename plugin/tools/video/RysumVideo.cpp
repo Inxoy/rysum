@@ -36,6 +36,8 @@
 //                              player, its figure in the picture) | any preset above (the figure seen from there);
 //                              --room another room (the throws then fly anew in it); --fps defaults to 60
 //     --info                   with --take: print its header (length, acts with their times) as JSON and stop
+//     --notes <f.csv>          with --take: write its note attacks (seconds from the take's start, note, velocity,
+//                              channel) and stop - for effects that follow the attacks
 //   RysumVideo --overlay <spec.json> --out <folder> [--formats ...] [--name base] [--style f] [--png <s>]:
 //     the Rysum style alone, for an edit: title cards, lower thirds, captions/subtitles, dips and the grain, as a
 //     transparent video (<name>_<format>.overlay.mov, PNG frames with alpha) to lay over the cut film;
@@ -821,6 +823,31 @@ int run(const Args &args)
             std::cout << juce::JSON::toString(h, false) << std::endl;
             return 0;
         }
+        if (args.has("notes"))
+        {
+            // the take's note attacks, as the engine got them: seconds from the take's start, note, velocity, channel
+            juce::String csv = "seconds,note,velocity,channel\n";
+            int count = 0;
+            for (const auto &b : take->blocks)
+                for (const auto meta : b.midi)
+                {
+                    const auto m = meta.getMessage();
+                    if (!m.isNoteOn())
+                        continue;
+                    const double t = (double)(b.start + meta.samplePosition) / take->sampleRate;
+                    csv << juce::String(t, 4) << "," << m.getNoteNumber() << "," << (int)m.getVelocity() << ","
+                        << m.getChannel() << "\n";
+                    ++count;
+                }
+            const auto f = cwd.getChildFile(args.get("notes"));
+            if (!f.replaceWithText(csv, false, false, "\n"))
+            {
+                std::cout << "cannot write " << f.getFullPathName() << std::endl;
+                return 2;
+            }
+            std::cout << count << " note attacks: " << f.getFullPathName() << std::endl;
+            return 0;
+        }
     }
     if (!args.has("samples") || !args.has("out"))
     {
@@ -829,7 +856,7 @@ int run(const Args &args)
                      "       [--view saal|page:<name>|split:<name>] [--formats vertical,square,landscape]\n"
                      "       [--seconds s] [--start s] [--tail s] [--tempo f] [--fps n] [--output binaural|stereo]\n"
                      "       [--ears camera|fixed] [--caption text] [--name base] [--ffmpeg exe] [--crf n]\n"
-                     "       RysumVideo --take f.rysumtake [--info] [--camera performed|follow|<preset>] ...\n"
+                     "       RysumVideo --take f.rysumtake [--info | --notes f.csv] [--camera performed|follow|<preset>] ...\n"
                      "       RysumVideo --test-take <folder> --samples <folder>"
                   << std::endl;
         return 2;
