@@ -3,7 +3,7 @@
 namespace rysum
 {
 static_assert(std::is_trivially_copyable_v<OrganEngine::PlayerIn>, "a take copies the player's inputs as they are");
-static_assert(sizeof(OrganEngine::PlayerIn) == 88 + 2 * 8 * kNumStops, "PlayerIn without padding (compared bytewise)");
+static_assert(sizeof(OrganEngine::PlayerIn) == 96 + 2 * 8 * kNumStops, "PlayerIn without padding (compared bytewise)");
 static_assert(std::is_trivially_copyable_v<OrganEngine::World>, "a take copies the world as it is");
 
 namespace

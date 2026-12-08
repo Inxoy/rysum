@@ -361,7 +361,7 @@ void WalkView::drawHelp (juce::Graphics& g, juce::Rectangle<int> area)
                     { "I", "immersiv" }, { "G", "Grafikkarte / Prozessor" }, { "Tab halten", "diese Tasten" }, { "Esc", "zur\xc3\xbc" "ck" } } },
         { "Ordnen", { { "Strg + Klick", "Pfeife w\xc3\xa4hlen" }, { "Strg + Doppelklick", "ganzes Register" }, { "Strg + ziehen", "Rahmen ziehen" },
                       { "Esc", "Auswahl leeren" }, { "1 2 3 4 5", "Reihe, Kreis, Spirale, Raster, verstreut" }, { "F1 \xe2\x80\x93 F8", "Aufstellung abrufen" },
-                      { "Strg + F1 \xe2\x80\x93 F8", "Aufstellung speichern" }, { "Strg + Z", "r\xc3\xbc" "ckg\xc3\xa4ngig" } } } };
+                      { "Strg + F1 \xe2\x80\x93 F8", "Aufstellung speichern" }, { "Strg + Z", "r\xc3\xbc" "ckg\xc3\xa4ngig" }, { "F9", "Aufnahme f\xc3\xbcr einen Film (an / aus)" } } } };
 
     // (a listener: only what it may do - walking and looking always, clapping too, the hands the player allows)
     std::vector<Group> groups;

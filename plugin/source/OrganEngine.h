@@ -668,12 +668,14 @@ public:
     {
         uint8_t walkOn = 0, freeze = 0, pause = 0, lenReset = 0;
         int32_t grabStop = -1, grabKey = -1, magnetMode = 0;
+        int32_t choreoUi = 0, spare = 0; // (the view's choreography presses since the last block)
         float viewX = 0, viewY = 0, viewZ = 0, viewYaw = 0, viewPitch = 0;
         float grabX = 0, grabY = 0, grabZ = 0, pace = 1, magX = 0, magY = 0, magZ = 0;
         float camX = 0, camY = 0, camZ = 0, camYaw = 0, camPitch = 0, camFov = 70;
         std::array<uint64_t, kNumStops> pin{}, magMask{};
     };
     PlayerIn plin;
+    int choreoUiLatched = 0;
     bool plinLatched = false; // (the processor latched it this block; process() does it otherwise)
     int chunkStartNow = 0;    // (where in the block the slice being rendered starts)
     void latchPlayer() noexcept;
@@ -1456,7 +1458,6 @@ private:
     std::atomic<double> choreoT0{0.0};
     std::atomic<float> choreoDur{4.0f}, choreoExt{1.0f};
     bool choreoGoWas = false;
-    int choreoUiSeen = 0;
     Pos choreoApply(Pos q, int stop, int key) const noexcept;
     Pos choreoAt(Pos q, int stop, int key, float t, int pat) const noexcept;
     // the pipes that are bodies in the Saal dance it too: they fly through the figure around where they were

@@ -6383,11 +6383,10 @@ void OrganEngine::process(juce::AudioBuffer<float> &out, const juce::MidiBuffer 
             choreoNextPattern = pc.choreoPattern;
             choreoNextTime = pc.choreoTime;
             choreoNextAmt = pc.choreoAmt;
-            const int ui = choreoUiCount.load(std::memory_order_relaxed);
-            if ((pc.choreoGo && !choreoGoWas) || ui != choreoUiSeen)
+            // (the view's button: latched with the player's inputs, once per block - a take records it)
+            if ((pc.choreoGo && !choreoGoWas) || (start == 0 && plin.choreoUi > 0))
                 triggerChoreo(pc.choreoPattern, 1.0f);
             choreoGoWas = pc.choreoGo;
-            choreoUiSeen = ui;
             if (choreoPat.load(std::memory_order_relaxed) >= 0 &&
                 timeSeconds.load() - choreoT0.load() > (double)choreoDur.load() + 0.1)
                 choreoPat.store(-1, std::memory_order_relaxed);

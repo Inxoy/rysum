@@ -839,6 +839,11 @@ void OrganEngine::latchPlayer() noexcept
     q.magnetMode = magnetMode.load();
     q.magX = magnetX.load(); q.magY = magnetY.load(); q.magZ = magnetZ.load();
     q.lenReset = pipeLenReset.exchange (false) ? 1 : 0;
+    {
+        const int ui = choreoUiCount.load (std::memory_order_relaxed);
+        q.choreoUi = ui - choreoUiLatched;
+        choreoUiLatched = ui;
+    }
     q.camX = camX.load(); q.camY = camY.load(); q.camZ = camZ.load();
     q.camYaw = camYaw.load(); q.camPitch = camPitch.load(); q.camFov = camFov.load();
     for (int s = 0; s < kNumStops; ++s)

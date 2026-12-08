@@ -203,6 +203,8 @@ public:
     void setFilmCamera (float x, float y, float z, float yawDeg, float pitchDeg, float fovDeg);
     /** (RysumVideo, takes) the camera as offsets from the listener's place, as a take records it */
     void setFilmPose (float px, float py, float pz, float yawDeg, float pitchDeg, float fovDeg);
+    /** a take (F9): starts or stops recording the performance (for RysumVideo --take) */
+    void toggleTake();
     /** (RysumVideo, takes) the performer seen from outside: its figure where it stood (offsets as above) */
     void setFilmFigure (bool on, float px = 0.0f, float py = 0.0f, float pz = 0.0f, float yawDeg = 0.0f);
     /** filming: the Saal now, and where the pipes drawn in the last frame are (false: none drawn) */

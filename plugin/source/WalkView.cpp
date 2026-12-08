@@ -625,6 +625,27 @@ void WalkView::setFilmPose (float x, float y, float z, float yawDeg, float pitch
     pushPose();
 }
 
+void WalkView::toggleTake()
+{
+    juce::String err;
+    if (proc.takeRecording())
+    {
+        juce::File written;
+        if (proc.stopTake (err, &written))
+            say (rysum::tr ("Aufnahme gespeichert: ") + written.getFileName()
+                     + (err.isNotEmpty() ? " (" + err + ")" : juce::String()), 5000.0);
+        else
+            say (rysum::tr ("Die Aufnahme lie\xc3\x9f sich nicht speichern: ") + err, 6000.0);
+        return;
+    }
+    const auto file = RysumProcessor::getTakeFolder().getChildFile (
+        "take_" + juce::Time::getCurrentTime().formatted ("%Y-%m-%d_%H-%M-%S") + ".rysumtake");
+    if (proc.startTake (file, err))
+        say (rysum::tr ("Aufnahme l\xc3\xa4uft \xe2\x80\x93 F9 beendet sie"), 3500.0);
+    else
+        say (rysum::tr ("Keine Aufnahme: ") + err, 5000.0);
+}
+
 void WalkView::setFilmFigure (bool on, float x, float y, float z, float yawDeg)
 {
     filmFigOn = on;
@@ -1249,6 +1270,7 @@ bool WalkView::keyPressed (const juce::KeyPress& k)
         const int kc = k.getKeyCode();
         for (int i = 0; i < 8; ++i)
             if (kc == juce::KeyPress::F1Key + i) { if (ctrlKey) storeLayout (i); else recallLayout (i); return true; }
+        if (kc == juce::KeyPress::F9Key) { toggleTake(); return true; }       // (a take: the performance for a film)
         if (ctrlKey && (kc == 'Z' || kc == 'z')) { undo(); return true; }
         if (kc == juce::KeyPress::tabKey) return true;      // (held: see the timer)
         if (! ctrlKey && ! mods.isAltDown() && kc >= '1' && kc <= '5') { formation (kc - '0'); return true; }
@@ -3823,6 +3845,21 @@ void WalkView::drawOver (juce::Graphics& g)
         g.drawRect (lookArea, 1);
     }
     if (filmMode) return;       // (a film: the picture alone)
+    if (proc.takeRecording())
+    {
+        // a take is being recorded (F9): a red dot and how long, top left - also in the immersive view
+        const double secs = proc.takeSeconds();
+        const auto txt = juce::String ("REC ") + juce::String ((int) secs / 60) + ":" + juce::String ((int) secs % 60).paddedLeft ('0', 2);
+        const auto box = juce::Rectangle<float> (14.0f, 14.0f, 104.0f, 26.0f);
+        g.setColour (col::bg.withAlpha (0.78f));
+        g.fillRoundedRectangle (box, 4.0f);
+        const bool blink = ((int) (secs * 2.0)) % 2 == 0;
+        g.setColour (col::rubric.withAlpha (blink ? 1.0f : 0.45f));
+        g.fillEllipse (box.getX() + 9.0f, box.getCentreY() - 5.0f, 10.0f, 10.0f);
+        g.setColour (col::ink);
+        g.setFont (juce::FontOptions (14.0f));
+        g.drawText (txt, box.withTrimmedLeft (26.0f), juce::Justification::centredLeft);
+    }
     drawAudience (g, area);     // (also in the immersive view: it is what the room is shown)
     drawArranging (g, area);
     drawMoreHands (g, area);

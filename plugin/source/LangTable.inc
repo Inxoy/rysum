@@ -2420,3 +2420,8 @@
 {"Erzeuger-Gitter", "Generator lattice"},
 {"Jede Pfeife nach ihrer Tonh\xc3\xb6he in der Stimmung: einmal rundherum pro Oktave (bei Bohlen-Pierce pro Duodezime, bei einer Scala-Datei pro Periode), c in der Mitte, die Oktaven steigen um die Streuung. Eine ungleiche Stimmung zeigt sich als ungleiche Schritte. Breite 120\xc2\xb0 = einmal ganz herum. Folgt einem Wechsel der Stimmung.", "Every pipe by its pitch in the tuning: once round per octave (per tritave in Bohlen-Pierce, per period with a Scala file), c in the middle, the octaves rising by the scatter. An unequal tuning shows as unequal steps. Width 120\xc2\xb0 = once all the way round. Follows a change of tuning."},
 {"Das Gitter aus Erzeuger und Periode, f\xc3\xbcr jede Stimmung: die Pfeifen als Kette des Intervalls, das alle T\xc3\xb6ne der Stimmung am k\xc3\xbcrzesten erreicht (meist die Quinte), quer; die Oktaven (Perioden) \xc3\xbc" "bereinander. In mittelt\xc3\xb6nig eine gerade Kette Es bis Gis, bei Bohlen-Pierce und Scala-Dateien ihr eigener Erzeuger. Folgt einem Wechsel der Stimmung.", "The lattice of generator and period, for any tuning: the pipes as a chain of the interval that reaches all the tuning's notes in the fewest steps (usually the fifth), across; the octaves (periods) above each other. In meantone a straight chain E\xe2\x99\xad to G\xe2\x99\xaf, in Bohlen-Pierce and Scala files their own generator. Follows a change of tuning."},
+{"Aufnahme gespeichert: ", "Take saved: "},
+{"Die Aufnahme lie\xc3\x9f sich nicht speichern: ", "The take could not be saved: "},
+{"Aufnahme l\xc3\xa4uft \xe2\x80\x93 F9 beendet sie", "Recording a take \xe2\x80\x93 F9 ends it"},
+{"Keine Aufnahme: ", "No take: "},
+{"Aufnahme f\xc3\xbcr einen Film (an / aus)", "Take for a film (on / off)"},
