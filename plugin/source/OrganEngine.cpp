@@ -2420,6 +2420,9 @@ void OrganEngine::handleMidi(const juce::MidiMessage &m, const EngineParams &p)
     {
         notePress[(size_t)((ch - 1) * 128 + m.getNoteNumber())] =
             0.0f; // (a new note starts unpressed)
+        // "Gleiten Y (ab Anschlag)": counted from where the finger strikes (MPE sends CC 74 before the note)
+        chSlideStart[(size_t)(ch - 1)] = chSlide[(size_t)(ch - 1)];
+        lastSlideStart = lastSlide;
         if (notesNow != nullptr)
         {
             noteOnFree(m, p);
@@ -5820,7 +5823,8 @@ void OrganEngine::advanceModulation(const EngineParams &p, double dt) noexcept
                         (juce::jlimit(0.0f, 1.0f, t) - roomKeyLevel);
         globalSrc[srcRoomKeys] = roomKeyLevel;
     }
-    globalSrc[srcGlideX] = lastDownNote >= 128 ? glideXOf(lastDownNote >> 7, p) : 0.0f; // (the last note's)
+    for (const int s : {(int)srcGlideX, (int)srcGlideX1, (int)srcSlideMid, (int)srcSlideMoved})
+        globalSrc[(size_t)s] = glideSource(s, -1, p); // (the last note's)
     for (int i = 0; i < kNumSources; ++i)
         sourceOut[(size_t)i] = globalSrc[(size_t)i];
 }
@@ -5867,7 +5871,8 @@ Pos OrganEngine::displayPosition(int stop, int key, const EngineParams &p) const
                 v = (float)key / (float)(kNumKeys - 1) * 2.0f - 1.0f;
             else if (r.src == srcModWheel || r.src == srcPitchWheel || r.src == srcVelocity ||
                      r.src == srcPressure || r.src == srcSlide || r.src == srcInput ||
-                     r.src == srcBellows || r.src == srcRoomKeys || r.src == srcGlideX)
+                     r.src == srcBellows || r.src == srcRoomKeys || r.src == srcGlideX || r.src == srcGlideX1 ||
+                     r.src == srcSlideMid || r.src == srcSlideMoved)
                 v = sourceOut[(size_t)r.src].load();
             pm[(size_t)r.target] += r.amount * shapeSource(r.src, v, r.uni);
             any = true;
@@ -5941,8 +5946,10 @@ float OrganEngine::voiceSource(const Voice &v, int src, const EngineParams &p) c
     case srcRoomKeys:
         return roomKeyLevel;
     case srcGlideX:
-        return mpeNow && v.noteId >= 128 ? glideXOf(v.noteId >> 7, p)
-                                         : (lastDownNote >= 128 ? glideXOf(lastDownNote >> 7, p) : 0.0f);
+    case srcGlideX1:
+    case srcSlideMid:
+    case srcSlideMoved:
+        return glideSource(src, v.noteId, p);
     default:
         return 0.0f;
     }

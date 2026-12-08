@@ -1213,6 +1213,8 @@ private:
     float mpeBendCents = 4800.0f;
     NoteTable keyboardTable; // built-in tuning, shared across MIDI channels
     std::array<float, 16> chBend{}, chPress{}, chSlide{};
+    std::array<float, 16> chSlideStart{}; // where the finger was on the key when the note struck (CC 74)
+    float lastSlideStart = 0.0f;
     std::array<float, NoteTable::kSize> notePress{};
     std::array<float, kNumKeys> keyPress{};
     float lastPress = 0.0f, lastSlide = 0.0f, lastChanPress = 0.0f;
@@ -1290,11 +1292,33 @@ public:
 
 private:
     /** "Gleiten X" of a note channel (0-based): the LinnStrument's own, else its bend, 5 semitones = 1 */
-    float glideXOf(int chIdx, const EngineParams &p) const noexcept
+    /** the finger's way sideways since it struck, -1..1 over 'cells' cells (semitones) */
+    float glideXOf(int chIdx, const EngineParams &p, float cells = 5.0f) const noexcept
     {
         if (chIdx < 1 || chIdx > 15)
             return 0.0f;
-        return juce::jlimit(-1.0f, 1.0f, p.glideXExt ? p.glideX[(size_t)chIdx] : chBend[(size_t)chIdx] * mpeBendCents / 500.0f);
+        // (the LinnStrument's own X comes as -1..1 over 5 cells)
+        const float inCells = p.glideXExt ? 5.0f * p.glideX[(size_t)chIdx] : chBend[(size_t)chIdx] * mpeBendCents / 100.0f;
+        return juce::jlimit(-1.0f, 1.0f, inCells / cells);
+    }
+    /** the glide sources of a note (or, without MPE, of the last one) */
+    float glideSource(int src, int noteId, const EngineParams &p) const noexcept
+    {
+        const int ch = mpeNow && noteId >= 128 ? (noteId >> 7) : (lastDownNote >= 128 ? (lastDownNote >> 7) : -1);
+        switch (src)
+        {
+        case srcGlideX:
+            return ch >= 0 ? glideXOf(ch, p) : 0.0f;
+        case srcGlideX1:
+            return ch >= 0 ? glideXOf(ch, p, 1.0f) : 0.0f;
+        case srcSlideMid:
+            return juce::jlimit(-1.0f, 1.0f, 2.0f * (ch >= 0 ? chSlide[(size_t)ch] : lastSlide) - 1.0f);
+        case srcSlideMoved:
+            return juce::jlimit(-1.0f, 1.0f, 2.0f * (ch >= 0 ? chSlide[(size_t)ch] - chSlideStart[(size_t)ch]
+                                                             : lastSlide - lastSlideStart));
+        default:
+            return 0.0f;
+        }
     }
     float voiceBendTarget(const Voice &v) const noexcept
     {
