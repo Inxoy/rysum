@@ -1818,6 +1818,26 @@ public:
                             " m (its top 4 m)",
                         up > 3.0f);
                 }
+                if (juce::String(rooms[(size_t)i].file) == "rysum_kathedrale.obj" && m != nullptr)
+                {
+                    // the cathedral: from the crossing (19.8 / 54 m) up the three steps into the choir (0.54 m);
+                    // a look up into the vaults of the crossing and the choir
+                    const auto home = listenerPos(r);
+                    wv.setPoseForTest(19.8f - home.x, 54.0f - home.y, 0);
+                    for (int k = 0; k < 240; ++k)
+                        wv.advanceForTest(1.0 / 60.0, true, false, false, false, false);
+                    const float up = wv.heightForTest();
+                    say("built-in room Kathedrale: up the steps into the choir to " + juce::String(up, 2) + " m (0.54)",
+                        up > 0.45f && up < 0.7f);
+                    wv.setPoseForTest(19.8f - home.x, 50.0f - home.y, 0);
+                    wv.setPitchForTest(38.0f);
+                    run(4, {});
+                    shot("walk_kathedrale_gewoelbe.png");
+                    wv.setPoseForTest(30.0f - home.x, 40.0f - home.y, 150.0f);
+                    wv.setPitchForTest(12.0f);
+                    run(4, {});
+                    shot("walk_kathedrale_seitenschiff.png");
+                }
                 if (juce::String(rooms[(size_t)i].file) == "rysum_philips_pavillon.obj" && m != nullptr)
                 {
                     // the Philips Pavilion: the menu sets its lining (sprayed asbestos) on the Saal; from the
