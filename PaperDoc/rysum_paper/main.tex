@@ -3349,6 +3349,19 @@ L P} from C to d♯, \code{Y}/\code{X} octave, \code{C}/\code{V} touch). \ui{Hal
 is struck twice quickly, exactly as if the key stayed down -- unlike \ui{Freeze}, the pipes keep sounding
 normally, so stops, wind and modulation can be changed with free hands. Striking the key again releases it.
 
+\subsection{Each channel its own stops (\ui{Kanalregister})}
+\label{sec:chanstops}
+Rysum has one manual, but a piece written for two manuals and pedal needs its voices on different stops. A patch can
+therefore give each of the 16 MIDI channels a set of stops (a bit mask over the eight stops; an empty set means all
+of them). A note on a channel then sounds only those of the pulled stops. Because the organ's state is kept per key,
+not per note, the engine also records for every held key which channels hold it. The key's stops are the union of
+those channels' sets. When one channel lets go, only the stops that no remaining channel uses are released, and the key
+stays down for the others. Pulling a stop, the stop arpeggio and the arpeggiators start a stop on a
+held key only if one of the key's channels has it. In free tuning, every note already has its own identity (channel
+and note number), so its channel's set applies directly. The sets are saved with the patch (\code{KANALREGISTER}), and
+the film tool of \S\ref{sec:video} writes them from its \emph{Besetzung}. A test plays two channels on one key with
+disjoint stops, releases them in turn and pulls a third stop during a held note, with and without free tuning.
+
 \subsection{Distributing notes (\ui{Töne verteilen})}
 \label{sec:spread}
 Normally every pulled stop sounds each note. With \ui{Töne verteilen} (console, \ui{Traktur}) every note goes to
@@ -3638,6 +3651,46 @@ room (\code{RYSUM-RELAY 1 HOST room}); a listener connects out and asks for it (
 player opens a fresh connection for it (\code{ATTACH room id}), and from then on the relay copies bytes both ways. So nobody needs an open port, and
 everything above -- the challenge, the state, the clocks -- runs unchanged between player and listener: the relay sees the traffic but not the
 password. The test starts the relay on the computer and plays a chord to a listener through it (joined after \SI{0.1}{s}).
+
+% =====================================================================
+\section{Films of the instrument}
+\label{sec:video}
+% =====================================================================
+Short vertical films are how an instrument like this is now seen first. They must look the same on every take, and
+sound and picture must stay together. A screen recording does neither: the 3D view adapts its resolution to the
+frame time, the light and the air move on the computer's clock, and the audio runs on another clock than the screen.
+The console program \fn{RysumVideo} therefore renders \emph{offline}. It hosts the whole plug-in as a DAW would
+(stereo or binaural output, \SI{48}{kHz}) and draws the 3D Saal (\S\ref{sec:ui}) and, if asked, a page of the editor
+off screen. Every frame lasts exactly $48000/f$ samples ($f$ the frame rate, \SI{30}{fps} by default): the frame is drawn
+first, then that frame's audio is processed with the MIDI events at their sample positions. The frames go as raw BGRA
+through a pipe into ffmpeg (H.264, at most \SI{16}{Mbit/s}), the sound into a WAV file, and
+\fn{scripts/make-video.ps1} muxes the two (AAC). One run yields 1080$\times$1920, 1080$\times$1080 and 1920$\times$1080. In
+the tall format the 3D view is given a narrower field of view (\ang{50} wide instead of \ang{78}), so the room is not
+stretched.
+
+The 3D view has a \emph{film mode}: no controls, no cross, no text, a fixed resolution, no timer of its own, and a
+clock set from the frame number for everything that otherwise moves with the computer's clock (the idle sway, the
+air, the lanterns, the film grain's seed). A free camera places the eye anywhere in the Saal by position, height, yaw,
+pitch and field of view, and, as in the walk, the listener goes with it. Six camera moves are functions of the film's
+time $u\in[0,1]$, eased with $3u^2-2u^3$ and built from the Saal's size and the bounding box of the pipes drawn in the
+first frame: a half orbit about the pipes (\ang{120}, slowly rising and sinking), a fixed view from in front, a walk up
+the middle, a dolly to the pipes, a crane from the floor, and the patch's own place. The direction ``in front'' points
+from the pipes' centre to the listener's place.
+
+Determinism needs one more step. The room's late reverberation and the binaural decoder are built in the background
+and handed to the audio thread (\S\ref{sec:room}). How long that takes varies, and processing audio while waiting
+would leave the engine's random generators and slow movements in a different state on every take. The program
+therefore processes a fixed number of blocks, then waits for the builds while it only dispatches messages, then
+processes another fixed number of blocks to hand them over, and repeats the last two steps until nothing is
+pending. Two takes of the same film are then identical, frame by frame (ffmpeg's \code{framemd5}) and sample by sample.
+
+The music comes from standard MIDI files. A \emph{Besetzung} (a JSON file) names for each voice the tracks it plays (by
+number or by part of the track name), its stops, a transposition and an optional fixed velocity. Each voice gets its own
+MIDI channel and its stops through the \ui{Kanalregister} (\S\ref{sec:chanstops}). Notes outside the organ's 41 keys,
+including the missing chromatic notes of the short octave, are moved by octaves into the compass, and the program reports
+per voice how many notes were moved or dropped. The repository lists suggested organ works with their Mutopia
+editions and each edition's licence (public domain or CC BY-SA). The MIDI files themselves are not part of it. The
+example piece is a chorale written for the purpose by a script.
 
 % =====================================================================
 \section{User interface}

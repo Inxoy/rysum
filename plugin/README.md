@@ -1781,6 +1781,92 @@ minutes) in `rysum-dataset` next to the repository:
 - Clips that would clip are turned down (`gain_db` says by how much); a silent draw is repeated.
 - The 3D view's illusions are not part of it.
 
+### Kanalregister: every MIDI channel its own stops
+
+A patch can give each MIDI channel its own stops. Notes on that channel then sound only those of
+the pulled stops, and a channel without an entry plays all of them, as an organ does. This is how
+a piece's voices are orchestrated on Rysum's single manual: melody on the Trompete, accompaniment
+on Gedackt and Octave 4′, bass on the Praestant 16′. Two channels on the same key each sound their
+own stops, and each lets go of its own. A stop pulled while a key is held joins only the channels it
+belongs to. It works in free tuning too.
+
+The registration is saved with the patch and the project (`KANALREGISTER`, e.g.
+`ch1="trompete" ch3="praestant16 praestant"`). For now it is set by the film tool's Besetzung file
+(below); the plugin's pages have no control for it yet.
+
+### Films for Reels, TikTok, Shorts and YouTube
+
+`scripts\make-video.ps1` makes short films of the plugin: a MIDI file played through the whole
+plugin while a camera moves through the 3D Saal. Each film is rendered **offline, frame by frame**,
+not captured from the screen. Every frame lasts exactly 48000 / fps samples, so sound and picture
+cannot drift apart, and two takes with the same settings are identical frame for frame and sample
+for sample. The camera is the listener: in binaural output the sound turns with the view.
+
+```powershell
+cmake --build plugin/build-dev2 --config Release --target RysumVideo     # once
+py scripts\video\make_example_midi.py D:\RYSUM_plugin\video-renders\midi\rysum_beispiel.mid
+.\scripts\make-video.ps1 -Midi D:\RYSUM_plugin\video-renders\midi\rysum_beispiel.mid `
+                         -Besetzung scripts\video\beispiel.besetzung.json -Camera orbit
+```
+
+That writes one `.mp4` (H.264 at up to 16 Mbit/s plus AAC 256 kbit/s, 30 fps) per format into
+`video-renders` beside the repository: **vertical** 1080×1920 (Reels, TikTok, Shorts), **square**
+1080×1080 and **landscape** 1920×1080. It then prints what ffprobe sees in each file. A 28 s film in
+all three formats takes about four minutes. ffmpeg and ffprobe must be on the PATH
+(`winget install Gyan.FFmpeg`).
+
+- **Camera** (`-Camera`): `orbit` circles the pipes from one side of their front to the other, slowly
+  rising and sinking. `front` stands still in front of them. `nave` walks up the middle towards them.
+  `dolly` rides slowly from the middle of the room to the pipes. `rise` goes up from the floor to
+  above them. `still` keeps the place and view the patch has. The moves are built from the Saal's
+  size and where the pipes stand, so they fit every room and arrangement.
+- **What is seen** (`-View`): `saal` shows the 3D view alone. `page:klang` shows a page of the plugin
+  (`spieltisch raum saal klang effekte mod orgel lautsprecher verlauf hoerschule hex`).
+  `split:raum` puts both in one picture: the page under the Saal when the frame is tall, inset in a
+  corner when it is wide.
+- **Room and patch:** `-Room Kathedrale` loads one of the built-in rooms, as the 3D view's menu does.
+  `-Patch 198` loads the first patch whose name starts with (or contains) the text.
+- **Length:** by default the piece plus a 4 s tail (`-Tail`), at most 90 s. `-Seconds 30 -Start 12`
+  cuts a part out; a cut fades out over 1.5 s. `-Tempo 0.9` plays slower.
+- **Sound:** `-Output binaural` (default) or `stereo`. `-Ears fixed` keeps the listener at its place
+  while the camera moves. The loudest moment is set to −1 dBFS.
+- `-Caption "text"` writes a line of text above the bottom quarter, where the apps put their own
+  buttons. `-List` shows a MIDI file's tracks (number, name, notes, range, channels) and renders
+  nothing.
+
+**The Besetzung** says which MIDI track plays which stops. It is a small JSON file
+(`scripts\video\beispiel.besetzung.json`):
+
+```json
+{
+  "room": "Kapelle",
+  "voices": [
+    { "track": "Melodie",    "stops": ["trompete"] },
+    { "track": "Begleitung", "stops": ["gedackt", "oktave4"] },
+    { "track": 3,            "stops": ["praestant16", "praestant"], "transpose": 0 }
+  ]
+}
+```
+
+A track is named by its number (as `-List` shows it) or by part of its name; `"track": [2, 3]` gives
+one voice several tracks. Each voice gets its own MIDI channel and its stops through the
+*Kanalregister*. The stops of all voices are pulled and the others pushed in. Optional fields:
+`patch`, `tempo`, `transpose` and `velocity` (1–127, the same for every note) per voice.
+`"fold": false` drops the notes the organ has no key for instead of moving them by octaves into its
+compass. The tool reports per voice how many notes were moved or dropped. Without a Besetzung, all
+tracks play on channel 1 with the patch's stops.
+
+**Pieces:** `scripts\video\stuecke.md` lists organ works whose MIDI editions on the Mutopia Project
+are public domain or CC BY-SA, each with its licence as stated on its page. A CC BY-SA edition must
+be credited in the film. Downloaded MIDI files belong in a folder outside the repository and are
+never committed. The example piece is an own chorale written by `make_example_midi.py`, so it needs
+no download.
+
+`plugin\tools\video\RysumVideo.cpp` does the work: `RysumVideo --samples … --out … [--midi …]
+[--besetzung …] [--camera …] [--formats vertical,square,landscape] …` (all options are listed at the
+top of the file). It writes `<name>_<format>.video.mp4` (picture only, piped straight into ffmpeg)
+and `<name>.wav`, and the script puts the two together.
+
 ## 5. Files
 
 ```
