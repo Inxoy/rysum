@@ -21,7 +21,7 @@
 
 .EXAMPLE
   # a take played in the plugin (F9 in the 3D view): replayed at 60 fps, from behind the player, with subtitles
-  scripts/make-video.ps1 -Take "$env:USERPROFILE\Documents\Rysum\Takes\take_2026-12-08_20-15-00.rysumtake" `
+  scripts/make-video.ps1 -Take "D:\RYSUM_plugin\video-renders\takes\take_2026-12-08_20-15-00.rysumtake" `
                          -Camera follow -Subtitles D:\Filme\wurf.srt
 #>
 param(
@@ -46,7 +46,8 @@ param(
     [double] $Grain = -1,
     [string] $Fade,
     [string] $Name,
-    [string] $Out = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'video-renders'),   # (beside the repository, never in it)
+    [string] $Out,                       # (default: <video root>ideo-renders - never in the repository)
+    [string] $VideoRoot,                 # (default: as the plugin has it - see scriptsideoideo-root.ps1)
     [string] $Samples,
     [string] $Exe,
     [int] $Crf = 18,
@@ -56,6 +57,10 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'videoideo-root.ps1')
+$VideoRoot = Get-RysumVideoRoot $VideoRoot
+$renders = Use-RysumVideoRoot $VideoRoot
+if (-not $Out) { $Out = $renders }
 if (-not $Samples) { $Samples = Join-Path $repo 'rysum-samples' }
 if (-not $Exe) { $Exe = Join-Path $repo 'plugin\build-dev2\RysumVideo_artefacts\Release\RysumVideo.exe' }
 if (-not (Test-Path $Exe)) {

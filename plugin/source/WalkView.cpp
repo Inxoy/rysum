@@ -98,7 +98,7 @@ int clipToField (const std::array<P2, 3>& t, float x0, float y0, float x1, float
     return n;
 }
 // where 360° recordings go: chosen once per computer (Documents/Rysum/360.xml), else Documents/Rysum/360
-juce::File panoDefaultFolder() { return RysumProcessor::getPatchFolder().getParentDirectory().getChildFile ("360"); }
+juce::File panoDefaultFolder() { return RysumProcessor::getRenderFolder().getChildFile ("360"); }   // (in the video folder)
 juce::File panoSettingsFile() { return RysumProcessor::getPatchFolder().getParentDirectory().getChildFile ("360.xml"); }
 juce::File panoBaseFolder()
 {
@@ -210,6 +210,13 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
                                "beim Einschalten schweben alle gezogenen Register, die stillstehen. Wird nicht gespeichert."));
     actAudience.onClick = [this] { setAudience (actAudience.getToggleState()); };
     actPano.onClick = [this] { panoClicked(); };
+    // the folder for everything of the films: takes (F9), 360 recordings, renders
+    actVideoDir.setWantsKeyboardFocus (false);
+    actVideoDir.setTooltip (rysum::tr ("Der Ordner f\xc3\xbcr alles, was Filme betrifft: Aufnahmen (F9), 360\xc2\xb0-Aufnahmen, Renderings und ihre Arbeitsdateien "
+                                       "(darin video-renders). Gilt f\xc3\xbcr diesen Rechner, auch f\xc3\xbcr die Skripte. Jetzt: ")
+                            + RysumProcessor::getVideoRoot().getFullPathName());
+    actVideoDir.onClick = [this] { chooseVideoRoot(); };
+    addAndMakeVisible (actVideoDir);
     actPano.setTooltip (panoTooltip());
     panoFinishedSeen = proc.pano360.finishedCount();
     // (test, RYSUM_360_TEST, on the standalone with this page open: a recording of 2.5 s while the view goes on
@@ -468,6 +475,8 @@ void WalkView::resized()
     immerse.setBounds (r.removeFromLeft (84));
     r.removeFromLeft (6);
     actPano.setBounds (r.removeFromLeft (112));
+    r.removeFromLeft (6);
+    actVideoDir.setBounds (r.removeFromLeft (100));
     // (the abstract view: over the map in the corner, which is drawn 190 x 150 at 206 / 186 from the corner)
     toField.setBounds (getWidth() - 206, getHeight() - 186 - 30, 104, 24);
     fieldOutside.setBounds (getWidth() - 206 + 110, getHeight() - 186 - 30, 80, 24);
@@ -650,6 +659,26 @@ void WalkView::toggleTake()
         say (rysum::tr ("Aufnahme l\xc3\xa4uft \xe2\x80\x93 F9 beendet sie"), 3500.0);
     else
         say (rysum::tr ("Keine Aufnahme: ") + err, 5000.0);
+}
+
+void WalkView::chooseVideoRoot()
+{
+    chooser = std::make_unique<juce::FileChooser> (rysum::tr ("Ordner f\xc3\xbcr Aufnahmen und Videos"), RysumProcessor::getVideoRoot());
+    juce::Component::SafePointer<WalkView> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [safe] (const juce::FileChooser& fc)
+    {
+        if (safe == nullptr) return;
+        const auto dir = fc.getResult();
+        if (dir == juce::File() || ! dir.isDirectory()) return;
+        if (RysumProcessor::setVideoRoot (dir))
+        {
+            safe->actVideoDir.setTooltip (rysum::tr ("Der Ordner f\xc3\xbcr alles, was Filme betrifft. Jetzt: ") + dir.getFullPathName());
+            safe->say (rysum::tr ("Videoordner: ") + dir.getFullPathName()
+                       + (juce::SystemStats::getEnvironmentVariable ("RYSUM_VIDEO_ROOT", {}).isNotEmpty() ? rysum::tr (" (RYSUM_VIDEO_ROOT geht vor)") : juce::String()), 5000.0);
+        }
+        else
+            safe->say (rysum::tr ("Der Videoordner lie\xc3\x9f sich nicht speichern"), 5000.0);
+    });
 }
 
 void WalkView::setFilmFigure (bool on, float x, float y, float z, float yawDeg)
@@ -4134,7 +4163,7 @@ void WalkView::panoClicked()
         const auto freeBytes = probe.exists() ? probe.getBytesFreeOnVolume() : (juce::int64) 0;
         m.addSectionHeader (rysum::tr("Speicherort: ") + base.getFullPathName() + "  (" + juce::String ((double) freeBytes / 1.0e9, 1) + rysum::tr(" GB frei") + ")");
         m.addItem (10, rysum::tr("Speicherort w\xc3\xa4hlen \xe2\x80\xa6"));
-        if (base != panoDefaultFolder()) m.addItem (11, rysum::tr("Speicherort: wieder Dokumente/Rysum/360"));
+        if (base != panoDefaultFolder()) m.addItem (11, rysum::tr("Speicherort: wieder der Videoordner"));
         m.addItem (9, rysum::tr("Ordner der Aufnahmen \xc3\xb6" "ffnen"));
         m.addItem (12, rysum::tr("360\xc2\xb0-Metadaten in ein Video schreiben \xe2\x80\xa6"));
     }

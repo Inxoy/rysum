@@ -717,7 +717,14 @@ public:
     bool stopTake(juce::String &error, juce::File *written = nullptr);
     bool takeRecording() const noexcept { return takeState.load() == 1 || takeState.load() == 2; }
     double takeSeconds() const noexcept;
-    /** where takes go: Documents/Rysum/Takes */
+    /** the folder for everything of the films (takes, renders, their working files): RYSUM_VIDEO_ROOT, else the
+        one chosen on this computer (a line in <app data>/Rysum/video-root.txt, which the scripts read too), else
+        Documents/Rysum. Renders go to <root>/video-renders, takes to <root>/video-renders/takes. */
+    static juce::File getVideoRoot();
+    static bool setVideoRoot(const juce::File &folder);
+    static juce::File getVideoRootSettingFile();
+    static juce::File getRenderFolder() { return getVideoRoot().getChildFile("video-renders"); }
+    /** where takes go: <video root>/video-renders/takes */
     static juce::File getTakeFolder();
     /** (RysumVideo, tests) a take being replayed: its blocks' inputs replace the live ones */
     rysum::TakePlayer *takePlayer = nullptr;

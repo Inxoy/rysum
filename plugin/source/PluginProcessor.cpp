@@ -10965,9 +10965,40 @@ void RysumProcessor::setChanStopsState(const juce::ValueTree &t)
 // ---------------------------------------------------------------------------
 // takes (Take.h)
 // ---------------------------------------------------------------------------
+juce::File RysumProcessor::getVideoRootSettingFile()
+{
+    return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+        .getChildFile("Rysum")
+        .getChildFile("video-root.txt");
+}
+
+juce::File RysumProcessor::getVideoRoot()
+{
+    const auto env = juce::SystemStats::getEnvironmentVariable("RYSUM_VIDEO_ROOT", {}).trim();
+    if (env.isNotEmpty() && juce::File::isAbsolutePath(env))
+        return juce::File(env);
+    const auto f = getVideoRootSettingFile();
+    if (f.existsAsFile())
+    {
+        const auto line = f.loadFileAsString().trim();
+        if (line.isNotEmpty() && juce::File::isAbsolutePath(line))
+            return juce::File(line);
+    }
+    return getPatchFolder().getParentDirectory();
+}
+
+bool RysumProcessor::setVideoRoot(const juce::File &folder)
+{
+    const auto f = getVideoRootSettingFile();
+    if (folder == juce::File())
+        return !f.existsAsFile() || f.deleteFile();
+    f.getParentDirectory().createDirectory();
+    return f.replaceWithText(folder.getFullPathName() + "\n", false, false, "\n");
+}
+
 juce::File RysumProcessor::getTakeFolder()
 {
-    return getPatchFolder().getParentDirectory().getChildFile("Takes");
+    return getRenderFolder().getChildFile("takes");
 }
 
 bool RysumProcessor::startTake(const juce::File &file, juce::String &error)

@@ -38,7 +38,8 @@ param(
     [switch] $NoEffects,
     [switch] $Draft,
     [switch] $Sheet,
-    [switch] $Force
+    [switch] $Force,
+    [string] $VideoRoot
 )
 $ErrorActionPreference = 'Stop'
 [Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::InvariantCulture
@@ -59,7 +60,9 @@ if (-not $Exe) {
     $Exe = First-Existing @((Join-Path $repo $rel), (Join-Path $main $rel))
 }
 if (-not $Samples) { $Samples = First-Existing @((Join-Path $repo 'rysum-samples'), (Join-Path $main 'rysum-samples')) }
-$rendersRoot = Join-Path (Split-Path -Parent $main) 'video-renders'      # beside the repository, never in it
+. (Join-Path $PSScriptRoot 'video-root.ps1')
+$VideoRoot = Get-RysumVideoRoot $VideoRoot
+$rendersRoot = Use-RysumVideoRoot $VideoRoot      # <video root>ideo-renders, never in the repository; TEMP in it
 if (-not $Out) { $Out = Join-Path $rendersRoot 'social' }
 if (-not $Voice) { $Voice = Join-Path $Out 'voiceover' }
 if (-not $MidiDir) { $MidiDir = Join-Path $rendersRoot 'midi' }
@@ -166,7 +169,7 @@ function Get-RunExe {
 # a performed take (F9 in the standalone's 3D view): <name>.rysumtake in -Takes, or where the plugin saves
 # them (Documents\Rysum\Takes)
 function Find-Take([string] $name) {
-    foreach ($d in @($Takes, (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rysum\Takes'))) {
+    foreach ($d in @($Takes, (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rysum\Takes'))) {   # (and where older versions of the plugin saved them)
         if (-not (Test-Path $d)) { continue }
         $f = Get-ChildItem $d -File -Filter '*.rysumtake' | Where-Object { $_.BaseName -eq $name } | Select-Object -First 1
         if ($f) { return $f }
@@ -225,7 +228,7 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
             # not performed yet: the camera preset stands in, and the film is rendered again once the take is there
             Write-Host ("  clip {0}: take '{1}' not recorded yet - camera '{2}' stands in" -f $clip.id, $takeName, $clip.camera)
             $desc.takeMissing = $true
-        } elseif (-not $Placeholder) { throw "clip $($clip.id): the performed take '$takeName' is not recorded yet (a .rysumtake in $Takes or Documents\Rysum\Takes). Record it (F9 in the 3D view), or use -Placeholder." }
+        } elseif (-not $Placeholder) { throw "clip $($clip.id): the performed take '$takeName' is not recorded yet (a .rysumtake in $Takes). Record it (F9 in the 3D view), or use -Placeholder." }
     }
     $key = Hash (($desc | ConvertTo-Json -Compress))
     $dir = Join-Path $Out "clips\$key"
@@ -460,7 +463,7 @@ foreach ($planFile in $plans) {
                     Write-Host ("  take {0}: {1:N1} s, {2} notes; {3}" -f $c.take, [double]$ti.seconds, $ti.notes, $(if ($acts) { $acts } else { 'no acts' }))
                 } catch { Write-Warning $_ }
             }
-            Write-Host ("  take {0,-28} {1,5:N0} s  {2,-8} {3}" -f $c.take, [double](P $c 'seconds' 10), $state, $(if ($tk) { $tk.FullName } else { "Documents\Rysum\Takes\$($c.take).rysumtake (F9 in the 3D view)" }))
+            Write-Host ("  take {0,-28} {1,5:N0} s  {2,-8} {3}" -f $c.take, [double](P $c 'seconds' 10), $state, $(if ($tk) { $tk.FullName } else { "$Takes\$($c.take).rysumtake (F9 in the 3D view)" }))
         }
         foreach ($s in $slots) {
             $f = Join-Path $vodir ("{0}_{1}.wav" -f $Lang, $s.slot)
