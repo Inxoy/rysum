@@ -192,6 +192,31 @@ public:
     int aimKeyForTest() const noexcept { return aimKey; }
     /** tests: a fixed resolution (no adapting to the frame time); how long the last frame took */
     void setTestMode (bool on) { testMode = on; if (on) { resScale = 1.0f; resLevel = 0; } }
+    /** filming (RysumVideo): the picture alone - no controls, no cross, no text -, no timer of its own, and
+        what moves by itself (light, air, lanterns) on the film's clock, so every take looks the same */
+    void setFilmMode (bool on);
+    /** the film's clock: milliseconds since the film began (< 0 = the computer's clock) */
+    void setFilmClock (double ms) { filmMs = ms; }
+    /** the film's camera anywhere in the Saal: x across, y along (metres from the Saal's corner), z the eyes'
+        height above the floor, looking along yaw (0 = along the Saal, +90 = to the left) and pitch (up), fov
+        the view's width in degrees. The ears go with it (the listener is the camera). */
+    void setFilmCamera (float x, float y, float z, float yawDeg, float pitchDeg, float fovDeg);
+    /** filming: the Saal now, and where the pipes drawn in the last frame are (false: none drawn) */
+    RoomParams filmRoom() const { return roomNow(); }
+    bool filmPipeBounds (V3& lo, V3& hi) const
+    {
+        bool any = false;
+        for (int s = 0; s < kNumStops; ++s)
+            for (int k = 0; k < kNumKeys; ++k)
+            {
+                const auto& sh = shown[(size_t) s][(size_t) k];
+                if (! sh.on) continue;
+                if (! any) { lo = hi = sh.c; any = true; }
+                lo = { juce::jmin (lo.x, sh.c.x), juce::jmin (lo.y, sh.c.y), juce::jmin (lo.z, sh.c.z) };
+                hi = { juce::jmax (hi.x, sh.c.x), juce::jmax (hi.y, sh.c.y), juce::jmax (hi.z, sh.c.z) };
+            }
+        return any;
+    }
     float frameMs() const noexcept { return lastFrameMs; }
     float geometryMs() const noexcept { return geoMs; }
     juce::String renderSize() const { return juce::String (rast.width()) + " x " + juce::String (rast.height()) + rysum::tr(" (Stufe ") + juce::String (resLevel) + ")"; }
@@ -238,6 +263,9 @@ private:
     int resLevel = 0, slowFrames = 0, quickFrames = 0;
     uint32_t frame = 0;
     bool testMode = false;
+    bool filmMode = false;          // (RysumVideo: the picture alone, on the film's clock)
+    double filmMs = -1.0;
+    double clockMs() const { return filmMs >= 0.0 ? filmMs : juce::Time::getMillisecondCounterHiRes(); }
     Material::Kind wallLook = Material::plain;
     bool wallsMixed = false; // (the walls are of several materials)
     void timerCallback() override;

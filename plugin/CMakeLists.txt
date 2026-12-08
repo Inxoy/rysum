@@ -475,6 +475,23 @@ if(RYSUM_BUILD_TESTS)
     if(MSVC)
         target_compile_options(RysumVoxRender PRIVATE /MP /utf-8)
     endif()
+
+    # short films of the plugin, rendered offline frame by frame (scripts/make-video.ps1):
+    #   RysumVideo --samples <folder> --out <folder> [--midi f.mid] [--besetzung f.json] [--camera orbit] ...
+    # a console program (it pipes the frames into ffmpeg) with the plugin's whole UI, drawn off screen
+    juce_add_console_app(RysumVideo PRODUCT_NAME "RysumVideo")
+    target_sources(RysumVideo PRIVATE tools/video/RysumVideo.cpp ${RYSUM_PLUGIN_SOURCES})
+    target_include_directories(RysumVideo PRIVATE source)
+    target_compile_definitions(RysumVideo PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JucePlugin_Build_Standalone=0
+        JucePlugin_Name="Rysum" JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0
+        JucePlugin_IsMidiEffect=0 JucePlugin_EditorRequiresKeyboardFocus=0)
+    target_link_libraries(RysumVideo PRIVATE RysumData rysum_mysofa rysum_mtsesp rysum_pffft rysum_vr
+        juce::juce_audio_utils juce::juce_opengl juce::juce_audio_processors juce::juce_audio_formats juce::juce_dsp
+        juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    if(MSVC)
+        target_compile_options(RysumVideo PRIVATE /MP /utf-8)
+        target_link_options(RysumVideo PRIVATE /STACK:16777216)
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------

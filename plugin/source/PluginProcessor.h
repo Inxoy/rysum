@@ -708,6 +708,20 @@ public:
     {
         return binUi != nullptr && binUi->tag == (isLearned() ? 1 : 0);
     }
+    /** (offline renders, RysumVideo) nothing is being built or waiting for the audio thread: the rooms'
+        tails as heard now and the output's decoder */
+    bool settledForRender(bool takenOver = true) const
+    {
+        for (int ri = 0; ri < rysum::kNumRooms; ++ri)
+        {
+            // (takenOver = false: built, but maybe not yet handed to the audio thread)
+            if (tailBuilding[(size_t)ri] || (takenOver && std::atomic_load(&pendingTail[(size_t)ri]) != nullptr))
+                return false;
+            if (engine.roomOn.load() && ((engine.roomsUsed.load() >> ri) & 1) && builtTailKey[(size_t)ri] != roomKey(ri))
+                return false;
+        }
+        return outputReady() && pendingBinKey.isEmpty();
+    }
     /** the output's decoder is made for the settings now (the Hoerschule waits for it) */
     bool outputReady() const
     {

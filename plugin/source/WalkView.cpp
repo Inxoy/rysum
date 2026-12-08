@@ -582,6 +582,35 @@ void WalkView::pushPose()
     proc.engine.viewZ = earsAway ? earPose[3] : fz;          // (a jump, a step of the model: the ears go up with it)
 }
 
+void WalkView::setFilmMode (bool on)
+{
+    filmMode = on;
+    if (! on) { filmMs = -1.0; return; }
+    setTestMode (true);
+    stopTimer();                     // (the film moves the camera itself, frame by frame)
+    setImmersive (true);             // (no controls)
+    noclip = true;                   // (the camera may stand anywhere, also high up)
+    lookClock = 0.0;
+    lookLastMs = 0.0;
+    figSmoothMs = 0.0;
+    filmMs = 0.0;
+}
+
+void WalkView::setFilmCamera (float x, float y, float z, float yawDeg, float pitchDeg, float fovDeg)
+{
+    const auto r = roomNow();
+    const auto homeP = listenerPos (r);
+    px = x - homeP.x;
+    py = y - homeP.y;
+    fz = z - homeP.z;
+    yaw = yawT = wrapAz (yawDeg);
+    pitch = pitchT = juce::jlimit (-89.0f, 89.0f, pitchDeg);
+    fov = juce::jlimit (20.0f, 120.0f, fovDeg);
+    vx = vy = vz = turnV = 0.0f;
+    bobAmt = 0.0f;
+    pushPose();
+}
+
 RoomParams WalkView::roomNow() const
 {
     RoomParams now = proc.readParams().roomAt (0);
@@ -3052,7 +3081,7 @@ void WalkView::buildScene (float phys)
     // "Stimmung": read once a frame; the time since the last frame for what moves with it
     lookNow = readLook();
     {
-        const double nowMs = juce::Time::getMillisecondCounterHiRes();
+        const double nowMs = clockMs();
         lookDt = lookLastMs > 0.0 ? (float) juce::jlimit (0.0, 0.1, (nowMs - lookLastMs) / 1000.0) : 1.0f / 60.0f;
         lookLastMs = nowMs;
         lookClock += lookDt;
@@ -3408,7 +3437,7 @@ void WalkView::buildScene (float phys)
     // ten times a second)
     {
         scene.figureLabels.clear();
-        const double nowMs = juce::Time::getMillisecondCounterHiRes();
+        const double nowMs = clockMs();
         const float k = figSmoothMs > 0.0 ? 1.0f - std::exp (-(float) (nowMs - figSmoothMs) / 90.0f) : 1.0f;
         figSmoothMs = nowMs;
         std::map<int, std::array<float, 4>> next;
@@ -3461,7 +3490,7 @@ void WalkView::buildScene (float phys)
     }
     {
         // the lanterns (K): a small flickering light each
-        const double tl = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+        const double tl = clockMs() / 1000.0;
         for (size_t i = 0; i < proc.walkLanterns.size(); ++i)
         {
             const auto& l = proc.walkLanterns[i];
@@ -3730,7 +3759,8 @@ void WalkView::drawOver (juce::Graphics& g)
         g.drawImage (glowSprite, juce::Rectangle<float> (2.0f * rad, 2.0f * rad).withCentre (c));
     }
 
-    // a small cross in the middle
+    // a small cross in the middle (not in a film)
+    if (! filmMode)
     {
         const auto c = area.getCentre().toFloat();
         const bool onPipe = aimStop >= 0 || heldStop >= 0;
@@ -3766,6 +3796,7 @@ void WalkView::drawOver (juce::Graphics& g)
         g.setColour (col::border);
         g.drawRect (lookArea, 1);
     }
+    if (filmMode) return;       // (a film: the picture alone)
     drawAudience (g, area);     // (also in the immersive view: it is what the room is shown)
     drawArranging (g, area);
     drawMoreHands (g, area);
