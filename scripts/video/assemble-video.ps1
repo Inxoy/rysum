@@ -163,10 +163,22 @@ function Get-RunExe {
     return $copy
 }
 
-# a performed take (recorded in the standalone): video-renders\takes\<name>.*
+# a performed take (F9 in the standalone's 3D view): <name>.rysumtake in -Takes, or where the plugin saves
+# them (Documents\Rysum\Takes)
 function Find-Take([string] $name) {
-    if (-not (Test-Path $Takes)) { return $null }
-    return Get-ChildItem $Takes -File | Where-Object { $_.BaseName -eq $name } | Select-Object -First 1
+    foreach ($d in @($Takes, (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rysum\Takes'))) {
+        if (-not (Test-Path $d)) { continue }
+        $f = Get-ChildItem $d -File -Filter '*.rysumtake' | Where-Object { $_.BaseName -eq $name } | Select-Object -First 1
+        if ($f) { return $f }
+    }
+    return $null
+}
+
+# a take's header (RysumVideo --take f --info): length, notes, acts with their times
+function Take-Info($take) {
+    $j = (& (Get-RunExe) --take $take.FullName --info 2>$null) | Out-String
+    if ($LASTEXITCODE -ne 0 -or $j.IndexOf('{') -lt 0) { throw "RysumVideo could not read the take $($take.FullName)" }
+    return ($j.Substring($j.IndexOf('{'), $j.LastIndexOf('}') - $j.IndexOf('{') + 1) | ConvertFrom-Json)
 }
 
 # ---------------------------------------------------------------------------------------------------------
@@ -200,12 +212,20 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
     $take = $null
     if ($takeName) {
         $take = Find-Take $takeName
-        if ($take) { $desc.takeStamp = $take.LastWriteTimeUtc.Ticks }
+        if ($take) {
+            # the performance as recorded: its own patch, room and notes; picture from the start, no fades
+            $desc.takeStamp = $take.LastWriteTimeUtc.Ticks
+            $pre = 0.0; $len = $seconds; $desc.pre = 0.0
+            $desc.camera = [string](P $clip 'take_camera' 'performed')
+            $desc.room = [string](P $clip 'take_room' '')
+            $desc.patch = ''; $desc.bes = ''
+            $desc.takeSound = [string](P $clip 'take_sound' 'auto')
+        }
         elseif (P $clip 'camera' $null) {
             # not performed yet: the camera preset stands in, and the film is rendered again once the take is there
             Write-Host ("  clip {0}: take '{1}' not recorded yet - camera '{2}' stands in" -f $clip.id, $takeName, $clip.camera)
             $desc.takeMissing = $true
-        } elseif (-not $Placeholder) { throw "clip $($clip.id): the performed take '$takeName' is not recorded yet (expected in $Takes). Record it, or use -Placeholder." }
+        } elseif (-not $Placeholder) { throw "clip $($clip.id): the performed take '$takeName' is not recorded yet (a .rysumtake in $Takes or Documents\Rysum\Takes). Record it (F9 in the 3D view), or use -Placeholder." }
     }
     $key = Hash (($desc | ConvertTo-Json -Compress))
     $dir = Join-Path $Out "clips\$key"
@@ -214,7 +234,30 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
 
     # the MIDI (always: its note-on times drive the effects, also for placeholders)
     $onsetFile = Join-Path $dir 'onsets.json'
-    if ($midi -and -not ($midi -is [string])) {
+    $planWav = $null
+    if ($take) {
+        $infoFile = Join-Path $dir 'take.json'
+        $ti = if (Test-Path $infoFile) { Get-Content -Raw $infoFile | ConvertFrom-Json } else {
+            $x = Take-Info $take; Write-Utf8 $infoFile ($x | ConvertTo-Json -Depth 10); $x }
+        # the sound: the take's own notes, or (a take without notes, "take_sound": "plan") the plan's music,
+        # rendered as for the stand-in and laid under the performed picture
+        $planSound = switch ($desc.takeSound) { 'plan' { $true } 'take' { $false } default { ([int](P $ti 'notes' 0) -eq 0) -and [bool]$midi } }
+        if ($planSound) {
+            $fbClip = ($clip | ConvertTo-Json -Depth 30) | ConvertFrom-Json
+            $fbClip.PSObject.Properties.Remove('take')
+            if (-not (P $fbClip 'camera' $null)) { $fbClip | Add-Member -NotePropertyName camera -NotePropertyValue 'front' }
+            Write-Host ("  clip {0}: the plan's music under the take" -f $clip.id)
+            $fbc = Get-Clip $fbClip $fmts $pl
+            $planWav = Join-Path $dir 'plan.wav'
+            if ($Force -or -not (Test-Path $planWav)) {
+                Run-Ffmpeg @('-ss', (N $fbc.offset), '-i', $fbc.wav, '-c:a', 'pcm_f32le', $planWav) "clip $($clip.id): the plan's music"
+            }
+            $onsets = @($fbc.onsets | ForEach-Object { $_ - $fbc.offset } | Where-Object { $_ -ge 0 })
+        } else {
+            # effects synced to "notes" fall on the take's acts (grabs, throws, knocks)
+            $onsets = @(@(P $ti 'acts' @()) | ForEach-Object { [double]$_.t })
+        }
+    } elseif ($midi -and -not ($midi -is [string])) {
         if (-not (Test-Path (Join-Path $dir 'clip.mid')) -or -not (Test-Path $onsetFile)) {
             $m = ($midi | ConvertTo-Json -Depth 20) | ConvertFrom-Json
             # (--tempo stretches the silence too: written shorter, it lasts $pre seconds)
@@ -228,8 +271,8 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
     } elseif ($midiFile -and -not (Test-Path $onsetFile)) {
         Run-Py @($glitchPy, 'onsets', $midiFile, $onsetFile) "clip $($clip.id): note times"
     }
-    $onsets = @()
-    if (Test-Path $onsetFile) { $onsets = @((Get-Content -Raw $onsetFile | ConvertFrom-Json) | ForEach-Object { [double]$_ / $tf }) }
+    if (-not $take) { $onsets = @() }
+    if (-not $take -and (Test-Path $onsetFile)) { $onsets = @((Get-Content -Raw $onsetFile | ConvertFrom-Json) | ForEach-Object { [double]$_ / $tf }) }
 
     $missing = @($fmts | Where-Object { $Force -or -not (Test-Path (Join-Path $dir "clip_$_.video.mp4")) })
     if ($missing.Count -gt 0 -or -not (Test-Path $wav)) {
@@ -260,9 +303,11 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
             $a = @('--samples', $Samples, '--out', $dir, '--name', 'clip', '--formats', ($missing -join ','), '--fps', $fps,
                    '--view', $desc.view, '--seconds', (N $len), '--tail', (N ([double]$desc.tail)),
                    '--output', $desc.output, '--ears', $desc.ears, '--ffmpeg', $ffmpeg.Source, '--crf', '16')
-            if ($take) { $a += @('--take', $take.FullName) } else { $a += @('--camera', $desc.camera) }
-            if ($midiFile) { $a += @('--midi', $midiFile) }
-            if ($bes -is [string] -and $bes) { $a += @('--besetzung', (Join-Path $repo $bes)) }
+            $a += @('--camera', $desc.camera)
+            if ($take) { $a += @('--take', $take.FullName, '--fade', '0,0') }
+            elseif ($midiFile) { $a += @('--midi', $midiFile) }
+            if ($take) { }
+            elseif ($bes -is [string] -and $bes) { $a += @('--besetzung', (Join-Path $repo $bes)) }
             elseif ($bes) {
                 $bf = Join-Path $dir 'besetzung.json'
                 Write-Utf8 $bf ($bes | ConvertTo-Json -Depth 20)
@@ -271,7 +316,7 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
             if ($desc.patch) { $a += @('--patch', $desc.patch) }
             if ($desc.room) { $a += @('--room', $desc.room) }
             if ([double]$desc.start -gt 0) { $a += @('--start', (N ([double]$desc.start))) }
-            if ($tempo -gt 0) { $a += @('--tempo', (N $tempo)) }
+            if ($tempo -gt 0 -and -not $take) { $a += @('--tempo', (N $tempo)) }
             Write-Host ("  clip {0}: rendering {1} s ({2}) ..." -f $clip.id, $len, ($missing -join ', '))
             $log = & (Get-RunExe) @a 2>&1
             if ($LASTEXITCODE -ne 0) { $log | Write-Host; throw "RysumVideo failed on clip $($clip.id)" }
@@ -283,6 +328,7 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
     }
     $v = @{}
     foreach ($f in $fmts) { $v[$f] = Join-Path $dir "clip_$f.video.mp4" }
+    if ($planWav) { $wav = $planWav }
     return @{ video = $v; wav = $wav; seconds = $seconds; offset = $pre; onsets = $onsets }
 }
 
@@ -406,7 +452,15 @@ foreach ($planFile in $plans) {
         foreach ($c in @($pl.clips | Where-Object { P $_ 'take' $null })) {
             $tk = Find-Take $c.take
             $state = if ($tk) { 'recorded' } else { 'missing' }
-            Write-Host ("  take {0,-28} {1,5:N0} s  {2,-8} {3}" -f $c.take, [double](P $c 'seconds' 10), $state, (Join-Path $Takes $c.take))
+            if ($tk -and -not $Placeholder) {
+                # its acts with their times, to set the effects' "t" to
+                try {
+                    $ti = Take-Info $tk
+                    $acts = @(@(P $ti 'acts' @()) | ForEach-Object { "{0} {1:N2} s" -f $_.act, [double]$_.t }) -join ', '
+                    Write-Host ("  take {0}: {1:N1} s, {2} notes; {3}" -f $c.take, [double]$ti.seconds, $ti.notes, $(if ($acts) { $acts } else { 'no acts' }))
+                } catch { Write-Warning $_ }
+            }
+            Write-Host ("  take {0,-28} {1,5:N0} s  {2,-8} {3}" -f $c.take, [double](P $c 'seconds' 10), $state, $(if ($tk) { $tk.FullName } else { "Documents\Rysum\Takes\$($c.take).rysumtake (F9 in the 3D view)" }))
         }
         foreach ($s in $slots) {
             $f = Join-Path $vodir ("{0}_{1}.wav" -f $Lang, $s.slot)
