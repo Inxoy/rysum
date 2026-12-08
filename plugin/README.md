@@ -1895,6 +1895,15 @@ organ, burns in the captions, sets the loudness to −14 LUFS and writes an `.sr
 If a take is missing, the film is a draft (`…_draft.mp4`) with the voice lines as subtitles.
 `-Placeholder` uses test pictures instead of the renderer.
 
+All text on screen is in the Rysum look: the plugin's fonts (Rysum Fell, UnifrakturMaguntia), the
+`col::` palette with rubric initials, lower thirds with a red rule, and title cards on the Rysum black
+with a fine grain (`scripts\video\rysum-style.json`). A plan's `effects` break the picture on purpose:
+datamosh, pixel sort, macroblock crush, stutter, RGB split, tears, scanlines, trails and flashes. Each
+is set in a window of the film or pulsed on every note attack (`"sync": "notes"`), with a fixed seed so
+the film repeats exactly (`scripts\video\glitch.py`, Python standard library; `-NoEffects` for a clean
+version). A shot can be **performed**: a take you play once in the standalone (walking, looking around,
+throwing pipes), replayed by the renderer. Until it is recorded, the shot's camera preset stands in.
+
 ## 5. Files
 
 ```
