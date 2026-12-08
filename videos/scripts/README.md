@@ -81,8 +81,9 @@ offline, frame by frame, so it comes out smooth and exact. Every other shot is *
 preset) or a **card** (text on the Rysum black). Each script's table says which.
 
 Record all of them in one sitting, about 15 minutes with retries. In the standalone's 3D view **F9**
-starts and stops a take (a REC mark shows). Rysum saves it in `Documents\Rysum\Takes\`: rename it to
-the name below (`10-flucht.rysumtake`), there or in `D:\RYSUM_plugin\video-renders\takes\`. `-Sheet`
+starts and stops a take (a REC mark shows). Rysum saves it in `video-renders\takes\` (on this PC
+`D:\RYSUM_plugin\video-renders\takes\`) with the date in its name: rename it to the name below
+(`10-flucht.rysumtake`). `-Sheet`
 lists the takes, says which are missing and prints a recorded take's acts (throws, shockwave) with their
 times. Until a take is there, the shot's camera stands in, so a draft can always be made.
 
