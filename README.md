@@ -865,6 +865,9 @@ The pitch wheel and velocity are also modulation sources (*Tonhöhenrad*, *Ansch
 
 With *MPE* (Klang page) every note is bent on its own channel; *Gleiten über Pfeifen* lets a bent
 note blend from pipe to pipe and travel with its pitch (no new attack). See `plugin/README.md`, MPE.
+The finger is also a modulation source: *Gleiten X* (sideways, full at 5 cells), *Gleiten X (1 Zelle)* (full at
+one cell), *Gleiten Y* (CC 74, one way), *Gleiten Y (Mitte)* (both ways around the middle of the key) and
+*Gleiten Y (ab Anschlag)* (both ways from where the finger struck).
 
 With *MIDI-CC an* (Klang page):
 

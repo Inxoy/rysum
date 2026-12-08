@@ -3289,7 +3289,10 @@ Twenty-four routings connect a source to a target with an amount of $\pm100\,\%$
   \item every continuous parameter of the plug-in (stop volume and wind, motion speed, \ui{Verfall},
         Doppler, room, effects, even the LFO rates), where the amount is a share of the slider's range.
 \end{itemize}
-Modulation is evaluated every 64 samples. A modulated slider shows each routing's range as a red bar
+Modulation is evaluated every 64 samples. Where a pipe is (direction, height, distance), how loud and how
+bright it sounds, its room send, facing, radiation pattern and \ui{Ausdehnung} glide to the new value with a
+time constant of \SI{5}{ms} instead of stepping: a step of the mod wheel (128 of them over the range), of a MIDI
+controller or of a stepped LFO would otherwise move a pipe within one slice and click. A modulated slider shows each routing's range as a red bar
 with a draggable lozenge at the full-amount end, and a white tick at the current value; right-clicking any
 slider assigns a free routing directly. In the \ui{Raum} view the pipes are drawn where modulation puts
 them.
@@ -3404,7 +3407,13 @@ most controllers send; a logarithmic slider from one cent to 96 semitones, shown
 so a long slide sounds like a pipe being pitched rather than like a sequence of pipes. Channel pressure,
 polyphonic aftertouch and MPE pressure are sources per note, and the slide (CC~74) is a second one (\ui{Gleiten Y}); a
 third, \ui{Gleiten X}, is how far the note has moved sideways since it struck, $x = b\,R/\SI{500}{ct}$ clipped to $[-1,1]$
-for the bend $b$ and the range $R$ (5 semitones are the full swing); all can be routed on the Modulation page. Channel~1 remains the instrument as a whole: its pitch wheel is the
+for the bend $b$ and the range $R$ (5 semitones are the full swing); all can be routed on the Modulation page.
+Three more read the same finger differently: \ui{Gleiten X (1 Zelle)} reaches the full swing one cell (a semitone)
+away, $x = b\,R/\SI{100}{ct}$, for the small slides a player makes within a cell; \ui{Gleiten Y (Mitte)} is the
+slide around the middle of the key, $2y-1$ for the CC~74 value $y\in[0,1]$, so it pushes one way above the middle and
+the other way below it, where \ui{Gleiten Y} only pushes one way; and \ui{Gleiten Y (ab Anschlag)} is how far the
+finger has moved up or down since the note struck, $2(y-y_0)$ with $y_0$ the value when it struck (MPE sends
+CC~74 before the note), clipped to $[-1,1]$: wherever on the key a note starts, it starts at zero. Channel~1 remains the instrument as a whole: its pitch wheel is the
 \ui{Tonhöhenrad} source, and its tuning applies to all channels. With a free tuning the note channels use the
 note numbers of channel~1's tuning. The MPE setting and its bend range belong to the controller and are not
 stored in patches. Patches 64--67 demonstrate pressure and slide. The pitch bend failed the offline test of 1~November; in the run of
