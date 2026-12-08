@@ -1524,9 +1524,11 @@ or a scatter. MTS-ESP gets no rule. In 31edo with the helix, a$'$ and the step a
 
 \paragraph{The layout as parameters.} Since 7 December 2026 the six layout values of each stop -- the form and the
 five sliders -- are also parameters (\fn{layType}, \fn{layWidth}, \fn{layCentre}, \fn{layElev}, \fn{laySpread},
-\fn{layDist}, appended to the parameter table, group \ui{Register}), so they can be MIDI-mapped, modulated and
+\fn{layDist}, appended to the parameter table, group \ui{Register}), so they can be MIDI-mapped, and the five continuous ones modulated and
 drawn in the \ui{Verlauf}; since 8 December 2026 a right-click on one of the five sliders opens the same menu as on
-every other slider (a modulation source, MIDI learn, a \ui{Verlauf} lane), for the selected stop's parameter. The
+every other slider (a modulation source, MIDI learn, a \ui{Verlauf} lane), for the selected stop's parameter; a
+right-click on a form button offers MIDI learn for \fn{layType} (a choice: it is neither modulated nor drawn in the
+\ui{Verlauf}), on a motion button MIDI learn and a \ui{Verlauf} lane for the stop's motion. The
 generator itself is not run on the audio thread. The processor remembers the values
 the pipes were last placed from, $(w_0, c_0, e_0, s_0, d_0)$; when the modulated values $(w, c, e, s, d)$ differ, each
 pipe's place $(\varphi, \vartheta, r)$ is moved as the sliders would move it:

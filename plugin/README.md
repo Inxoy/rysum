@@ -439,8 +439,10 @@ outside the circle = below the horizon). Select a stop on the right, then
   spiral, zone, and from the tuning: Tonnetz, Helix, Erzeuger-Gitter – see below) with width / centre / height / spread / *Abstand* (distance, 1–40 m;
   bigger dots = nearer). All six (the form too) are parameters per stop ("Gedackt 8' Breite",
   "… Mitte", "… Höhe", "… Streuung", "… Entfernung", "… Anordnung", group *Register*): they can be
-  MIDI-mapped, modulated and drawn in the Verlauf. Right-click one of the five sliders for the
-  usual menu: *Modulieren mit* a source (for the selected stop), MIDI learn, a Verlauf lane. Modulation moves the placed
+  MIDI-mapped, and the five sliders modulated and drawn in the Verlauf (the form is a choice: MIDI
+  only). Right-click one of the five sliders for the usual menu: *Modulieren mit* a source (for the
+  selected stop), MIDI learn, a Verlauf lane. A right-click on a form button gives MIDI learn for the
+  stop's form, on a motion button MIDI learn and a Verlauf lane for its motion. Modulation moves the placed
   pipes as the sliders would – centre turns them, width stretches them about the centre, height
   lifts, spread stretches them about the height, distance scales – without placing them anew,
   so even drawn-by-hand places keep their shape. A value set from outside (MIDI, host, the dice)
