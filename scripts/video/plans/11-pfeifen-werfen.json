@@ -1,0 +1,33 @@
+{
+  "id": "11-pfeifen-werfen",
+  "title": { "de": "Pfeifen werfen", "en": "Throwing pipes" },
+  "formats": ["vertical"],
+  "fps": 30,
+  "fade_in": 0.2,
+  "fade_out": 1.0,
+  "loudness": -14,
+  "duck": { "db": -10, "fade": 0.3 },
+  "subtitles": true,
+  "clips": [
+    { "id": "wurf", "take": "11-wurf", "camera": "front", "patch": "02 Plenum", "room": "Kreuzgang", "seconds": 16,
+      "midi": { "bpm": 60, "tracks": [ { "name": "Akkord", "vel": 95, "chords": [[[48, 55, 60, 64, 67], 9], [[41, 53, 57, 60, 65], 7]] } ] } }
+  ],
+  "shots": [
+    { "clip": "wurf", "in": 0.0, "out": 15.5 },
+    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "Q greifen · loslassen: werfen · E: Druckwelle", "en": "Q grab · release: throw · E: shockwave" } }, "d": 3.0, "transition": "black", "tdur": 0.5 }
+  ],
+  "effects": [
+    { "type": "flash", "t": 10.0, "d": 0.18, "opacity": 0.4 },
+    { "type": "mosh",  "t": 10.0, "d": 1.6, "bloom": 18 },
+    { "type": "rgbsplit", "t": 10.0, "d": 0.8, "amount": 20 }
+  ],
+  "captions": [
+    { "t": 0.3,  "d": 3.0, "pos": "upper", "text": { "de": "eine Pfeife von 1440", "en": "a pipe from 1440" } },
+    { "t": 4.0,  "d": 4.5, "pos": "upper", "text": { "de": "man hört sie fliegen", "en": "you can hear it fly" } },
+    { "t": 10.3, "d": 4.0, "pos": "upper", "style": "title", "text": { "de": "E", "en": "E" } }
+  ],
+  "voiceover": [
+    { "slot": "01", "t": 0.4, "max": 3.0, "text": { "de": "Bitte nicht in der echten Kirche nachmachen.", "en": "Please don't try this in the real church." } },
+    { "slot": "02", "t": 4.2, "max": 3.4, "text": { "de": "Jede Pfeife klingt von da, wo sie gerade ist.", "en": "Every pipe sounds from wherever it is." } }
+  ]
+}

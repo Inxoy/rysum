@@ -1,0 +1,40 @@
+{
+  "id": "06-kapelle-sehen-kathedrale-hoeren",
+  "title": { "de": "Kapelle sehen, Kathedrale hören", "en": "See a chapel, hear a cathedral" },
+  "formats": ["vertical", "square"],
+  "fps": 30,
+  "fade_in": 0.3,
+  "fade_out": 1.2,
+  "loudness": -14,
+  "duck": { "db": -12, "fade": 0.35 },
+  "subtitles": true,
+  "clips": [
+    { "id": "kapelle", "patch": "171 Kapelle sehen", "camera": "front", "seconds": 12,
+      "midi": { "bpm": 60, "tracks": [
+        { "name": "Akkorde", "vel": 100, "chords": [[[48, 55, 60, 64], 3], [[45, 53, 57, 60, 65], 3], [[43, 55, 59, 62, 67], 3], [[48, 55, 60, 64, 72], 3]] } ] } },
+    { "id": "kathedrale", "patch": "171 Kapelle sehen", "room": "Kathedrale", "camera": "dolly", "seconds": 10,
+      "midi": { "bpm": 60, "tracks": [
+        { "name": "Akkord", "vel": 100, "chords": [[[36, 48, 55, 60, 64, 67, 72], 6]] } ] } }
+  ],
+  "shots": [
+    { "clip": "kapelle",    "in": 0.0, "out": 11.0 },
+    { "clip": "kathedrale", "in": 0.0, "out": 9.5, "transition": "mosh", "tdur": 1.4, "bloom": 10 },
+    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "die Orgel von Rysum, um 1440", "en": "the organ of Rysum, around 1440" } },
+      "d": 3.0, "transition": "black", "tdur": 0.6 }
+  ],
+  "effects": [
+    { "type": "flash", "t": 11.0, "d": 0.2, "opacity": 0.35 },
+    { "type": "rgbsplit", "t": 10.8, "d": 1.0, "amount": 18 }
+  ],
+  "captions": [
+    { "t": 0.5,  "d": 5.0, "pos": "lower", "style": "lower", "text": { "de": "Kapelle · 12 × 24 m", "en": "Chapel · 12 × 24 m" } },
+    { "t": 6.6,  "d": 4.2, "pos": "upper", "text": { "de": "Hör genau hin.", "en": "Listen closely." } },
+    { "t": 11.4, "d": 4.0, "pos": "upper", "style": "title", "text": "Kathedrale" },
+    { "t": 15.6, "d": 4.2, "pos": "upper", "text": { "de": "gesehen: 12 m · gehört: 90 m", "en": "seen: 12 m · heard: 90 m" } }
+  ],
+  "voiceover": [
+    { "slot": "01", "t": 0.6,  "max": 3.6, "text": { "de": "Das ist eine kleine Kapelle. Zwölf Meter breit.", "en": "This is a small chapel. Twelve metres wide." } },
+    { "slot": "02", "t": 6.6,  "max": 3.6, "text": { "de": "Aber hör genau hin. So klingt keine Kapelle.", "en": "But listen closely. No chapel sounds like this." } },
+    { "slot": "03", "t": 15.6, "max": 3.6, "text": { "de": "Du hörst die ganze Zeit eine Kathedrale.", "en": "You've been hearing a cathedral all along." } }
+  ]
+}

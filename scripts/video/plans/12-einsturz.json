@@ -1,0 +1,38 @@
+{
+  "id": "12-einsturz",
+  "title": { "de": "Einsturz", "en": "Collapse" },
+  "formats": ["vertical"],
+  "fps": 30,
+  "fade_in": 0.3,
+  "fade_out": 1.2,
+  "loudness": -14,
+  "duck": { "db": -11, "fade": 0.3 },
+  "subtitles": true,
+  "clips": [
+    { "id": "tanz", "patch": "195 Tanzende", "camera": "front", "seconds": 18,
+      "besetzung": { "voices": [
+        { "track": "Choral", "stops": ["praestant", "gedackt", "oktave4"] },
+        { "track": "Tanz", "stops": ["praestant"] } ] },
+      "midi": { "bpm": 66, "tracks": [
+        { "name": "Choral", "vel": 95, "chords": [[[48, 55, 60, 64], 2], [[45, 52, 57, 60], 2], [[41, 53, 57, 60], 2], [[43, 55, 59, 62], 2], [[48, 55, 60, 64], 4], [[48, 55, 60, 64, 72], 6]] },
+        { "name": "Tanz", "vel": 100, "notes": [[8.0, 0.5, 27, 100], [12.0, 0.5, 25, 110]] } ] } }
+  ],
+  "shots": [
+    { "clip": "tanz", "in": 0.0, "out": 17.0 },
+    { "card": { "text": "Rysum", "style": "title", "sub": { "de": "sechs Choreografien, auf Tasten C1–H1", "en": "six choreographies, on keys C1–B1" } }, "d": 3.0, "transition": "black", "tdur": 0.5 }
+  ],
+  "effects": [
+    { "type": "stutter", "t": 7.2, "d": 1.0, "hold": 2 },
+    { "type": "crush",   "t": 10.9, "d": 0.9, "q": 31, "block": 2 },
+    { "type": "flash",   "t": 10.9, "d": 0.15, "opacity": 0.45 }
+  ],
+  "captions": [
+    { "t": 0.4,  "d": 4.0, "pos": "upper", "text": { "de": "ein Choral, ganz normal", "en": "a chorale, perfectly normal" } },
+    { "t": 7.4,  "d": 3.4, "pos": "upper", "style": "title", "text": { "de": "Wirbel", "en": "Wirbel" } },
+    { "t": 11.0, "d": 4.4, "pos": "upper", "style": "title", "text": { "de": "Einsturz", "en": "Einsturz" } }
+  ],
+  "voiceover": [
+    { "slot": "01", "t": 0.5,  "max": 3.2, "text": { "de": "Ein ganz normaler Choral.", "en": "A perfectly normal chorale." } },
+    { "slot": "02", "t": 14.2, "max": 2.6, "text": { "de": "Na gut. Fast normal.", "en": "Well. Almost normal." } }
+  ]
+}
