@@ -102,6 +102,12 @@ take missing) always shows the voice lines as subtitles, so it can be judged wit
 }
 ```
 
+A clip's `seconds` and the shots' `in`/`out` count from its first note. Generated MIDI is rendered
+with one second of silence before it (`"preroll": 1`, the default), because a film's light fades up
+over its first 0.6 s; the script shifts the in and out points by that much. A MIDI file from
+`video-renders\midi` is taken as it is, so leave its first shot at least 0.6 s in or start it with a
+dissolve.
+
 Times of captions and voice slots are on the finished film's timeline. A dissolve lets the next shot
 begin `tdur` earlier, so the film is shorter by that much. The camera presets, rooms, views and the
 Besetzung are those of `scripts/make-video.ps1` (see `plugin/README.md`, *Films*).

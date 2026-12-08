@@ -15,7 +15,7 @@ or {"gen": "beispiel"} for the little chorale of make_example_midi.py (an own pi
 Per track: "chords" holds [[notes], beats] (all notes of a chord together), "line" holds [note, beats]
 (null = a rest), "arp" holds [[notes], beats] played one after the other every "step" beats, "notes"
 holds raw [start beat, beats, note, velocity]. "start" (beats) moves the whole track, "vel" is the
-velocity (default 90). Standard library only; the files belong outside the repository.
+velocity (default 90). "preroll" (seconds, set by assemble-video.ps1) moves every note later. Standard library only; the files belong outside the repository.
 """
 
 import json
@@ -118,6 +118,10 @@ def main():
     else:
         bpm = float(spec.get("bpm", 60))
         tracks = [(t.get("name", "Spur %d" % (i + 1)), notes_of(t)) for i, t in enumerate(spec["tracks"])]
+    # "preroll": seconds of silence before the first note (the film's light settles in them)
+    shift = float(spec.get("preroll", 0)) * bpm / 60.0
+    if shift:
+        tracks = [(name, [(s + shift, l, n, v) for s, l, n, v in notes]) for name, notes in tracks]
     chunks = [track_chunk(name, notes, i % 16, bpm if i == 0 else None) for i, (name, notes) in enumerate(tracks)]
     with open(sys.argv[2], "wb") as f:
         f.write(b"MThd" + struct.pack(">IHHH", 6, 1, len(chunks), PPQ))

@@ -136,12 +136,16 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
     $seconds = [double](P $clip 'seconds' 10)
     $midi = P $clip 'midi'
     $bes = P $clip 'besetzung'
+    # generated MIDI starts after a second of silence: the film's light settles in it (the shots' in/out
+    # points stay counted from the first note; a MIDI file is taken as it is)
+    $pre = if ($midi -and -not ($midi -is [string])) { [double](P $clip 'preroll' 1.0) } else { 0.0 }
+    $len = $seconds + $pre
     $desc = [ordered]@{
         midi = if ($midi -is [string]) { $midi } elseif ($midi) { ($midi | ConvertTo-Json -Depth 20 -Compress) } else { '' }
         bes = if ($bes -is [string]) { $bes } elseif ($bes) { ($bes | ConvertTo-Json -Depth 20 -Compress) } else { '' }
         patch = P $clip 'patch' ''; room = P $clip 'room' ''; camera = P $clip 'camera' 'orbit'; view = P $clip 'view' 'saal'
         seconds = $seconds; start = P $clip 'start' 0; tail = P $clip 'tail' 4; tempo = P $clip 'tempo' 0
-        output = P $clip 'output' 'binaural'; ears = P $clip 'ears' 'camera'; fps = $fps; ph = [bool]$Placeholder
+        output = P $clip 'output' 'binaural'; ears = P $clip 'ears' 'camera'; fps = $fps; ph = [bool]$Placeholder; pre = $pre
     }
     if ($midi -is [string] -and $midi) {
         $mf = if ([IO.Path]::IsPathRooted($midi)) { $midi } else { Join-Path $MidiDir $midi }
@@ -156,7 +160,7 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
     if ($missing.Count -gt 0 -or -not (Test-Path $wav)) {
         if ($missing.Count -eq 0) { $missing = @($fmts[0]) }
         if ($Placeholder) {
-            Write-Host ("  clip {0}: placeholder, {1} s" -f $clip.id, $seconds)
+            Write-Host ("  clip {0}: placeholder, {1} s" -f $clip.id, $len)
             $label = Join-Path $dir 'label.txt'
             [IO.File]::WriteAllText($label, ("PLATZHALTER  " + $clip.id + "`n" + (P $clip 'room' '') + "  " + (P $clip 'camera' '') + "  " + (P $clip 'view' 'saal')), $utf8)
             Copy-Item $fontSrc (Join-Path $dir 'font.ttf') -Force
@@ -165,22 +169,26 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
                 $hue = [Convert]::ToInt32((Hash $clip.id).Substring(0, 2), 16) * 360 / 255
                 foreach ($f in $missing) {
                     $w, $h = $formatSize[$f]
-                    Run-Ffmpeg @('-f', 'lavfi', '-i', "testsrc2=s=${w}x${h}:r=${fps}:d=$(N $seconds)",
+                    Run-Ffmpeg @('-f', 'lavfi', '-i', "testsrc2=s=${w}x${h}:r=${fps}:d=$(N $len)",
                         '-vf', "hue=h=$(N $hue):s=0.6,drawtext=fontfile=font.ttf:textfile=label.txt:fontsize=$([int]($w/18)):fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=20:x=(w-text_w)/2:y=(h-text_h)/2",
                         '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', "clip_$f.video.mp4") "placeholder $($clip.id)"
                 }
-                Run-Ffmpeg @('-f', 'lavfi', '-i', "sine=f=220:d=$(N $seconds):r=48000", '-af', 'volume=-18dB,aformat=channel_layouts=stereo', '-ar', '48000', 'clip.wav') "placeholder sound $($clip.id)"
+                Run-Ffmpeg @('-f', 'lavfi', '-i', "sine=f=220:d=$(N $len):r=48000", '-af', 'volume=-18dB,aformat=channel_layouts=stereo', '-ar', '48000', 'clip.wav') "placeholder sound $($clip.id)"
             } finally { Pop-Location }
         } else {
             if (-not (Test-Path $Exe)) { throw "RysumVideo.exe not found at $Exe - build it (cmake --build plugin/build-dev2 --config Release --target RysumVideo) or use -Placeholder" }
             $a = @('--samples', $Samples, '--out', $dir, '--name', 'clip', '--formats', ($missing -join ','), '--fps', $fps,
-                   '--camera', $desc.camera, '--view', $desc.view, '--seconds', (N $seconds), '--tail', (N ([double]$desc.tail)),
+                   '--camera', $desc.camera, '--view', $desc.view, '--seconds', (N $len), '--tail', (N ([double]$desc.tail)),
                    '--output', $desc.output, '--ears', $desc.ears, '--ffmpeg', $ffmpeg.Source, '--crf', '16')
             if ($midi -is [string] -and $midi) {
                 $a += @('--midi', $(if ([IO.Path]::IsPathRooted($midi)) { $midi } else { Join-Path $MidiDir $midi }))
             } elseif ($midi) {
                 $spec = Join-Path $dir 'midi.json'
-                [IO.File]::WriteAllText($spec, ($midi | ConvertTo-Json -Depth 20), $utf8)
+                $m = ($midi | ConvertTo-Json -Depth 20) | ConvertFrom-Json
+                # (--tempo stretches the silence too: written shorter, it lasts $pre seconds)
+                $tf = if ([double]$desc.tempo -gt 0) { [double]$desc.tempo } else { 1.0 }
+                $m | Add-Member -NotePropertyName preroll -NotePropertyValue ($pre * $tf) -Force
+                [IO.File]::WriteAllText($spec, ($m | ConvertTo-Json -Depth 20), $utf8)
                 $py = Get-Command py -ErrorAction SilentlyContinue
                 if (-not $py) { $py = Get-Command python -ErrorAction Stop }
                 & $py.Source (Join-Path $PSScriptRoot 'make_clip_midi.py') $spec (Join-Path $dir 'clip.mid') | Out-Null
@@ -197,7 +205,7 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
             if ($desc.room) { $a += @('--room', $desc.room) }
             if ([double]$desc.start -gt 0) { $a += @('--start', (N ([double]$desc.start))) }
             if ([double]$desc.tempo -gt 0) { $a += @('--tempo', (N ([double]$desc.tempo))) }
-            Write-Host ("  clip {0}: rendering {1} s ({2}) ..." -f $clip.id, $seconds, ($missing -join ', '))
+            Write-Host ("  clip {0}: rendering {1} s ({2}) ..." -f $clip.id, $len, ($missing -join ', '))
             $log = & $Exe @a 2>&1
             if ($LASTEXITCODE -ne 0) { $log | Write-Host; throw "RysumVideo failed on clip $($clip.id)" }
             [IO.File]::WriteAllLines((Join-Path $dir 'render.log'), [string[]]$log, $utf8)
@@ -208,7 +216,7 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
     }
     $v = @{}
     foreach ($f in $fmts) { $v[$f] = Join-Path $dir "clip_$f.video.mp4" }
-    return @{ video = $v; wav = $wav; seconds = $seconds }
+    return @{ video = $v; wav = $wav; seconds = $seconds; offset = $pre }
 }
 
 # ---------------------------------------------------------------------------------------------------------
@@ -308,9 +316,9 @@ foreach ($planFile in $plans) {
             $inputs += @('-i', $c.video[$fmt], '-i', $c.wav)
             $vi = 2 * $i; $ai = 2 * $i + 1
             $gain = [double](P $s 'organ_db' 0)
-            [void]$g.AppendLine(("[{0}:v]trim=start={1}:end={2},setpts=PTS-STARTPTS,fps={3},scale={4}:{5},setsar=1,format=yuv420p,settb=AVTB[v{6}];" -f $vi, (N $s.in), (N $s.out), $fps, $W, $H, $i))
+            [void]$g.AppendLine(("[{0}:v]trim=start={1}:end={2},setpts=PTS-STARTPTS,fps={3},scale={4}:{5},setsar=1,format=yuv420p,settb=AVTB[v{6}];" -f $vi, (N ([double]$s.in + $c.offset)), (N ([double]$s.out + $c.offset)), $fps, $W, $H, $i))
             $len = [double]$s.out - [double]$s.in
-            [void]$g.AppendLine(("[{0}:a]atrim=start={1}:end={2},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={3}dB,afade=t=in:d=0.01,afade=t=out:st={4}:d=0.01[a{5}];" -f $ai, (N $s.in), (N $s.out), (N $gain), (N ($len - 0.01)), $i))
+            [void]$g.AppendLine(("[{0}:a]atrim=start={1}:end={2},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={3}dB,afade=t=in:d=0.01,afade=t=out:st={4}:d=0.01[a{5}];" -f $ai, (N ([double]$s.in + $c.offset)), (N ([double]$s.out + $c.offset)), (N $gain), (N ($len - 0.01)), $i))
         }
         # joined: a cut is a concat, anything else an xfade of that name ("dissolve" = fade)
         $accLen = [double]$shots[0].out - [double]$shots[0].in
