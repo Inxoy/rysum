@@ -3705,6 +3705,18 @@ the shots in ffmpeg, lowers the organ under every voice slot with a gain envelop
 recorded take, so a draft without the voice sounds like the finished film), burns in the captions and sets the
 loudness to $-14$\,LUFS. Recording the voice is then the only manual step.
 
+The text on screen is set in the plugin's own type and colours: Rysum Fell and UnifrakturMaguntia, the \texttt{col::}
+palette with rubric initials, and title cards on the near-black ground with a seeded grain. A style file holds
+these values, and the script turns them into ASS subtitle styles. An edit plan can also break the picture on
+purpose, in a window of the timeline or in short pulses on every note attack of the clip's MIDI. A datamosh writes
+the segment as MPEG-4 Part~2 and replaces the I-frame at a cut with the following P-frame, so the next shot's motion
+vectors move the last shot's pixels. A pixel sort orders runs of pixels between two luminance thresholds. A bitrate
+crush encodes the segment at a fraction of its size with the coarsest quantiser and scales it back up with nearest
+neighbour. Stutter, RGB split, scan-line tears, scanlines, trails and flashes are ffmpeg filters switched on by
+\texttt{enable} expressions. Every random choice is seeded from the plan, so the same plan gives the same film.
+A \emph{performed} shot (walking, looking round, throwing pipes) is played once in the standalone as a take and
+replayed offline by the renderer; while the take is missing, a camera preset stands in.
+
 % =====================================================================
 \section{User interface}
 \label{sec:ui}
