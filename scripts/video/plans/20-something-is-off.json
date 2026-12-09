@@ -1,0 +1,178 @@
+{
+  "id": "20-something-is-off",
+  "title": {
+    "de": "Irgendwas stimmt nicht",
+    "en": "Something is off"
+  },
+  "formats": [
+    "vertical"
+  ],
+  "fps": 30,
+  "fade_in": 0,
+  "fade_out": 1.0,
+  "loudness": -14,
+  "subtitles": true,
+  "clips": [
+    {
+      "id": "front",
+      "room": "Hallenkirche",
+      "patch": "170 Hallenkirche",
+      "camera": "front",
+      "seconds": 12,
+      "midi": {
+        "bpm": 60,
+        "tracks": [
+          {
+            "name": "Akkorde",
+            "vel": 100,
+            "chords": [
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  64
+                ],
+                3
+              ],
+              [
+                [
+                  53,
+                  57,
+                  60,
+                  65
+                ],
+                3
+              ],
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  64,
+                  72
+                ],
+                4
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "orbit",
+      "room": "Hallenkirche",
+      "patch": "170 Hallenkirche",
+      "camera": "orbit",
+      "seconds": 12,
+      "midi": {
+        "bpm": 60,
+        "tracks": [
+          {
+            "name": "Akkorde",
+            "vel": 100,
+            "chords": [
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  64
+                ],
+                3
+              ],
+              [
+                [
+                  53,
+                  57,
+                  60,
+                  65
+                ],
+                3
+              ],
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  64,
+                  72
+                ],
+                4
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "shots": [
+    {
+      "multicam": [
+        "front"
+      ],
+      "in": 0,
+      "out": 6.0,
+      "cut": 1.2,
+      "zoom": [
+        1.0,
+        1.25,
+        1.0,
+        1.5,
+        1.15
+      ]
+    },
+    {
+      "clip": "orbit",
+      "in": 6.0,
+      "out": 9.0,
+      "speed": 0.6,
+      "transition": "mosh",
+      "tdur": 1.2,
+      "bloom": 10
+    },
+    {
+      "card": {
+        "text": "Rysum",
+        "style": "title",
+        "sub": {
+          "de": "Patch 170 · Rückwärts durch die Zeit",
+          "en": "patch 170 · Rückwärts durch die Zeit (backwards through time)"
+        }
+      },
+      "d": 2.6,
+      "transition": "black",
+      "tdur": 0.4
+    }
+  ],
+  "captions": [
+    {
+      "t": 0,
+      "d": 2.6,
+      "pos": "upper",
+      "text": {
+        "de": "irgendwas stimmt mit diesen Akkorden nicht",
+        "en": "something is off about these chords"
+      }
+    },
+    {
+      "t": 2.8,
+      "d": 3.0,
+      "pos": "upper",
+      "text": {
+        "de": "hör, wie sie anfangen",
+        "en": "listen to how they start"
+      }
+    },
+    {
+      "t": 6.2,
+      "d": 4.6,
+      "pos": "upper",
+      "text": {
+        "de": "sie kommen rückwärts aus dem Hall",
+        "en": "they come out of the reverb backwards"
+      }
+    }
+  ],
+  "voiceover": []
+}

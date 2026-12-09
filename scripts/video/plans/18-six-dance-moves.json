@@ -1,0 +1,386 @@
+{
+  "id": "18-six-dance-moves",
+  "title": {
+    "de": "Sechs Choreografien",
+    "en": "Six dance moves"
+  },
+  "formats": [
+    "vertical"
+  ],
+  "fps": 30,
+  "fade_in": 0,
+  "fade_out": 1.0,
+  "loudness": -14,
+  "subtitles": true,
+  "clips": [
+    {
+      "id": "front",
+      "patch": "195 Tanzende",
+      "camera": "front",
+      "seconds": 22,
+      "besetzung": {
+        "voices": [
+          {
+            "track": "Choral",
+            "stops": [
+              "praestant",
+              "gedackt",
+              "oktave4"
+            ]
+          },
+          {
+            "track": "Tanz",
+            "stops": [
+              "praestant"
+            ]
+          }
+        ]
+      },
+      "midi": {
+        "bpm": 60,
+        "tracks": [
+          {
+            "name": "Choral",
+            "vel": 90,
+            "chords": [
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  64
+                ],
+                6
+              ],
+              [
+                [
+                  45,
+                  52,
+                  57,
+                  60
+                ],
+                6
+              ],
+              [
+                [
+                  43,
+                  50,
+                  55,
+                  59
+                ],
+                4
+              ],
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  64,
+                  72
+                ],
+                6
+              ]
+            ]
+          },
+          {
+            "name": "Tanz",
+            "vel": 110,
+            "notes": [
+              [
+                2.0,
+                0.5,
+                24,
+                110
+              ],
+              [
+                5.0,
+                0.5,
+                26,
+                110
+              ],
+              [
+                8.0,
+                0.5,
+                28,
+                110
+              ],
+              [
+                11.0,
+                0.5,
+                27,
+                110
+              ],
+              [
+                14.0,
+                0.5,
+                29,
+                110
+              ],
+              [
+                17.0,
+                0.5,
+                25,
+                110
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rise",
+      "patch": "195 Tanzende",
+      "camera": "rise",
+      "seconds": 22,
+      "besetzung": {
+        "voices": [
+          {
+            "track": "Choral",
+            "stops": [
+              "praestant",
+              "gedackt",
+              "oktave4"
+            ]
+          },
+          {
+            "track": "Tanz",
+            "stops": [
+              "praestant"
+            ]
+          }
+        ]
+      },
+      "midi": {
+        "bpm": 60,
+        "tracks": [
+          {
+            "name": "Choral",
+            "vel": 90,
+            "chords": [
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  64
+                ],
+                6
+              ],
+              [
+                [
+                  45,
+                  52,
+                  57,
+                  60
+                ],
+                6
+              ],
+              [
+                [
+                  43,
+                  50,
+                  55,
+                  59
+                ],
+                4
+              ],
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  64,
+                  72
+                ],
+                6
+              ]
+            ]
+          },
+          {
+            "name": "Tanz",
+            "vel": 110,
+            "notes": [
+              [
+                2.0,
+                0.5,
+                24,
+                110
+              ],
+              [
+                5.0,
+                0.5,
+                26,
+                110
+              ],
+              [
+                8.0,
+                0.5,
+                28,
+                110
+              ],
+              [
+                11.0,
+                0.5,
+                27,
+                110
+              ],
+              [
+                14.0,
+                0.5,
+                29,
+                110
+              ],
+              [
+                17.0,
+                0.5,
+                25,
+                110
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "shots": [
+    {
+      "multicam": [
+        "front",
+        "rise"
+      ],
+      "in": 0,
+      "out": 20.4,
+      "cut": 1.5
+    },
+    {
+      "card": {
+        "text": "Rysum",
+        "style": "title",
+        "sub": {
+          "de": "6 Figuren auf C1 bis H1",
+          "en": "6 moves on keys C1 to B1"
+        }
+      },
+      "d": 2.6,
+      "transition": "black",
+      "tdur": 0.4
+    }
+  ],
+  "effects": [
+    {
+      "type": "flash",
+      "t": 2.0,
+      "d": 0.12,
+      "opacity": 0.3
+    },
+    {
+      "type": "flash",
+      "t": 5.0,
+      "d": 0.12,
+      "opacity": 0.3
+    },
+    {
+      "type": "flash",
+      "t": 8.0,
+      "d": 0.12,
+      "opacity": 0.3
+    },
+    {
+      "type": "flash",
+      "t": 11.0,
+      "d": 0.12,
+      "opacity": 0.3
+    },
+    {
+      "type": "flash",
+      "t": 14.0,
+      "d": 0.12,
+      "opacity": 0.3
+    },
+    {
+      "type": "crush",
+      "t": 17.0,
+      "d": 0.9,
+      "q": 31,
+      "block": 3
+    },
+    {
+      "type": "flash",
+      "t": 17.0,
+      "d": 0.18,
+      "opacity": 0.5
+    }
+  ],
+  "captions": [
+    {
+      "t": 0,
+      "d": 2.0,
+      "pos": "upper",
+      "text": {
+        "de": "diese Orgelpfeifen können 6 Figuren",
+        "en": "these organ pipes know 6 dance moves"
+      }
+    },
+    {
+      "t": 2.1,
+      "d": 2.7,
+      "pos": "upper",
+      "text": {
+        "de": "Spirale",
+        "en": "Spirale (spiral)"
+      },
+      "style": "title"
+    },
+    {
+      "t": 5.1,
+      "d": 2.7,
+      "pos": "upper",
+      "text": {
+        "de": "Erblühen",
+        "en": "Erblühen (bloom)"
+      },
+      "style": "title"
+    },
+    {
+      "t": 8.1,
+      "d": 2.7,
+      "pos": "upper",
+      "text": {
+        "de": "Welle",
+        "en": "Welle (wave)"
+      },
+      "style": "title"
+    },
+    {
+      "t": 11.1,
+      "d": 2.7,
+      "pos": "upper",
+      "text": {
+        "de": "Wirbel",
+        "en": "Wirbel (whirl)"
+      },
+      "style": "title"
+    },
+    {
+      "t": 14.1,
+      "d": 2.7,
+      "pos": "upper",
+      "text": {
+        "de": "Zerstreuen",
+        "en": "Zerstreuen (scatter)"
+      },
+      "style": "title"
+    },
+    {
+      "t": 17.1,
+      "d": 2.7,
+      "pos": "upper",
+      "text": {
+        "de": "Einsturz",
+        "en": "Einsturz (collapse)"
+      },
+      "style": "title"
+    }
+  ],
+  "voiceover": []
+}

@@ -1,0 +1,100 @@
+{
+  "id": "16-the-bellows-guy",
+  "title": {
+    "de": "Der Kalkant geht",
+    "en": "The bellows guy takes a break"
+  },
+  "formats": [
+    "vertical"
+  ],
+  "fps": 30,
+  "fade_in": 0,
+  "fade_out": 0,
+  "loudness": -14,
+  "subtitles": true,
+  "clips": [
+    {
+      "id": "kalkant",
+      "room": "Kapelle",
+      "patch": "148 Kalkant",
+      "camera": "front",
+      "seconds": 10,
+      "tail": 0,
+      "midi": {
+        "bpm": 60,
+        "tracks": [
+          {
+            "name": "Akkord",
+            "vel": 100,
+            "chords": [
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  64,
+                  67
+                ],
+                9
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "shots": [
+    {
+      "multicam": [
+        "kalkant"
+      ],
+      "in": 0,
+      "out": 9.0,
+      "cut": 3.0,
+      "zoom": [
+        1.0,
+        1.18,
+        1.4
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "type": "scanlines",
+      "t": 6.0,
+      "d": 3.0,
+      "opacity": 0.3
+    }
+  ],
+  "captions": [
+    {
+      "t": 0,
+      "d": 3.0,
+      "pos": "upper",
+      "text": {
+        "de": "POV: der Kalkant macht Pause",
+        "en": "POV: the guy pumping the bellows takes a break"
+      }
+    },
+    {
+      "t": 3.2,
+      "d": 2.6,
+      "pos": "upper",
+      "text": {
+        "de": "1440 trat jemand den Wind von Hand",
+        "en": "in 1440 someone had to pump the wind by hand"
+      }
+    },
+    {
+      "t": 6.2,
+      "d": 2.6,
+      "pos": "lower",
+      "text": {
+        "de": "Patch 148 · Kalkant",
+        "en": "Patch 148 · Kalkant"
+      },
+      "style": "lower"
+    }
+  ],
+  "voiceover": []
+}

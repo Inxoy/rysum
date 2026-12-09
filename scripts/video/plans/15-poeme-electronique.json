@@ -1,0 +1,263 @@
+{
+  "id": "15-poeme-electronique",
+  "title": {
+    "de": "Poème électronique",
+    "en": "Poème électronique"
+  },
+  "formats": [
+    "vertical"
+  ],
+  "fps": 30,
+  "fade_in": 0,
+  "fade_out": 1.2,
+  "loudness": -14,
+  "subtitles": true,
+  "clips": [
+    {
+      "id": "orbit",
+      "room": "Philips-Pavillon",
+      "patch": "198 Po",
+      "camera": "orbit",
+      "seconds": 17,
+      "midi": {
+        "bpm": 80,
+        "tracks": [
+          {
+            "name": "Akkorde",
+            "vel": 100,
+            "chords": [
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  67
+                ],
+                4
+              ],
+              [
+                [
+                  50,
+                  57,
+                  62,
+                  69
+                ],
+                4
+              ],
+              [
+                [
+                  46,
+                  53,
+                  58,
+                  65
+                ],
+                4
+              ],
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  67,
+                  72
+                ],
+                6
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "rise",
+      "room": "Philips-Pavillon",
+      "patch": "198 Po",
+      "camera": "rise",
+      "seconds": 17,
+      "midi": {
+        "bpm": 80,
+        "tracks": [
+          {
+            "name": "Akkorde",
+            "vel": 100,
+            "chords": [
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  67
+                ],
+                4
+              ],
+              [
+                [
+                  50,
+                  57,
+                  62,
+                  69
+                ],
+                4
+              ],
+              [
+                [
+                  46,
+                  53,
+                  58,
+                  65
+                ],
+                4
+              ],
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  67,
+                  72
+                ],
+                6
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "front",
+      "room": "Philips-Pavillon",
+      "patch": "198 Po",
+      "camera": "front",
+      "seconds": 17,
+      "midi": {
+        "bpm": 80,
+        "tracks": [
+          {
+            "name": "Akkorde",
+            "vel": 100,
+            "chords": [
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  67
+                ],
+                4
+              ],
+              [
+                [
+                  50,
+                  57,
+                  62,
+                  69
+                ],
+                4
+              ],
+              [
+                [
+                  46,
+                  53,
+                  58,
+                  65
+                ],
+                4
+              ],
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  67,
+                  72
+                ],
+                6
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "shots": [
+    {
+      "multicam": [
+        "orbit",
+        "rise",
+        "front"
+      ],
+      "in": 0,
+      "out": 9.0,
+      "cut": 1.5,
+      "zoom": [
+        1.0,
+        1.0,
+        1.25
+      ]
+    },
+    {
+      "clip": "orbit",
+      "in": 9.0,
+      "out": 16.0,
+      "transition": "whip"
+    },
+    {
+      "card": {
+        "text": "Rysum",
+        "style": "title",
+        "sub": {
+          "de": "Patch 198 · Poème électronique",
+          "en": "patch 198 · Poème électronique"
+        }
+      },
+      "d": 2.6,
+      "transition": "black",
+      "tdur": 0.4
+    }
+  ],
+  "effects": [
+    {
+      "type": "scanlines",
+      "t": 0,
+      "d": 9.0,
+      "opacity": 0.25
+    }
+  ],
+  "captions": [
+    {
+      "t": 0,
+      "d": 3.0,
+      "pos": "upper",
+      "text": {
+        "de": "Expo 58. Ein Gebäude für ein einziges Stück.",
+        "en": "Expo 58. A building made for one piece of music."
+      }
+    },
+    {
+      "t": 3.2,
+      "d": 3.6,
+      "pos": "upper",
+      "text": {
+        "de": "der Philips-Pavillon: Le Corbusier, Xenakis, Varèse",
+        "en": "the Philips Pavilion: Le Corbusier, Xenakis, Varèse"
+      }
+    },
+    {
+      "t": 7.2,
+      "d": 3.6,
+      "pos": "upper",
+      "text": {
+        "de": "nachgebaut. Mit einer 600 Jahre alten Orgel darin.",
+        "en": "rebuilt. With a 600-year-old organ in it."
+      }
+    },
+    {
+      "t": 11.4,
+      "d": 4.2,
+      "pos": "upper",
+      "text": "Poème électronique",
+      "style": "title"
+    }
+  ],
+  "voiceover": []
+}

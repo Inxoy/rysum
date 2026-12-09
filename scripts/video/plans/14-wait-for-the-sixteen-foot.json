@@ -1,0 +1,177 @@
+{
+  "id": "14-wait-for-the-sixteen-foot",
+  "title": {
+    "de": "Warte auf den 16-Fuß",
+    "en": "Wait for the 16-foot"
+  },
+  "formats": [
+    "vertical"
+  ],
+  "fps": 30,
+  "fade_in": 0,
+  "fade_out": 1.0,
+  "loudness": -14,
+  "subtitles": true,
+  "clips": [
+    {
+      "id": "leise",
+      "room": "Kapelle",
+      "patch": "09 Tremulant",
+      "camera": "front",
+      "seconds": 6,
+      "tail": 0,
+      "midi": {
+        "bpm": 84,
+        "tracks": [
+          {
+            "name": "Flöte",
+            "vel": 70,
+            "line": [
+              [
+                72,
+                1
+              ],
+              [
+                74,
+                1
+              ],
+              [
+                76,
+                1
+              ],
+              [
+                79,
+                1
+              ],
+              [
+                76,
+                1
+              ],
+              [
+                74,
+                1
+              ],
+              [
+                72,
+                2
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "drop",
+      "room": "Kapelle",
+      "patch": "26 16",
+      "camera": "rise",
+      "seconds": 8,
+      "midi": {
+        "bpm": 60,
+        "tracks": [
+          {
+            "name": "Tief",
+            "vel": 127,
+            "chords": [
+              [
+                [
+                  36,
+                  43,
+                  48,
+                  55
+                ],
+                5
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "shots": [
+    {
+      "multicam": [
+        "leise"
+      ],
+      "in": 0,
+      "out": 5.4,
+      "cut": 1.1,
+      "zoom": [
+        1.0,
+        1.2,
+        1.4,
+        1.2,
+        1.6
+      ]
+    },
+    {
+      "clip": "drop",
+      "in": 0,
+      "out": 7.0
+    }
+  ],
+  "effects": [
+    {
+      "type": "flash",
+      "t": 5.4,
+      "d": 0.15,
+      "opacity": 0.5
+    },
+    {
+      "type": "crush",
+      "t": 5.4,
+      "d": 0.7,
+      "q": 31,
+      "block": 3
+    },
+    {
+      "type": "stutter",
+      "t": 6.1,
+      "d": 1.0,
+      "hold": 3
+    },
+    {
+      "type": "rgbsplit",
+      "t": 5.4,
+      "d": 3.0,
+      "amount": 10
+    }
+  ],
+  "captions": [
+    {
+      "t": 0,
+      "d": 2.6,
+      "pos": "upper",
+      "text": {
+        "de": "Ton an",
+        "en": "turn your sound up"
+      }
+    },
+    {
+      "t": 2.8,
+      "d": 2.5,
+      "pos": "upper",
+      "text": {
+        "de": "warte",
+        "en": "wait for it"
+      }
+    },
+    {
+      "t": 5.6,
+      "d": 2.6,
+      "pos": "center",
+      "text": "16′",
+      "style": "title"
+    },
+    {
+      "t": 8.4,
+      "d": 3.8,
+      "pos": "upper",
+      "text": {
+        "de": "eine 16-Fuß-Pfeife: rund 5 m Metall",
+        "en": "a 16-foot pipe is about 5 m of metal"
+      }
+    }
+  ],
+  "voiceover": []
+}

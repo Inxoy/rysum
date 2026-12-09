@@ -1,0 +1,131 @@
+{
+  "id": "19-pipe-pool",
+  "title": {
+    "de": "Pfeifen-Billard",
+    "en": "Pipe pool"
+  },
+  "formats": [
+    "vertical"
+  ],
+  "fps": 30,
+  "fade_in": 0,
+  "fade_out": 1.0,
+  "loudness": -14,
+  "subtitles": true,
+  "clips": [
+    {
+      "id": "billard",
+      "take": "19-billard",
+      "room": "Rotunde",
+      "patch": "164 Rotunde",
+      "camera": "orbit",
+      "seconds": 14,
+      "midi": {
+        "bpm": 70,
+        "tracks": [
+          {
+            "name": "Akkord",
+            "vel": 95,
+            "chords": [
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  64
+                ],
+                4
+              ],
+              [
+                [
+                  45,
+                  52,
+                  57,
+                  60
+                ],
+                4
+              ],
+              [
+                [
+                  48,
+                  55,
+                  60,
+                  64,
+                  72
+                ],
+                6
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "shots": [
+    {
+      "clip": "billard",
+      "in": 0,
+      "out": 13.0
+    },
+    {
+      "card": {
+        "text": "Rysum",
+        "style": "title",
+        "sub": {
+          "de": "Q greifen · loslassen: werfen · E: Druckwelle",
+          "en": "Q grab · let go: throw · E: shockwave"
+        }
+      },
+      "d": 2.6,
+      "transition": "black",
+      "tdur": 0.4
+    }
+  ],
+  "effects": [
+    {
+      "type": "rgbsplit",
+      "t": 0,
+      "d": 13.0,
+      "sync": "notes",
+      "pulse": 0.12,
+      "amount": 12
+    },
+    {
+      "type": "flash",
+      "t": 10.0,
+      "d": 0.15,
+      "opacity": 0.4
+    }
+  ],
+  "captions": [
+    {
+      "t": 0,
+      "d": 2.8,
+      "pos": "upper",
+      "text": {
+        "de": "Billard, aber mit Orgelpfeifen aus dem 15. Jahrhundert",
+        "en": "pool, but the balls are 15th-century organ pipes"
+      }
+    },
+    {
+      "t": 3.2,
+      "d": 3.4,
+      "pos": "upper",
+      "text": {
+        "de": "jede Pfeife klingt von da, wo sie hinrollt",
+        "en": "each pipe sounds from wherever it rolls"
+      }
+    },
+    {
+      "t": 10.1,
+      "d": 2.6,
+      "pos": "upper",
+      "text": {
+        "de": "Anstoß",
+        "en": "break shot"
+      },
+      "style": "title"
+    }
+  ],
+  "voiceover": []
+}
