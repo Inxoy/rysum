@@ -2028,6 +2028,9 @@ is set in a window of the film or pulsed on every note attack (`"sync": "notes"`
 the film repeats exactly (`scripts\video\glitch.py`, Python standard library; `-NoEffects` for a clean
 version). A shot can be **performed**: a take you play once in the standalone (walking, looking around,
 throwing pipes), replayed by the renderer. Until it is recorded, the shot's camera preset stands in.
+For fast edits, a *multicam* shot cuts one stretch of music between clips of the same MIDI (other cameras
+or rooms) on its note attacks or at a fixed interval, with punch-in zooms. One clip gives jump cuts. Shots
+can also run at another speed, and `whip` is a quick slide transition.
 
 ## 5. Files
 

@@ -3720,6 +3720,12 @@ A take in which no note was played gets the plan's music: the clip is rendered o
 the stand-in camera, and its sound, without the silent lead-in, is laid under the performed picture. Effects synced
 to the notes then fall on the plan's notes. With the take's own sound they fall on its recorded acts instead
 (grabs, throws, the shockwave).
+For fast cutting, a \emph{multicam} shot cuts one stretch of music between clips that render the same MIDI from
+other cameras or rooms. The cut points are the note attacks of its first clip (every $n$-th, with a shortest shot) or
+a fixed interval, and a list of punch-in zooms cycles with the cuts. One clip in the list gives jump cuts. Because the
+clips play the same notes, the sound runs on unbroken across the cuts. A shot can also play at another speed, with
+	exttt{setpts} for the picture and 	exttt{atempo} for the sound, and a \emph{whip} is a quick slide with an RGB
+split over it.
 
 \subsection{Takes: a performance replayed}
 \label{sec:takes}
