@@ -2127,7 +2127,9 @@ its driver cannot do it, the processor draws, as before, and while buttons are b
 MIDI (Ctrl+M) too. Should a host misbehave with it: **G**, or `grafikkarte="0"` in that file, or
 `RYSUM_GPU=0` (an environment variable) - each gives the processor's picture back.
 `RYSUM_GPU_TEST=1` writes frames drawn both ways and their difference (the scene, every kind of
-surface, a model) to `Documents/Rysum/gpu-test`.
+surface, a model, the glitch effects) to `Documents/Rysum/gpu-test`; each `result.txt` also says
+whether the glitch shaders built. (On an RX 6700 XT the glitch frame differs from the processor's by
+0.36 of 255 on average.)
 
 **For the sound the graphics card is not used**, and it would not help: the work is thousands of
 small jobs that must each be done within about a millisecond, and the way to the card and back takes

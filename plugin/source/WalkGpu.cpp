@@ -531,13 +531,14 @@ void GpuPicture::renderOpenGL()
     // "Glitch": the scene and what lies over it into a picture of its own, then broken onto the screen
     const bool gl = glitchGpu.begin (drawing.glitch, w, h);
     drawScene (drawing, w, h, true);
+    drawOver (drawing);
+    if (gl) glitchGpu.finish (drawing.glitch);
+    // (test: what the screen got, the glitch included - a comparison frame has nothing over the picture)
     if (drawing.compareWith.isValid())
     {
         compare (drawing, w, h);
         drawing.compareWith = {};
     }
-    drawOver (drawing);
-    if (gl) glitchGpu.finish (drawing.glitch);
 
     // (as JUCE's own drawing expects it)
     glDisable (GL_DEPTH_TEST);
@@ -923,7 +924,7 @@ void GpuPicture::compare (const GpuFrame& f, int w, int h)
     save (got, "gpu.png");
     save (f.compareWith, "cpu.png");
     juce::String text;
-    text << "card: " << cardName() << "\n" << "picture " << w << " x " << h << ", the processor's " << f.compareWith.getWidth() << " x " << f.compareWith.getHeight() << "\n";
+    text << "card: " << cardName() << "\n" << "glitch shaders: " << glitchGpu.status() << "\n" << "picture " << w << " x " << h << ", the processor's " << f.compareWith.getWidth() << " x " << f.compareWith.getHeight() << "\n";
     if (f.compareWith.getWidth() == w && f.compareWith.getHeight() == h)
     {
         juce::Image::BitmapData a (got, juce::Image::BitmapData::readOnly), b (f.compareWith, juce::Image::BitmapData::readOnly);

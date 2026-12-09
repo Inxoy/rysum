@@ -21,6 +21,8 @@ public:
     void finish (const Frame& f);
     /** (nothing broken this frame: the next one starts without a last picture) */
     void idle() noexcept { prevOk = false; }
+    /** "ready", or why the shaders did not build */
+    juce::String status() const { return passA != nullptr && passB != nullptr ? juce::String ("ready") : (error.isNotEmpty() ? error : juce::String ("not built")); }
 private:
     std::unique_ptr<juce::OpenGLShaderProgram> passA, passB;
     struct U { int size = -1, frame = -1, a0 = -1, a1 = -1, cur = -1, prev = -1, prevOk = -1, img = -1; } ua, ub;
@@ -29,6 +31,7 @@ private:
     unsigned int stageFbo[2] {}, stageTex[2] {};
     int w = 0, h = 0, cur = 0;
     bool prevOk = false;
+    juce::String error;
     int outerFbo = 0;
     int outerVp[4] {};
     bool ensure (int width, int height);

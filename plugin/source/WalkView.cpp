@@ -3194,7 +3194,7 @@ void WalkView::buildScene (float phys)
     if (card && gpuTest)
     {
         ++gpuFrames;
-        if (gpuFrames >= 90 && gpuFrames <= 90 + 60 * 12)
+        if (gpuFrames >= 90 && gpuFrames <= 90 + 60 * 13)
         {
             testStep = (gpuFrames - 60) / 60;          // 0 = as it is, 1 .. 9 = the kinds, 10 = the model, 11 = the model with the light off,
                                                        // 12 = the look (light's colour, wear, dissolving, a ripple, a coloured lamp)
@@ -3713,8 +3713,19 @@ void WalkView::buildScene (float phys)
             // (test) the same frame from the processor, to be compared with what the card draws
             rast.finish();
             gpuFrame.compareWith = rast.image().createCopy();
-            static const char* const stepNames[] { "0_scene", "1_stone", "2_plaster", "3_wood", "4_glass", "5_curtain", "6_mirror", "7_slabs", "8_boards", "9_carpet", "10_model", "11_dark", "12_look" };
-            gpuFrame.compareDir = RysumProcessor::getPatchFolder().getParentDirectory().getChildFile ("gpu-test").getChildFile (stepNames[juce::jlimit (0, 12, testStep)]);
+            if (testStep == 13)
+            {
+                // 13 = "Glitch": the effects that keep no last frame, the same frame on both sides
+                glitch::Frame g;
+                g.a.sort = 0.6f; g.a.split = 0.5f; g.a.crush = 0.3f; g.a.tear = 0.8f; g.a.scan = 0.6f;
+                g.frame = 12345u; g.epoch = 7u;
+                static glitch::Pass testPass;
+                testPass.reset();
+                gpuFrame.compareWith = testPass.run (gpuFrame.compareWith, g).createCopy();
+                gpuFrame.glitch = g;
+            }
+            static const char* const stepNames[] { "0_scene", "1_stone", "2_plaster", "3_wood", "4_glass", "5_curtain", "6_mirror", "7_slabs", "8_boards", "9_carpet", "10_model", "11_dark", "12_look", "13_glitch" };
+            gpuFrame.compareDir = RysumProcessor::getPatchFolder().getParentDirectory().getChildFile ("gpu-test").getChildFile (stepNames[juce::jlimit (0, 13, testStep)]);
         }
         else
         {

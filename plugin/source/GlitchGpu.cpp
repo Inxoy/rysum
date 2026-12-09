@@ -6,19 +6,20 @@ namespace rysum::glitch
 {
 bool Gpu::create (juce::OpenGLContext& context)
 {
-    auto make = [&context] (const char* frag, std::unique_ptr<juce::OpenGLShaderProgram>& p)
+    error = {};
+    auto make = [this, &context] (const char* frag, std::unique_ptr<juce::OpenGLShaderProgram>& p)
     {
         p = std::make_unique<juce::OpenGLShaderProgram> (context);
         if (! (p->addVertexShader (shaderVertex()) && p->addFragmentShader (frag)))
         {
-            DBG ("glitch shader: " << p->getLastError());
+            error = p->getLastError();
             p.reset();
             return false;
         }
         glBindAttribLocation (p->getProgramID(), 0, "aPos");
         if (! p->link())
         {
-            DBG ("glitch shader: " << p->getLastError());
+            error = p->getLastError();
             p.reset();
             return false;
         }
