@@ -1863,7 +1863,9 @@ one voice several tracks. Each voice gets its own MIDI channel and its stops thr
 `-SavePatch <name>` also saves the patch as the film plays it, stops and Kanalregister
 included, so a host can play the same piece in the plugin from MIDI tracks on the same channels.
 `"fold": false` drops the notes the organ has no key for instead of moving them by octaves into its
-compass. The tool reports per voice how many notes were moved or dropped. Without a Besetzung, all
+compass. `"raw": true` on a voice plays its notes as written, for the room keyboard: the voice's
+channel is its place in the list, so the second voice of `195 Tanzende Pfeifen` (channel 2) plays
+the dance figures on C1–B1. The tool reports per voice how many notes were moved or dropped. Without a Besetzung, all
 tracks play on channel 1 with the patch's stops.
 
 **Pieces:** `scripts\video\stuecke.md` lists organ works whose MIDI editions on the Mutopia Project

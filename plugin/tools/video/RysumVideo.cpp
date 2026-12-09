@@ -5,7 +5,8 @@
 //
 //   RysumVideo --samples <folder> --out <folder> [options]
 //     --midi <file.mid>        the piece (a standard MIDI file); without it a few bars to show the room
-//     --besetzung <file.json>  which track plays which stops (see plugin/README.md, "Filme")
+//     --besetzung <file.json>  which track plays which stops (see plugin/README.md, "Filme");
+//                              "raw": true on a voice: its notes as written (the room keyboard, e.g. dance figures)
 //     --list                   only list the MIDI file's tracks (number, name, notes, range) and stop
 //     --patch <name|file>      a patch (.rysum file, or a part of a name in the patch folder)
 //     --room <name>            one of the built-in rooms (Kapelle, Hallenkirche, ..., Kathedrale)
@@ -133,6 +134,7 @@ struct Voice
     int stopMask = 0;         // 0: the patch's stops as they are
     int transpose = 0;
     float velocity = -1.0f;   // < 0: as played
+    bool raw = false;         // the notes as written, not moved into the compass (the room keyboard: dance figures)
     juce::String label;
 };
 
@@ -196,6 +198,7 @@ bool readBesetzung(const juce::File &f, Besetzung &b, juce::String &err)
                 vc.tracks.add(t.toString());
             vc.stopMask = stopsFromVar(x["stops"], err);
             vc.transpose = (int)x.getProperty("transpose", 0);
+            vc.raw = (bool)x.getProperty("raw", false);
             if (x.hasProperty("velocity"))
                 vc.velocity = juce::jlimit(1.0f, 127.0f, (float)(double)x["velocity"]) / 127.0f;
             vc.label = x.getProperty("label", vc.tracks.joinIntoString("+")).toString();
@@ -320,7 +323,11 @@ std::vector<TimedMidi> loadPiece(const juce::File &f, const Besetzung &b, bool l
                 if (m.isNoteOn())
                 {
                     int k = n;
-                    if (b.fold)
+                    if (vc != nullptr && vc->raw)
+                    {
+                        // (for the room keyboard: the key as written)
+                    }
+                    else if (b.fold)
                     {
                         k = foldNote(n);
                         if (k < 0)
@@ -359,7 +366,9 @@ std::vector<TimedMidi> loadPiece(const juce::File &f, const Besetzung &b, bool l
     for (size_t v = 0; v < played.size(); ++v)
         std::cout << "  voice " << v + 1 << (b.voices.empty() ? juce::String() : " (" + b.voices[v].label + ")") << ": "
                   << played[v] << " notes, " << folded[v] << " moved by octaves into the organ's compass, "
-                  << dropped[v] << " without a key" << std::endl;
+                  << dropped[v] << " without a key"
+                  << (!b.voices.empty() && b.voices[v].raw ? juce::String(" (raw: as written, on channel ") + juce::String((int)v + 1) + ")" : juce::String())
+                  << std::endl;
     std::stable_sort(out.begin(), out.end(),
                      [](const TimedMidi &a, const TimedMidi &c)
                      {

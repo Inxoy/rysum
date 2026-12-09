@@ -3694,7 +3694,8 @@ The music comes from standard MIDI files. A \emph{Besetzung} (a JSON file) names
 number or by part of the track name), its stops, a transposition and an optional fixed velocity. Each voice gets its own
 MIDI channel and its stops through the \ui{Kanalregister} (\S\ref{sec:chanstops}). Notes outside the organ's 41 keys,
 including the missing chromatic notes of the short octave, are moved by octaves into the compass, and the program reports
-per voice how many notes were moved or dropped. The repository lists suggested organ works with their Mutopia
+per voice how many notes were moved or dropped. A voice marked \emph{raw} is passed as written, for patches whose room
+keyboard listens on that voice's channel below the compass (the pipes' dance figures on C1 to B1). The repository lists suggested organ works with their Mutopia
 editions and each edition's licence (public domain or CC BY-SA). The MIDI files themselves are not part of it. The
 example piece is a chorale written for the purpose by a script.
 
