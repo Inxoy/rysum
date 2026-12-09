@@ -50,28 +50,42 @@ of every script.
 | 11 | [Pfeifen werfen](11-pfeifen-werfen.md) | "Please don't try this in the real church." → a pipe flies across the cloister; then the shockwave. | 9:16 | 18 s | ★★★ | 3 | flash, mosh bloom, RGB split | script + plan; **performed** take `11-wurf`, `front` stands in |
 | 12 | [Einsturz](12-einsturz.md) | "A perfectly normal chorale." → the pipes whirl and the organ collapses mid-chord. | 9:16 | 20 s | ★★★ | 1 | stutter, crush, flash | script + plan; check the choreography on channel 2 in the first render |
 
+### Batch 3: viral hooks, fast cuts, loops
+
+Built for the feed: the hook is on screen in the first second, cuts run at 0.5–1.5 s in the hook and the
+build-up, every caption works with the sound off, there's a payoff near the end, and most end where they
+begin so they loop. No voiceover; the captions carry them.
+
+| # | Film | Hook → payoff | Kind | Length | ★ | ⚒ | Cutting | Status |
+|---|------|---------------|------|--------|---|---|---------|--------|
+| 13 | [Same riff, eight rooms](13-same-riff-eight-rooms.md) | *same riff, 8 rooms*, a new room every second note → a whip into the cathedral | montage, loop | 12 s | ★★★ | 1 | multicam on the notes (0.54 s), whip | script + plan, renderer: ok |
+| 14 | [Wait for the 16-foot](14-wait-for-the-sixteen-foot.md) | *turn your sound up*, a thin flute → the 16′ drops in | twist | 12 s | ★★★ | 1 | jump cuts with punch-ins, flash + crush + stutter on the drop | script + plan, renderer: ok |
+| 15 | [Poème électronique](15-poeme-electronique.md) | *Expo 58. A building made for one piece of music.* → rebuilt, with a 600-year-old organ in it | twist | 18 s | ★★★ | 1 | cuts every 1.5 s, whip | script + plan, renderer: ok |
+| 16 | [The bellows guy takes a break](16-the-bellows-guy.md) | *POV: the guy pumping the bellows takes a break* → the chord runs out of wind | loop | 9 s | ★★☆ | 1 | three punch-ins | script + plan, renderer: ok |
+| 17 | [One scale, eight rooms](17-one-scale-eight-rooms.md) | *1 scale. 8 rooms.*, one room per note → *which one wins?* | loop | 6 s | ★★★ | 1 | a cut on every note (0.5 s) | script + plan, renderer: ok |
+| 18 | [Six dance moves](18-six-dance-moves.md) | *these organ pipes know 6 dance moves* → the organ collapses | montage | 23 s | ★★★ | 1 | cuts every 1.5 s, a title per move | script + plan; check the moves on channel 2 |
+| 19 | [Pipe pool](19-pipe-pool.md) | *pool, but the balls are 15th-century organ pipes* → the break shot | twist | 15 s | ★★★ | 3 | one performed shot | script + plan; **performed** take `19-billard`, `orbit` stands in |
+| 20 | [Something is off](20-something-is-off.md) | *something is off about these chords* → they come out of the reverb backwards | twist | 13 s | ★★☆ | 1 | jump cuts, mosh into slow motion | script + plan; check what patch 170 does |
+| 21 | [Is your phone broken?](21-is-your-phone-broken.md) | *is your phone broken?* over a broken picture → *nope. that's the organ.* | loop | 9 s | ★★★ | 1 | jump cuts at 0.8 s, stutter, tear, crush | script + plan, renderer: ok |
+
 ### More ideas (no script yet)
 
 | # | Film | Hook | Platform | Length | ★ | ⚒ | Status |
 |---|------|------|----------|--------|---|---|--------|
-| 13 | Poème électronique | Xenakis' Philips Pavilion from Expo 58, rebuilt, with a 15th-century organ in it (patch *198*). | 9:16, 16:9 | 40 s | ★★★ | 1 | renderer: ok (patch 198, room Philips-Pavillon, `orbit`) |
-| 14 | Der Kalkant geht | The bellows boy stops pumping: the wind runs out mid-chorale and the organ sinks (patch *148*). Loops well. | 9:16 | 15 s | ★★☆ | 1 | renderer: ok |
-| 15 | Helix: die Stimmung wird Raum | The pipes stand where their pitch is: a helix you walk around (patches *147*, *145*). | 9:16 | 25 s | ★★★ | 2 | ok for `rise`/`orbit`; a top view would need a take |
-| 16 | Drei Arpeggiatoren | Three arpeggiators throw sparks through the room from one held chord (patches *207*, *217*). | 9:16 | 20 s | ★★☆ | 1 | check that the arpeggiators run from the held MIDI chord |
-| 17 | I am sitting in a room | Lucier's piece played by the organ in the cathedral: each generation the room eats more of it (patch *63*). | 16:9, 9:16 | 45 s | ★★☆ | 1 | renderer: ok; datamosh one generation into the next |
-| 18 | Vorher / nachher: die Klicks | The raw recordings click and thump; the declicked ones don't. A/B on the same chorale. | 9:16 | 20 s | ★☆☆ | 2 | needs a second sample folder with the raw recordings |
-| 19 | Gleiten mit MPE | One finger slides a pipe from note to note on a LinnStrument (patch *188*). | 9:16 | 20 s | ★★★ | 2 | needs pitch bend and pressure from the MIDI file (notes only today) |
-| 20 | Klangfeld | The Saal as a shimmering point cloud lit where the sound reaches it → it was the room all along. | 9:16 | 20 s | ★★★ | 2 | needs a way to switch `fieldOn` (a patch that saves it) |
-| 21 | VR-Taumel | What your eyes see stops agreeing with your body: the Saal rolls, one eye lags behind. | 9:16 | 15 s | ★★☆ | 3 | needs the VR effects in film mode, or a take |
-| 22 | Wachsen & Brechen | The organ grows pipe by pipe from one note → at full plenum it breaks into macroblocks. | 9:16 | 20 s | ★★★ | 2 | crush + mosh ready; needs a growing patch |
-| 23 | Doppelbelichtung | Two rooms laid over each other, the same chorale in both → one of them is out of tune. | 9:16 | 20 s | ★★☆ | 2 | needs a blend transition held for a whole shot |
-| 24 | 31 Töne in der Oktave | "This organ has 31 notes per octave now." → a chorale in 31-EDO that sounds strangely sweet. | 9:16 | 25 s | ★★☆ | 1 | renderer: ok if a 31-EDO patch exists |
-| 25 | Sechs Choreografien | All six choreographies (C1–B1) one after the other, a hard cut on each, the name in Fraktur. | 9:16 | 30 s | ★★★ | 1 | like 12; renderer: ok |
-| 26 | Konzert | Listeners join online and walk through the same Saal while the organ plays. | 16:9 | 60 s | ★★☆ | 3 | needs a real session, recorded by you |
-| 27 | Was ist Rysum? (explainer) | Two minutes: the organ, the recordings, the Saal, the rooms, tunings. Stitched from 01–12. | YouTube 16:9 | 2:30 | ★★☆ | 2 | reuses the clips of the other plans |
+| 22 | Helix: die Stimmung wird Raum | The pipes stand where their pitch is: a helix you walk around (patches *147*, *145*). | 9:16 | 25 s | ★★★ | 2 | ok for `rise`/`orbit`; a top view would need a take |
+| 23 | Drei Arpeggiatoren | Three arpeggiators throw sparks through the room from one held chord (patches *207*, *217*). | 9:16 | 20 s | ★★☆ | 1 | check that the arpeggiators run from the held MIDI chord |
+| 24 | I am sitting in a room | Lucier's piece played by the organ in the cathedral: each generation the room eats more of it (patch *63*). | 16:9, 9:16 | 45 s | ★★☆ | 1 | renderer: ok; datamosh one generation into the next |
+| 25 | Vorher / nachher: die Klicks | The raw recordings click and thump; the declicked ones don't. A/B on the same chorale. | 9:16 | 20 s | ★☆☆ | 2 | needs a second sample folder with the raw recordings |
+| 26 | Gleiten mit MPE | One finger slides a pipe from note to note on a LinnStrument (patch *188*). | 9:16 | 20 s | ★★★ | 2 | needs pitch bend and pressure from the MIDI file (notes only today) |
+| 27 | Klangfeld | The Saal as a shimmering point cloud lit where the sound reaches it → it was the room all along. | 9:16 | 20 s | ★★★ | 2 | needs a way to switch `fieldOn` (a patch that saves it) |
+| 28 | VR-Taumel | What your eyes see stops agreeing with your body: the Saal rolls, one eye lags behind. | 9:16 | 15 s | ★★☆ | 3 | needs the VR effects in film mode, or a take |
+| 29 | Wachsen & Brechen | The organ grows pipe by pipe from one note → at full plenum it breaks into macroblocks. | 9:16 | 20 s | ★★★ | 2 | crush + mosh ready; needs a growing patch |
+| 30 | Doppelbelichtung | Two rooms laid over each other, the same chorale in both → one of them is out of tune. | 9:16 | 20 s | ★★☆ | 2 | needs a blend transition held for a whole shot |
+| 31 | 31 Töne in der Oktave | "This organ has 31 notes per octave now." → a chorale in 31-EDO that sounds strangely sweet. | 9:16 | 25 s | ★★☆ | 1 | renderer: ok if a 31-EDO patch exists |
+| 32 | Konzert | Listeners join online and walk through the same Saal while the organ plays. | 16:9 | 60 s | ★★☆ | 3 | needs a real session, recorded by you |
+| 33 | Was ist Rysum? (explainer) | Two minutes: the organ, the recordings, the Saal, the rooms, tunings. Stitched from 01–21. | YouTube 16:9 | 2:30 | ★★☆ | 2 | reuses the clips of the other plans |
 
-Order to make them in: 03 and 08 (made; check them), 01, 06, 07, 12, 09, 04, 05 (each renderable
-now), then the performed ones 02, 10, 11 after the take session below.
+Order to make them in: the loops and montages 17, 13, 21, 14 first (short, renderable now, the best bets for reach), then 01, 06, 07, 12, 15, 18, 09, 04, 05, 03, 08, 16, 20, and the performed ones 02, 10, 11, 19 after the take session below.
 
 ## Takes to record (one session)
 
@@ -92,6 +106,7 @@ times. Until a take is there, the shot's camera stands in, so a draft can always
 | `02-gang-kathedrale` | 02 | *52 Kathedrale* | ~30 s | walk slowly up the nave towards the organ; look up into the vault twice, stop once |
 | `10-flucht` | 10 | *167 Fliehende Pfeifen* | ~20 s | walk towards the trumpets, follow them as they back away, then turn round slowly |
 | `11-wurf` | 11 | *02 Plenum*, room Kreuzgang | ~16 s | grab a pipe, throw it across the courtyard, watch it, then the shockwave (`E`) |
+| `19-billard` | 19 | *164 Rotunde – Billard* | ~14 s | shoot three pipes off the walls of the Rotunde, then the shockwave (`E`) at 10 s |
 
 The full directions are in each script under *Performing the take*. A take holds the whole
 performance: patch, room, your path, what you grabbed and threw, and the notes you played. It is
@@ -209,6 +224,13 @@ Rysum black).
     { "card": { "text": { "de": "Sie spielt noch.", "en": "It still plays." }, "style": "title" }, "d": 3, "transition": "black" }
   ],                                          // transition: cut | mosh | dissolve | black | white | any ffmpeg xfade
   "effects": [ { "type": "tear", "t": 24, "d": 6, "sync": "notes", "pulse": 0.1 } ],   // see Effects above
+  // fast cutting, in "shots":
+  //   { "multicam": ["front", "orbit", "rise"], "in": 0, "out": 6, "cut": "notes", "every": 2, "min": 0.4,
+  //     "zoom": [1, 1.25], "inner": "cut" }   cuts one stretch of music between clips (the same MIDI from
+  //     other cameras or rooms) on the note attacks of the first clip, or every "cut" seconds; the zooms
+  //     (punch-ins) cycle with the cuts. One clip in the list gives jump cuts.
+  //   { "clip": "orbit", "in": 6, "out": 9, "speed": 0.6 }   slow motion (or > 1: faster), sound too
+  //   "transition": "whip" (also whipright, whipup) a quick slide with an RGB split; "zoom" a zoom-in
   "captions": [ { "t": 0, "d": 3, "pos": "top", "style": "line", "text": { "de": "…", "en": "…" } } ],
                                               // pos: top | upper | center | lower; style: line | title | sub | small | label | lower
   "voiceover": [ { "slot": "01", "t": 0.4, "max": 2.4, "text": { "de": "…", "en": "…" } } ]
