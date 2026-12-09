@@ -62,7 +62,7 @@ if (-not $Exe) {
 if (-not $Samples) { $Samples = First-Existing @((Join-Path $repo 'rysum-samples'), (Join-Path $main 'rysum-samples')) }
 . (Join-Path $PSScriptRoot 'video-root.ps1')
 $VideoRoot = Get-RysumVideoRoot $VideoRoot
-$rendersRoot = Use-RysumVideoRoot $VideoRoot      # <video root>ideo-renders, never in the repository; TEMP in it
+$rendersRoot = Use-RysumVideoRoot $VideoRoot      # <video root>\video-renders, never in the repository; TEMP in it
 if (-not $Out) { $Out = Join-Path $rendersRoot 'social' }
 if (-not $Voice) { $Voice = Join-Path $Out 'voiceover' }
 if (-not $MidiDir) { $MidiDir = Join-Path $rendersRoot 'midi' }
@@ -203,7 +203,7 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
         bes = if ($bes -is [string]) { $bes } elseif ($bes) { ($bes | ConvertTo-Json -Depth 20 -Compress) } else { '' }
         patch = P $clip 'patch' ''; room = P $clip 'room' ''; camera = P $clip 'camera' 'orbit'; view = P $clip 'view' 'saal'
         seconds = $seconds; start = P $clip 'start' 0; tail = P $clip 'tail' 4; tempo = $tempo
-        output = P $clip 'output' 'binaural'; ears = P $clip 'ears' 'camera'; fps = $fps; ph = [bool]$Placeholder; pre = $pre
+        output = P $clip 'output' 'binaural'; ears = P $clip 'ears' 'camera'; fps = $fps; ph = [bool]$Placeholder; pre = $pre; look = 2
     }
     if ($takeName) { $desc.take = $takeName }
     $midiFile = $null
@@ -305,9 +305,9 @@ function Get-Clip($clip, [string[]] $fmts, $pl) {
             if (-not (Test-Path $Exe)) { throw "RysumVideo.exe not found at $Exe - build it (cmake --build plugin/build-dev2 --config Release --target RysumVideo) or use -Placeholder" }
             $a = @('--samples', $Samples, '--out', $dir, '--name', 'clip', '--formats', ($missing -join ','), '--fps', $fps,
                    '--view', $desc.view, '--seconds', (N $len), '--tail', (N ([double]$desc.tail)),
-                   '--output', $desc.output, '--ears', $desc.ears, '--ffmpeg', $ffmpeg.Source, '--crf', '16')
+                   '--output', $desc.output, '--ears', $desc.ears, '--ffmpeg', $ffmpeg.Source, '--crf', '16', '--fade', '0,0')
             $a += @('--camera', $desc.camera)
-            if ($take) { $a += @('--take', $take.FullName, '--fade', '0,0') }
+            if ($take) { $a += @('--take', $take.FullName) }
             elseif ($midiFile) { $a += @('--midi', $midiFile) }
             if ($take) { }
             elseif ($bes -is [string] -and $bes) { $a += @('--besetzung', (Join-Path $repo $bes)) }
@@ -426,6 +426,52 @@ function Enable-Expr($wins) { return (($wins | ForEach-Object { "between(t,$(N $
 $segTypes = @('mosh', 'pixelsort', 'crush', 'stutter')
 $filterTypes = @('rgbsplit', 'tear', 'scanlines', 'trails', 'flash')
 
+# the default length of a transition: a whip is quick
+function Tdur-Default([string] $tr) { if ($tr -like 'whip*') { return 0.22 } else { return 0.5 } }
+
+# a shot's length on the film: a card's d, or out - in at its speed
+function Shot-Len($s) {
+    if (P $s 'card' $null) { return [double](P $s 'd' 2.5) }
+    return ([double]$s.out - [double]$s.in) / [double](P $s 'speed' 1.0)
+}
+
+# a multicam shot cut into shots: the same stretch of music, cut between clips (the same MIDI from other
+# cameras or rooms) on the note attacks of its first clip, or every "cut" seconds. "every" takes every
+# n-th attack, "min" is the shortest shot, "zoom" a list of punch-ins that cycles with the cuts.
+function Expand-Multicam($s, $clips) {
+    $ids = @($s.multicam)
+    $a = [double]$s.in; $b = [double]$s.out
+    $cutSpec = P $s 'cut' 'notes'
+    $min = [double](P $s 'min' 0.35)
+    $cuts = @()
+    if ($cutSpec -eq 'notes') {
+        $c0 = $clips[$ids[0]]
+        $every = [int](P $s 'every' 1)
+        $k = 0
+        foreach ($o in @($c0.onsets | Sort-Object)) {
+            $rel = $o - $c0.offset
+            if ($rel -le $a + 0.05 -or $rel -ge $b - 0.05) { continue }
+            if (($k++ % $every) -ne 0) { continue }
+            $cuts += $rel
+        }
+    } else {
+        for ($x = $a + [double]$cutSpec; $x -lt $b - 0.05; $x += [double]$cutSpec) { $cuts += $x }
+    }
+    $edges = @($a); foreach ($x in $cuts) { if ($x - $edges[-1] -ge $min) { $edges += $x } }
+    if ($b - $edges[-1] -lt $min -and $edges.Count -gt 1) { $edges = $edges[0..($edges.Count - 2)] }
+    $edges += $b
+    $zooms = @(P $s 'zoom' @(1.0))
+    $out = @()
+    for ($k = 0; $k -lt $edges.Count - 1; $k++) {
+        $sh = [ordered]@{ clip = $ids[$k % $ids.Count]; in = $edges[$k]; out = $edges[$k + 1]; zoom = [double]$zooms[$k % $zooms.Count] }
+        if ($k -eq 0) { foreach ($n in @('transition', 'tdur', 'bloom')) { if ($null -ne (P $s $n $null)) { $sh[$n] = P $s $n } } }
+        else { $sh.transition = [string](P $s 'inner' 'cut') }
+        $g = P $s 'organ_db' $null; if ($null -ne $g) { $sh.organ_db = $g }
+        $out += [pscustomobject]$sh
+    }
+    return $out
+}
+
 # ---------------------------------------------------------------------------------------------------------
 foreach ($planFile in $plans) {
     $pl = (Get-Content -Raw -Encoding UTF8 $planFile) | ConvertFrom-Json
@@ -440,9 +486,9 @@ foreach ($planFile in $plans) {
     $starts = @(); $t = 0.0
     for ($i = 0; $i -lt $shots.Count; $i++) {
         $s = $shots[$i]
-        $len = if (P $s 'card' $null) { [double](P $s 'd' 2.5) } else { [double]$s.out - [double]$s.in }
+        $len = Shot-Len $s
         $tr = [string](P $s 'transition' 'cut')
-        $td = if ($i -gt 0 -and $tr -ne 'cut' -and $tr -ne 'mosh') { [double](P $s 'tdur' 0.5) } else { 0.0 }
+        $td = if ($i -gt 0 -and $tr -ne 'cut' -and $tr -ne 'mosh') { [double](P $s 'tdur' (Tdur-Default $tr)) } else { 0.0 }
         $t -= $td
         $starts += $t
         $t += $len
@@ -477,6 +523,19 @@ foreach ($planFile in $plans) {
     Write-Host ("== {0}: {1:N1} s, {2}, voice {3}" -f $id, $total, ($fmts -join ', '), $Lang)
     $clips = @{}
     foreach ($c in $pl.clips) { $clips[$c.id] = Get-Clip $c $fmts $pl }
+    # multicam shots cut into their shots (the film's length stays the same)
+    if (@($shots | Where-Object { P $_ 'multicam' $null }).Count -gt 0) {
+        $ex = @()
+        foreach ($s in $shots) { if (P $s 'multicam' $null) { $ex += @(Expand-Multicam $s $clips) } else { $ex += $s } }
+        $shots = $ex
+        $starts = @(); $t = 0.0
+        for ($i = 0; $i -lt $shots.Count; $i++) {
+            $tr = [string](P $shots[$i] 'transition' 'cut')
+            $td = if ($i -gt 0 -and $tr -ne 'cut' -and $tr -ne 'mosh') { [double](P $shots[$i] 'tdur' (Tdur-Default $tr)) } else { 0.0 }
+            $t -= $td; $starts += $t; $t += Shot-Len $shots[$i]
+        }
+        Write-Host ("  multicam: {0} shots" -f $shots.Count)
+    }
     foreach ($s in $shots) {
         if (P $s 'card' $null) { continue }
         $c = $clips[$s.clip]
@@ -492,7 +551,7 @@ foreach ($planFile in $plans) {
         $c = $clips[$s.clip]
         foreach ($o in $c.onsets) {
             $rel = $o - $c.offset
-            if ($rel -ge [double]$s.in -and $rel -lt [double]$s.out) { $onsets.Add($starts[$i] + $rel - [double]$s.in) }
+            if ($rel -ge [double]$s.in -and $rel -lt [double]$s.out) { $onsets.Add($starts[$i] + ($rel - [double]$s.in) / [double](P $s 'speed' 1.0)) }
         }
     }
     $onsets = @($onsets | Sort-Object -Unique)
@@ -507,6 +566,10 @@ foreach ($planFile in $plans) {
             if ((P $shots[$i] 'transition' 'cut') -eq 'mosh') {
                 $md = [double](P $shots[$i] 'tdur' 1.5)
                 $effects.Add([pscustomobject]@{ type = 'mosh'; t = ([Math]::Max(0.0, $starts[$i] - 0.4)); d = (0.4 + $md); cut = $starts[$i]; bloom = (P $shots[$i] 'bloom' 0) })
+            }
+            if ((P $shots[$i] 'transition' 'cut') -like 'whip*') {
+                $wd = [double](P $shots[$i] 'tdur' 0.22)
+                $effects.Add([pscustomobject]@{ type = 'rgbsplit'; t = $starts[$i] - 0.04; d = $wd + 0.08; amount = 22 })
             }
         }
     }
@@ -595,23 +658,29 @@ foreach ($planFile in $plans) {
             $c = $clips[$s.clip]
             $inputs += @('-i', $c.video[$fmt], '-i', $c.wav)
             $gain = [double](P $s 'organ_db' 0)
-            $len = [double]$s.out - [double]$s.in
-            [void]$g.AppendLine(("[{0}:v]trim=start={1}:end={2},setpts=PTS-STARTPTS,fps={3},scale={4}:{5},setsar=1,format=yuv420p,settb=AVTB[v{6}];" -f $nIn, (N ([double]$s.in + $c.offset)), (N ([double]$s.out + $c.offset)), $fps, $W, $H, $i))
-            [void]$g.AppendLine(("[{0}:a]atrim=start={1}:end={2},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={3}dB,afade=t=in:d=0.01,afade=t=out:st={4}:d=0.01[a{5}];" -f ($nIn + 1), (N ([double]$s.in + $c.offset)), (N ([double]$s.out + $c.offset)), (N $gain), (N ($len - 0.01)), $i))
+            $len = Shot-Len $s
+            $sp = [double](P $s 'speed' 1.0)
+            $z = [double](P $s 'zoom' 1.0)
+            # (a punch-in: the middle of the frame, cropped and scaled back up)
+            $zf = if ($z -gt 1.001) { ",crop=iw/$(N $z):ih/$(N $z)" } else { '' }
+            $spv = if ([Math]::Abs($sp - 1) -gt 0.001) { ",setpts=PTS/$(N $sp)" } else { '' }
+            $spa = if ([Math]::Abs($sp - 1) -gt 0.001) { ",atempo=$(N $sp)" } else { '' }
+            [void]$g.AppendLine(("[{0}:v]trim=start={1}:end={2},setpts=PTS-STARTPTS{7}{8},fps={3},scale={4}:{5},setsar=1,format=yuv420p,settb=AVTB,trim=end={9}[v{6}];" -f $nIn, (N ([double]$s.in + $c.offset)), (N ([double]$s.out + $c.offset)), $fps, $W, $H, $i, $spv, $zf, (N $len)))
+            [void]$g.AppendLine(("[{0}:a]atrim=start={1}:end={2},asetpts=PTS-STARTPTS{6},aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume={3}dB,afade=t=in:d=0.01,afade=t=out:st={4}:d=0.01[a{5}];" -f ($nIn + 1), (N ([double]$s.in + $c.offset)), (N ([double]$s.out + $c.offset)), (N $gain), (N ($len - 0.01)), $i, $spa))
             $nIn += 2
         }
         # joined: a cut (or a mosh cut) is a concat, anything else an xfade of that name ("dissolve" = fade)
         $vacc = 'v0'; $aacc = 'a0'
-        $accLen = if (P $shots[0] 'card' $null) { [double](P $shots[0] 'd' 2.5) } else { [double]$shots[0].out - [double]$shots[0].in }
+        $accLen = Shot-Len $shots[0]
         for ($i = 1; $i -lt $shots.Count; $i++) {
             $tr = [string](P $shots[$i] 'transition' 'cut')
-            $len = if (P $shots[$i] 'card' $null) { [double](P $shots[$i] 'd' 2.5) } else { [double]$shots[$i].out - [double]$shots[$i].in }
+            $len = Shot-Len $shots[$i]
             if ($tr -eq 'cut' -or $tr -eq 'mosh') {
                 [void]$g.AppendLine(("[{0}][v{1}]concat=n=2:v=1:a=0[vj{1}];[{2}][a{1}]concat=n=2:v=0:a=1[aj{1}];" -f $vacc, $i, $aacc))
                 $accLen += $len
             } else {
-                $td = [double](P $shots[$i] 'tdur' 0.5)
-                $xf = switch ($tr) { 'dissolve' { 'fade' } 'black' { 'fadeblack' } 'white' { 'fadewhite' } default { $tr } }
+                $td = [double](P $shots[$i] 'tdur' (Tdur-Default $tr))
+                $xf = switch ($tr) { 'dissolve' { 'fade' } 'black' { 'fadeblack' } 'white' { 'fadewhite' } 'whip' { 'slideleft' } 'whipright' { 'slideright' } 'whipup' { 'slideup' } 'zoom' { 'zoomin' } default { $tr } }
                 [void]$g.AppendLine(("[{0}][v{1}]xfade=transition={2}:duration={3}:offset={4}[vj{1}];[{5}][a{1}]acrossfade=d={3}[aj{1}];" -f $vacc, $i, $xf, (N $td), (N ($accLen - $td)), $aacc))
                 $accLen += $len - $td
             }
