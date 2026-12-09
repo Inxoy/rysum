@@ -150,6 +150,7 @@
       "t": 0,
       "d": 2.6,
       "pos": "upper",
+      "style": "hook",
       "text": {
         "de": "irgendwas stimmt mit diesen Akkorden nicht",
         "en": "something is off about these chords"

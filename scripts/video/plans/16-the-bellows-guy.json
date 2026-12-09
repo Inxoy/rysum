@@ -71,6 +71,7 @@
       "t": 0,
       "d": 3.0,
       "pos": "upper",
+      "style": "hook",
       "text": {
         "de": "POV: der Kalkant macht Pause",
         "en": "POV: the guy pumping the bellows takes a break"

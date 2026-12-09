@@ -22,7 +22,8 @@
     "sub":   { "font": "italic",  "size": 0.062, "color": "ink",      "halo": "bg" },
     "small": { "font": "italic",  "size": 0.042, "color": "dim",      "halo": "bg" },
     "label": { "font": "fraktur", "size": 0.062, "color": "paperInk", "plate": "paper" },
-    "lower": { "font": "roman",   "size": 0.056, "color": "ink",      "halo": "bg",  "initial": "rubric", "rule": "rubric", "align": "left" }
+    "lower": { "font": "roman",   "size": 0.056, "color": "ink",      "halo": "bg",  "initial": "rubric", "rule": "rubric", "align": "left" },
+    "hook":  { "font": "roman",   "size": 0.088, "color": "ink",      "halo": "bg" }
   },
   "fade_ms": 280,
   "halo_blur": 6,

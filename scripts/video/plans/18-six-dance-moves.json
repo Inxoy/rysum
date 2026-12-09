@@ -316,6 +316,7 @@
       "t": 0,
       "d": 2.0,
       "pos": "upper",
+      "style": "hook",
       "text": {
         "de": "diese Orgelpfeifen können 6 Figuren",
         "en": "these organ pipes know 6 dance moves"

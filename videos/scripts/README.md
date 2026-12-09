@@ -148,6 +148,7 @@ initials and rules, and the stop labels' paper `#e2e0da`. The definitions live i
 | `small` | Italic, dim | small print under a title |
 | `label` | Fraktur, dark on a paper plate | like a stop label of the plugin |
 | `lower` | Roman, left-aligned, a thin red rule underneath | lower thirds (place, patch) |
+| `hook` | Rysum Fell, larger, no initial | the first caption of a fast film, readable in a scroll |
 
 Captions fade in and out over 0.28 s. A **card** is a shot of its own: the Rysum black with a faint
 moving grain and a text on it (`{ "card": { "text": {…}, "style": "title", "sub": {…} }, "d": 3 }`).

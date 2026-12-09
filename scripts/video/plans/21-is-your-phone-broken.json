@@ -147,6 +147,7 @@
       "t": 0,
       "d": 2.6,
       "pos": "upper",
+      "style": "hook",
       "text": {
         "de": "ist dein Handy kaputt?",
         "en": "is your phone broken?"
@@ -166,8 +167,8 @@
       "d": 1.8,
       "pos": "lower",
       "text": {
-        "de": "Patch 112 · Glitch",
-        "en": "Patch 112 · Glitch"
+        "de": "Patch 112 + 115 · Glitch",
+        "en": "Patch 112 + 115 · Glitch"
       },
       "style": "lower"
     }

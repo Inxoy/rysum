@@ -15,7 +15,7 @@ crush at the turn. No fades, so the loop starts broken again.
 | TC in–out | Kind | On screen | Caption (no sound needed) | Cut | Audio |
 |-----------|------|-----------|---------------------------|-----|-------|
 | 0:00.0–0:05.0 | auto | Kapelle, *112 Glitch – Stottern*, camera `front`, three chords. Multicam on itself, `cut: 0.8`, punch-ins | *is your phone broken?* | jump cuts; **stutter** and **tear** on the notes | the stuttering organ |
-| 0:05.0–0:09.0 | auto | Kapelle, *115 Glitch – Clipping-Gewitter*, camera `rise`, one big chord | *nope. that's the organ.* → lower third *Patch 112 · Glitch* | hard cut; **crush** 1 s; RGB split | the clipping chord, cut off by the loop |
+| 0:05.0–0:09.0 | auto | Kapelle, *115 Glitch – Clipping-Gewitter*, camera `rise`, one big chord | *nope. that's the organ.* → lower third *Patch 112 + 115 · Glitch* | hard cut; **crush** 1 s; RGB split | the clipping chord, cut off by the loop |
 
 **Loop:** it ends mid-chord and starts broken again, so it's hard to tell where it loops.
 

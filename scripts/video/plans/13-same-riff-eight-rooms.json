@@ -1122,6 +1122,7 @@
       "t": 0,
       "d": 2.4,
       "pos": "upper",
+      "style": "hook",
       "text": {
         "de": "ein Riff, acht Räume",
         "en": "same riff, 8 rooms"

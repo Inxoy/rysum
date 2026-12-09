@@ -445,6 +445,7 @@
       "t": 0,
       "d": 2.0,
       "pos": "upper",
+      "style": "hook",
       "text": {
         "de": "1 Tonleiter. 8 Räume.",
         "en": "1 scale. 8 rooms."
