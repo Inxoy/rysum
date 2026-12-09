@@ -32,7 +32,7 @@
             "track": "Tanz",
             "stops": [
               "praestant"
-            ]
+            ], "raw": true
           }
         ]
       },
@@ -146,7 +146,7 @@
             "track": "Tanz",
             "stops": [
               "praestant"
-            ]
+            ], "raw": true
           }
         ]
       },

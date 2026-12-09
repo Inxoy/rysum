@@ -12,7 +12,7 @@
     { "id": "tanz", "patch": "195 Tanzende", "camera": "front", "seconds": 18,
       "besetzung": { "voices": [
         { "track": "Choral", "stops": ["praestant", "gedackt", "oktave4"] },
-        { "track": "Tanz", "stops": ["praestant"] } ] },
+        { "track": "Tanz", "stops": ["praestant"], "raw": true } ] },
       "midi": { "bpm": 66, "tracks": [
         { "name": "Choral", "vel": 95, "chords": [[[48, 55, 60, 64], 2], [[45, 52, 57, 60], 2], [[41, 53, 57, 60], 2], [[43, 55, 59, 62], 2], [[48, 55, 60, 64], 4], [[48, 55, 60, 64, 72], 6]] },
         { "name": "Tanz", "vel": 100, "notes": [[8.0, 0.5, 27, 100], [12.0, 0.5, 25, 110]] } ] } }
