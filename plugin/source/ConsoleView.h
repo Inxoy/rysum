@@ -169,6 +169,11 @@ private:
     juce::TextButton tabArp { "Arpeggio" };
     juce::ComboBox arpMode, arpRate, arpOrder;
     juce::TextButton arpGridButton; // opens the grid of the mode "Raster"
+    // ... how the stops come and go (switched / by their wind) and how fast the wind does
+    juce::ComboBox arpStyle;
+    juce::Label arpStyleLabel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> arpStyleAtt;
+    std::unique_ptr<ParamRow> arpWindTime;
     juce::Label arpModeLabel, arpRateLabel, arpOrderLabel, arpNote;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> arpModeAtt, arpRateAtt, arpOrderAtt;
     // ... and the note arpeggio below it

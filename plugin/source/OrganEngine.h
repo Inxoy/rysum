@@ -447,6 +447,11 @@ struct EngineParams
     static constexpr int kArpGridSteps = 16;
     std::array<uint32_t, kArpGridSteps> stopArpGrid{};
     int stopArpLen = 8;
+    // how the stops come and go: 0 switched (a stop that comes in strikes, one that leaves lets go), 1 by
+    // their wind (every pulled stop sounds with the chord, and the arpeggio gives each its wind or takes it,
+    // over stopArpWindTime seconds)
+    int stopArpStyle = 0;
+    float stopArpWindTime = 0.25f;
     // the arpeggiators (OrganLanes.cpp): which one each stop belongs to (0 = none: it plays the keys held),
     // and how each runs - its own step, octaves, note length, rhythm (hits of length) and tempo
     std::array<int8_t, kNumStops> stopLane{};
@@ -1779,6 +1784,14 @@ private:
     float pendingArpNote = 0.0f, lastArpNote = 0.0f;
     std::array<float, kNumKeys> keyArpNote{};
     std::array<float, kNumStops> arpEnter{};
+    // the stop arpeggio by wind: each stop's share of its wind now (1 = as set), and whether its pipes are
+    // already sounding on the held keys
+    std::array<float, kNumStops> arpWindStop = [] {
+        std::array<float, kNumStops> a{};
+        a.fill(1.0f);
+        return a;
+    }();
+    std::array<bool, kNumStops> arpVoiced{};
     float arpCyclePos(int step, const EngineParams &p) const noexcept;
     void arpShuffle() noexcept;
     std::array<bool, kNumStops> arpSetFor(int step, const EngineParams &p) const noexcept;

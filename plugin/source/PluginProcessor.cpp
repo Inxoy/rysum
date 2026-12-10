@@ -1552,6 +1552,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         l.add(std::make_unique<AudioParameterChoice>(
             ParameterID{"stopArpLen", 1}, String::fromUTF8("Register-Arpeggio Rasterl\xc3\xa4nge"),
             StringArray{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"}, 7));
+        // how the stops come and go: switched, or by their wind (over the wind time)
+        l.add(std::make_unique<AudioParameterChoice>(ParameterID{"stopArpStyle", 1}, "Register-Arpeggio Art",
+                                                     StringArray{"schalten", "Wind"}, 0));
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{"stopArpWindTime", 1}, "Register-Arpeggio Windzeit",
+            NormalisableRange<float>(0.01f, 4.0f, 0.0f, 0.4f), 0.25f,
+            AudioParameterFloatAttributes().withStringFromValueFunction(
+                [](float v, int) { return v < 1.0f ? String(juce::roundToInt(v * 1000.0f)) + " ms" : String(v, 2) + " s"; })));
         // (the step lengths: the faster ones at the end, so saved projects keep theirs)
         const StringArray arpRates{"1/1", "1/2", "1/4", "1/8", "1/16", "1/2 T", "1/4 T", "1/8 T", "1/16 T",
                                    "1/32", "1/64", "1/32 T", "1/64 T"};
@@ -2044,6 +2052,8 @@ RysumProcessor::RysumProcessor()
     ix.arp[1] = I("stopArpRate");
     ix.arp[2] = I("stopArpOrder");
     ix.arp[3] = I("stopArpLen");
+    ix.arp[4] = I("stopArpStyle");
+    ix.arp[5] = I("stopArpWindTime");
     ix.harm[0] = I("beatSway");
     ix.harm[1] = I("consForce");
     ix.air = I("air");
@@ -2408,6 +2418,8 @@ EngineParams RysumProcessor::readParams(const float *vals) const
     p.stopArpRate = juce::roundToInt(V(ix.arp[1]));
     p.stopArpOrder = juce::roundToInt(V(ix.arp[2]));
     p.stopArpLen = 1 + juce::roundToInt(V(ix.arp[3]));
+    p.stopArpStyle = juce::roundToInt(V(ix.arp[4]));
+    p.stopArpWindTime = V(ix.arp[5]);
     for (int i = 0; i < EngineParams::kArpGridSteps; ++i)
         p.stopArpGrid[(size_t)i] = stopArpGrid[(size_t)i].load(std::memory_order_relaxed);
     p.beatSway = V(ix.harm[0]);

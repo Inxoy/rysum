@@ -2158,15 +2158,23 @@ void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int no
             arpIn = arpSetFor(0, p);
             arpEnter.fill(arpCyclePos(0, p));
             arpShownStep = 0;
+            if (p.stopArpStyle == 1)
+                for (int s = 0; s < kNumStops; ++s)
+                {
+                    // (by wind: every pulled stop sounds, the ones not in the first step without wind)
+                    arpWindStop[(size_t)s] = arpIn[(size_t)s] ? 1.0f : 0.0f;
+                    arpVoiced[(size_t)s] = p.stopOn[(size_t)s];
+                }
         }
     }
+    const bool windArp = arp && p.stopArpStyle == 1;
     for (int s = 0; s < kNumStops; ++s)
         if (p.stopOn[(size_t)s] && !laneOwns(s, p))
         {
             if (!((stopMask >> s) & 1))
                 continue; // ("Kanalregister": not a stop of this note's channel)
             releaseStopKey(s, key, noteId);
-            if (arp ? !(arpIn[(size_t)s] || (only >= 0 && s == only)) : (only != -2 && s != only))
+            if (arp && !windArp ? !(arpIn[(size_t)s] || (only >= 0 && s == only)) : (only != -2 && s != only))
                 continue;
             if (wait)
             {
@@ -2302,11 +2310,27 @@ void OrganEngine::stepStopArp(const EngineParams &p, double seconds) noexcept
     for (int k = 0; k < kNumKeys && !anyHeld; ++k)
         anyHeld = keyHeld[(size_t)k] || keySustained[(size_t)k];
     arpIdle = anyHeld ? 0.0 : arpIdle + seconds;
+    const bool windArp = p.stopArp > 0 && p.stopArpStyle == 1;
+    // by wind: each stop's wind glides to where the step wants it (reaching ~95 % within the wind time); else
+    // (and when the chord ends) back to its full wind
+    auto windFollow = [&]
+    {
+        const float k = 1.0f - std::exp(-(float)seconds / juce::jmax(0.001f, p.stopArpWindTime / 3.0f));
+        for (int s = 0; s < kNumStops; ++s)
+        {
+            const float target = windArp && arpChord && !laneOwns(s, p) ? (arpIn[(size_t)s] ? 1.0f : 0.0f) : 1.0f;
+            auto &w = arpWindStop[(size_t)s];
+            w += k * (target - w);
+            if (std::abs(target - w) < 1.0e-5f)
+                w = target;
+        }
+    };
     if (p.stopArp <= 0 || (!anyHeld && (!arpChord || arpIdle >= p.stopArpHold)))
     {
         arpChord = false;
         arpStepNow = -1;
         arpShownStep = -1;
+        windFollow();
         return;
     }
     if (!arpChord)
@@ -2316,7 +2340,10 @@ void OrganEngine::stepStopArp(const EngineParams &p, double seconds) noexcept
         arpBeats = 0.0;
         arpShuffle();
         for (int s = 0; s < kNumStops; ++s)
+        {
             arpIn[(size_t)s] = p.stopOn[(size_t)s];
+            arpVoiced[(size_t)s] = p.stopOn[(size_t)s]; // (the held keys sound on all of them already)
+        }
         arpEnter.fill(arpCyclePos(0, p));
     }
     const int step = (int)std::floor(arpBeats / arpStepBeats(p.stopArpRate) + 1.0e-9);
@@ -2333,6 +2360,39 @@ void OrganEngine::stepStopArp(const EngineParams &p, double seconds) noexcept
         arpIn[(size_t)s] = want[(size_t)s];
         if (want[(size_t)s])
             arpEnter[(size_t)s] = arpCyclePos(step, p); // ("Arpeggio Register": the step it came in on)
+        if (windArp)
+        {
+            // by wind: the pipes keep sounding (the wind comes and goes, windFollow); only a stop that has
+            // not sounded with this chord yet (pulled since) starts on the held keys
+            if (!p.stopOn[(size_t)s])
+                arpVoiced[(size_t)s] = false;
+            else if (want[(size_t)s] && !arpVoiced[(size_t)s])
+            {
+                arpVoiced[(size_t)s] = true;
+                arpWindStop[(size_t)s] = 0.0f; // (it breathes in)
+                if (freeMode)
+                {
+                    for (int id = 0; id < NoteTable::kSize; ++id)
+                    {
+                        const auto &fn = freeNotes[(size_t)id];
+                        if (fn.held && fn.key >= 0 && keySpreadStop[(size_t)fn.key] != s && stopPlays(s, fn.key, id, p))
+                        {
+                            releaseStopKey(s, fn.key, id); // (switched to wind during the chord: no pipe twice)
+                            startVoice(s, fn.key, -1, id);
+                        }
+                    }
+                }
+                else
+                    for (int k = 0; k < kNumKeys; ++k)
+                        if ((keyHeld[(size_t)k] || keySustained[(size_t)k]) && keySpreadStop[(size_t)k] != s &&
+                            stopPlays(s, k, -1, p))
+                        {
+                            releaseStopKey(s, k);
+                            startVoice(s, k);
+                        }
+            }
+            continue;
+        }
         if (freeMode)
         {
             // free tuning: every held note sounds on its own pipe at its own pitch
@@ -2360,6 +2420,7 @@ void OrganEngine::stepStopArp(const EngineParams &p, double seconds) noexcept
                 releaseStopKey(s, k);
         }
     }
+    windFollow();
 }
 
 int OrganEngine::spreadStopFor(int key, const EngineParams &p) noexcept
@@ -2703,7 +2764,8 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
             }
         }
         const float windTarget = juce::jlimit(0.0f, 1.0f, p.stopWind[(size_t)v.stop] + v.pmWind) *
-                                 juce::jmin(1.0f, bellowsP) * v.palWind * v.supplyW;
+                                 juce::jmin(1.0f, bellowsP) * v.palWind * v.supplyW *
+                                 arpWindStop[(size_t)v.stop]; // (the stop arpeggio by wind)
         // Verschleiss: a worn pipe crumbles, wavers and goes out of tune
         const float wr =
             p.live.wear > 0.0001f ? juce::jlimit(0.0f, 1.0f, v.wearNow * p.live.wear) : 0.0f;

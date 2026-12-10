@@ -855,6 +855,15 @@ ConsoleView::ConsoleView(RysumProcessor &p)
             noteArpGate = std::make_unique<ParamRow>(proc.apvts, "noteArpGate",
                                                      juce::String::fromUTF8("Tonl\xc3\xa4nge"));
             addChildComponent(*noteArpGate);
+            combo(arpStyle, arpStyleLabel, "stopArpStyle", "Art", arpStyleAtt);
+            arpStyle.setTooltip(rysum::tr("Wie die Register kommen und gehen: schalten (ein Register, das dazukommt, "
+                                          "setzt neu ein; eines, das geht, verstummt) oder Wind (alle gezogenen Register "
+                                          "klingen mit dem Akkord, und das Arpeggio gibt jedem seinen Wind oder nimmt "
+                                          "ihn: die Pfeifen atmen ein und aus, verstimmt und dunkel, solange der Wind fehlt)"));
+            arpWindTime = std::make_unique<ParamRow>(proc.apvts, "stopArpWindTime", "Windzeit", true);
+            arpWindTime->setTooltip(rysum::tr("Wie lange der Wind eines Registers braucht, um zu kommen oder zu gehen "
+                                              "(Art \xe2\x80\x9eWind\xe2\x80\x9c)"));
+            addChildComponent(*arpWindTime);
             arpGridButton.setButtonText(rysum::tr("Raster") + juce::String::fromUTF8(" \xe2\x80\xa6"));
             arpGridButton.setTooltip(rysum::tr("Das Raster des Register-Arpeggios: welche Register in welchem Schritt "
                                                "klingen (Modus \xe2\x80\x9eRaster\xe2\x80\x9c)"));
@@ -1216,7 +1225,16 @@ void ConsoleView::resized()
         arpMode.setBounds(arpMode.getBounds().withTrimmedRight(80));
         a.removeFromTop(5);
         pairLine(arpRate, arpRateLabel, arpOrder, arpOrderLabel);
-        a.removeFromTop(14);
+        a.removeFromTop(5);
+        {
+            // Art and Windzeit side by side
+            auto line = a.removeFromTop(26);
+            auto left = line.removeFromLeft(line.getWidth() / 2);
+            arpStyleLabel.setBounds(left.removeFromLeft(62));
+            arpStyle.setBounds(left.withTrimmedRight(8).withSizeKeepingCentre(left.getWidth() - 8, 24));
+            arpWindTime->setBounds(line);
+        }
+        a.removeFromTop(12);
         modeLine(noteArpMode, noteArpModeLabel);
         a.removeFromTop(5);
         pairLine(noteArpRate, noteArpRateLabel, noteArpOct, noteArpOctLabel);
@@ -1286,7 +1304,9 @@ void ConsoleView::showActionTab(int tab)
                                (juce::Component *)&noteArpMode, (juce::Component *)&noteArpRate,
                                (juce::Component *)&noteArpOct, (juce::Component *)&noteArpModeLabel,
                                (juce::Component *)&noteArpRateLabel, (juce::Component *)&noteArpOctLabel,
-                               (juce::Component *)noteArpGate.get(), (juce::Component *)&arpGridButton})
+                               (juce::Component *)noteArpGate.get(), (juce::Component *)&arpGridButton,
+                               (juce::Component *)&arpStyle, (juce::Component *)&arpStyleLabel,
+                               (juce::Component *)arpWindTime.get()})
         c->setVisible(tab == 2);
     for (int l = 0; l < 3; ++l)
     {
