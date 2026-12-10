@@ -1684,6 +1684,8 @@ OrganEngine::Voice *OrganEngine::startVoice(int stop, int key, int previewSample
     }
     v->keyPos = (float)key / (float)(kNumKeys - 1) * 2.0f - 1.0f;
     v->randMod = lastRandom;
+    v->arpNoteMod = keyArpNote[(size_t)juce::jlimit(0, kNumKeys - 1, key)];
+    v->arpStopMod = arpStepNow >= 0 ? arpEnter[(size_t)juce::jlimit(0, kNumStops - 1, stop)] : 0.0f;
     v->noteId = noteId;
     v->noteCents = noteId >= 0 ? centsFor(noteId, key) : 0.0f;
     v->bendSm = voiceBendTarget(*v);
@@ -2085,6 +2087,8 @@ void OrganEngine::setupResonators(NoiseVoice &nv, int key, float velocity,
 
 void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int noteId, uint8_t stopMask)
 {
+    keyArpNote[(size_t)key] = lastArpNote = pendingArpNote; // ("Arpeggio Ton": the step that struck it)
+    pendingArpNote = 0.0f;
     keyHeld[(size_t)key] = true;
     keySustained[(size_t)key] = false;
     globalTrig = true;
@@ -2152,6 +2156,7 @@ void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int no
             arpStepNow = 0;
             arpShuffle();
             arpIn = arpSetFor(0, p);
+            arpEnter.fill(arpCyclePos(0, p));
             arpShownStep = 0;
         }
     }
@@ -2183,6 +2188,35 @@ double OrganEngine::arpStepBeats(int rate) noexcept
     static const double beats[13]{4.0,       2.0,       1.0,       0.5,   0.25,   4.0 / 3.0,  2.0 / 3.0,
                                   1.0 / 3.0, 1.0 / 6.0, 0.125, 0.0625, 1.0 / 12.0, 1.0 / 24.0};
     return beats[juce::jlimit(0, 12, rate)];
+}
+
+/** where a step of the stop arpeggio lies in its cycle, -1 (the first step) .. towards +1 (the steps spread
+    evenly, so a full turn of a direction puts the last step one step before the first) */
+float OrganEngine::arpCyclePos(int step, const EngineParams &p) const noexcept
+{
+    int n = 0;
+    for (int s = 0; s < kNumStops; ++s)
+        n += p.stopOn[(size_t)s] ? 1 : 0;
+    n = juce::jmax(1, n);
+    step = juce::jmax(0, step);
+    int period = n, i = step % n;
+    switch (p.stopArp)
+    {
+    case 1: // building up: the step stays on the last
+        i = juce::jmin(step, n - 1);
+        break;
+    case 2:
+        period = juce::jmax(1, 2 * n - 2);
+        i = step % period;
+        break;
+    case 5:
+        period = juce::jlimit(1, EngineParams::kArpGridSteps, p.stopArpLen);
+        i = step % period;
+        break;
+    default:
+        break;
+    }
+    return 2.0f * (float)i / (float)period - 1.0f;
 }
 
 uint32_t OrganEngine::stopsHeldNow() const noexcept
@@ -2283,6 +2317,7 @@ void OrganEngine::stepStopArp(const EngineParams &p, double seconds) noexcept
         arpShuffle();
         for (int s = 0; s < kNumStops; ++s)
             arpIn[(size_t)s] = p.stopOn[(size_t)s];
+        arpEnter.fill(arpCyclePos(0, p));
     }
     const int step = (int)std::floor(arpBeats / arpStepBeats(p.stopArpRate) + 1.0e-9);
     arpBeats += seconds * juce::jmax(1.0, p.bpm) / 60.0;
@@ -2296,6 +2331,8 @@ void OrganEngine::stepStopArp(const EngineParams &p, double seconds) noexcept
         if (want[(size_t)s] == arpIn[(size_t)s])
             continue;
         arpIn[(size_t)s] = want[(size_t)s];
+        if (want[(size_t)s])
+            arpEnter[(size_t)s] = arpCyclePos(step, p); // ("Arpeggio Register": the step it came in on)
         if (freeMode)
         {
             // free tuning: every held note sounds on its own pipe at its own pitch
@@ -2434,6 +2471,7 @@ void OrganEngine::handleMidi(const juce::MidiMessage &m, const EngineParams &p)
         // "Gleiten Y (ab Anschlag)": counted from where the finger strikes (MPE sends CC 74 before the note)
         chSlideStart[(size_t)(ch - 1)] = chSlide[(size_t)(ch - 1)];
         lastSlideStart = lastSlide;
+        pendingArpNote = arpNoteOn ? arpNoteTable[(size_t)((ch - 1) * 128 + m.getNoteNumber())] : 0.0f;
         {
             // the smoothed expression of this channel starts from the new note's own values (not gliding
             // over from where the last note on the channel left it)
@@ -5897,6 +5935,8 @@ void OrganEngine::advanceModulation(const EngineParams &p, double dt) noexcept
                         (juce::jlimit(0.0f, 1.0f, t) - roomKeyLevel);
         globalSrc[srcRoomKeys] = roomKeyLevel;
     }
+    globalSrc[srcArpNote] = lastArpNote; // (the last note's)
+    globalSrc[srcArpStop] = arpStepNow >= 0 ? arpCyclePos(arpStepNow, p) : 0.0f; // (the step it is on)
     for (const int s : {(int)srcGlideX, (int)srcGlideX1, (int)srcSlideMid, (int)srcSlideMoved})
         globalSrc[(size_t)s] = glideSource(s, -1, p); // (the last note's)
     for (int i = 0; i < kNumSources; ++i)
@@ -5946,7 +5986,7 @@ Pos OrganEngine::displayPosition(int stop, int key, const EngineParams &p) const
             else if (r.src == srcModWheel || r.src == srcPitchWheel || r.src == srcVelocity ||
                      r.src == srcPressure || r.src == srcSlide || r.src == srcInput ||
                      r.src == srcBellows || r.src == srcRoomKeys || r.src == srcGlideX || r.src == srcGlideX1 ||
-                     r.src == srcSlideMid || r.src == srcSlideMoved)
+                     r.src == srcSlideMid || r.src == srcSlideMoved || r.src == srcArpNote || r.src == srcArpStop)
                 v = sourceOut[(size_t)r.src].load();
             pm[(size_t)r.target] += r.amount * shapeSource(r.src, v, r.uni);
             any = true;
@@ -6024,6 +6064,10 @@ float OrganEngine::voiceSource(const Voice &v, int src, const EngineParams &p) c
     case srcSlideMid:
     case srcSlideMoved:
         return glideSource(src, v.noteId, p);
+    case srcArpNote:
+        return v.arpNoteMod;
+    case srcArpStop:
+        return v.arpStopMod;
     default:
         return 0.0f;
     }

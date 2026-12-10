@@ -4222,6 +4222,7 @@ void RysumProcessor::applyNoteArp(juce::MidiBuffer &midi, int numSamples)
 {
     const int mode = juce::roundToInt(apvts.getRawParameterValue("noteArp")->load());
     const bool on = mode > 0;
+    engine.arpNoteOn = on; // ("Arpeggio Ton" reads the steps only while it runs)
     if (!on && !noteArpWasOn)
     {
         // off: only which keys are held is followed (switched on, it starts with them)
@@ -4340,15 +4341,22 @@ void RysumProcessor::applyNoteArp(juce::MidiBuffer &midi, int numSamples)
             arpSounding[(size_t)arpSoundingCount++] = k;
         };
         const int step = arpStep++;
+        // ("Arpeggio Ton": the engine reads where in the cycle each note it strikes lies, -1 .. towards +1)
+        auto cyclePos = [](int i, int period) { return 2.0f * (float)(i % juce::jmax(1, period)) / (float)juce::jmax(1, period) - 1.0f; };
+        auto play = [&](const ArpKey &k, float pos)
+        {
+            engine.setArpNotePos(k.ch, k.note, pos);
+            strike(k);
+        };
         switch (mode)
         {
         case 2: // down
-            strike(arpSeq[(size_t)(n - 1 - step % n)]);
+            play(arpSeq[(size_t)(n - 1 - step % n)], cyclePos(step, n));
             break;
         case 3: // up and down (the ends once)
         {
             const int period = juce::jmax(1, 2 * n - 2), j = step % period;
-            strike(arpSeq[(size_t)(j < n ? j : 2 * n - 2 - j)]);
+            play(arpSeq[(size_t)(j < n ? j : 2 * n - 2 - j)], cyclePos(j, period));
             break;
         }
         case 5: // at random (not the same twice running, while there is a choice)
@@ -4357,7 +4365,7 @@ void RysumProcessor::applyNoteArp(juce::MidiBuffer &midi, int numSamples)
             if (n > 1 && j == arpLastRandom)
                 j = (j + 1) % n;
             arpLastRandom = j;
-            strike(arpSeq[(size_t)j]);
+            play(arpSeq[(size_t)j], cyclePos(j, n)); // (where the note lies in the sequence)
             break;
         }
         case 6: // the whole chord, octave after octave
@@ -4369,12 +4377,12 @@ void RysumProcessor::applyNoteArp(juce::MidiBuffer &midi, int numSamples)
                 if (k.note + 12 * o > 127)
                     continue;
                 k.note += 12 * o;
-                strike(k);
+                play(k, cyclePos(o, octaves)); // (the octave it is in)
             }
             break;
         }
         default: // up, as played
-            strike(arpSeq[(size_t)(step % n)]);
+            play(arpSeq[(size_t)(step % n)], cyclePos(step, n));
             break;
         }
         arpToOff = juce::jmax(1.0, (double)gate * stepSamples);

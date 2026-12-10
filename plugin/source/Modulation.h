@@ -39,6 +39,8 @@ enum ModSource
     srcGlideX1,    // the same, -1..1 = one cell (semitone) to the left .. right
     srcSlideMid,   // per note: where the finger is on the key (CC 74) around its middle, -1 (bottom) .. +1 (top)
     srcSlideMoved, // per note: how far the finger has slid up or down since it struck (CC 74), -1..1 = half the key
+    srcArpNote,    // per pipe: the note arpeggio's step that struck its key, -1..1 over the cycle (0 without)
+    srcArpStop,    // per pipe: the stop arpeggio's step at which its stop came in, -1..1 over the cycle (0 without)
     kNumSources
 };
 
@@ -66,7 +68,9 @@ inline juce::StringArray modSourceNames()
             rysum::tr("Gleiten X (Linn / MPE)"),
             rysum::tr("Gleiten X (1 Zelle)"),
             rysum::tr("Gleiten Y (Mitte)"),
-            rysum::tr("Gleiten Y (ab Anschlag)")};
+            rysum::tr("Gleiten Y (ab Anschlag)"),
+            rysum::tr("Arpeggio Ton"),
+            rysum::tr("Arpeggio Register")};
 }
 
 /** targets 0..kNumPipeTargets-1 act on every pipe separately: only here do the per-pipe sources
@@ -226,7 +230,8 @@ struct ModRoute
 inline bool isBipolarSource(int s) noexcept
 {
     return (s >= srcLfo1 && s < srcLfo1 + kNumLfos) || s == srcKey || s == srcRandom ||
-           s == srcPitchWheel || s == srcGlideX || s == srcGlideX1 || s == srcSlideMid || s == srcSlideMoved;
+           s == srcPitchWheel || s == srcGlideX || s == srcGlideX1 || s == srcSlideMid || s == srcSlideMoved ||
+           s == srcArpNote || s == srcArpStop;
 }
 
 /** unipolar routing: a bipolar source is mapped to 0..1 (only pushes the target one way) */

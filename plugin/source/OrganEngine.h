@@ -1038,6 +1038,9 @@ private:
         // modulation
         std::array<EnvState, kNumEnvs> menv{};
         float keyPos = 0.0f, randMod = 0.0f, velMod = 0.0f;
+        // where in its arpeggio the pipe came in, -1..1 over the cycle (taken when it starts): the note
+        // arpeggio's step that struck its key, the stop arpeggio's step at which its stop came in
+        float arpNoteMod = 0.0f, arpStopMod = 0.0f;
         int noteId = -1;     // free tuning: channel * 128 + MIDI note (-1 = key mode)
         // its own place: a note on a borrowed pipe (Helix, Erzeuger-Gitter) stands this far from the pipe
         bool placeOn = false;
@@ -1770,6 +1773,13 @@ private:
     std::array<bool, kNumStops> arpIn{};
     std::array<float, kNumStops> arpRank{};
     std::array<int, kNumKeys> keySpreadStop{};
+    // the modulation sources "Arpeggio Ton" / "Arpeggio Register": the note arpeggio's step of each key
+    // (from the processor's table, see setArpNotePos), the step at which each stop came in
+    std::array<float, 16 * 128> arpNoteTable{};
+    float pendingArpNote = 0.0f, lastArpNote = 0.0f;
+    std::array<float, kNumKeys> keyArpNote{};
+    std::array<float, kNumStops> arpEnter{};
+    float arpCyclePos(int step, const EngineParams &p) const noexcept;
     void arpShuffle() noexcept;
     std::array<bool, kNumStops> arpSetFor(int step, const EngineParams &p) const noexcept;
     void stepStopArp(const EngineParams &p, double seconds) noexcept;
@@ -1812,6 +1822,13 @@ public:
         return n;
     }
     std::atomic<int> arpShownStep{-1}; // the step it is on (-1: no chord held), for the console
+    /** the note arpeggio (processor, audio thread, before process): where in its cycle the note it strikes
+        is, -1..1; arpNoteOn says whether the table counts this block */
+    void setArpNotePos(int channel, int note, float pos) noexcept
+    {
+        arpNoteTable[(size_t)((juce::jlimit(1, 16, channel) - 1) * 128 + (note & 127))] = pos;
+    }
+    bool arpNoteOn = false;
     static double arpStepBeats(int rate) noexcept;
     /** the stops that have a voice held as a key now (not dying away), as bits: the tests */
     uint32_t stopsHeldNow() const noexcept;
