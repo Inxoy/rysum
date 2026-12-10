@@ -1615,6 +1615,10 @@ How the audio gets in:
   *Raster*: the steps you draw. *Raster …* opens a grid with a row per stop and 1–16 steps (*Schritte*):
   click a cell to turn it on or off, drag to paint, *Leeren* empties it; the step being played is marked.
   The grid is saved with the project and in patches.
+  *Art*: *schalten* (a stop that comes in strikes anew, one that leaves falls silent) or *Wind* (all pulled
+  stops sound with the chord, and the arpeggio gives each stop its wind or takes it away: the pipes breathe
+  in and out, sinking and darkening while the wind is missing). *Windzeit* (10 ms … 4 s) sets how long the
+  wind takes to come or go.
   *Schritt*: a note value (1/1 … 1/64, and triplets), counted from the chord's first note (a key added
   later joins the stops sounding now). *Reihenfolge*: as on the console, low to high (by footage, 16′ first;
   stops of one pitch as on the console), high to low, or shuffled for every chord. With *Töne verteilen* each note also keeps

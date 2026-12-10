@@ -3380,8 +3380,15 @@ the lowest by footage first or last, or shuffled per chord), step $i$ sounds the
 \ui{einzeln wandern} sounds the $(i \bmod n)$-th alone. In the mode \ui{Raster} the steps are drawn instead: a grid of
 a row per stop and 1--16 columns (\ui{Raster \dots} beside the mode; a click turns a cell on or off, dragging paints, the step
 being played is marked), and step $i$ sounds the pulled stops of column $i \bmod L$ for the length $L$. The grid is kept
-in the project and in patches (16 numbers, a bit per stop); its default sounds one stop per step along the console. A stop that comes in starts on every held key, one that leaves lets go;
-with \ui{Töne verteilen} a note's own stop sounds throughout. In the test, a chord held over four stops at 120\,BPM in quarters
+in the project and in patches (16 numbers, a bit per stop); its default sounds one stop per step along the console.
+The \ui{Art} says how the stops come and go. \ui{schalten}: a stop that comes in starts on every held key, one that leaves lets go;
+with \ui{Töne verteilen} a note's own stop sounds throughout. \ui{Wind}: every pulled stop sounds with the chord from its
+first note, and the arpeggio gives each stop its wind or takes it away instead: a factor $w_s$ on the stop's wind
+(\S\ref{sec:math-voice}) glides to 1 for the stops of the step and to 0 for the others,
+$w_s \leftarrow w_s + (1-e^{-\Delta t/(T/3)})(t_s - w_s)$ per slice, so it is 95\,\% of the way after the \ui{Windzeit}
+$T$ (\SIrange{10}{4000}{ms}). A stop losing its wind does what a starved stop does: it sinks in pitch, darkens, breathes
+and falls silent, and coming back it speaks again from below; the pipes are never struck anew. When the chord ends, or
+the arpeggio is switched off, every stop has its whole wind back. In the test, a chord held over four stops at 120\,BPM in quarters
 sounds 1, 2, 3, 4, 4, \ldots{} stops when building up, 1, 2, 3, 4, 3, 2, 1, 2 up and down, and from high to low starts on the
 Octave 4′. It works in every tuning and with MPE (until 3~December any tuning but the original turned it off).
 
