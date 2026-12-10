@@ -168,6 +168,7 @@ private:
     // the third tab: the stop arpeggio
     juce::TextButton tabArp { "Arpeggio" };
     juce::ComboBox arpMode, arpRate, arpOrder;
+    juce::TextButton arpGridButton; // opens the grid of the mode "Raster"
     juce::Label arpModeLabel, arpRateLabel, arpOrderLabel, arpNote;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> arpModeAtt, arpRateAtt, arpOrderAtt;
     // ... and the note arpeggio below it

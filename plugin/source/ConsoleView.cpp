@@ -3,6 +3,143 @@
 namespace rysum::ui
 {
 // ---------------------------------------------------------------------------
+/** the stop arpeggio's grid ("Raster"): a row per stop (as on the console), a column per step; a click
+    turns a cell on or off, dragging paints the same. The step it plays is marked while a chord is held. */
+class StopArpGridPanel : public juce::Component, private juce::Timer
+{
+public:
+    explicit StopArpGridPanel(RysumProcessor &p) : proc(p)
+    {
+        if (auto *c = dynamic_cast<juce::AudioParameterChoice *>(proc.apvts.getParameter("stopArpLen")))
+            len.addItemList(c->choices, 1);
+        lenAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.apvts, "stopArpLen", len);
+        len.onChange = [this] { repaint(); };
+        len.setTooltip(rysum::tr("Wie viele Schritte das Raster hat, bevor es von vorn beginnt"));
+        lenLabel.setText(rysum::tr("Schritte"), juce::dontSendNotification);
+        lenLabel.setFont(Assets::get().sansFont(14.0f));
+        lenLabel.setColour(juce::Label::textColourId, col::ink);
+        clearButton.setButtonText(rysum::tr("Leeren"));
+        clearButton.onClick = [this]
+        {
+            for (auto &c : proc.stopArpGrid)
+                c.store(0u);
+            repaint();
+        };
+        for (auto *c : {(juce::Component *)&len, (juce::Component *)&lenLabel, (juce::Component *)&clearButton})
+            addAndMakeVisible(c);
+        setSize(kNameW + EngineParams::kArpGridSteps * kCell + 2 * kPad, kHead + kNumStops * kCell + kPad);
+        startTimerHz(25);
+    }
+
+    void resized() override
+    {
+        auto top = getLocalBounds().reduced(kPad, 0).removeFromTop(kHead).withTrimmedTop(8).withHeight(24);
+        lenLabel.setBounds(top.removeFromLeft(70));
+        len.setBounds(top.removeFromLeft(70));
+        clearButton.setBounds(top.removeFromRight(80));
+    }
+
+    void paint(juce::Graphics &g) override
+    {
+        g.fillAll(col::panel);
+        const int n = steps(), now = playingStep();
+        g.setFont(Assets::get().sansFont(13.0f));
+        for (int row = 0; row < kNumStops; ++row)
+        {
+            const int s = kDisplayOrder[(size_t)row];
+            const bool pulled = proc.apvts.getRawParameterValue(RysumProcessor::stopParamId(s))->load() > 0.5f;
+            auto r = rowArea(row);
+            g.setColour(pulled ? col::ink : col::faint);
+            g.drawText(juce::String::fromUTF8(kStops[(size_t)s].label), r.removeFromLeft(kNameW - 6),
+                       juce::Justification::centredLeft);
+            for (int i = 0; i < EngineParams::kArpGridSteps; ++i)
+            {
+                auto c = cellArea(row, i).toFloat().reduced(2.0f);
+                const bool on = ((proc.stopArpGrid[(size_t)i].load() >> s) & 1u) != 0u;
+                const bool inUse = i < n;
+                if (i == now)
+                {
+                    g.setColour(col::rubric.withAlpha(0.35f));
+                    g.fillRect(cellArea(row, i).toFloat());
+                }
+                g.setColour((on ? (pulled ? col::ink : col::dim) : col::track).withMultipliedAlpha(inUse ? 1.0f : 0.3f));
+                if (on)
+                    g.fillRect(c);
+                else
+                    g.drawRect(c, 1.0f);
+            }
+        }
+        // the steps counted every four
+        g.setColour(col::dim);
+        g.setFont(Assets::get().monoFont(10.0f));
+        for (int i = 0; i < EngineParams::kArpGridSteps; i += 4)
+            g.drawText(juce::String(i + 1), cellArea(0, i).withY(kHead - 14).withHeight(12), juce::Justification::centredLeft);
+    }
+
+    void mouseDown(const juce::MouseEvent &e) override
+    {
+        int row = 0, step = 0;
+        if (!cellAt(e.getPosition(), row, step))
+            return;
+        const int s = kDisplayOrder[(size_t)row];
+        paintOn = ((proc.stopArpGrid[(size_t)step].load() >> s) & 1u) == 0u;
+        set(row, step);
+    }
+    void mouseDrag(const juce::MouseEvent &e) override
+    {
+        int row = 0, step = 0;
+        if (cellAt(e.getPosition(), row, step))
+            set(row, step);
+    }
+
+private:
+    static constexpr int kNameW = 120, kCell = 22, kPad = 12, kHead = 52;
+    RysumProcessor &proc;
+    juce::ComboBox len;
+    juce::Label lenLabel;
+    juce::TextButton clearButton;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> lenAtt;
+    bool paintOn = true;
+    int shownWas = -2;
+
+    int steps() const { return 1 + juce::roundToInt(proc.apvts.getRawParameterValue("stopArpLen")->load()); }
+    int playingStep() const
+    {
+        const bool grid = juce::roundToInt(proc.apvts.getRawParameterValue("stopArp")->load()) == 5;
+        const int st = proc.engine.arpShownStep.load();
+        return grid && st >= 0 ? st % juce::jmax(1, steps()) : -1;
+    }
+    juce::Rectangle<int> rowArea(int row) const { return {kPad, kHead + row * kCell, getWidth() - 2 * kPad, kCell}; }
+    juce::Rectangle<int> cellArea(int row, int step) const
+    {
+        return {kPad + kNameW + step * kCell, kHead + row * kCell, kCell, kCell};
+    }
+    bool cellAt(juce::Point<int> p, int &row, int &step) const
+    {
+        row = (p.y - kHead) / kCell;
+        step = (p.x - kPad - kNameW) / kCell;
+        return p.y >= kHead && p.x >= kPad + kNameW && row >= 0 && row < kNumStops && step >= 0 &&
+               step < EngineParams::kArpGridSteps;
+    }
+    void set(int row, int step)
+    {
+        const uint32_t bit = 1u << kDisplayOrder[(size_t)row];
+        auto &c = proc.stopArpGrid[(size_t)step];
+        c.store(paintOn ? (c.load() | bit) : (c.load() & ~bit));
+        repaint(cellArea(row, step));
+    }
+    void timerCallback() override
+    {
+        const int now = playingStep();
+        if (now != shownWas)
+        {
+            shownWas = now;
+            repaint();
+        }
+    }
+};
+
+// ---------------------------------------------------------------------------
 void StopTile::paintButton(juce::Graphics &g, bool over, bool)
 {
     auto &A = Assets::get();
@@ -718,6 +855,20 @@ ConsoleView::ConsoleView(RysumProcessor &p)
             noteArpGate = std::make_unique<ParamRow>(proc.apvts, "noteArpGate",
                                                      juce::String::fromUTF8("Tonl\xc3\xa4nge"));
             addChildComponent(*noteArpGate);
+            arpGridButton.setButtonText(rysum::tr("Raster") + juce::String::fromUTF8(" \xe2\x80\xa6"));
+            arpGridButton.setTooltip(rysum::tr("Das Raster des Register-Arpeggios: welche Register in welchem Schritt "
+                                               "klingen (Modus \xe2\x80\x9eRaster\xe2\x80\x9c)"));
+            arpGridButton.onClick = [this]
+            {
+                auto panel = std::make_unique<StopArpGridPanel>(proc);
+                auto *host = dynamic_cast<juce::Component *>(findParentComponentOfClass<ModUiAccess>());
+                if (host != nullptr)
+                    juce::CallOutBox::launchAsynchronously(
+                        std::move(panel), host->getLocalArea(&arpGridButton, arpGridButton.getLocalBounds()), host);
+                else
+                    juce::CallOutBox::launchAsynchronously(std::move(panel), arpGridButton.getScreenBounds(), nullptr);
+            };
+            addChildComponent(arpGridButton);
             noteArpMode.setTooltip(rysum::tr("Die gehaltenen Tasten klingen nacheinander im Tempo: aufw\xc3\xa4rts, "
                                              "abw\xc3\xa4rts, auf und ab, in der Reihenfolge, in der sie gespielt wurden, "
                                              "zuf\xc3\xa4llig, oder der ganze Akkord immer wieder. Mit dem "
@@ -1061,6 +1212,8 @@ void ConsoleView::resized()
             c.setBounds(line);
         };
         modeLine(arpMode, arpModeLabel);
+        arpGridButton.setBounds(arpMode.getBounds().removeFromRight(74));
+        arpMode.setBounds(arpMode.getBounds().withTrimmedRight(80));
         a.removeFromTop(5);
         pairLine(arpRate, arpRateLabel, arpOrder, arpOrderLabel);
         a.removeFromTop(14);
@@ -1133,7 +1286,7 @@ void ConsoleView::showActionTab(int tab)
                                (juce::Component *)&noteArpMode, (juce::Component *)&noteArpRate,
                                (juce::Component *)&noteArpOct, (juce::Component *)&noteArpModeLabel,
                                (juce::Component *)&noteArpRateLabel, (juce::Component *)&noteArpOctLabel,
-                               (juce::Component *)noteArpGate.get()})
+                               (juce::Component *)noteArpGate.get(), (juce::Component *)&arpGridButton})
         c->setVisible(tab == 2);
     for (int l = 0; l < 3; ++l)
     {

@@ -586,6 +586,14 @@ public:
     // playing helpers
     /** "Halten": a note struck twice quickly keeps sounding as if held, until it is struck again */
     std::atomic<bool> latchOn{false};
+    // the stop arpeggio's grid ("Raster"): for every step the stops it sounds, as bits (stop index); the
+    // console edits it, the project and patches keep it
+    std::array<std::atomic<uint32_t>, rysum::EngineParams::kArpGridSteps> stopArpGrid{};
+    static uint32_t defaultArpGridStep(int step) noexcept
+    {
+        // (the default: one stop per step, along the console from left to right)
+        return 1u << rysum::kDisplayOrder[(size_t)(step % rysum::kNumStops)];
+    }
     std::atomic<int> latchedCount{0};
     std::atomic<bool> releaseLatched{false}; // UI: let all held notes go
     /** computer keyboard as MIDI keyboard (UI state; kept while the editor is closed) */
@@ -1106,7 +1114,7 @@ private:
         int chestLevel = -1, chestTone = -1, leakFollow = -1;
         std::array<int, 4> choreo{};
         std::array<int, 5> dop{};
-        std::array<int, 3> arp{};
+        std::array<int, 4> arp{};
         std::array<int, 2> harm{};
         std::array<std::array<int, 2>, rysum::kNumRooms> open{};
         int beatInstant = -1, beatMode = -1;

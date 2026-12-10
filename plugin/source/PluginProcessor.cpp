@@ -1548,7 +1548,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         // the stop arpeggio: while a chord is held, the pulled stops come in one after another in time
         l.add(std::make_unique<AudioParameterChoice>(
             ParameterID{"stopArp", 1}, "Register-Arpeggio",
-            StringArray{"aus", "aufbauen", "auf und ab", "im Kreis", "einzeln wandern"}, 0));
+            StringArray{"aus", "aufbauen", "auf und ab", "im Kreis", "einzeln wandern", "Raster"}, 0));
+        l.add(std::make_unique<AudioParameterChoice>(
+            ParameterID{"stopArpLen", 1}, String::fromUTF8("Register-Arpeggio Rasterl\xc3\xa4nge"),
+            StringArray{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"}, 7));
         // (the step lengths: the faster ones at the end, so saved projects keep theirs)
         const StringArray arpRates{"1/1", "1/2", "1/4", "1/8", "1/16", "1/2 T", "1/4 T", "1/8 T", "1/16 T",
                                    "1/32", "1/64", "1/32 T", "1/64 T"};
@@ -1872,6 +1875,8 @@ RysumProcessor::RysumProcessor()
         voxError = "Vox humana: Modell fehlt";
     for (auto &v : voxShown)
         v = -1;
+    for (int i = 0; i < (int)stopArpGrid.size(); ++i)
+        stopArpGrid[(size_t)i].store(defaultArpGridStep(i));
     for (size_t i = 0; i < kVoxIds.size(); ++i)
         voxRaw[i] = apvts.getRawParameterValue(kVoxIds[i]);
     for (size_t i = 0; i < kGlkIds.size(); ++i)
@@ -2038,6 +2043,7 @@ RysumProcessor::RysumProcessor()
     ix.arp[0] = I("stopArp");
     ix.arp[1] = I("stopArpRate");
     ix.arp[2] = I("stopArpOrder");
+    ix.arp[3] = I("stopArpLen");
     ix.harm[0] = I("beatSway");
     ix.harm[1] = I("consForce");
     ix.air = I("air");
@@ -2401,6 +2407,9 @@ EngineParams RysumProcessor::readParams(const float *vals) const
     p.stopArp = juce::roundToInt(V(ix.arp[0]));
     p.stopArpRate = juce::roundToInt(V(ix.arp[1]));
     p.stopArpOrder = juce::roundToInt(V(ix.arp[2]));
+    p.stopArpLen = 1 + juce::roundToInt(V(ix.arp[3]));
+    for (int i = 0; i < EngineParams::kArpGridSteps; ++i)
+        p.stopArpGrid[(size_t)i] = stopArpGrid[(size_t)i].load(std::memory_order_relaxed);
     p.beatSway = V(ix.harm[0]);
     p.consForce = V(ix.harm[1]);
     p.air = V(ix.air);
@@ -5763,6 +5772,13 @@ juce::ValueTree RysumProcessor::makeState(bool forPatch)
         extra.setProperty("extendedRange", extendedRange.load(), nullptr);
         extra.addChild(hexState(), -1, nullptr);
     }
+    {
+        // the stop arpeggio's grid, one number per step
+        juce::StringArray cells;
+        for (auto &c : stopArpGrid)
+            cells.add(juce::String((int64_t)c.load()));
+        extra.setProperty("stopArpGrid", cells.joinIntoString(","), nullptr);
+    }
     if (!forPatch)
     {
         // the 3D view: the loaded room model and where one stands in it (the project's, not a
@@ -5982,6 +5998,13 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
         return;
     auto extra = state.getChildWithName("EXTRA");
     const bool loadTuning = !forPatch || loadPresetTuning.load();
+    if (extra.hasProperty("stopArpGrid"))
+    {
+        const auto cells = juce::StringArray::fromTokens(extra.getProperty("stopArpGrid").toString(), ",", "");
+        for (int i = 0; i < (int)stopArpGrid.size(); ++i)
+            stopArpGrid[(size_t)i].store(i < cells.size() ? (uint32_t)cells[i].getLargeIntValue()
+                                                           : defaultArpGridStep(i));
+    }
     if (!forPatch)
     {
         loadPresetTuning.store(static_cast<bool>(extra.getProperty("loadPresetTuning", true)));

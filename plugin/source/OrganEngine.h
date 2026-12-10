@@ -442,6 +442,11 @@ struct EngineParams
     // how long the chord may be let go without the arpeggio starting again (s): the note arpeggio lets
     // its keys go between its steps
     double stopArpHold = 0.0;
+    // the stop arpeggio's grid (mode 5 "Raster"): for every step the stops it sounds (bit = stop index),
+    // over stopArpLen steps
+    static constexpr int kArpGridSteps = 16;
+    std::array<uint32_t, kArpGridSteps> stopArpGrid{};
+    int stopArpLen = 8;
     // the arpeggiators (OrganLanes.cpp): which one each stop belongs to (0 = none: it plays the keys held),
     // and how each runs - its own step, octaves, note length, rhythm (hits of length) and tempo
     std::array<int8_t, kNumStops> stopLane{};

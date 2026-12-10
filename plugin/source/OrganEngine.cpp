@@ -2244,6 +2244,13 @@ std::array<bool, kNumStops> OrganEngine::arpSetFor(int step, const EngineParams 
     case 3: // building up, and from the first one again
         count = step % n + 1;
         break;
+    case 5: // the grid: the stops each step has drawn (the pulled ones among them)
+    {
+        const auto cells = p.stopArpGrid[(size_t)(step % juce::jlimit(1, EngineParams::kArpGridSteps, p.stopArpLen))];
+        for (int s = 0; s < kNumStops; ++s)
+            in[(size_t)s] = p.stopOn[(size_t)s] && ((cells >> s) & 1u) != 0u;
+        return in;
+    }
     default: // one stop at a time, walking through them
         from = step % n;
         break;
