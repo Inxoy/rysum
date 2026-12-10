@@ -3377,7 +3377,10 @@ held. The steps are a note value $\ell$ in beats (1/1 \ldots{} 1/64 and triplets
 first note: step $i = \lfloor b/\ell \rfloor$ for the beats $b$ since then. With the $n$ pulled stops in an order (the console's,
 the lowest by footage first or last, or shuffled per chord), step $i$ sounds the first $c$ of them: \ui{aufbauen} $c = \min(i+1, n)$,
 \ui{auf und ab} $c = j+1$ for $j < n$ and $2n-1-j$ otherwise, with $j = i \bmod (2n-2)$, \ui{im Kreis} $c = (i \bmod n) + 1$;
-\ui{einzeln wandern} sounds the $(i \bmod n)$-th alone. A stop that comes in starts on every held key, one that leaves lets go;
+\ui{einzeln wandern} sounds the $(i \bmod n)$-th alone. In the mode \ui{Raster} the steps are drawn instead: a grid of
+a row per stop and 1--16 columns (\ui{Raster \dots} beside the mode; a click turns a cell on or off, dragging paints, the step
+being played is marked), and step $i$ sounds the pulled stops of column $i \bmod L$ for the length $L$. The grid is kept
+in the project and in patches (16 numbers, a bit per stop); its default sounds one stop per step along the console. A stop that comes in starts on every held key, one that leaves lets go;
 with \ui{Töne verteilen} a note's own stop sounds throughout. In the test, a chord held over four stops at 120\,BPM in quarters
 sounds 1, 2, 3, 4, 4, \ldots{} stops when building up, 1, 2, 3, 4, 3, 2, 1, 2 up and down, and from high to low starts on the
 Octave 4′. It works in every tuning and with MPE (until 3~December any tuning but the original turned it off).
@@ -3390,6 +3393,17 @@ $i \bmod N$ of the sequence of the $N$ held keys times the octaves (\ui{auf und 
 on, it takes over the keys already held; switched off, its notes let go and the keys still held sound as they are. The
 sustain pedal holds the keys, MPE notes keep their channels, the \ui{Glocken} play along, and in a \ui{Konzert} the
 listeners get the arpeggio's notes. With both arpeggios on, the stop arpeggio goes on through the gaps between the notes.
+
+\paragraph{The arpeggios as modulation sources.} Two sources per pipe tell where in its arpeggio a pipe came in, as
+$2i/P-1$ for the step $i$ of a cycle of $P$ steps, so the steps spread evenly from $-1$ towards $+1$ and a full turn of
+\ui{Pfeife: Richtung} puts each step at its own place around the listener, the last one step before the first.
+\ui{Arpeggio Ton} is the note arpeggio's step that struck the pipe's key ($P$ the length of the sequence, $2N-2$ up and down;
+\ui{zufällig}: the note's place in the sequence; \ui{Akkord}: its octave); the processor writes it into a table per channel and
+note before the engine reads the note. \ui{Arpeggio Register} is the stop arpeggio's step at which the pipe's stop came in
+($P = n$, $2n-2$ up and down, $L$ for the grid; building up, the steps stay on the last), so with \ui{aufbauen} every stop
+sounds from its own direction. Both are taken when the pipe starts and are 0 while their arpeggio is off; as global
+targets they are the last note's and the current step. The arpeggiators per stop (below) do not set them, and the
+listeners of a \ui{Konzert} hear the notes without the note arpeggio's steps.
 
 \paragraph{Arpeggiators per stop.} Three arpeggiators (tab \ui{Arp 1-3}, \fn{OrganLanes.cpp}) each play only the stops
 given to them; a stop belongs to at most one (parameter \fn{stopLane}$s \in \{0,1,2,3\}$), and the keys no longer strike

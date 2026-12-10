@@ -1611,12 +1611,19 @@ How the audio gets in:
 - **Register-Arpeggio** (Spieltisch, Traktur, tab *Arpeggio*): while a chord is held, the pulled
   stops join it one after another at the project tempo. *aufbauen*: one stop, then two … then all,
   and they stay; *auf und ab*: up to all and back down to one, again and again; *im Kreis*: up to all,
-  then from the first alone again; *einzeln wandern*: always one stop, the next one every step.
-  *Schritt*: a note value (1/1 … 1/16, and triplets), counted from the chord's first note (a key added
+  then from the first alone again; *einzeln wandern*: always one stop, the next one every step;
+  *Raster*: the steps you draw. *Raster …* opens a grid with a row per stop and 1–16 steps (*Schritte*):
+  click a cell to turn it on or off, drag to paint, *Leeren* empties it; the step being played is marked.
+  The grid is saved with the project and in patches.
+  *Schritt*: a note value (1/1 … 1/64, and triplets), counted from the chord's first note (a key added
   later joins the stops sounding now). *Reihenfolge*: as on the console, low to high (by footage, 16′ first;
   stops of one pitch as on the console), high to low, or shuffled for every chord. With *Töne verteilen* each note also keeps
   sounding on its own stop, and the arpeggio adds the others. A stop pulled during a chord comes in on
-  its turn. All three are automatable (not touched by the dice). Not in free tuning (Scala, MTS-ESP).
+  its turn. All three are automatable (not touched by the dice). Works in every tuning and with MPE.
+- **Arpeggios as modulation sources**: *Arpeggio Ton* (the note arpeggio's step that struck the key) and
+  *Arpeggio Register* (the stop arpeggio's step at which the stop came in) go from −1 to +1 over the
+  cycle. Routed to *Pfeife: Richtung* at 100 %, each step sounds from its own place around you; with
+  *aufbauen* every stop comes from its own direction.
 - **Arpeggiatoren** (Spieltisch, Traktur, tab *Arp 1-3*): three arpeggiators, each playing **only the
   stops given to it**, while the other stops play the keys as they are held. Pick an arpeggiator with
   *1 / 2 / 3*, then click the stop buttons below (*P 16*, *P 8*, *G 8*, *4*, *2*, *Sq*, *Mx*, *Tr*) to give

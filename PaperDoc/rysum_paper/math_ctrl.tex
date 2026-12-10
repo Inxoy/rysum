@@ -142,6 +142,10 @@ on each pipe with its own source values (its LFO offset, its envelope, its key, 
 scales of \S\ref{sec:math-voice} ($180^\circ m$, $2^{3m}$, $36m$ dB, \dots). For a parameter of the plugin it is added
 to the parameter's normalised value.
 
+\paragraph{Arpeggio sources.} \ui{Arpeggio Ton} and \ui{Arpeggio Register} are $2\,(i \bmod P)/P - 1$ for the step $i$
+of a cycle of $P$ steps, held for the life of the pipe: the steps lie evenly on $[-1, 1)$, so at the full amount on the
+direction ($180^\circ m$) step $i$ sounds from $360^\circ\, i/P - 180^\circ$ away from the pipe's own place.
+
 \paragraph{Glide.} The spatial and level targets of a pipe (direction, height, distance, level, brightness, room send,
 facing) and its radiation pattern and \ui{Ausdehnung} (the stop's setting plus its modulation) follow their target
 $x$ through a one-pole glide per slice of $\Delta t=64/f_s$,
