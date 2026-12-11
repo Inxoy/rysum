@@ -6550,6 +6550,211 @@ int main(int argc, char **argv)
                   "Ausdehnung: all around, the pipe keeps its level but comes from everywhere "
                   "(decorrelated, an even field)");
 
+            // 4b) Ausdehnung made wide (3rd order): beside the pipe two virtual microphones hear
+            // different signals (a width), above and below it the same - or the other way round
+            // for a column; W keeps the pipe's pressure; the diffuse part stays on the pipe's side
+            {
+                auto wideRun = [&](float w, float form)
+                {
+                    return run(
+                        [&](EngineParams &p)
+                        {
+                            p.room.on = false;
+                            p.stopWidth[0] = w;
+                            p.stopWidForm[0] = form;
+                        },
+                        1.0, 0.0, w > 0.0f && form > 0.5f ? "radiate_wide_row" : "", 16);
+                };
+                const int N = 3;
+                float wl[N + 1];
+                {
+                    // max-rE weights (Zotter & Frank) times 2l + 1: a beam of SN3D signals
+                    const double c = std::cos(juce::degreesToRadians(137.9 / (N + 1.51)));
+                    double P0 = 1.0, P1 = c;
+                    wl[0] = 1.0f;
+                    wl[1] = (float)P1;
+                    for (int l = 2; l <= N; ++l)
+                    {
+                        const double P2 = ((2 * l - 1) * c * P1 - (l - 1) * P0) / l;
+                        wl[l] = (float)P2;
+                        P0 = P1;
+                        P1 = P2;
+                    }
+                }
+                auto mic = [&](const juce::AudioBuffer<float> &a, float az, float el)
+                {
+                    float g[kMaxAmbiChannels];
+                    encodeAmbiX(az, el, N, g);
+                    std::vector<float> y((size_t)a.getNumSamples(), 0.0f);
+                    for (int c = 0; c < (N + 1) * (N + 1); ++c)
+                    {
+                        const int l = (int)std::sqrt((float)c + 0.5f);
+                        const float k = g[c] * (float)(2 * l + 1) * wl[l];
+                        const float *x = a.getReadPointer(c);
+                        for (int i = 0; i < a.getNumSamples(); ++i)
+                            y[(size_t)i] += k * x[i];
+                    }
+                    return y;
+                };
+                auto where = [&](const juce::AudioBuffer<float> &a, float &az, float &el)
+                {
+                    double sx = 0.0, sy = 0.0, sz = 0.0;
+                    for (int i = (int)(0.3 * fsr); i < (int)(0.9 * fsr); ++i)
+                    {
+                        const double w = a.getSample(0, i);
+                        sy += w * a.getSample(1, i);
+                        sz += w * a.getSample(2, i);
+                        sx += w * a.getSample(3, i);
+                    }
+                    az = (float)juce::radiansToDegrees(std::atan2(sy, sx));
+                    el = (float)juce::radiansToDegrees(std::atan2(sz, std::sqrt(sx * sx + sy * sy)));
+                };
+                // how alike the two microphones are (zero lag: a steady pipe's harmonics would match
+                // themselves at some lag whatever the filtering)
+                auto coh = [&](const std::vector<float> &x, const std::vector<float> &y)
+                {
+                    double sxy = 0.0, ex = 0.0, ey = 0.0;
+                    for (int i = (int)(0.3 * fsr); i < (int)(0.9 * fsr); ++i)
+                    {
+                        sxy += (double)x[(size_t)i] * y[(size_t)i];
+                        ex += (double)x[(size_t)i] * x[(size_t)i];
+                        ey += (double)y[(size_t)i] * y[(size_t)i];
+                    }
+                    return std::abs(sxy) / std::sqrt(ex * ey + 1.0e-30);
+                };
+                // the direction of every frequency (the intensity of the first order per FFT bin), and
+                // how far those directions spread across and up (energy-weighted, in degrees)
+                auto spreadOf = [&](const juce::AudioBuffer<float> &a, double &sAz, double &sEl)
+                {
+                    const int M = 16384, i0 = (int)(0.35 * fsr);
+                    using cd = std::complex<double>;
+                    auto fft = [](std::vector<cd> &v)
+                    {
+                        const size_t n = v.size();
+                        for (size_t i = 1, j = 0; i < n; ++i)
+                        {
+                            size_t bit = n >> 1;
+                            for (; j & bit; bit >>= 1)
+                                j ^= bit;
+                            j ^= bit;
+                            if (i < j)
+                                std::swap(v[i], v[j]);
+                        }
+                        for (size_t len = 2; len <= n; len <<= 1)
+                        {
+                            const double ang = -2.0 * juce::MathConstants<double>::pi / (double)len;
+                            const cd wl(std::cos(ang), std::sin(ang));
+                            for (size_t i = 0; i < n; i += len)
+                            {
+                                cd w(1.0, 0.0);
+                                for (size_t k = 0; k < len / 2; ++k)
+                                {
+                                    const cd u = v[i + k], t = w * v[i + k + len / 2];
+                                    v[i + k] = u + t;
+                                    v[i + k + len / 2] = u - t;
+                                    w *= wl;
+                                }
+                            }
+                        }
+                    };
+                    std::array<std::vector<cd>, 4> F;
+                    for (int c = 0; c < 4; ++c)
+                    {
+                        F[(size_t)c].assign((size_t)M, cd());
+                        for (int i = 0; i < M; ++i)
+                        {
+                            const double hann = 0.5 - 0.5 * std::cos(2.0 * juce::MathConstants<double>::pi * i / M);
+                            F[(size_t)c][(size_t)i] = a.getSample(c, i0 + i) * hann;
+                        }
+                        fft(F[(size_t)c]);
+                    }
+                    std::vector<double> azs, els, ws;
+                    double top = 0.0;
+                    for (int k = 1; k < M / 2; ++k)
+                        top = juce::jmax(top, std::norm(F[0][(size_t)k]));
+                    for (int k = (int)(150.0 * M / fsr); k < (int)(8000.0 * M / fsr); ++k)
+                    {
+                        // (the peaks - the pipe's partials - each counted once: every partial is a
+                        // frequency of its own, however loud)
+                        const double e = std::norm(F[0][(size_t)k]);
+                        if (e < 1.0e-4 * top || e < std::norm(F[0][(size_t)k - 1]) || e < std::norm(F[0][(size_t)k + 1]))
+                            continue;
+                        const auto W = std::conj(F[0][(size_t)k]);
+                        const double iy = (W * F[1][(size_t)k]).real(), iz = (W * F[2][(size_t)k]).real(),
+                                     ix = (W * F[3][(size_t)k]).real();
+                        azs.push_back(std::atan2(iy, ix));
+                        els.push_back(std::atan2(iz, std::sqrt(ix * ix + iy * iy)));
+                        ws.push_back(1.0);
+                    }
+                    double sw = 0.0, ca = 0.0, sa = 0.0, me = 0.0;
+                    for (size_t i = 0; i < ws.size(); ++i)
+                    {
+                        sw += ws[i];
+                        ca += ws[i] * std::cos(azs[i]);
+                        sa += ws[i] * std::sin(azs[i]);
+                        me += ws[i] * els[i];
+                    }
+                    const double ma = std::atan2(sa, ca);
+                    me /= juce::jmax(1.0e-30, sw);
+                    double va = 0.0, ve = 0.0;
+                    for (size_t i = 0; i < ws.size(); ++i)
+                    {
+                        const double da = std::remainder(azs[i] - ma, 2.0 * juce::MathConstants<double>::pi);
+                        va += ws[i] * da * da;
+                        ve += ws[i] * (els[i] - me) * (els[i] - me);
+                    }
+                    sAz = juce::radiansToDegrees(std::sqrt(va / juce::jmax(1.0e-30, sw)));
+                    sEl = juce::radiansToDegrees(std::sqrt(ve / juce::jmax(1.0e-30, sw)));
+                };
+                const auto p0 = wideRun(0.0f, 1.0f), pRow = wideRun(0.5f, 1.0f), pCol = wideRun(0.5f, -1.0f),
+                           pRound = wideRun(0.5f, 0.0f);
+                float az = 0.0f, el = 0.0f;
+                where(p0, az, el);
+                const float el0 = juce::jlimit(-50.0f, 50.0f, el);
+                auto across = [&](const juce::AudioBuffer<float> &a)
+                { return coh(mic(a, az + 35.0f, el0), mic(a, az - 35.0f, el0)); };
+                auto upDown = [&](const juce::AudioBuffer<float> &a)
+                { return coh(mic(a, az, el0 + 35.0f), mic(a, az, el0 - 35.0f)); };
+                const double wLvl = dB(en(pRow, 0, 0.3, 0.9), en(p0, 0, 0.3, 0.9));
+                auto frontBack = [&](const juce::AudioBuffer<float> &a)
+                {
+                    const auto f = mic(a, az, el0), b = mic(a, az + 180.0f, -el0);
+                    double ef = 0.0, eb = 0.0;
+                    for (int i = (int)(0.3 * fsr); i < (int)(0.9 * fsr); ++i)
+                    {
+                        ef += (double)f[(size_t)i] * f[(size_t)i];
+                        eb += (double)b[(size_t)i] * b[(size_t)i];
+                    }
+                    return dB(ef, eb);
+                };
+                double az0s, el0s, azR, elR, azC, elC, azO, elO;
+                spreadOf(p0, az0s, el0s);
+                spreadOf(pRow, azR, elR);
+                spreadOf(pCol, azC, elC);
+                spreadOf(pRound, azO, elO);
+                std::cout << "Ausdehnung wide (pipe at " << az << " / " << el << " deg): coherence across / up-down "
+                          << "point " << across(p0) << " / " << upDown(p0) << ", row " << across(pRow) << " / "
+                          << upDown(pRow) << ", column " << across(pCol) << " / " << upDown(pCol) << ", round "
+                          << across(pRound) << " / " << upDown(pRound) << std::endl
+                          << "  directions of the frequencies spread across / up: point " << az0s << " / " << el0s
+                          << " deg, row " << azR << " / " << elR << ", column " << azC << " / " << elC << ", round "
+                          << azO << " / " << elO << "; W " << wLvl << " dB; front/back point " << frontBack(p0)
+                          << " dB, row " << frontBack(pRow) << " dB" << std::endl;
+                check(finite(pRow) && finite(pCol) && finite(pRound) && across(p0) > 0.97 && upDown(p0) > 0.97 &&
+                          az0s < 2.0 && el0s < 2.0,
+                      "Ausdehnung 0: a point - every frequency from one direction, the microphones beside and "
+                      "above it hear the same");
+                check(across(pRow) < 0.6 && upDown(pRow) > 0.9 && azR > 8.0 && elR < 0.5 * azR,
+                      "Ausdehnung 50 % breit: the frequencies spread across, not up (a row)");
+                check(upDown(pCol) < 0.6 && across(pCol) > 0.9 && elC > 8.0 && azC < 0.5 * elC,
+                      "Ausdehnung 50 % hoch: the frequencies spread up and down, not across (a column)");
+                check(across(pRound) < 0.8 && upDown(pRound) < 0.8 && azO > 5.0 && elO > 5.0,
+                      "Ausdehnung 50 % rund: both");
+                check(std::abs(wLvl) < 0.5, "Ausdehnung wide: W (the pressure) as loud as the point");
+                check(frontBack(pRow) > 10.0,
+                      "Ausdehnung 50 %: the diffuse part stays on the pipe's side (not all around)");
+            }
+
             // 5) the room keyboard: a place pulls the pipe there (a note that starts while the key
             // is held sounds from there at once)
             auto pulled = run(
