@@ -1067,6 +1067,12 @@ ConsoleView::ConsoleView(RysumProcessor &p)
         "Schalter wechseln auf halbem Weg. Automatisierbar, MIDI-lernbar, modulierbar. "
         "Nicht dabei: Lautst\xc3\xa4rke, Ausgabe, Stimmung, MIDI."));
     addAndMakeVisible(*sceneMorph);
+    // "Reparatur": all decay of the sound off at once (F9 too)
+    repairButton.setButtonText(rysum::tr("Reparatur"));
+    repairButton.setTooltip(rysum::tr("Alles heil (F9): Verfall, Verfall \xc2\xb7 Raum und Glitch des Klangs auf einen Schlag aus, "
+                                      "auch die Modulationen, die auf sie zielen (ihre Menge auf 0)."));
+    repairButton.onClick = [this] { proc.repairAudio(); };
+    addAndMakeVisible(repairButton);
 }
 
 void ConsoleView::resized()
@@ -1271,6 +1277,7 @@ void ConsoleView::resized()
             sb->setBounds(b.removeFromLeft(bw));
             b.removeFromLeft(6);
         }
+        repairButton.setBounds(b.removeFromRight(juce::jmin(96, b.getWidth())));
         o.removeFromTop(4);
         sceneMorph->setBounds(o.removeFromTop(30));
     }

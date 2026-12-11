@@ -712,6 +712,12 @@ bool RysumContent::keyPressed(const juce::KeyPress &k)
             startButtonLearn();
         return true;
     }
+    // F9: "Reparatur" - every decay of the sound off at once
+    if (k.getKeyCode() == juce::KeyPress::F9Key)
+    {
+        proc.repairAudio();
+        return true;
+    }
     // F11: full screen on / off; Esc leaves it
     if (k.getKeyCode() == juce::KeyPress::F11Key ||
         (k == juce::KeyPress::escapeKey && fullButton.active))

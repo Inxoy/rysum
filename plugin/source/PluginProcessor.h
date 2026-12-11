@@ -255,6 +255,9 @@ public:
         return routeTgt[(size_t)r].load();
     }
     void setRoute(int r, int src, int target);
+    /** "Reparatur" (F9, the button by the scenes): Verfall, Verfall · Raum and the Glitch of the sound off at
+        once - their parameters, and the amount of every routing aimed at them (the routing stays) */
+    void repairAudio();
     int addRoute(int src, int target, float amount); // first free slot, -1 if full
     void clearRoute(int r);
     bool getRouteUni(int r) const

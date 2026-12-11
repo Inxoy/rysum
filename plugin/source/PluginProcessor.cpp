@@ -2908,6 +2908,48 @@ float RysumProcessor::getModulatedNorm(int index) const
                                                      : std::numeric_limits<float>::quiet_NaN();
 }
 
+void RysumProcessor::repairAudio()
+{
+    static const char *offIds[]{"degAmount", "degStutter", "degSplice", "degZero", "degClip"};
+    static const char *spaceIds[]{"spcErode", "spcWeather", "spcGrid", "spcBits", "spcRate", "spcDrops", "spcAlias"};
+    auto setTo = [this](const juce::String &id, bool toDefault)
+    {
+        if (auto *prm = apvts.getParameter(id))
+        {
+            const float v = toDefault ? prm->getDefaultValue() : prm->convertTo0to1(0.0f);
+            prm->beginChangeGesture();
+            prm->setValueNotifyingHost(v);
+            prm->endChangeGesture();
+        }
+    };
+    for (auto *id : offIds)
+        setTo(id, false);
+    for (auto *id : spaceIds)
+        setTo(id, true); // (their defaults are "aus")
+    // routings aimed at them: their amount to 0
+    for (int r = 0; r < kNumRoutes; ++r)
+    {
+        const int t = routeTgt[(size_t)r].load();
+        bool decay = t == tgtDegrade || t == tgtWobble || t == tgtDegGrain || t == tgtDegBits || t == tgtDegRate ||
+                     t == tgtDegDrops;
+        if (!decay && t >= kGlobalTargetBase)
+        {
+            const auto id = targetId(t);
+            for (auto *o : offIds)
+                decay = decay || id == o;
+            for (auto *o : spaceIds)
+                decay = decay || id == o;
+        }
+        if (decay)
+            if (auto *a = prmList[(size_t)ix.modAmt[(size_t)r]])
+            {
+                a->beginChangeGesture();
+                a->setValueNotifyingHost(a->convertTo0to1(0.0f));
+                a->endChangeGesture();
+            }
+    }
+}
+
 juce::String RysumProcessor::targetId(int target) const
 {
     if (target < 0)

@@ -213,6 +213,7 @@ private:
     // scenes
     std::vector<std::unique_ptr<SceneButton>> sceneButtons;
     std::unique_ptr<ParamRow> sceneMorph;
+    juce::TextButton repairButton; // "Reparatur": all decay of the sound off (F9)
     juce::Rectangle<int> scenesArea, outInfoArea;
     int shownSceneVersion = -1;
     float shownMorph = -1.0f;
