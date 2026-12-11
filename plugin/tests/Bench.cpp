@@ -492,6 +492,37 @@ public:
             set("simOrder", 2);
             run("binaural3_saal", 2);
         }
+        // the wide Ausdehnung (four comb-split corners and the directional fields), every stop at 50 %
+        auto wideAll = [&]
+        {
+            for (int st = 0; st < rysum::kNumStops; ++st)
+                set(RysumProcessor::pipeSndParamId("Width", st).toRawUTF8(), 0.5f);
+        };
+        if (want("ambi3_dry"))
+        {
+            resetParams();
+            allStops(true);
+            set("output", 3);
+            run("ambi3_dry", 36);
+        }
+        if (want("ambi3_wide"))
+        {
+            resetParams();
+            allStops(true);
+            set("output", 3);
+            wideAll();
+            run("ambi3_wide", 36);
+        }
+        if (want("binaural3_saal_wide"))
+        {
+            resetParams();
+            allStops(true);
+            set("output", 6);
+            set("simOn", 1);
+            set("simOrder", 2);
+            wideAll();
+            run("binaural3_saal_wide", 2);
+        }
         if (want("ambi5_fx_deg"))
         {
             resetParams();
