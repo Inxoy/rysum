@@ -1624,7 +1624,7 @@ void SpaceView::selectStop(int s)
             addAndMakeVisible(*row);
         }
         // how the stop's pipes radiate
-        const char *radNames[]{"Ausdehnung", "Abstrahlung", "Ausrichtung", "Drehung"};
+        const char *radNames[]{"Ausdehnung", "Abstrahlung", "Ausrichtung", "Drehung", "Form"};
         const char *radTips[]{
             "Vom scharfen Punkt bis rundherum: die Pfeife wird zu einem Fleck, der w\xc3\xa4"
             "chst, und zuletzt zu einem Klang, der den H\xc3\xb6rer umgibt. Mit einer H\xc3\xbc"
@@ -1637,8 +1637,11 @@ void SpaceView::selectStop(int s)
             "(dann h\xc3\xb6rt man sie vor allem \xc3\xbc"
             "ber den Raum), + = nach links gedreht.",
             "Die Pfeife dreht sich auf der Stelle (Umdrehungen pro Sekunde): sie bleibt, wo sie "
-            "ist, aber ihre Reflexionen wandern durch den Raum. Schnell gedreht ein Rotorklang."};
-        for (int k = 0; k < 4; ++k)
+            "ist, aber ihre Reflexionen wandern durch den Raum. Schnell gedreht ein Rotorklang.",
+            "Die Form der Ausdehnung: breit (eine Reihe, nur quer), rund, oder hoch (eine S\xc3\xa4ule, nur auf "
+            "und ab). Jede Frequenz kommt aus einer etwas anderen Ecke des Flecks, so h\xc3\xb6ren die Ohren eine "
+            "Quelle mit Breite statt eines verwaschenen Punkts."};
+        for (int k = 0; k < 5; ++k)
         {
             auto &row = pipeRows[(size_t)(12 + k)];
             row = std::make_unique<ParamRow>(proc.apvts,
@@ -1826,8 +1829,10 @@ void SpaceView::resized()
             col[c] = cols.removeFromLeft(cw);
             cols.removeFromLeft(14);
         }
-        static const int column[16]{0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 2, 2, 2, 2};
-        for (int k = 0; k < 16; ++k)
+        static const int column[17]{0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 2, 2, 2, 2, 2};
+        // (the Form right under the Ausdehnung)
+        static const int rowOrder[17]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 13, 14, 15};
+        for (int k : rowOrder)
             if (pipeRows[(size_t)k])
                 pipeRows[(size_t)k]->setBounds(col[column[k]].removeFromTop(rh));
         pb.removeFromTop(6);

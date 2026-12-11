@@ -1859,6 +1859,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
     l.add(std::make_unique<AudioParameterFloat>(
         ParameterID{"mpeSmooth", 1}, String::fromUTF8("MPE-Gl\xc3\xa4ttung"), NormalisableRange<float>(0.0f, 200.0f, 0.0f, 0.5f), 20.0f,
         AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(roundToInt(v)) + " ms"; })));
+    // the shape of a stop's Ausdehnung: a column .. round .. a row (appended: patches keep indices)
+    for (int s = 0; s < kNumStops; ++s)
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{pipeSndParamId("WidForm", s), 1}, prettyLabel(kStops[(size_t)s].label) + " Ausdehnung Form",
+            NormalisableRange<float>(-1.0f, 1.0f, 0.01f), 0.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction(
+                [](float v, int)
+                {
+                    if (std::abs(v) < 0.05f)
+                        return rysum::tr("rund");
+                    return (v > 0.0f ? rysum::tr("breit") : rysum::tr("hoch")) + " " +
+                           String(roundToInt(std::abs(v) * 100.0f)) + " %";
+                })));
     return l;
 }
 
@@ -2211,7 +2224,7 @@ RysumProcessor::RysumProcessor()
             for (int k = 0; k < 8; ++k)
                 ix.cloudMore[(size_t)st][(size_t)k] = I(cloudParamId(kCloudMoreKeys[k], st));
         for (int st = 0; st < kNumStops; ++st)
-            for (int k = 0; k < 4; ++k)
+            for (int k = 0; k < 5; ++k)
                 ix.radiate[(size_t)st][(size_t)k] = I(pipeSndParamId(kRadiateKeys[k], st));
         for (int r = 0; r < rysum::kNumRooms; ++r)
         {
@@ -2584,6 +2597,7 @@ EngineParams RysumProcessor::readParams(const float *vals) const
             p.stopDirPat[(size_t)st] = V(ix.radiate[(size_t)st][1]);
             p.stopFace[(size_t)st] = V(ix.radiate[(size_t)st][2]);
             p.stopSpin[(size_t)st] = V(ix.radiate[(size_t)st][3]);
+            p.stopWidForm[(size_t)st] = V(ix.radiate[(size_t)st][4]);
         }
         p.airInvert = V(ix.airInvert);
         p.depthEmph = V(ix.depthEmph);

@@ -1044,7 +1044,7 @@ public:
         differently fast its pipes move - ids "pipeTrem<s>" ... */
     static constexpr const char *kStopFxKeys[4]{"Trem", "Crack", "Leak", "Spread"};
     /** how a stop's pipes radiate (Raum page, tab "Pfeife"): ids "pipeWidth<s>" ... */
-    static constexpr const char *kRadiateKeys[4]{"Width", "DirPat", "Face", "Spin"};
+    static constexpr const char *kRadiateKeys[5]{"Width", "DirPat", "Face", "Spin", "WidForm"};
     static constexpr const char *kPipeSndKeys[8]{"Att",  "Sharp",  "Iso",    "Rep",
                                                  "Puff", "HiFreq", "HiGain", "HiShape"};
     static constexpr const char *kSpcIds[7]{"spcErode", "spcWeather", "spcGrid", "spcBits",
@@ -1124,7 +1124,7 @@ private:
         std::array<int, 4> glitch{};
         std::array<int, 15> space2{};
         std::array<int, kNumLive> live{}; // (one per LiveIndex: never a fixed number)
-        std::array<std::array<int, 4>, rysum::kNumStops> radiate{}; // Width DirPat Face Spin
+        std::array<std::array<int, 5>, rysum::kNumStops> radiate{}; // Width DirPat Face Spin WidForm
         std::array<std::array<int, 3>, rysum::kNumRooms> door{};    // DoorTo DoorWall DoorOpen
         int kbGlide = -1;
         int chestLevel = -1, chestTone = -1, leakFollow = -1;
