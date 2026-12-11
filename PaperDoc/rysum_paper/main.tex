@@ -3149,7 +3149,16 @@ the input itself is not heard, so a voice can open the organ's wind without bein
 
 In Reaper and Ableton Live the input is the audio the host routes to the instrument. The standalone
 application takes it from an audio input device chosen in its audio settings, and its input mute must be
-switched off; with loudspeakers the output would feed back, so headphones are advisable. In the effect version \emph{Rysum FX} the input is the track's audio and the input is on by
+switched off; with loudspeakers the output would feed back, so headphones are advisable.
+In the standalone application the input can run through VST3 plug-ins first (\ui{Plugins am Eingang}, a
+button in the input's panel): four slots in a row, for instance a guitar amplifier simulation followed by a
+feedback canceller. The chain processes the stereo input in place, block by block, right after the input is
+captured and before it is placed in the room or sent to the listeners of a concert; a plug-in with a mono
+input gets $(L+R)/2$, a mono output feeds both sides. A plug-in is loaded, prepared and restored on the
+message thread and then swapped in under a spin lock that the audio thread only tries, so in the one block
+of the swap the input passes unprocessed. The window shows the sum of the plug-ins' latencies. The chain (each
+slot's file, bypass and state) is saved with the project; a project without plug-ins leaves the chain as it
+is, and a plug-in that is missing on another computer is kept with its state. In the effect version \emph{Rysum FX} the input is the track's audio and the input is on by
 default. A patch made with the input switched on switches it on when loaded; other patches leave it as it is,
 like the MPE setting. Patches 72--79 demonstrate the input. The input can also \emph{play} the organ: with \ui{Eingang spielt die Orgel} the
 pitches that the neural pitch estimator of the \ui{Vox humana} hears in it become notes for the stops (\S\ref{sec:vox}).

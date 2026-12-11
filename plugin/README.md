@@ -1590,6 +1590,17 @@ How the audio gets in:
   instrument also has a side-chain input for hosts that offer it.
 - **Standalone app:** *Options → Audio/MIDI settings*, choose the input, and untick *Mute audio
   input* (use headphones – speakers feed back).
+
+**Plugins on the input** (standalone app): the button **Plugins …** in the input's panel opens a
+window with four slots. Load a VST3 into a slot (*Laden ▾*: the plugins found in the usual VST3
+folders, or *Datei wählen …*) – a guitar amp simulation, then a feedback canceller, say. The input
+runs through them from the top down before it sounds in the room (and before it goes to the
+listeners of a concert). *Fenster* opens a plugin's own window, *an* switches it off and on
+(bypass), *×* removes it; the window shows the latency they add. A mono plugin gets both sides
+together and its output goes to both. The chain is saved with the project and restored when the
+app starts; a project without plugins leaves the chain as it is, and a plugin missing on this
+computer is kept (shown as *fehlt*) so saving the project again does not lose it. A plugin that
+crashes takes the app with it – it runs in the same process.
 - **Rysum FX** works the same in every host: its input is the track's audio, MIDI routed to it
   plays the organ. The input is on by default there.
 
