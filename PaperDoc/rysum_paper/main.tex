@@ -1757,6 +1757,15 @@ point at 1 and 1; the directions of the partials (the intensity of the first ord
 $19.9^\circ$ across and $6.8^\circ$ up for \ui{breit}, $6.9^\circ$ and $14.8^\circ$ for \ui{hoch}, and not at all for a point; W stays
 within \SI{0.5}{dB}, and a microphone behind the listener hears \SI{18.8}{dB} less than one towards the pipe (\SI{22.6}{dB} for the point).
 Pipes in the jumping motion with hard jumps keep the blur alone.
+The width is cheap when the pipe stands still, as most do: its corner gains, their blur and the weights of the directional fields
+are kept per unit level and worked out anew only when the pipe moves by more than \SI{0.5}{\degree}, the width or the encoding
+changes. A tap whose gains are zero (the one for up and down of \ui{breit}, across of \ui{hoch}) is skipped, a tap whose gains
+stand is mixed without a ramp, and the taps stop at the third order (16 channels): the width lives in the low orders, the higher
+ones keep the corners' mean. Keeping fewer taps in the directional fields or only the three nearest fields was tried and given up:
+with 16 taps W rose by \SI{2}{dB}, and with three fields the widths came out by chance. In RysumBench (93 pipes, third order,
+blocks of 128, a Ryzen~5 5500U) every stop at \SI{50}{\%} cost \SI{49}{\%} of one core on average before and about \SI{25}{\%}
+after (the dry scene \SI{22}{\%}); binaural with the Saal, \SI{88}{\%} before and 61--83\,\% after (this laptop varies by
+a quarter between runs).
 
 \paragraph{Pattern and facing.} \ui{Abstrahlung} $p\in[0,1]$ gives the first-order pattern $D(\theta) = (1-p) + p\cos\theta$: a ball at 0,
 a cardioid at 0.5, a figure-eight at 1 (the rear lobe with its sign). \ui{Ausrichtung} $\varphi$ turns it in the horizontal plane,

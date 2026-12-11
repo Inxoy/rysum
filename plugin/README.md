@@ -588,6 +588,12 @@ default):
 - *Form* (under *Ausdehnung*): the shape of that spot – *breit* (a row: wide across only), *rund*,
   or *hoch* (a column: up and down only). Measured at 50 % with virtual microphones beside and
   above the pipe: breit 0.22 correlation across / 0.97 up and down, hoch 0.99 / 0.52; a point 1 / 1.
+  What it costs: a pipe that stands still keeps its corners and fields from the last block (they
+  are worked out anew only when it moves by half a degree, widens or the encoding changes), a
+  *breit* or *hoch* spot skips the tap it has no use for, and the taps stop at the 3rd order (the
+  width lives in the low orders; at 5th order a tap costs 16 channels, not 36). RysumBench with
+  every stop at 50 %, 3rd order, on a Ryzen 5 5500U: 49 % → about 25 % of one core on average
+  (the dry scene 22 %), worst block 130 % → 52–89 %.
 - *Abstrahlung* (pattern): *Kugel* (omni, as before), *Niere* (cardioid, at 50 %), up to *Acht*
   (figure-eight). *Ausrichtung* (facing): 0° = towards the listener, 180° = away from you, + =
   turned to the left. The direct sound gets the pattern towards the listener; every early
