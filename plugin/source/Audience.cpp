@@ -56,6 +56,13 @@ li:last-child{border-bottom:0}
 li em{color:var(--dim);margin-left:auto;font-size:15px;text-align:right}
 li::before{content:"";flex:none;width:6px;height:9px;background:var(--faint);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);transform:translateY(1px)}
 #state{margin-top:8px;font-style:italic;color:var(--faint);font-size:13px;text-align:center}
+#brk{flex:none;margin-top:12px}
+#bb{display:flex;gap:6px}
+#bb button{flex:1;min-width:0;font:15px/1.1 Fell,Georgia,serif;color:var(--ink);background:var(--panel);border:1px solid var(--border);border-radius:0;padding:11px 2px 7px;display:flex;flex-direction:column;align-items:center;transition:background .15s,border-color .15s}
+#bb button i{font-style:normal;color:var(--faint);font-size:13px;margin-top:3px}
+#bb button.hit{background:var(--rubric);border-color:var(--rubric2)}
+#bb button.hit i{color:var(--ink)}
+#bb button.wait{opacity:.55}
 #state.off{color:var(--rubric2)}
 #ring{position:fixed;left:50%;top:44%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;border:1.5px solid var(--ink);box-shadow:0 0 0 3px rgba(13,13,12,.9),0 0 0 3.6px rgba(233,231,226,.45);opacity:0;pointer-events:none}
 #ring.go{animation:go .7s ease-out}
@@ -71,6 +78,8 @@ li::before{content:"";flex:none;width:6px;height:9px;background:var(--faint);cli
 <section><div class="rule"><i></i></div>
 <div class="head"><span class="i">S</span><span class="r">PIELEN</span><span class="n">deine Pfeife</span></div>
 <ul><li>Bild gedr&uuml;ckt halten<em>spielen</em></li><li>Daneben tippen<em>anschlagen</em></li><li>Schnell wischen<em>Druckwelle</em></li><li>Halten und ziehen<em>Wind</em></li></ul></section>
+<div id="brk"><div class="head"><span class="i">B</span><span class="r">RUCH</span><span class="n">wenn die Illusion bricht</span></div>
+<div id="bb"><button data-t="0">Klang<i>0</i></button><button data-t="1">Raum<i>0</i></button><button data-t="2">Bild<i>0</i></button><button data-t="3">Maschine<i>0</i></button></div></div>
 <div id="state"></div>
 </div>
 <div id="ring"></div><div id="wind"></div>
@@ -79,7 +88,15 @@ li::before{content:"";flex:none;width:6px;height:9px;background:var(--faint);cli
 var id;try{id=localStorage.getItem('rysumId')}catch(e){}
 if(!id||!/^[a-z0-9]{8,16}$/.test(id)){id=(Math.random().toString(36).slice(2,12)+'00000000').slice(0,10);try{localStorage.setItem('rysumId',id)}catch(e){}}
 function $(i){return document.getElementById(i)}
-var pad=$('pad'),fr=$('frame'),ph=$('photo'),wt=$('wait'),mk=$('mark'),nm=$('name'),ky=$('key'),st=$('state'),ring=$('ring'),wd=$('wind'),stop=-2;
+var pad=$('pad'),fr=$('frame'),ph=$('photo'),wt=$('wait'),mk=$('mark'),nm=$('name'),ky=$('key'),st=$('state'),ring=$('ring'),wd=$('wind'),bb=$('bb'),brk=$('brk'),stop=-2,brkT=0;
+function brkPress(b){
+ var now=performance.now();if(now-brkT<1500)return;brkT=now;
+ send('b','&t='+(b.getAttribute('data-t')|0));
+ b.classList.add('hit');setTimeout(function(){b.classList.remove('hit')},400);
+ var bs=bb.querySelectorAll('button');for(var q=0;q<bs.length;++q)bs[q].classList.add('wait');
+ setTimeout(function(){for(var q=0;q<bs.length;++q)bs[q].classList.remove('wait')},1500);
+ if(navigator.vibrate)navigator.vibrate([20,30,60]);
+}
 function show(j){
  st.classList.remove('off');
  if(j.full){wt.textContent='Alle Plätze sind belegt';wt.style.display='';ph.style.backgroundImage='none';fr.classList.remove('mine');nm.textContent='';ky.textContent='';stop=-2;return}
@@ -91,6 +108,7 @@ function show(j){
   stop=-2;ph.style.backgroundImage='none';wt.style.display='';wt.textContent='wartet auf eine Pfeife …';fr.classList.remove('mine');mk.style.background='';nm.textContent='';ky.textContent='';
  }
  var k=j.k||1;st.textContent=k+(k==1?' Handy':' Handys')+' im Saal';
+ if(j.b){var bs=bb.querySelectorAll('button');for(var q=0;q<bs.length&&q<j.b.length;++q)bs[q].lastChild.textContent=j.b[q]}
 }
 function send(a,extra){
  fetch('/'+(a?'act':'hi')+'?p='+id+(a?'&a='+a:'')+(extra||''),{method:'POST',cache:'no-store'})
@@ -102,7 +120,9 @@ function hold(on){
  if(on){if(holdT||stop<0)return;send('n');holdT=setInterval(function(){send('n')},250);fr.classList.add('held');if(navigator.vibrate)navigator.vibrate(10);return}
  if(!holdT)return;clearInterval(holdT);holdT=0;fr.classList.remove('held');send('o');
 }
-pad.addEventListener('pointerdown',function(e){try{pad.setPointerCapture(e.pointerId)}catch(x){}
+pad.addEventListener('pointerdown',function(e){
+ if(brk.contains(e.target)){var b=e.target.closest('button');if(b)brkPress(b);d=null;return}
+ try{pad.setPointerCapture(e.pointerId)}catch(x){}
  d={x:e.clientX,y:e.clientY,t:performance.now(),wind:false,key:fr.contains(e.target)};if(d.key)hold(true)});
 pad.addEventListener('pointermove',function(e){
  if(!d||d.key)return;var dx=e.clientX-d.x,dy=e.clientY-d.y,el=performance.now()-d.t;
@@ -281,13 +301,15 @@ juce::MemoryBlock AudienceServer::answer(const juce::String &request)
     const double now = juce::Time::getMillisecondCounterHiRes();
     phones[(size_t)phone].seen = now;
     const auto a = q["a"];
-    if (path == "/act" && a.length() == 1 && juce::String("kswno").containsChar(a[0]) && events.size() < 256)
+    if (path == "/act" && a.length() == 1 && juce::String("kswnob").containsChar(a[0]) && events.size() < 256)
     {
         Event e;
         e.phone = phone;
         e.act = (char)a[0];
-        e.amount = juce::jlimit(0.1f, 2.0f, q.count("s") ? q["s"].getFloatValue() : 1.0f);
+        e.amount = e.act == 'b' ? (float)juce::jlimit(0, kBreakKinds - 1, q["t"].getIntValue())
+                                : juce::jlimit(0.1f, 2.0f, q.count("s") ? q["s"].getFloatValue() : 1.0f);
         e.x = juce::jlimit(-1.0f, 1.0f, q["x"].getFloatValue());
+        e.ms = now;
         e.y = juce::jlimit(-1.0f, 1.0f, q["y"].getFloatValue());
         events.push_back(e);
         if (e.act == 'k')
@@ -298,6 +320,10 @@ juce::MemoryBlock AudienceServer::answer(const juce::String &request)
         count += now - phones[(size_t)i].seen < 6000.0 ? 1 : 0;
     const auto &ph = phones[(size_t)phone];
     juce::String body = "{\"k\":" + juce::String(count);
+    body << ",\"b\":[";
+    for (int b = 0; b < kBreakKinds; ++b)
+        body << (b > 0 ? "," : "") << breakCount[(size_t)b].load();
+    body << "]";
     if (ph.colour >= 0)
         body << ",\"c\":" << jsonText("#" + AudienceHands::colour(ph.colour).toDisplayString(false))
              << ",\"n\":" << jsonText(ph.label) << ",\"s\":" << ph.stop;
@@ -422,8 +448,83 @@ bool AudienceHands::start(bool loopbackOnly)
     address = "http://" + best + ":" + juce::String(server.portNumber()) + "/";
     code = QrCode::encode(address.toStdString());
     lastTick = juce::Time::getMillisecondCounterHiRes();
+    // "Bruch": every opening of the page counts anew, into a file of its own
+    for (auto &c : server.breakCount)
+        c = 0;
+    lastBreakOf = {};
+    lastBreak = -1.0e9;
+    lastBreakKindNow = -1;
+    startedMs = lastTick;
+    breakFile = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                    .getChildFile("Rysum")
+                    .getChildFile("Publikum")
+                    .getChildFile(juce::String::fromUTF8("Br\xc3\xbc" "che ") +
+                                  juce::Time::getCurrentTime().formatted("%Y-%m-%d %H-%M-%S") + ".csv");
     startTimerHz(30);
     return true;
+}
+
+juce::String AudienceHands::breakName(int kind)
+{
+    static const char *const names[AudienceServer::kBreakKinds]{"Klang", "Raum", "Bild", "Maschine"};
+    return kind >= 0 && kind < AudienceServer::kBreakKinds ? juce::String(names[kind]) : juce::String();
+}
+
+void AudienceHands::logBreak(int phone, int kind, double t)
+{
+    // (each phone at most one every 1.5 s)
+    if (t - lastBreakOf[(size_t)phone] < 1500.0)
+        return;
+    lastBreakOf[(size_t)phone] = t;
+    ++server.breakCount[(size_t)kind];
+    lastBreak = t;
+    lastBreakKindNow = kind;
+    // the log: when (the session, the Verlauf), who, what kind, and what was going on
+    auto v = [this](const char *id) -> float
+    {
+        auto *r = proc.apvts.getRawParameterValue(id);
+        return r != nullptr ? r->load() : 0.0f;
+    };
+    auto most = [&v](std::initializer_list<const char *> ids)
+    {
+        float m = 0.0f;
+        for (auto *id : ids)
+            m = juce::jmax(m, v(id));
+        return m;
+    };
+    const double bpm = juce::jmax(1.0f, v("tempo"));
+    // (the Verlauf as it was when the press arrived: it may have waited out a frozen window)
+    const double beats = proc.getAutoNow() - (proc.isAutoMoving()
+                                                  ? (juce::Time::getMillisecondCounterHiRes() - t) / 60000.0 * bpm
+                                                  : 0.0);
+    auto f = [](double x, int d = 3) { return juce::String(x, d); };
+    juce::StringArray row{f((t - startedMs) / 1000.0, 2),
+                          f(beats, 3),
+                          f(beats * 60.0 / bpm, 2),
+                          f(bpm, 1),
+                          juce::String(phone + 1),
+                          breakName(kind),
+                          f(v("degAmount")),
+                          f(v("spcErode")),
+                          f(v("spcWeather"), 1),
+                          f(v("spcBits"), 1),
+                          f(most({"degStutter", "degSplice", "degZero", "degClip"})),
+                          f(most({"glitchMosh", "glitchSort", "glitchSplit", "glitchCrush", "glitchTear", "glitchScan",
+                                  "glitchStutter"})),
+                          f(v("ventYaw"), 1),
+                          f(v("ventBlur")),
+                          f(v("vraLatency") * 500.0, 0),
+                          f(v("vraLock")),
+                          f(v("vrsLatency") * 400.0, 0),
+                          f(v("spkHeight")),
+                          f(v("sceneMorph"), 2),
+                          proc.crashStateName(t)};
+    breakFile.getParentDirectory().createDirectory();
+    if (!breakFile.existsAsFile())
+        breakFile.appendText("sitzung_s,verlauf_schlag,verlauf_s,tempo,handy,bruch,verfall,raum_abtragen,"
+                             "raum_verwittern_s,raum_bits,glitch_klang,glitch_bild,bild_gegen_klang_grad,"
+                             "bild_unscharf,ohren_spaet_ms,klang_am_kopf,augen_spaet_ms,hoehe_ring,szene,absturz\n");
+    breakFile.appendText(row.joinIntoString(",") + "\n");
 }
 
 void AudienceHands::stop()
@@ -563,6 +664,8 @@ void AudienceHands::timerCallback()
             h.lastAct = t;
             ++knocks;
         }
+        else if (e.act == 'b')
+            logBreak(e.phone, juce::jlimit(0, AudienceServer::kBreakKinds - 1, (int)e.amount), e.ms > 0.0 ? e.ms : t);
         else if (e.act == 'n')
             press(h, t);
         else if (e.act == 'o')

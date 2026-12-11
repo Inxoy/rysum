@@ -4146,6 +4146,46 @@ void WalkView::drawAudience (juce::Graphics& g, juce::Rectangle<int> area)
         g.setColour (juce::Colour (0xffa03010));
         g.drawFittedText (rysum::tr("Handy l\xc3\xa4" "dt nicht? Windows-Firewall:\nRysum im privaten Netz zulassen"), box.getX() + 2, box.getBottom() + 28, side - 4, 28, juce::Justification::centred, 2, 0.7f);
     }
+
+    // "Bruch": the running count, per kind - the last one red for a moment (under the code; immersive: above it)
+    {
+        const int kinds = AudienceServer::kBreakKinds, rowH = 18;
+        int total = 0;
+        for (int k = 0; k < kinds; ++k) total += au->breakCount (k);
+        const int tallyH = 24 + kinds * rowH + 6;
+        const int tw = juce::jmax (side, 170);
+        auto t = immersive ? juce::Rectangle<int> (box.getRight() - tw, box.getY() - tallyH - 10, tw, tallyH)
+                           : juce::Rectangle<int> (box.getRight() - tw, box.getBottom() + (hint ? 62 : 34) + 10, tw, tallyH);
+        g.setColour (col::bg.withAlpha (0.82f));
+        g.fillRect (t);
+        g.setColour (col::border);
+        g.drawRect (t, 1);
+        auto in = t.reduced (8, 4);
+        g.setColour (col::ink);
+        g.setFont (A.sansFont (15.0f));
+        g.drawText (rysum::tr ("Br\xc3\xbc" "che"), in.removeFromTop (20), juce::Justification::centredLeft);
+        g.setFont (A.monoFont (13.0f));
+        g.drawText (juce::String (total), in.withHeight (20).translated (0, -20), juce::Justification::centredRight);
+        const float flash = (float) juce::jlimit (0.0, 1.0, 1.0 - (now - au->lastBreakMs()) / 1500.0);
+        int most = 1;
+        for (int k = 0; k < kinds; ++k) most = juce::jmax (most, au->breakCount (k));
+        for (int k = 0; k < kinds; ++k)
+        {
+            auto row = in.removeFromTop (rowH);
+            const int c = au->breakCount (k);
+            const bool hot = k == au->lastBreakKind() && flash > 0.0f;
+            g.setColour (hot ? col::rubric.brighter (0.3f).interpolatedWith (col::ink, 1.0f - flash) : col::dim);
+            g.setFont (A.sansFont (14.0f));
+            g.drawText (rysum::tr (AudienceHands::breakName (k).toRawUTF8()), row.removeFromLeft (76), juce::Justification::centredLeft);
+            g.setFont (A.monoFont (12.0f));
+            g.drawText (juce::String (c), row.removeFromRight (30), juce::Justification::centredRight);
+            auto bar = row.reduced (4, 5);
+            g.setColour (col::track);
+            g.fillRect (bar);
+            g.setColour (hot ? col::rubric.brighter (0.2f) : col::ink.withAlpha (0.75f));
+            g.fillRect (bar.withWidth (juce::roundToInt ((float) bar.getWidth() * (float) c / (float) most)));
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

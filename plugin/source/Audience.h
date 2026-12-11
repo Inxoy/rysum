@@ -23,6 +23,12 @@ namespace rysum
     are bodies in the Saal (Schweben, Flug, Fall, Schwarm, Stroemung) take part. Off by default and
     never saved: a project that opens does not open a port.
 
+    "Bruch": below the pipe every phone has four buttons - Klang, Raum, Bild, Maschine - to press when the
+    illusion breaks for it. Rysum logs each press against the Verlauf clock with what was going on (Verfall,
+    Glitch, the picture turned, the ears late, a staged crash ...) in a CSV file (Documents/Rysum/Publikum), the
+    3D view projects the running count per kind, and every phone shows it too: the room answers live which
+    breaks sharpen the listening and which only hurt.
+
     The server is one thread that answers plain HTTP (no files from disk, no outside addresses, a few
     short paths; the page's fonts and photographs come from the plugin's own data); it never touches the engine. What the phones do is queued and played on the message
     thread, a few at a time. */
@@ -47,8 +53,10 @@ public:
     {
         int phone = -1;
         char act = 0; // 'k' knock, 's' shockwave, 'w' wind (x, y: -1..1, y up on the phone),
-                      // 'n' the pipe held down (sent again while held), 'o' let go
+                      // 'n' the pipe held down (sent again while held), 'o' let go,
+                      // 'b' the illusion broke (amount: the kind, 0 .. kBreakKinds - 1)
         float amount = 1.0f, x = 0.0f, y = 0.0f;
+        double ms = 0.0; // when it arrived (the server's clock: the window may be frozen by a staged crash)
     };
     /** message thread: what the phones did since the last call */
     std::vector<Event> takeEvents();
@@ -62,7 +70,10 @@ public:
     }
 
     static constexpr int kMaxPhones = 48;
+    static constexpr int kBreakKinds = 4; // Klang, Raum, Bild, Maschine
     static const char *page();
+    /** the breaks counted so far, per kind (the phones are shown them) */
+    std::array<std::atomic<int>, kBreakKinds> breakCount{};
 
 private:
     void run() override;
@@ -134,6 +145,24 @@ public:
         return (int)now.size();
     }
     static juce::Colour colour(int index);
+    /** "Bruch": the kinds' names, the count per kind, the last break (ms, kind; -1 none), the log file */
+    static juce::String breakName(int kind);
+    int breakCount(int kind) const noexcept
+    {
+        return kind >= 0 && kind < AudienceServer::kBreakKinds ? server.breakCount[(size_t)kind].load() : 0;
+    }
+    double lastBreakMs() const noexcept
+    {
+        return lastBreak;
+    }
+    int lastBreakKind() const noexcept
+    {
+        return lastBreakKindNow;
+    }
+    juce::File breakLog() const
+    {
+        return breakFile;
+    }
     /** tests: one tick of the timer at once */
     void tickForTest()
     {
@@ -149,6 +178,7 @@ private:
     void assign();
     void press(Hand &h, double t);
     void letGo(Hand &h);
+    void logBreak(int phone, int kind, double t);
     RysumProcessor &proc;
     AudienceServer server;
     juce::String address;
@@ -158,5 +188,10 @@ private:
     std::array<Hand, AudienceServer::kMaxPhones> byPhone{};
     std::array<double, AudienceServer::kMaxPhones> lastShockOf{};
     double lastShock = 0.0, lastTick = 0.0;
+    // "Bruch"
+    std::array<double, AudienceServer::kMaxPhones> lastBreakOf{};
+    double lastBreak = -1.0e9, startedMs = 0.0;
+    int lastBreakKindNow = -1;
+    juce::File breakFile;
 };
 } // namespace rysum
