@@ -600,6 +600,7 @@ File & Responsibility \\
 \fn{vox/*.h}, \fn{VoxStop.h} & the \ui{Vox humana}: C++ port of NeuralRysum v2 (pitch estimator, voice tracker, organ synth, timbre encoder, AVX2 kernels) and its glue to the engine (\S\ref{sec:vox}) \\
 \fn{PluginProcessor.*} & parameters, state, patches, MIDI learn, sample loading, background builds \\
 \fn{ProcessorScenes.cpp} & scenes (snapshots, morphing) and the dice (random settings) \\
+\fn{StagedCrash.h}     & \ui{Absturz}: the staged crash on the output (\S\ref{sec:crash}) \\
 \fn{PluginEditor.*}, \fn{*View.*}, \fn{Theme.h} & user interface \\
 \fn{Tests/}            & offline render test, UI snapshot tool, benchmark (\fn{Bench.cpp}), dataset sampler (\fn{Dataset.cpp}, \S\ref{sec:dataset}), the \ui{Vox humana} against its PyTorch reference (\fn{VoxTest.cpp}) and through the whole plug-in (\fn{VoxRender.cpp}) \\
 \bottomrule
@@ -1950,7 +1951,23 @@ triangulation and the decoder's energy over the sphere (red quieter, white loude
 below it the energy spread and the mean and maximum localisation error. Presets are stereo, quad, 5.1, 7.1.4,
 octagon, cube, octagon + 4 and a 19-loudspeaker dome; layouts are read and written in the JSON format of the
 IEM Plug-in Suite. \ui{Test} puts noise at about $-\SI{20}{dBFS}$ on the selected loudspeaker's channel and
-\ui{Rundgang} moves it on every second, to check the wiring. The layout belongs to the project rather than
+\ui{Rundgang} moves it on every second, to check the wiring.
+
+\paragraph{Height on a ring.}\label{sec:ringheight} A horizontal ring cannot place a source above or below the listener; an
+elevated source is decoded onto the ring at its azimuth and heard at ear height. \ui{H\"ohe auf dem Ring} carries the elevation
+instead as the cue that the pinna gives it, the moving notch of \ui{Gelernter Raum} (\S\ref{sec:learned}). On a layout whose real
+loudspeakers all lie within $\pm20^\circ$ of the horizon, the decoder is kept a second time, split by the elevation $\epsilon$ of its
+virtual loudspeakers into nine bands of $20^\circ$: $\mathbf D=\sum_b \mathbf D_b$, where $\mathbf D_b$ collects the VBAP gains of the
+virtual loudspeakers of band $b$ (the same normalisation and gains as $\mathbf D$). Each band's loudspeaker feeds go through a peaking
+filter of $-\SI{15}{dB}$, half an octave wide, at $f_b = 5000\cdot(12000/5000)^{\mathrm{clamp}((\epsilon_b+45)/105,\,0,\,1)}\,\si{Hz}$
+(the design notch), and bands above $35^\circ$ through a lift of up to $+\SI{6}{dB}$ at \SI{8}{kHz}, faded in by a smoothstep up to
+$55^\circ$. The output is $\mathbf y = (1-h)\,\mathbf D\mathbf a + h\sum_b F_b(\mathbf D_b\mathbf a)$ with the control $h$ gliding at a
+time constant of \SI{50}{ms}; since the plain decode is the sum of the bands, $h$ can be moved without clicks, and height comes and goes
+on a ring that physically has none. The cue is spectral only, so it depends on the source having energy above \SI{4}{kHz}, and is a
+learned association rather than a direction: listeners who do not know it may hear a change of timbre, which is the point of showing
+it. \emph{Status:} added on 11~December; built, not yet heard on a physical ring.
+
+The layout belongs to the project rather than
 to patches, and the last one is remembered for new instances. The standalone application is built with ASIO
 (Windows), so that an array can be played directly.
 
@@ -2378,6 +2395,20 @@ for its risk of seizures. In the test, with every control at rest each eye's cam
 flagged; swapped eyes put the left camera \SI{6.4}{cm} right of the right one; the warp bends the cameras while the runtime is still
 told the true poses; at \SI{0.4}{s} latency a head turned by $40^\circ$ \SI{55}{ms} before is not yet seen, and later is; and the calm
 switch brings a rocking world with a threefold head turn back to the headset's view in one frame.
+
+\paragraph{VR-Taumel for the ears.}\label{sec:earsdrift} Four more controls (\fn{vra\dots}) do to the sound what the effects above do to
+the picture, so that one lag can be shown once to the eyes and once to the ears. They bend the head's turn that the binaural and
+Ambisonic decoders receive (\fn{WalkView::earsNow}), and only that: the picture, walking and the window keep the real head. With the
+yaw $\psi$ and pitch $\theta$ of the head, $\psi_0$ the yaw it was set to face, and $a$ the value of \ui{Gesamt}:
+\ui{Ohren versp\"atet} takes the head's pose from a history of \SI{0.8}{s}, up to $\tau = a\cdot\SI{500}{ms}$ ago; \ui{Ohren Kopfdrehung}
+scales the turn by $g = 1 + a(g_0-1)$, $g_0 \in [-1, 3]$; \ui{Ohren treiben} adds a yaw $\delta$ that grows by up to $a\cdot\SI{10}{\degree/s}$;
+\ui{Klang am Kopf} with $\ell = a\,\ell_0$ holds the field to the head. The ears then hear from
+$\psi_e = \psi_0 + g(1-\ell)\,\mathrm{wrap}(\psi(t-\tau)-\psi_0) + \delta$ and $\theta_e = (1-\ell)\,\theta(t-\tau)$; with everything calm,
+$\psi_e=\psi$ exactly. \ui{Alles ruhig} also resets $\delta$. The pairing makes a finding of the literature audible: localisation of
+long virtual sounds stays robust up to about \SI{500}{ms} of head-tracking latency \citep{wenzel2001latency}, while a picture that lags
+the head by far less makes people sick; and sound locked to the head collapses into it, with far fewer sounds heard outside the head
+than when they stay put in the room \citep{brimijoin2013externalization}. Hearing tolerates the lag; the eyes do not. \emph{Status:}
+added on 11~December; built, not yet tried in a headset.
 
 \paragraph{Immersive view.} \ui{Immersiv} (button or \textbf{I}) leaves nothing but the picture: the window goes to full screen and comes back
 afterwards, buttons, writing and map disappear, and only the small cross in the middle stays. The mouse looks around without a button
@@ -2817,6 +2848,20 @@ blocks it, and the page then opens on the computer itself but not on a phone. Th
 under the QR code says so after \SI{20}{s} without a phone (\enquote{Windows-Firewall: Rysum im privaten Netz zulassen}). Guest and public Wi-Fi networks often keep phones from
 reaching other devices; a phone's hotspot or a small router of one's own is the way then. Tilting the phone is not used, because phones give their motion
 sensors only to secure (HTTPS) pages.
+
+\paragraph{Breaks (\ui{Bruch}).}\label{sec:breaks} Under the pipe every phone has four buttons, \ui{Klang}, \ui{Raum}, \ui{Bild} and
+\ui{Maschine}, to press when the illusion breaks for its holder, in the sound, the space, the picture or the machine. A phone counts at
+most once every \SI{1.5}{s} (the page and the plug-in both hold it back). The server counts per kind and sends the counts with every
+answer, so each phone shows the room's running tally; the view projects it under the QR code (above it in the immersive view), one bar
+per kind, the latest lit red for \SI{1.5}{s}. Every press becomes a line of a CSV file, a new one each time \ui{Publikum} is switched on
+(\fn{Documents/Rysum/Publikum/Br\"uche <date>.csv}): the second of the session, the \ui{Verlauf} clock in beats and in seconds at its
+tempo, the phone, the kind, and a snapshot of what could have caused it, namely the amounts of \ui{Verfall} and \ui{Verfall $\cdot$ Raum},
+the strongest glitch of the sound and of the picture, \ui{Bild gegen Klang} and \ui{Bild unscharf} (\S\ref{sec:ventriloquist}), the ears' and
+the eyes' latency and the head-locking (\S\ref{sec:walk}), \ui{H\"ohe auf dem Ring} (\S\ref{sec:allrad}), the scene position and the
+phase of a staged crash (\S\ref{sec:crash}). The time is taken when the press reaches the server, not when the message thread gets to
+it, because during a staged crash the message thread is stopped on purpose. The file lines up with a take of the \ui{Verlauf}, so the
+question which breaks sharpen the listening and which only hurt is answered by the room, live, and can be read afterwards against the
+score. \emph{Status:} added on 11~December; built, not yet tried with phones.
 
 \begin{figure}[t]
 \centering
@@ -3484,6 +3529,24 @@ be automated, MIDI-learned or driven by an LFO. Only moving the control blends; 
 can be edited freely and stored again. Scenes are saved with the project and in patches. Patches 68--71
 demonstrate them.
 
+\paragraph{Reparatur.}\label{sec:repair} The button right of the scenes (or \textbf{F9} anywhere) switches all decay of the sound off
+in one action, as \ui{Alles ruhig} does for VR: the amount and the four glitches of \ui{Verfall} (\S\ref{sec:degrade}) to 0 and the
+seven controls of \ui{Verfall $\cdot$ Raum} (\S\ref{sec:spacedeg}) to their defaults, which are off; and since a modulation routing
+aimed at one of them would bring it back on its next cycle, the amount of every such routing, per pipe or global, is set to 0 too (the
+routing itself stays). Each change is a host gesture, so a DAW records it. Lanes of the \ui{Verlauf} on these controls are left alone.
+
+\paragraph{The staged crash (\ui{Absturz}).}\label{sec:crash} A laptop that pretends to crash shows the machinery of the piece, in the
+sense of Brecht's estrangement, where the apparatus of the stage is exposed rather than hidden \citep{brecht1964theatre}. The button
+beside \ui{Reparatur} (or \textbf{F8}, or a rising edge of the parameter \ui{Absturz los}, so a MIDI button or the \ui{Verlauf} can crash
+it on cue) starts it. \fn{StagedCrash} sits at the very end of the audio chain and keeps the last \SI{0.6}{s} of the output in a ring;
+on the start the last \ui{Schleife} (5 to \SI{500}{ms}) of it loops for \ui{H\"angt} seconds, the buzz of a hanging machine; then
+\ui{Stille}; then the live output returns with a quadratic fade-in of \SI{0.3}{s}. In the standalone application the window freezes for
+as long as it lasts (\ui{Fenster friert ein}): the editor's timer does not return, so the window neither draws nor answers, and
+Windows greys it as not responding after about five seconds, the real sign of a crash. The way out is kept open below the window:
+while frozen, the keyboard is read directly, \textbf{Esc} ends the crash at once and \textbf{F9} ends it and repairs the sound; it
+never lasts longer than a minute; and afterwards it can go to a scene (\ui{Danach}). In a DAW only the sound crashes, since freezing a
+host's interface would be no performance. \emph{Status:} added on 11~December; built, not yet tried in a performance.
+
 The \ui{Zufall} button in the top bar sets random values, in two strengths. \ui{Sanft} takes small steps away
 from the current sound: each continuous parameter moves by a Gaussian step of about 7\,\% of its range, and each
 switch changes with a probability of 12\,\%. \ui{Wild} sets everything anew but keeps the result playable:
@@ -3819,6 +3882,16 @@ up and down, and the processor uses the same window. In the headset the effects 
 out and the others halved, as with the deliberately unsettling VR effects (\S\ref{sec:ui}). All controls are
 parameters, so modulation, MIDI and the Verlauf move them and a take records them. A frame of $1080\times1920$ with
 every effect takes the processor about \SI{90}{ms} on six cores.
+
+\paragraph{The ventriloquist.}\label{sec:ventriloquist} Two more controls in the same panel turn the picture against the sound.
+\ui{Bild gegen Klang} adds $-180^\circ$ to $180^\circ$ to the yaw of the view's camera (and of the field's), while the ears keep the
+real view; \ui{Bild unscharf} gives every pixel at least the given share of the largest circle of confusion of the depth of field
+(\S\ref{sec:walkgpu}), whose disc it widens up to 2.5 times, whatever the focus. Both act on the window and the projection, not in the
+headset. Alais and Burr found that vision captures the location of a sound only as long as the picture is the more reliable cue: the
+two are weighted by their reliabilities, and a blurred picture loses its pull \citep{alais2004ventriloquist}. Rysum's Ambisonic image
+can be degraded at will (low order, \ui{Verfall $\cdot$ Raum}), so a sharp Saal turned by $20^\circ$ to $30^\circ$ should draw the
+sound with it, and blurring the picture should let it slide back to where it is: in seconds the audience is shown how much of the
+spatial image is the picture's. \emph{Status:} added on 11~December; built, not yet tested with listeners.
 
 Everything of the films, takes and 360\textdegree{} recordings included, goes into one folder chosen per computer
 (stored outside patches and projects), whose working directory the scripts also use for their temporary files.

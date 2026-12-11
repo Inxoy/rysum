@@ -283,6 +283,12 @@ Set it up on the page **Lautsprecher** – click the channel display next to the
   as far away as the farthest).
 - *Test* puts noise (about −20 dBFS) on the selected loudspeaker's channel; *Rundgang* moves
   it to the next one every second – to check the wiring.
+- *Höhe auf dem Ring* (layouts without height: every loudspeaker within ±20°): a horizontal ring
+  cannot place a sound above or below, so this carries the elevation as a timbre – the moving
+  notch of *Gelernter Raum* (15 dB deep, 5 kHz at −45° up to 12 kHz at +60°, a lift at 8 kHz
+  overhead). The decoder is split into nine elevation bands of 20°, each filtered by its notch;
+  the control blends from the plain decode, so height can be faded in and out on a ring that
+  physically has none.
 - The map shows the triangulation and the decoder's energy (red = quieter, white = louder than
   the mean); below it the energy spread and the localisation (rE) error.
 
@@ -397,6 +403,21 @@ between the stored scenes (empty ones are skipped): sliders glide, switches chan
 It is a normal parameter – automate it, learn a MIDI fader for it, or let an LFO wander through
 the scenes. Only moving it blends: between two moves you can change the sound freely and store
 it. Scenes are saved in the project and in patches.
+
+**Reparatur** (right of the scenes, or **F9** anywhere): all decay of the sound off at once –
+*Verfall* (amount, Stottern, Schnitte, Lücken, Übersteuern), *Verfall · Raum* (all seven) and the
+sound's glitches – and the amount of every modulation routing aimed at them set to 0 (the routing
+stays), so no LFO brings it back. Lanes of the *Verlauf* on these controls still play; stop the
+Verlauf first if it carries decay. The audio counterpart of *Alles ruhig* in VR.
+
+**Absturz** (beside it, or **F8**): a staged crash, the machinery shown. The last moment of the
+output loops (*Schleife*, 5–500 ms, the buzz of a hanging machine) for *Hängt* seconds, then
+*Stille*, then everything comes back with a short fade-in. In the standalone app the window
+really freezes meanwhile (*Fenster friert ein*; Windows greys it and writes "Keine Rückmeldung"
+after about five seconds – don't click it, the keys still work). **Esc** ends it at once, **F9**
+ends it and repairs the sound; it never lasts longer than a minute. *Danach* may go to a scene
+A–D. Right-click the button for these settings. *Absturz los* is a parameter: a MIDI button or a
+step in the Verlauf can crash it on cue. In a DAW only the sound crashes.
 
 **Spieltisch** – click the stop knobs (photos) to pull/push stops. Under every stop:
 *Lautst.* (volume, −48…+12 dB) and *Wind* – how far the stop is drawn: below 100 % the
@@ -1127,6 +1148,15 @@ atmet* (the view widens and narrows), *Ein Auge dunkel* (the right eye darker: t
 *Tempo*, and *Gesamt*, which scales them all. A controller's jump glides in over about 0.2 s. The window's
 view stays calm. **All off at once:** press the right stick (on Vive wands the right trackpad), **U**,
 or *Alles ruhig* – each sets *Gesamt* to 0. Use it seated; nothing flickers.
+
+The same for **the ears** (four more rows, also scaled by *Gesamt* and calmed by *Alles ruhig*): *Ohren
+verspätet* (the head's turn reaches the binaural sound up to 500 ms late), *Ohren Kopfdrehung* (the
+sound field turns ×−1…3 as far as the head; −1: the wrong way), *Ohren treiben* (the field drifts by
+up to 10°/s around you), *Klang am Kopf* (the field turns with the head: at 100 % the sound sits in
+the head). So one lag can be shown once to the eyes and once to the ears. Wenzel (2001) found
+localisation robust up to about 500 ms of head-tracking latency, while a lagging picture makes people
+sick; and head-locked sound collapses into the head (Brimijoin et al. 2013: 23 % externalised against
+63 % with tracking). Hearing forgives the lag, the eyes don't.
 *Raummodell laden …* takes an OBJ file (with its MTL colours, up to 80,000 triangles) as the
 room you see; *Meter / Zentimeter / …* and *Z oben* (Z instead of Y as the up axis) fix the
 import. The model is seen, walked (its walls stop you, steps up to 45 cm are climbed) and –
@@ -1371,6 +1401,17 @@ Then open *Windows-Firewall → Erweiterte Einstellungen → Eingehende Regeln*,
 named *Rysum* (or the DAW's) and set them to *Verbindung zulassen*. Guest and public Wi-Fi often keep phones from reaching other devices; then a phone hotspot
 or a small router of one's own is the way. Tilting the phone is not used: phones only give their
 motion sensors to secure (HTTPS) pages.
+
+**Bruch** – under the pipe every phone has four buttons, *Klang*, *Raum*, *Bild*, *Maschine*: press
+the one that fits when the illusion breaks for you. The 3D view (and the projection) shows the
+running count per kind under the QR code, the latest kind lit red for a moment; every phone shows
+the counts too. A phone counts at most once every 1.5 s. Each press is written to
+`Documents\Rysum\Publikum\Brüche <date time>.csv` – a new file and a new count every time
+*Publikum* is switched on – with the second of the session, the *Verlauf* clock (beats and seconds at
+its tempo), the phone, the kind, and what was going on: Verfall, Verfall · Raum, the sound's and the
+picture's glitches, *Bild gegen Klang* / *Bild unscharf*, the ears' latency and head-locking, the eyes'
+latency, *Höhe auf dem Ring*, the scene and the staged crash's phase. So the room answers live which
+breaks sharpen the listening and which only hurt; the file lines up with a take of the Verlauf.
 
 *Illusions* (the row of sliders under the buttons; all off at first, all of them parameters – they
 can be modulated, automated and put on MIDI knobs with a right-click):
@@ -1990,6 +2031,8 @@ Klangfeld too. Each is a control like any other: modulation (right-click), MIDI 
 | Zeilen | every fourth row darker |
 | Stottern | the picture stands for a few frames (on attacks and by chance); tears and colour split go on |
 | Auf Anschläge | 0: as strong as set. More: only on each note attack, as strong as its velocity, dying away over *Abklingen* |
+| Bild gegen Klang | the picture's camera turned by −180…180° against the sound field (the ears stay): the ventriloquist |
+| Bild unscharf | the whole picture blurred (the depth-of-field pass, up to 2.5× wider), whatever the focus |
 
 Sizes are shares of the picture, and every chance is a hash of the frame number, never the clock. A
 film therefore shows exactly what the view showed, and two renders of the same film are identical.
@@ -2001,6 +2044,12 @@ For a film without a take, `RysumVideo --set glitchSort=0.5,glitchAttack=1` (any
 id, in its own units) turns them on. A take carries the controls as you moved them. Datamosh and
 blocks done with a real codec stay in `assemble-video.ps1`; the effects here are the live versions.
 The test: `RYSUM_ONLY_WALK=1 RYSUM_WALK_GLITCH=1` on RysumUiSnapshot.
+
+*Bild gegen Klang* and *Bild unscharf* are the ventriloquist (Alais & Burr 2004): a sharp picture
+pulls a blurred sound image to itself, a blurred picture lets it go. Turn the Saal 20–30° against a
+degraded Ambisonic field (low order, *Verfall · Raum*) and the sound follows the picture; blur the
+picture and it slides back to where it is. They act on the window and the projection, not in the
+headset.
 
 ### The Rysum style for films
 
