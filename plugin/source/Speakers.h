@@ -54,6 +54,14 @@ struct AllRadDecoder
     juce::String error;
     uint32_t serial = 0;
     static constexpr int kMapAz = 73, kMapEl = 37;
+    // "Hoehe auf dem Ring": a layout without height (every loudspeaker within +-20 deg of the horizon) also has
+    // the decoder split by the elevation of its virtual loudspeakers, in bands of 20 deg (-80 .. +80): the sum
+    // of the bands is 'matrix'. The renderer gives every band the moving notch of "Gelernter Raum" (CueDesign,
+    // design "Kerbe") for its elevation, so the ring carries height as a colour.
+    static constexpr int kHeightBands = 9;
+    bool flat = false;
+    std::vector<std::vector<std::vector<float>>> bandMatrix; // [band][real speaker][ACN]
+    static float bandEl(int b) noexcept { return -80.0f + 20.0f * (float)b; }
 };
 
 std::shared_ptr<AllRadDecoder> buildAllRad(const SpeakerLayout &layout, int order,
@@ -78,6 +86,8 @@ public:
     {
         return pending != nullptr ? pending.get() : cur.get();
     }
+    /** "Hoehe auf dem Ring" 0..1: how much of the elevation notch a flat layout gets (0 = the plain decode) */
+    std::atomic<float> height{0.0f};
     /** 'out' channels are overwritten (all of them: the ones without a speaker are cleared) */
     void process(const float *const *ambi, int numAmbi, float *const *out, int numOut,
                  int n) noexcept;
@@ -90,6 +100,16 @@ private:
     static constexpr int kDelayBits = 14, kDelayLen = 1 << kDelayBits; // up to ~0.34 s at 48 kHz
     std::vector<float> delayBuf;                                       // [64][kDelayLen]
     uint32_t delayPos = 0;
-    std::vector<float> tmp, tmpPrev;
+    std::vector<float> tmp, tmpPrev, tmpBand;
+    // the notch filters of the height bands (two peaking biquads: the moving notch, the band overhead)
+    struct Biquad
+    {
+        float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+    };
+    std::array<std::array<Biquad, 2>, AllRadDecoder::kHeightBands> bandEq{};
+    std::vector<std::array<float, 4>> eqState; // [speaker * bands * 2]: x1, x2, y1, y2
+    const AllRadDecoder *eqFor = nullptr;
+    float heightNow = 0.0f;
+    void makeBandEq();
 };
 } // namespace rysum

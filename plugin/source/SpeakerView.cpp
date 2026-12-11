@@ -370,6 +370,12 @@ SpeakerView::SpeakerView(RysumProcessor &p) : proc(p), map(p)
     distAtt = rysum::ui::attachButton(
         proc.apvts, "spkDistComp", distComp);
     addAndMakeVisible(distComp);
+    heightRow = std::make_unique<ParamRow>(proc.apvts, "spkHeight", rysum::tr("H\xc3\xb6he auf dem Ring"), true);
+    heightRow->setTooltip(rysum::tr("Ein Ring ohne Lautsprecher oben oder unten bekommt die H\xc3\xb6he als Klangfarbe: "
+                                    "die wandernde Kerbe des \xe2\x80\x9eGelernten Raums\xe2\x80\x9c (5 kHz unten bis 12 kHz oben, "
+                                    "dar\xc3\xbc" "ber ein Band um 8 kHz). Ein- und ausschalten zeigt, wie die H\xc3\xb6he kommt und geht. "
+                                    "Nur bei Lautsprechern ohne H\xc3\xb6he (alle innerhalb \xc2\xb1" "20\xc2\xb0)."));
+    addAndMakeVisible(*heightRow);
 
     addBtn.onClick = [this]
     {
@@ -524,6 +530,8 @@ void SpeakerView::resized()
     order.setBounds(row2.removeFromLeft(120));
     row2.removeFromLeft(6);
     distComp.setBounds(row2.removeFromLeft(170));
+    row2.removeFromLeft(12);
+    heightRow->setBounds(row2.removeFromLeft(juce::jmin(300, row2.getWidth())));
     rr.removeFromTop(10);
     listHead = rr.removeFromTop(18);
     infoBox = rr.removeFromBottom(150);

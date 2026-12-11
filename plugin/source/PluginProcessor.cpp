@@ -82,6 +82,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         StringArray{"1. Ordnung", "2. Ordnung", "3. Ordnung", "4. Ordnung", "5. Ordnung"}, 2));
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"spkDistComp", 1},
                                                "Lautsprecher-Abstand ausgleichen", true));
+    // a ring without height carries the elevation as the moving notch of "Gelernter Raum" (Speakers.h)
+    l.add(std::make_unique<AudioParameterFloat>(
+        ParameterID{"spkHeight", 1}, String::fromUTF8("HÃ¶he auf dem Ring"), NormalisableRange<float>(0, 1), 0.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return v < 0.005f ? String("aus") : String(juce::roundToInt(v * 100.0f)) + " %"; })));
     // binaural: Ambisonics of this order, decoded with HRTFs (FABIAN or an own SOFA file)
     l.add(std::make_unique<AudioParameterChoice>(
         ParameterID{"binOrder", 1}, "Binaural-Ordnung",
@@ -2330,6 +2335,8 @@ void RysumProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     binBuf.setSize(kMaxAmbiChannels, juce::jmax(512, samplesPerBlock), false, true,
                    false); // reserved once (see processBlock)
     spkRenderer.prepare(sampleRate, juce::jmax(512, samplesPerBlock));
+    spkHeightRaw = apvts.getRawParameterValue("spkHeight");
+    spkHeightIx = getParamIndex("spkHeight");
     trCtc.prepare(sampleRate, juce::jmax(512, samplesPerBlock));
     trBuiltKey.clear(); // (re)loaded by the timer at this rate
     lucPiece.prepare(sampleRate);
@@ -3908,6 +3915,12 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
     }
 
     // ---- loudspeakers (AllRAD)
+    if (speakers)
+    {
+        // (the height on a ring as the modulation and the Verlauf have it)
+        const int hi = spkHeightIx;
+        spkRenderer.height = haveModVals && hi >= 0 ? modVals[(size_t)hi] : (spkHeightRaw != nullptr ? spkHeightRaw->load() : 0.0f);
+    }
     if (speakers)
         spkRenderer.process(binBuf.getArrayOfReadPointers(), binBuf.getNumChannels(),
                             buffer.getArrayOfWritePointers(), buffer.getNumChannels(), n);

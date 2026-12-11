@@ -430,6 +430,14 @@ std::shared_ptr<AllRadDecoder> buildAllRad(const SpeakerLayout &layout, int orde
 
     const size_t R = realIdx.size();
     std::vector<std::vector<double>> M(R, std::vector<double>((size_t)K, 0.0));
+    // (a flat layout: the same matrix split by the elevation of the virtual loudspeakers, "Hoehe auf dem Ring")
+    bool flat = R > 0;
+    for (int r : realIdx)
+        flat = flat && std::abs(all[(size_t)r].el) < 20.0f;
+    constexpr int NB = AllRadDecoder::kHeightBands;
+    std::vector<std::vector<std::vector<double>>> MB;
+    if (flat)
+        MB.assign((size_t)NB, std::vector<std::vector<double>>(R, std::vector<double>((size_t)K, 0.0)));
     std::vector<int> realOf(all.size(), -1);
     for (size_t r = 0; r < R; ++r)
         realOf[(size_t)realIdx[r]] = (int)r;
@@ -443,13 +451,19 @@ std::shared_ptr<AllRadDecoder> buildAllRad(const SpeakerLayout &layout, int orde
         float az, el;
         dirOf(v, az, el);
         encodeAmbiX(az, el, N, y);
+        const int band = juce::jlimit(0, NB - 1, (int)std::floor((el + 90.0f) / 20.0f));
         for (int q = 0; q < 3; ++q)
         {
             const int r = realOf[(size_t)idx[(size_t)q]];
             if (r < 0 || g[(size_t)q] <= 0.0)
                 continue; // imaginary: dropped
             for (int k = 0; k < K; ++k)
-                M[(size_t)r][(size_t)k] += g[(size_t)q] * wn[(size_t)degreeOf[(size_t)k]] * y[k];
+            {
+                const double c = g[(size_t)q] * wn[(size_t)degreeOf[(size_t)k]] * y[k];
+                M[(size_t)r][(size_t)k] += c;
+                if (flat)
+                    MB[(size_t)band][(size_t)r][(size_t)k] += c;
+            }
         }
     }
     // energy: a plane wave from every direction, normalised to unit mean (as loud as the stereo /
@@ -563,11 +577,23 @@ std::shared_ptr<AllRadDecoder> buildAllRad(const SpeakerLayout &layout, int orde
         for (int k = 0; k < K; ++k)
             row[(size_t)k] = (float)M[r][(size_t)k] * g;
         D->matrix.push_back(row);
+        if (flat)
+        {
+            D->bandMatrix.resize((size_t)NB);
+            for (int b = 0; b < NB; ++b)
+            {
+                std::vector<float> br((size_t)K);
+                for (int k = 0; k < K; ++k)
+                    br[(size_t)k] = (float)(MB[(size_t)b][r][(size_t)k] * norm) * g;
+                D->bandMatrix[(size_t)b].push_back(std::move(br));
+            }
+        }
         D->outChannel.push_back(s.channel - 1);
         D->delaySec.push_back(delay);
         D->gain.push_back(g);
         D->numOutChannels = juce::jmax(D->numOutChannels, s.channel);
     }
+    D->flat = flat;
     return D;
 }
 
@@ -578,9 +604,42 @@ void SpeakerRenderer::prepare(double sampleRate, int maxBlock)
     delayBuf.assign((size_t)64 * (size_t)kDelayLen, 0.0f);
     tmp.assign((size_t)juce::jmax(512, maxBlock), 0.0f);
     tmpPrev.assign(tmp.size(), 0.0f);
+    tmpBand.assign(tmp.size(), 0.0f);
+    eqState.assign((size_t)64 * AllRadDecoder::kHeightBands * 2, {0.0f, 0.0f, 0.0f, 0.0f});
+    eqFor = nullptr;
+    makeBandEq();
     delayPos = 0;
     fadeLeft = 0;
     prev.reset();
+}
+
+void SpeakerRenderer::makeBandEq()
+{
+    // as "Gelernter Raum", design "Kerbe" (CueDesign): a notch of 15 dB, half an octave wide, moving from 5 kHz
+    // at -45 deg to 12 kHz at +60 deg; above about +45 deg a band of +6 dB around 8 kHz ("overhead")
+    auto peaking = [this](double hz, double db, double octaves)
+    {
+        Biquad q;
+        const double f = juce::jlimit(20.0, 0.45 * sr, hz);
+        const double A = std::pow(10.0, db / 40.0), w0 = 2.0 * juce::MathConstants<double>::pi * f / sr;
+        const double sn = std::sin(w0), cs = std::cos(w0);
+        const double alpha = sn * std::sinh(std::log(2.0) / 2.0 * octaves * w0 / sn);
+        const double a0 = 1.0 + alpha / A;
+        q.b0 = (float)((1.0 + alpha * A) / a0);
+        q.b1 = (float)(-2.0 * cs / a0);
+        q.b2 = (float)((1.0 - alpha * A) / a0);
+        q.a1 = (float)(-2.0 * cs / a0);
+        q.a2 = (float)((1.0 - alpha / A) / a0);
+        return q;
+    };
+    for (int b = 0; b < AllRadDecoder::kHeightBands; ++b)
+    {
+        const double el = AllRadDecoder::bandEl(b);
+        const double t = juce::jlimit(0.0, 1.0, (el + 45.0) / 105.0);
+        bandEq[(size_t)b][0] = peaking(5000.0 * std::pow(12000.0 / 5000.0, t), -15.0, 0.5);
+        const double u = juce::jlimit(0.0, 1.0, (el - 35.0) / 20.0);
+        bandEq[(size_t)b][1] = peaking(8000.0, 6.0 * u * u * (3.0 - 2.0 * u), 1.0);
+    }
 }
 
 void SpeakerRenderer::process(const float *const *ambi, int numAmbi, float *const *out, int numOut,
@@ -603,6 +662,16 @@ void SpeakerRenderer::process(const float *const *ambi, int numAmbi, float *cons
     }
     const auto &D = *cur;
     const int K = juce::jmin(D.numIn, numAmbi);
+    // "Hoehe auf dem Ring": glides (no click when it is switched), only on a flat layout
+    const float heightWant = D.flat && !D.bandMatrix.empty() ? juce::jlimit(0.0f, 1.0f, height.load()) : 0.0f;
+    const float h0 = heightNow, h1 = heightNow + (heightWant - heightNow) * (1.0f - std::exp(-(float)n / (0.05f * (float)sr)));
+    heightNow = std::abs(heightWant - h1) < 1.0e-4f ? heightWant : h1;
+    if (eqFor != &D)
+    {
+        for (auto &s : eqState)
+            s = {0.0f, 0.0f, 0.0f, 0.0f};
+        eqFor = &D;
+    }
     for (size_t r = 0; r < D.matrix.size() && r < 64; ++r)
     {
         const int ch = D.outChannel[r];
@@ -611,6 +680,49 @@ void SpeakerRenderer::process(const float *const *ambi, int numAmbi, float *cons
             if (std::abs(D.matrix[r][(size_t)k]) > 1.0e-9f)
                 juce::FloatVectorOperations::addWithMultiply(tmp.data(), ambi[k],
                                                              D.matrix[r][(size_t)k], n);
+        if (h0 > 1.0e-4f || heightNow > 1.0e-4f)
+        {
+            // every height band through its notch; the plain decode is the sum of the bands unfiltered, so
+            // out = plain + height * (filtered - plain)
+            std::fill_n(tmpPrev.data(), n, 0.0f); // (here: the filtered sum)
+            for (int b = 0; b < AllRadDecoder::kHeightBands; ++b)
+            {
+                const auto &row = D.bandMatrix[(size_t)b][r];
+                bool any = false;
+                std::fill_n(tmpBand.data(), n, 0.0f);
+                for (int k = 0; k < K; ++k)
+                    if (std::abs(row[(size_t)k]) > 1.0e-9f)
+                    {
+                        juce::FloatVectorOperations::addWithMultiply(tmpBand.data(), ambi[k], row[(size_t)k], n);
+                        any = true;
+                    }
+                if (!any)
+                    continue;
+                for (int e = 0; e < 2; ++e)
+                {
+                    const auto &q = bandEq[(size_t)b][(size_t)e];
+                    auto &st = eqState[(r * AllRadDecoder::kHeightBands + (size_t)b) * 2 + (size_t)e];
+                    float x1 = st[0], x2 = st[1], y1 = st[2], y2 = st[3];
+                    for (int i = 0; i < n; ++i)
+                    {
+                        const float x = tmpBand[(size_t)i];
+                        const float yv = q.b0 * x + q.b1 * x1 + q.b2 * x2 - q.a1 * y1 - q.a2 * y2;
+                        x2 = x1;
+                        x1 = x;
+                        y2 = y1;
+                        y1 = yv;
+                        tmpBand[(size_t)i] = yv;
+                    }
+                    st = {x1, x2, std::abs(y1) < 1.0e-20f ? 0.0f : y1, std::abs(y2) < 1.0e-20f ? 0.0f : y2};
+                }
+                juce::FloatVectorOperations::add(tmpPrev.data(), tmpBand.data(), n);
+            }
+            for (int i = 0; i < n; ++i)
+            {
+                const float hh = h0 + (heightNow - h0) * (float)(i + 1) / (float)n;
+                tmp[(size_t)i] += hh * (tmpPrev[(size_t)i] - tmp[(size_t)i]);
+            }
+        }
         if (fadeLeft > 0 && prev != nullptr)
         {
             // the old decoder (same loudspeaker = same output channel) fades out

@@ -84,6 +84,7 @@ private:
         distComp{"Abstand ausgleichen"}, addBtn{"+ Lautsprecher"}, removeBtn{"Entfernen"},
         testBtn{"Test"}, tourBtn{"Rundgang"};
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> distAtt;
+    std::unique_ptr<ParamRow> heightRow; // "Hoehe auf dem Ring"
     juce::Viewport listView;
     juce::Component listContent;
     std::vector<std::unique_ptr<SpeakerRow>> rows;

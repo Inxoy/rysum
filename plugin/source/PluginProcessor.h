@@ -1632,6 +1632,8 @@ private:
     juce::String builtBinKey, pendingBinKey;
     int binKeyTicks = 0;
     std::atomic<float> *binOrderParam = nullptr, *binYawParam = nullptr, *binDfParam = nullptr;
+    std::atomic<float> *spkHeightRaw = nullptr; // "Hoehe auf dem Ring" (and its index, for the modulation)
+    int spkHeightIx = -1;
     juce::String binauralKey() const;
     void rebuildBinaural();
     void rebuildLearned();
