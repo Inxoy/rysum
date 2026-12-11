@@ -1726,18 +1726,37 @@ The last four rows of the \ui{Pfeife} tab (\S\ref{sec:pipesound}) set, per stop,
 off by default and all are per-pipe modulation targets (\ui{Pfeife: Ausdehnung}, \ui{Abstrahlung} $\pm100\,\%$, \ui{Ausrichtung}
 $\pm\SI{180}{\degree}$, \ui{Drehung} $\pm4$ turns per second).
 
-\paragraph{Extent.} \ui{Ausdehnung} $w\in[0,1]$ turns a point into a sound that surrounds the listener. The directional part is
-blurred like a spot of light spreading on the sphere: the gains of order $l\ge1$ are multiplied by
-\[ a_l = \sqrt{1-w^2}\;\exp\bigl(-\tfrac12\,l(l+1)\,\sigma^2\bigr),\qquad \sigma = 1.75\,w, \]
-the heat kernel on the sphere ($\sigma$ reaches about \SI{100}{\degree}). The share $w$ (in amplitude, $w^2$ of the power) goes into one
-diffuse field shared by all pipes. It reaches every directional channel through a sparse noise filter of its own, a velvet-noise
+\paragraph{Extent.} \ui{Ausdehnung} $w\in[0,1]$ turns a point into a source with a width and finally into a sound that surrounds the
+listener. Blurring a point alone does not make it wide: a coherent signal whose pattern is smeared is heard as a vague source in the
+middle, because the width of a source is heard as a difference between the ears \citep{zotter2014widening}. So the direct sound $x$ is
+split by two comb filters with delays $d_1$ and $d_2$ (\SIrange{1.1}{2.7}{ms} and \SIrange{2.9}{4.7}{ms}, per pipe) into four parts
+\[ x_{\pm\pm} = \tfrac14\bigl(x \pm x(t-d_1) \pm x(t-d_2) \pm\pm\, x(t-d_1-d_2)\bigr), \]
+which sum to $x$ and share its power, and each is encoded at a corner of a spot of half-width $\pm h$ across and $\pm v$ up, with
+$h = S\sqrt{(1+f)/2}$, $v = S\sqrt{(1-f)/2}$, $S = 60^\circ w$ and the \ui{Form} $f\in[-1,1]$ (\ui{hoch} \dots\ \ui{rund} \dots\
+\ui{breit}). Every frequency thus comes from another place within the spot, the frequency-dependent panning of phantom-source
+widening \citep{zotter2014widening}. In the engine the corners' mean is the pipe's own gain vector and the three delayed taps carry
+the corners' differences, which have no W: the pressure and the mono sum are exactly those of the point. The directional part is
+further blurred a little, the gains of order $l\ge1$ multiplied by
+\[ a_l = \sqrt{1-w^2}\;\exp\bigl(-\tfrac12\,l(l+1)\,\sigma^2\bigr),\qquad \sigma = 0.7\,w, \]
+the heat kernel on the sphere (until 11~December $\sigma = 1.75\,w$, up to about \SI{100}{\degree}, which washed the corners out).
+The share $w$ (in amplitude, $w^2$ of the power) becomes diffuse. Of it, the part $w^2$ (in amplitude) goes into one
+diffuse field shared by all pipes; the rest stays on the pipe's side, in twelve directional fields at the corners of an
+icosahedron, which the pipe feeds with the weights $\sqrt{p_k}$, $p_k \propto e^{5(\mathbf u\cdot\mathbf v_k - 1)}$. Each directional
+field is heard through four decorrelating filters at four places \SI{24}{\degree} around its corner, W included; the pipe's own W
+gives up as much ($\sqrt{1-w^2(1-w^4)}$), so the power stays as it was. The field all around reaches every directional channel
+through a sparse noise filter of its own, a velvet-noise
 decorrelator \citep{alary2017velvet}: 24 taps of $\pm1$, one at a random place in each of 24 equal parts of \SI{24}{ms}, decaying as
 $e^{-2.5\,t/T}$ and normalised to unit energy, weighted by $1/\sqrt{2l+1}$, the share of an isotropic field in each channel of order $l$
 (SN3D). W, the pressure, is left whole, so the level and the mono sum do not change. The field in the directional channels is
 uncorrelated with W and between the channels, and it is decoded as sound from everywhere; a plain omni signal would be heard inside
 the head on headphones. In stereo both sides take the field, through two filters. The early reflections and the room send are not
 changed. An envelope on \ui{Pfeife: Ausdehnung} starts a held note as a point and lets it wrap round the listener; velocity on it makes
-soft notes clouds and hard ones points.
+soft notes clouds and hard ones points. In the render test (third order, one pipe, \SI{50}{\%}) two virtual max-$r_E$ microphones
+$35^\circ$ beside the pipe correlate at 0.22 for \ui{breit} and 0.99 for \ui{hoch}, two above and below it at 0.97 and 0.52, and a
+point at 1 and 1; the directions of the partials (the intensity of the first order per spectral peak) spread by
+$19.9^\circ$ across and $6.8^\circ$ up for \ui{breit}, $6.9^\circ$ and $14.8^\circ$ for \ui{hoch}, and not at all for a point; W stays
+within \SI{0.5}{dB}, and a microphone behind the listener hears \SI{18.8}{dB} less than one towards the pipe (\SI{22.6}{dB} for the point).
+Pipes in the jumping motion with hard jumps keep the blur alone.
 
 \paragraph{Pattern and facing.} \ui{Abstrahlung} $p\in[0,1]$ gives the first-order pattern $D(\theta) = (1-p) + p\cos\theta$: a ball at 0,
 a cardioid at 0.5, a figure-eight at 1 (the rear lobe with its sign). \ui{Ausrichtung} $\varphi$ turns it in the horizontal plane,

@@ -571,17 +571,23 @@ the window's rise and fall as shares of the grain (50 % / 50 % = Hann, 0 % = a h
 *für alle Register übernehmen* copies all of these to every stop. Up to 64 pipes at once
 have a cloud (256 grains in all); more pipes stay whole.
 
-**How the pipes radiate** (Raum page, tab *Pfeife*, the last four rows, per stop, all off by
+**How the pipes radiate** (Raum page, tab *Pfeife*, the last five rows, per stop, all off by
 default):
-- *Ausdehnung* (extent): from a sharp point to all around. A little of it blurs the pipe into a
-  spot (its higher Ambisonics orders fade, as if the point spread on the sphere); more of it turns
-  the pipe into a sound that surrounds you. That part goes into one shared diffuse field, sent to
-  every channel through its own short noise filter (24 taps over ~24 ms), so the channels are
-  decorrelated and the sound comes from everywhere at once (a plain omni signal would sit inside
-  your head on headphones). The pressure stays the same, so the pipe keeps its level. An envelope
+- *Ausdehnung* (extent): from a sharp point to all around. Up to about 50 % the pipe becomes a
+  source with a real width: two short comb filters (a few ms, every pipe its own) split its sound
+  into four parts that add up to it exactly, each at a corner of a spot up to ±30° wide, so every
+  partial leans towards another corner. The ears get different signals – a wide source, not a
+  blurred point – and the mono sum and the level do not change. The share that becomes diffuse
+  (w²) stays on the pipe's side, in twelve directional fields around the pipe (decorrelated by
+  short noise filters); only towards 100 % does it move into the one field that surrounds you
+  (24 taps over ~24 ms per channel – a plain omni signal would sit inside your head on
+  headphones). An envelope
   on *Pfeife: Ausdehnung* lets a held note start as a point and slowly wrap around you; velocity
   on it makes soft notes clouds and hard ones points. The early reflections and the room send
   stay as they are.
+- *Form* (under *Ausdehnung*): the shape of that spot – *breit* (a row: wide across only), *rund*,
+  or *hoch* (a column: up and down only). Measured at 50 % with virtual microphones beside and
+  above the pipe: breit 0.22 correlation across / 0.97 up and down, hoch 0.99 / 0.52; a point 1 / 1.
 - *Abstrahlung* (pattern): *Kugel* (omni, as before), *Niere* (cardioid, at 50 %), up to *Acht*
   (figure-eight). *Ausrichtung* (facing): 0° = towards the listener, 180° = away from you, + =
   turned to the left. The direct sound gets the pattern towards the listener; every early
