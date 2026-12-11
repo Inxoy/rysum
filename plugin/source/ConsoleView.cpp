@@ -3,6 +3,65 @@
 namespace rysum::ui
 {
 // ---------------------------------------------------------------------------
+/** "Absturz": the staged crash's settings (right-click on its button) */
+class CrashPanel : public juce::Component
+{
+public:
+    explicit CrashPanel(RysumProcessor &p)
+    {
+        loop = std::make_unique<ParamRow>(p.apvts, "crashLoop", rysum::tr("Schleife"), true);
+        loop->setTooltip(rysum::tr("Wie viel vom letzten Klang sich wiederholt (das Brummen einer h\xc3\xa4ngenden Maschine)"));
+        hold = std::make_unique<ParamRow>(p.apvts, "crashHold", rysum::tr("H\xc3\xa4ngt"), true);
+        hold->setTooltip(rysum::tr("Wie lange die Schleife l\xc3\xa4uft"));
+        silence = std::make_unique<ParamRow>(p.apvts, "crashSilence", rysum::tr("Stille"), true);
+        silence->setTooltip(rysum::tr("Wie lange danach nichts klingt, bevor alles zur\xc3\xbc" "ckkommt"));
+        freeze.setButtonText(rysum::tr("Fenster friert ein"));
+        freeze.setClickingTogglesState(true);
+        freeze.setTooltip(rysum::tr("Das Fenster steht still, solange der Absturz dauert (nur die App; Windows graut es nach "
+                                    "ein paar Sekunden aus). Esc beendet ihn, F9 beendet ihn und repariert den Klang. "
+                                    "Das Fenster dabei nicht anklicken."));
+        freezeAtt = rysum::ui::attachButton(p.apvts, "crashFreeze", freeze);
+        if (auto *c = dynamic_cast<juce::AudioParameterChoice *>(p.apvts.getParameter("crashAfter")))
+            after.addItemList(c->choices, 1);
+        afterAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(p.apvts, "crashAfter", after);
+        after.setTooltip(rysum::tr("Was danach kommt: alles wie vorher, oder eine Szene"));
+        afterLabel.setText(rysum::tr("Danach"), juce::dontSendNotification);
+        afterLabel.setFont(Assets::get().sansFont(14.0f));
+        afterLabel.setColour(juce::Label::textColourId, col::ink);
+        for (auto *c : {(juce::Component *)loop.get(), (juce::Component *)hold.get(), (juce::Component *)silence.get(),
+                        (juce::Component *)&freeze, (juce::Component *)&after, (juce::Component *)&afterLabel})
+            addAndMakeVisible(c);
+        setSize(320, 4 * 34 + 40);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced(12, 10);
+        loop->setBounds(r.removeFromTop(30));
+        r.removeFromTop(4);
+        hold->setBounds(r.removeFromTop(30));
+        r.removeFromTop(4);
+        silence->setBounds(r.removeFromTop(30));
+        r.removeFromTop(8);
+        auto line = r.removeFromTop(24);
+        freeze.setBounds(line.removeFromLeft(150));
+        line.removeFromLeft(10);
+        afterLabel.setBounds(line.removeFromLeft(56));
+        after.setBounds(line);
+    }
+
+    void paint(juce::Graphics &g) override { g.fillAll(col::panel); }
+
+private:
+    std::unique_ptr<ParamRow> loop, hold, silence;
+    juce::TextButton freeze;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> freezeAtt;
+    juce::ComboBox after;
+    juce::Label afterLabel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> afterAtt;
+};
+
+// ---------------------------------------------------------------------------
 /** the stop arpeggio's grid ("Raster"): a row per stop (as on the console), a column per step; a click
     turns a cell on or off, dragging paints the same. The step it plays is marked while a chord is held. */
 class StopArpGridPanel : public juce::Component, private juce::Timer
@@ -1073,6 +1132,24 @@ ConsoleView::ConsoleView(RysumProcessor &p)
                                       "auch die Modulationen, die auf sie zielen (ihre Menge auf 0)."));
     repairButton.onClick = [this] { proc.repairAudio(); };
     addAndMakeVisible(repairButton);
+    // "Absturz": a staged crash (F8); right-click: how it goes
+    crashButton.setButtonText(rysum::tr("Absturz"));
+    crashButton.setTooltip(rysum::tr("Ein gespielter Absturz (F8): der letzte Klang h\xc3\xa4ngt in einer Schleife, dann Stille, dann "
+                                      "kommt alles zur\xc3\xbc" "ck; das Fenster friert so lange ein. Esc beendet ihn, F9 beendet ihn und "
+                                      "repariert den Klang. Rechtsklick: Schleife, Dauer, Stille, danach eine Szene. Auch \xc3\xbc" "ber "
+                                      "MIDI und im Verlauf (\xe2\x80\x9e" "Absturz los\xe2\x80\x9c)."));
+    crashButton.onClick = [this] { proc.startCrash(); };
+    crashButton.onMenu = [this]
+    {
+        auto panel = std::make_unique<CrashPanel>(proc);
+        auto *host = dynamic_cast<juce::Component *>(findParentComponentOfClass<ModUiAccess>());
+        if (host != nullptr)
+            juce::CallOutBox::launchAsynchronously(std::move(panel),
+                                                   host->getLocalArea(&crashButton, crashButton.getLocalBounds()), host);
+        else
+            juce::CallOutBox::launchAsynchronously(std::move(panel), crashButton.getScreenBounds(), nullptr);
+    };
+    addAndMakeVisible(crashButton);
 }
 
 void ConsoleView::resized()
@@ -1278,6 +1355,8 @@ void ConsoleView::resized()
             b.removeFromLeft(6);
         }
         repairButton.setBounds(b.removeFromRight(juce::jmin(96, b.getWidth())));
+        b.removeFromRight(6);
+        crashButton.setBounds(b.removeFromRight(juce::jmin(80, b.getWidth())));
         o.removeFromTop(4);
         sceneMorph->setBounds(o.removeFromTop(30));
     }

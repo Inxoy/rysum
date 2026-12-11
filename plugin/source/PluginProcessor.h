@@ -4,6 +4,7 @@
 #include "Automation.h"
 #include "Concert.h"
 #include "PluginChain.h"
+#include "StagedCrash.h"
 #include "Binaural.h"
 #include "Convolver.h"
 #include "CueDesign.h"
@@ -258,6 +259,15 @@ public:
     /** "Reparatur" (F9, the button by the scenes): Verfall, Verfall · Raum and the Glitch of the sound off at
         once - their parameters, and the amount of every routing aimed at them (the routing stays) */
     void repairAudio();
+    /** "Absturz" (F8, the button by the scenes, or the control "Absturz los" from MIDI and the Verlauf): a
+        staged crash with the settings of the "crash..." controls (StagedCrash.h) */
+    void startCrash();
+    rysum::StagedCrash crash;
+    /** what the staged crash was doing at a time (ms of the hi-res counter), for the audience's break log */
+    juce::String crashStateName(double ms) const
+    {
+        return crash.phaseAt(ms);
+    }
     int addRoute(int src, int target, float amount); // first free slot, -1 if full
     void clearRoute(int r);
     bool getRouteUni(int r) const
@@ -1634,6 +1644,9 @@ private:
     std::atomic<float> *binOrderParam = nullptr, *binYawParam = nullptr, *binDfParam = nullptr;
     std::atomic<float> *spkHeightRaw = nullptr; // "Hoehe auf dem Ring" (and its index, for the modulation)
     int spkHeightIx = -1;
+    std::atomic<float> *crashGoRaw = nullptr; // "Absturz los": a rising edge starts the crash
+    std::array<std::atomic<float> *, 3> crashSetRaw{}; // its loop, hold and silence
+    bool crashGoWas = false;
     juce::String binauralKey() const;
     void rebuildBinaural();
     void rebuildLearned();

@@ -121,6 +121,23 @@ private:
     int slot;
 };
 
+/** "Absturz": a click crashes, a right-click shows the settings */
+class CrashButton : public juce::TextButton
+{
+public:
+    std::function<void()> onMenu;
+    void mouseDown(const juce::MouseEvent &e) override
+    {
+        if (e.mods.isPopupMenu())
+        {
+            if (onMenu)
+                onMenu();
+            return;
+        }
+        juce::TextButton::mouseDown(e);
+    }
+};
+
 class ConsoleView : public juce::Component
 {
 public:
@@ -214,6 +231,7 @@ private:
     std::vector<std::unique_ptr<SceneButton>> sceneButtons;
     std::unique_ptr<ParamRow> sceneMorph;
     juce::TextButton repairButton; // "Reparatur": all decay of the sound off (F9)
+    CrashButton crashButton; // "Absturz": a staged crash (F8)
     juce::Rectangle<int> scenesArea, outInfoArea;
     int shownSceneVersion = -1;
     float shownMorph = -1.0f;

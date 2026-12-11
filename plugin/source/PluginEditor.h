@@ -364,6 +364,9 @@ public:
 
 private:
     void timerCallback(int id) override;
+    /** "Absturz": the window freezes while the staged crash lasts (standalone), then the scene afterwards */
+    void sitOutCrash();
+    bool crashWas = false;
     bool sizeRestored = false;
     float scaleToSave = 1.0f, savedScale = -1.0f;
     juce::SharedResourcePointer<rysum::ui::Assets>

@@ -82,6 +82,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         StringArray{"1. Ordnung", "2. Ordnung", "3. Ordnung", "4. Ordnung", "5. Ordnung"}, 2));
     l.add(std::make_unique<AudioParameterBool>(ParameterID{"spkDistComp", 1},
                                                "Lautsprecher-Abstand ausgleichen", true));
+    // "Absturz": a staged crash (StagedCrash.h) - the last moment loops, then silence, then all comes back
+    {
+        auto secs = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String(v, 1) + " s"; });
+        l.add(std::make_unique<AudioParameterBool>(ParameterID{"crashGo", 1}, "Absturz los", false));
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{"crashLoop", 1}, "Absturz Schleife", NormalisableRange<float>(5.0f, 500.0f, 0.1f, 0.4f), 40.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction(
+                [](float v, int) { return String(juce::roundToInt(v)) + " ms"; })));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"crashHold", 1}, u8("Absturz h\xc3\xa4ngt"),
+                                                    NormalisableRange<float>(0.2f, 20.0f, 0.01f, 0.5f), 3.0f, secs));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"crashSilence", 1}, "Absturz Stille",
+                                                    NormalisableRange<float>(0.0f, 20.0f, 0.01f, 0.5f), 3.0f, secs));
+        l.add(std::make_unique<AudioParameterBool>(ParameterID{"crashFreeze", 1}, "Absturz Fenster friert ein", true));
+        l.add(std::make_unique<AudioParameterChoice>(ParameterID{"crashAfter", 1}, "Absturz danach",
+                                                     StringArray{"wie vorher", "Szene A", "Szene B", "Szene C", "Szene D"}, 0));
+    }
     // a ring without height carries the elevation as the moving notch of "Gelernter Raum" (Speakers.h)
     l.add(std::make_unique<AudioParameterFloat>(
         ParameterID{"spkHeight", 1}, String::fromUTF8("HÃ¶he auf dem Ring"), NormalisableRange<float>(0, 1), 0.0f,
@@ -2344,6 +2361,10 @@ void RysumProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     spkRenderer.prepare(sampleRate, juce::jmax(512, samplesPerBlock));
     spkHeightRaw = apvts.getRawParameterValue("spkHeight");
     spkHeightIx = getParamIndex("spkHeight");
+    crash.prepare(sampleRate, getTotalNumOutputChannels());
+    crashGoRaw = apvts.getRawParameterValue("crashGo");
+    crashSetRaw = {apvts.getRawParameterValue("crashLoop"), apvts.getRawParameterValue("crashHold"),
+                   apvts.getRawParameterValue("crashSilence")};
     trCtc.prepare(sampleRate, juce::jmax(512, samplesPerBlock));
     trBuiltKey.clear(); // (re)loaded by the timer at this rate
     lucPiece.prepare(sampleRate);
@@ -2928,6 +2949,12 @@ float RysumProcessor::getModulatedNorm(int index) const
 {
     return index >= 0 && index < (int)prmList.size() ? modNorm[static_cast<size_t>(index)].load()
                                                      : std::numeric_limits<float>::quiet_NaN();
+}
+
+void RysumProcessor::startCrash()
+{
+    crash.start(apvts.getRawParameterValue("crashLoop")->load(), apvts.getRawParameterValue("crashHold")->load(),
+                apvts.getRawParameterValue("crashSilence")->load());
 }
 
 void RysumProcessor::repairAudio()
@@ -3986,6 +4013,15 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
             }
         }
     }
+    // ---- "Absturz": the staged crash takes the output over (the last of everything)
+    if (crashGoRaw != nullptr)
+    {
+        const bool go = crashGoRaw->load() > 0.5f;
+        if (go && !crashGoWas)
+            crash.start(crashSetRaw[0]->load(), crashSetRaw[1]->load(), crashSetRaw[2]->load());
+        crashGoWas = go;
+    }
+    crash.process(buffer, n);
     if (rec != nullptr)
         rec->endBlock(engine);
 }

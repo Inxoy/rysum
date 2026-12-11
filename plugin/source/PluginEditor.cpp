@@ -712,10 +712,22 @@ bool RysumContent::keyPressed(const juce::KeyPress &k)
             startButtonLearn();
         return true;
     }
-    // F9: "Reparatur" - every decay of the sound off at once
+    // F9: "Reparatur" - every decay of the sound off at once (and a staged crash over)
     if (k.getKeyCode() == juce::KeyPress::F9Key)
     {
+        proc.crash.abort();
         proc.repairAudio();
+        return true;
+    }
+    // F8: "Absturz" - a staged crash; Esc ends it
+    if (k.getKeyCode() == juce::KeyPress::F8Key)
+    {
+        proc.startCrash();
+        return true;
+    }
+    if (k == juce::KeyPress::escapeKey && proc.crash.running())
+    {
+        proc.crash.abort();
         return true;
     }
     // F11: full screen on / off; Esc leaves it
@@ -1932,10 +1944,49 @@ bool RysumEditor::FullscreenWindow::keyPressed(const juce::KeyPress &k)
     return false;
 }
 
+void RysumEditor::sitOutCrash()
+{
+    auto &proc = static_cast<RysumProcessor &>(processor);
+    const bool running = proc.crash.running();
+    if (running && !crashWas && juce::JUCEApplicationBase::isStandaloneApp() &&
+        proc.apvts.getRawParameterValue("crashFreeze")->load() > 0.5f)
+    {
+        // the window really stops: nothing is drawn, no click is taken (Windows greys it after a few seconds,
+        // "Keine Rueckmeldung"); the sound goes on by itself. Esc ends it, F9 ends it and repairs the sound -
+        // read straight from the keyboard, the window takes no keys now
+        const double t0 = juce::Time::getMillisecondCounterHiRes();
+        bool repair = false;
+        while (proc.crash.running())
+        {
+            if (juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::escapeKey))
+                proc.crash.abort();
+            if (juce::KeyPress::isKeyCurrentlyDown(juce::KeyPress::F9Key))
+            {
+                proc.crash.abort();
+                repair = true;
+            }
+            if (juce::Time::getMillisecondCounterHiRes() - t0 > 60000.0)
+                proc.crash.abort(); // (never longer than a minute)
+            juce::Thread::sleep(5);
+        }
+        if (repair)
+            proc.repairAudio();
+    }
+    if (crashWas && !proc.crash.running())
+    {
+        // afterwards: a scene, if one is chosen and stored
+        const int after = juce::roundToInt(proc.apvts.getRawParameterValue("crashAfter")->load()) - 1;
+        if (after >= 0 && proc.isSceneStored(after))
+            proc.goToScene(after);
+    }
+    crashWas = proc.crash.running();
+}
+
 void RysumEditor::timerCallback(int id)
 {
     if (id == 0)
     {
+        sitOutCrash();
         content->tick();
         return;
     }
