@@ -1485,6 +1485,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         F01("glitchAttack", "Glitch auf Anschl\xc3\xa4ge", 0.0f);
         l.add(std::make_unique<AudioParameterFloat>(ParameterID{"glitchTime", 1}, "Glitch Abklingen",
                                                     NormalisableRange<float>(0.05f, 2.0f, 0.01f, 0.5f), 0.35f, ls));
+        // the ventriloquist: the picture of the Saal turned against the sound by so many degrees, and blurred
+        // (a sharp picture pulls the sound to itself, a blurred one lets it go - Alais & Burr)
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{"ventYaw", 1}, "Bild gegen Klang", NormalisableRange<float>(-180.0f, 180.0f, 0.1f), 0.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction(
+                [](float v, int) { return String(v, 1) + String::fromUTF8("\xc2\xb0"); })));
+        F01("ventBlur", "Bild unscharf", 0.0f);
         // "Klangfeld": the abstract view of the Saal and its sound field (FieldView)
         F01("fieldTrails", "Klangfeld Nachleuchten", 0.6f);
         F01("fieldGrain", "Klangfeld Korn", 0.5f);

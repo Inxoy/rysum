@@ -28,7 +28,7 @@ struct GpuFrame
     std::vector<float> lamps;
     // the look (Raster::lookForGpu): the tint as the change from 1, wear / piece size / ripple amount / count, ripples
     float tint[3] {}, look[4] {};
-    float focus[2] {};                           // depth of field: 1 / the sharp distance, amount (0 = off)
+    float focus[3] {};                           // depth of field: 1 / the sharp distance, amount (0 = off); "Bild unscharf" 0..1
     float sky = 0.0f;                            // an open Saal: the sky's brightness
     std::array<float, 20> ripples {};
     // over the picture: the glow of the sounding pipes (per vertex x, y, u, v, strength: six vertices a glow),

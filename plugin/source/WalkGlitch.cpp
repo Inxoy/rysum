@@ -65,7 +65,9 @@ void WalkView::makeGlitchPanel()
         { "glitchScan", "Zeilen", "Jede vierte Zeile dunkler, in der Farbe des Hintergrunds." },
         { "glitchStutter", "Stottern", "Das Bild bleibt ein paar Bilder lang stehen (bei Anschl\xc3\xa4gen und zuf\xc3\xa4llig); Risse und Farbversatz laufen weiter." },
         { "glitchAttack", "Auf Anschl\xc3\xa4ge", "0 = die Effekte so stark wie eingestellt. Mehr: nur bei jedem Anschlag einer Note, so stark wie er, und danach abklingend." },
-        { "glitchTime", "Abklingen", "Wie lange ein Anschlag die Effekte tr\xc3\xa4gt." } };
+        { "glitchTime", "Abklingen", "Wie lange ein Anschlag die Effekte tr\xc3\xa4gt." },
+        { "ventYaw", "Bild gegen Klang", "Bauchredner: das Bild des Saals um so viel Grad gegen das Klangfeld gedreht (der Klang bleibt, wo er ist). Ein scharfes Bild zieht den Klang zu sich (Alais & Burr)." },
+        { "ventBlur", "Bild unscharf", "Das ganze Bild verschwimmt: je unsch\xc3\xa4rfer, desto weniger zieht es den Klang zu sich \xe2\x80\x93 er kehrt an seinen Ort zur\xc3\xbc" "ck." } };
     for (int i = 0; i < kGlitchRows; ++i)
     {
         auto row = std::make_unique<ParamRow> (proc.apvts, rows[i].id, rysum::tr (rows[i].name), true);

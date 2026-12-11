@@ -623,7 +623,7 @@ public:
     double glitchMsForTest() const noexcept { return glitchPass.lastMs; }
 private:
     // "Glitch": the picture broken on purpose (Glitch.h; WalkGlitch.cpp), its panel like the VR-Taumel's
-    static constexpr int kGlitchRows = 9;
+    static constexpr int kGlitchRows = 11;
     std::array<std::unique_ptr<ParamRow>, kGlitchRows> glitchRows;
     juce::TextButton actGlitch { "Glitch" };
     bool glitchOpen = false;

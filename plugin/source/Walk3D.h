@@ -146,6 +146,10 @@ public:
 
     /** "Schaerfentiefe": sharp at this distance (m), the rest blurred the more the further from it (0 = off) */
     void setFocus (float distance, float amount) noexcept { focusInv = 1.0f / juce::jmax (0.2f, distance); focusAmt = amount; }
+    /** "Bild unscharf": every pixel at least this far out of focus (0..1), and the widest blur 2.5 times wider */
+    void setUnsharp (float amount) noexcept { unsharp = amount; }
+    float unsharpNow() const noexcept { return unsharp; }
+    static float dofMaxR (int width, float unsharpAmt) noexcept { return kDofMaxR * (float) width * (1.0f + 1.5f * unsharpAmt); }
     /** the blur's widest radius, pixels per pixel of width */
     static constexpr float kDofMaxR = 0.012f;
     /** rasterises and shades everything, writes the image */
@@ -193,7 +197,7 @@ private:
     void rasterBand (int band);
     void shadeBand (int band);
     void dofBand (int band);
-    float focusInv = 0.0f, focusAmt = 0.0f;
+    float focusInv = 0.0f, focusAmt = 0.0f, unsharp = 0.0f;
     std::vector<uint32_t> pixDof;
     void runParallel (int jobs, const std::function<void (int)>& fn);
 

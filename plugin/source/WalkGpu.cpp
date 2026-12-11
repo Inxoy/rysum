@@ -54,7 +54,7 @@ uniform vec4 uFog;          // fog tone, 1 / fog distance, grain
 uniform vec2 uView;         // the picture's size in pixels
 uniform ivec2 uFrame;       // the grain's offset of this frame
 uniform vec4 uPano;         // a face of the 360 degree picture (1 / 0), the z of its right, up and forward
-uniform vec3 uFocus;        // depth of field: 1 / the sharp distance, amount, the widest blur (pixels); amount 0 = off
+uniform vec4 uFocus;        // depth of field: 1 / the sharp distance, amount, the widest blur (pixels), "Bild unscharf"; amount 0 = off
 uniform float uSky;         // an open Saal: the sky's brightness (0 = the dark vault)
 out vec4 colour;
 
@@ -238,10 +238,11 @@ void main()
              * (vec3 (1.0) + cl) * (vec3 (1.0) + uTint);
     // (depth of field: how far out of focus, kept in the alpha for the pass after)
     float coc = 1.0;
-    if (uFocus.y > 0.0)
+    if (uFocus.y > 0.0 || uFocus.w > 0.0)
     {
         float iz = vSlot < -0.5 ? 0.0 : max (0.0, vIz);
-        coc = clamp (uFocus.y * 0.06 * uDark.z * uView.x * abs (iz - uFocus.x) / uFocus.z, 0.0, 1.0);
+        coc = uFocus.y > 0.0 ? clamp (uFocus.y * 0.06 * uDark.z * uView.x * abs (iz - uFocus.x) / uFocus.z, 0.0, 1.0) : 0.0;
+        coc = max (coc, uFocus.w);
     }
     colour = vec4 (floor (clamp (c, 0.0, 255.0)) / 255.0, coc);
 }
@@ -563,8 +564,8 @@ void GpuPicture::drawScene (const GpuFrame& f, int w, int h, bool allowDof)
     // depth of field: the scene into a picture of its own first, then blurred onto the screen
     GLint screenFbo = 0;
     glGetIntegerv (GL_FRAMEBUFFER_BINDING, &screenFbo);
-    const float maxR = Raster::kDofMaxR * (float) w;
-    const bool dof = allowDof && f.focus[1] > 0.0f && dofProgram != nullptr && overVao != 0 && ensureFbo (w, h);
+    const float maxR = Raster::dofMaxR (w, f.focus[2]);
+    const bool dof = allowDof && (f.focus[1] > 0.0f || f.focus[2] > 0.0f) && dofProgram != nullptr && overVao != 0 && ensureFbo (w, h);
     if (dof) glBindFramebuffer (GL_FRAMEBUFFER, fbo);
     glDisable (GL_BLEND);
     glDisable (GL_CULL_FACE);
@@ -605,7 +606,7 @@ void GpuPicture::drawScene (const GpuFrame& f, int w, int h, bool allowDof)
         }
         glUniform4fv (uRip, 4, rp);
         glUniform1fv (uRipS, 4, rs);
-        glUniform3f (uFocus, f.focus[0], dof ? f.focus[1] : 0.0f, maxR);
+        glUniform4f (uFocus, f.focus[0], dof ? f.focus[1] : 0.0f, maxR, dof ? f.focus[2] : 0.0f);
         glUniform1f (uSky, f.sky);
     }
 

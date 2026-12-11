@@ -3251,8 +3251,10 @@ void WalkView::buildScene (float phys)
         else
         {
             if (was) pushPose();
-            rast.setCamera (eye, yaw + shakeYaw + swayYaw, pitch + shakePitch, fov);
-            fieldCam.eye = eye; fieldCam.yaw = yaw + shakeYaw + swayYaw; fieldCam.pitch = pitch + shakePitch;
+            // ("Bild gegen Klang": the picture turned, the ears not)
+            const float vent = paramNow ("ventYaw", 0.0f);
+            rast.setCamera (eye, yaw + shakeYaw + swayYaw + vent, pitch + shakePitch, fov);
+            fieldCam.eye = eye; fieldCam.yaw = yaw + shakeYaw + swayYaw + vent; fieldCam.pitch = pitch + shakePitch;
         }
     }
     // "Glitch": this frame's decisions (the camera is set: how far the picture moved)
@@ -3666,6 +3668,8 @@ void WalkView::buildScene (float phys)
             want = dc;
         focusNow += (juce::jlimit (0.3f, 200.0f, want) - focusNow) * (1.0f - std::exp (-lookDt / 0.25f));
         rast.setFocus (focusNow, compareNow ? (testStep == 12 ? 1.0f : 0.0f) : lk.focus);
+        // "Bild unscharf": the whole picture blurred, not in VR
+        rast.setUnsharp (compareNow || vrNow ? 0.0f : juce::jlimit (0.0f, 1.0f, paramNow ("ventBlur", 0.0f)));
     }
     if (panoCapturing)
     {
@@ -3707,6 +3711,7 @@ void WalkView::buildScene (float phys)
         gpuFrame.focus[0] = 1.0f / juce::jmax (0.2f, focusNow);
         gpuFrame.sky = rast.skyNow();
         gpuFrame.focus[1] = compareNow ? (testStep == 12 ? 1.0f : 0.0f) : lk.focus;
+        gpuFrame.focus[2] = rast.unsharpNow();
         gpuFrame.fogTone = rast.fogToneNow(); gpuFrame.fogInv = rast.fogInvNow();
         gpuFrame.grain = grainAmt; gpuFrame.frameNo = frame;
         gpuFrame.glitch = compareNow ? glitch::Frame() : glitchNow;

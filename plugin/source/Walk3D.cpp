@@ -842,12 +842,12 @@ void Raster::shadeBand (int band)
 void Raster::dofBand (int band)
 {
     const int y0 = band * kBandRows, y1 = juce::jmin (h - 1, y0 + kBandRows - 1);
-    const float maxR = kDofMaxR * (float) w, k = focusAmt * 0.06f * focal;
+    const float maxR = dofMaxR (w, unsharp), k = focusAmt * 0.06f * focal;
     // (how far out of focus, in pixels: from the depth; quantised as the card keeps it, in 8 bits of alpha)
     auto coc = [&] (size_t i)
     {
         const float iz = juce::jmax (0.0f, zbuf[i]);
-        const float a = juce::jlimit (0.0f, 1.0f, k * std::abs (iz - focusInv) / maxR);
+        const float a = juce::jmax (unsharp, juce::jlimit (0.0f, 1.0f, k * std::abs (iz - focusInv) / maxR));
         return std::floor (a * 255.0f + 0.5f) / 255.0f * maxR;
     };
     for (int y = y0; y <= y1; ++y)
@@ -917,7 +917,7 @@ void Raster::finish()
     const std::function<void (int)> both = [this] (int b) { rasterBand (b); shadeBand (b); };
     const double tA = juce::Time::getMillisecondCounterHiRes();
     runParallel (bands, both);
-    if (focusAmt > 0.0f)
+    if (focusAmt > 0.0f || unsharp > 0.0f)
     {
         // depth of field: every pixel gathers from a disc as wide as it is out of focus (the card does the same)
         pixDof.resize (pix.size());
