@@ -530,7 +530,7 @@ void WalkView::resized()
         for (int i = 0; i < kSickRows; ++i)
             if (sickRows[(size_t) i] != nullptr)
                 sickRows[(size_t) i]->setBounds (area.getX() + (i % 4) * (cw + 20), area.getY() + (i / 4) * 34, cw, 32);
-        actCalm.setBounds (area.getX() + (cw + 20), area.getY() + 3 * 34 + 4, 104, 24);
+        actCalm.setBounds (area.getX() + (cw + 20), area.getY() + 4 * 34 + 4, 104, 24);
         // ("Glitch": the same, four to a row)
         for (int i = 0; i < kGlitchRows; ++i)
             if (glitchRows[(size_t) i] != nullptr)
@@ -592,8 +592,10 @@ void WalkView::pushPose()
     // (the ears left behind with H: the engine hears from there while you walk on)
     proc.engine.viewX = earsAway ? earPose[0] : px + (vrNow ? vrHeadOff.x : 0.0f);
     proc.engine.viewY = earsAway ? earPose[1] : py + (vrNow ? vrHeadOff.y : 0.0f);
-    proc.engine.viewYaw = earsAway ? earPose[2] : viewYawNow();
-    proc.engine.viewPitch = earsAway ? 0.0f : viewPitchNow();  // (the ears left behind look straight ahead)
+    float earYaw = viewYawNow(), earPitch = viewPitchNow();
+    if (vrNow && ! earsAway) earsNow (earYaw, earPitch);          // (VR-Taumel for the ears)
+    proc.engine.viewYaw = earsAway ? earPose[2] : earYaw;
+    proc.engine.viewPitch = earsAway ? 0.0f : earPitch;  // (the ears left behind look straight ahead)
     proc.engine.viewZ = earsAway ? earPose[3] : fz;          // (a jump, a step of the model: the ears go up with it)
     // (what is shown: a take records it for its films)
     proc.engine.camX = px; proc.engine.camY = py; proc.engine.camZ = fz;

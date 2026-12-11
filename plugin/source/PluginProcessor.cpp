@@ -1744,6 +1744,14 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         vF("vrsDark", "VR-Taumel ein Auge dunkel", 0, 1, 0, vPct);
         l.add(std::make_unique<AudioParameterFloat>(ParameterID{"vrsSpeed", 1}, "VR-Taumel Tempo",
                                                     NormalisableRange<float>(0.1f, 4.0f, 0.0f, 0.5f), 1.0f, vTimes));
+        // ... and the same for the ears: the head's turn reaches the sound late, larger / smaller / turned round,
+        // drifting, or not at all (the sound held to the head)
+        auto drift = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String(v * 10.0f, 1) + String::fromUTF8(" \xc2\xb0/s"); });
+        vF("vraLatency", "VR-Taumel Ohren versp\xc3\xa4tet", 0, 1, 0, vMs(500.0f));
+        vF("vraGain", "VR-Taumel Ohren Kopfdrehung", -1, 3, 1, vTimes);
+        vF("vraDrift", "VR-Taumel Ohren treiben", -1, 1, 0, drift);
+        vF("vraLock", "VR-Taumel Klang am Kopf", 0, 1, 0, vPct);
     }
     // the tempo for everything that runs in time (arpeggios, LFOs in sync, echo); a host's tempo wins while
     // "Tempo vom Host" is on. Three arpeggiators that each play only the stops given to them, at their own

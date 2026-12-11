@@ -6,6 +6,10 @@
 // darker. Every effect is a control of its own ("vrs..."): MIDI, modulation and the Verlauf move it; "gesamt"
 // scales them all. The headset only - the window's view stays calm. The right stick pressed, U, or "Alles ruhig":
 // all off at once.
+// The same for the ears ("vra..."): the head's turn reaches the sound late (up to 0.5 s), larger, smaller or turned
+// round, drifting slowly, or not at all - the sound held to the head. So one lag can be shown once to the eyes and
+// once to the ears: hearing places a sound well even half a second late (Wenzel), while a late picture makes one
+// sick; and a sound that turns with the head falls into it (Brimijoin: 23 % instead of 63 % heard outside).
 
 #include "WalkView.h"
 
@@ -178,6 +182,45 @@ void WalkView::sickEye (int e, const vr::Located& v, vr::Cam& c, float& th, floa
     if (e == 1) dim = 1.0f - 0.85f * sick.dark;
 }
 
+/** the turn the sound is rendered for in VR: the head's yaw and pitch, late (vraLatency), turned more, less or the
+    other way about where VR began (vraGain), drifting (vraDrift) and held to the head (vraLock, 1 = the sound turns
+    with the head); all scaled by "gesamt". Calm: exactly the head's. */
+void WalkView::earsNow (float& earYaw, float& earPitch)
+{
+    const double now = sickNowMs();
+    const float dt = earLastMs < 0.0 ? 0.0f : (float) juce::jlimit (0.0, 0.25, (now - earLastMs) * 0.001);
+    earLastMs = now;
+    if (! earPast.empty() && now < earPast.back()[0]) earPast.clear();
+    earPast.push_back ({ now, (double) earYaw, (double) earPitch });
+    while (earPast.size() > 2 && earPast.front()[0] < now - 800.0) earPast.pop_front();
+
+    const float all = juce::jlimit (0.0f, 1.0f, paramNow ("vrsAll", 1.0f));
+    const float lateMs = all * 500.0f * paramNow ("vraLatency", 0.0f);
+    const float gain = 1.0f + all * (paramNow ("vraGain", 1.0f) - 1.0f);
+    const float lock = juce::jlimit (0.0f, 1.0f, all * paramNow ("vraLock", 0.0f));
+    earDrift = wrap180 (earDrift + all * paramNow ("vraDrift", 0.0f) * 10.0f * dt);
+    if (lateMs < 1.0f && std::abs (gain - 1.0f) < 1.0e-5f && lock < 1.0e-5f && std::abs (earDrift) < 1.0e-4f)
+        return; // (calm)
+
+    // late: the head as it was so long ago
+    if (lateMs >= 1.0f)
+    {
+        const double want = now - lateMs;
+        const auto* p = &earPast.front();
+        for (const auto& e : earPast)
+        {
+            if (e[0] > want) break;
+            p = &e;
+        }
+        earYaw = (float) (*p)[1];
+        earPitch = (float) (*p)[2];
+    }
+    // the turn (about where VR began) larger, smaller, turned round, or held (the sound stays in front of the face)
+    const float rel = wrap180 (earYaw - vrAnchor.yaw) * gain * (1.0f - lock);
+    earYaw = wrap180 (vrAnchor.yaw + rel + earDrift);
+    earPitch *= 1.0f - lock;
+}
+
 /** every unsettling effect off at once ("gesamt" to 0: brought back with that control), and at once, not eased */
 void WalkView::sickCalm()
 {
@@ -189,6 +232,7 @@ void WalkView::sickCalm()
     }
     sick = {};
     sickSpin = 0.0f;
+    earDrift = 0.0f;
     sickHold = 0;
     if (vrOn || vrNow) say (rysum::tr ("VR-Taumel: alles ruhig"), 2500);
 }
@@ -221,7 +265,11 @@ void WalkView::makeSickPanel()
         { "vrsSpin", "Welt dreht sich", "Der Saal dreht sich langsam um dich (links oder rechts, bis 30\xc2\xb0 in der Sekunde)." },
         { "vrsZoom", "Blick atmet", "Der Blick wird weiter und enger, als atme er." },
         { "vrsDark", "Ein Auge dunkel", "Das rechte Auge sieht dunkler: was sich seitlich bewegt, scheint n\xc3\xa4her oder ferner (Pulfrich)." },
-        { "vrsSpeed", "Tempo", "Wie schnell das Verzerren, Wandern, Schaukeln und Atmen geht." } };
+        { "vrsSpeed", "Tempo", "Wie schnell das Verzerren, Wandern, Schaukeln und Atmen geht." },
+        { "vraLatency", "Ohren versp\xc3\xa4tet", "Der Klang folgt dem Kopf zu sp\xc3\xa4t (bis 0,5 s) \xe2\x80\x93 wie \xe2\x80\x9eVerz\xc3\xb6gerung\xe2\x80\x9c, nur f\xc3\xbcr die Ohren. Das H\xc3\xb6ren verzeiht es (Wenzel), das Auge nicht." },
+        { "vraGain", "Ohren Kopfdrehung", "1 = wie es ist. Mehr: der Klang dreht sich weiter als der Kopf. Unter 0: andersherum." },
+        { "vraDrift", "Ohren treiben", "Das Klangbild dreht sich langsam weg, w\xc3\xa4hrend das Bild stehen bleibt (bis 10\xc2\xb0 in der Sekunde)." },
+        { "vraLock", "Klang am Kopf", "Der Klang dreht sich mit dem Kopf, statt im Saal zu bleiben: er f\xc3\xa4llt in den Kopf (Brimijoin). 100 % = ganz am Kopf." } };
     for (int i = 0; i < kSickRows; ++i)
     {
         auto row = std::make_unique<ParamRow> (proc.apvts, rows[i].id, rysum::tr (rows[i].name), true);

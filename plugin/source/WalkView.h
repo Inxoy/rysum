@@ -344,11 +344,17 @@ private:
     uint32_t vrCalmSeen = 0;
     juce::Random sickRand { 7 };
     std::deque<std::pair<double, vr::Located>> vrPast;   // the headset's views of the last moments (late pictures)
+    // ... the ears' own (the "vra" controls): the head's yaw and pitch of the last moments, how far the ears have
+    //     drifted, and the turn the sound is rendered for
+    std::deque<std::array<double, 3>> earPast;
+    double earLastMs = -1.0;
+    float earDrift = 0.0f;
+    void earsNow (float& earYaw, float& earPitch);
     vr::Cam vrEyeCam[2];
     float vrEyeTan[2] {};
     bool sickOpen = false;
     juce::TextButton actSick { "VR-Taumel" }, actCalm { "Alles ruhig" };
-    static constexpr int kSickRows = 13;
+    static constexpr int kSickRows = 17;
     std::array<std::unique_ptr<ParamRow>, kSickRows> sickRows;
     double sickNowMs() const;
     float paramNow (const char* id, float def) const;
