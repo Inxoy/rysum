@@ -86,7 +86,9 @@ juce_add_plugin(Rysum
     VST3_CATEGORIES Instrument Spatial
     COPY_PLUGIN_AFTER_BUILD FALSE
     MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT "Rysum uses audio input for live sound processing.")
+    MICROPHONE_PERMISSION_TEXT "Rysum uses audio input for live sound processing."
+    # the app icon: the rubricated blackletter R of the wordmark (resources/rysum_icon.png)
+    ICON_BIG resources/rysum_icon.png)
 
 juce_add_binary_data(RysumData
     HEADER_NAME RysumBinaryData.h
@@ -319,7 +321,8 @@ endif()
 option(RYSUM_BUILD_KONZERT "Build the listener app 'Rysum Konzert'" ON)
 if(RYSUM_BUILD_KONZERT)
     juce_add_gui_app(RysumKonzert PRODUCT_NAME "${RYSUM_PRODUCT} Konzert" COMPANY_NAME "Rysum"
-        BUNDLE_ID "${RYSUM_BUNDLE}.konzert")
+        BUNDLE_ID "${RYSUM_BUNDLE}.konzert"
+        ICON_BIG resources/rysum_icon.png)
     target_sources(RysumKonzert PRIVATE source/ListenerApp.cpp ${RYSUM_PLUGIN_SOURCES})
     target_include_directories(RysumKonzert PRIVATE source)
     target_compile_definitions(RysumKonzert PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Build_Standalone=0
