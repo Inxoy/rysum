@@ -1127,6 +1127,14 @@ private:
         float wideSH = 1.0f, wideSV = 1.0f; // which corner is which (per pipe)
         // the diffuse part with a direction: its amplitude into each of the directional fields
         std::array<float, 12> dd0{}, dd1{};
+        // (kept from the last block, per unit gain: a pipe that stands still - most do - needs no new
+        // corners, blur and fields; worked out anew when it moves, widens or the encoding changes)
+        std::array<float, kMaxAmbiChannels> wMean{};
+        std::array<std::array<float, kMaxAmbiChannels>, 3> wDiff{};
+        std::array<float, 12> ddUnit{};
+        float wKeyAz = 1.0e9f, wKeyEl = 0.0f, wKeySh = 0.0f, wKeySv = 0.0f, wKeyW = -1.0f;
+        int wKeyOrder = -1, wKeyGrid = -1;
+        float ddKeyAz = 1.0e9f, ddKeyEl = 0.0f;
         float widNow = 0.0f, dirNow = 1.0f; // Ausdehnung now, the direct sound's share of the pattern
         // the modulation as it glides (~5 ms): a stepped source - the mod wheel's 128 steps, a MIDI
         // controller, a stepped LFO - moves the pipe without a click
@@ -1759,9 +1767,14 @@ private:
     // part stays where the pipe is. Each is heard through four decorrelating filters at four
     // directions around its corner. All around (the field above) only as the Ausdehnung nears 100 %.
     static constexpr int kDirDif = 12, kDirDifParts = 4;
+    // the corners' differences are carried up to the 3rd order (16 channels): below that the width
+    // suffers (at 2nd order the correlation beside a row rose from 0.22 to 0.54); above it the
+    // sharp orders keep the corners' mean (at 5th order the taps cost 16 channels each, not 36)
+    static constexpr int kWideChannels = 16;
+    static constexpr int kDirDifTaps = kDifTaps; // (fewer taps correlate with the direct sound: W rose 2 dB at 16)
     std::array<std::vector<float>, kDirDif> ddBus, ddRing;
-    std::array<std::array<std::array<int, kDifTaps>, kDirDifParts>, kDirDif> ddPos{};
-    std::array<std::array<std::array<float, kDifTaps>, kDirDifParts>, kDirDif> ddGain{};
+    std::array<std::array<std::array<int, kDirDifTaps>, kDirDifParts>, kDirDif> ddPos{};
+    std::array<std::array<std::array<float, kDirDifTaps>, kDirDifParts>, kDirDif> ddGain{};
     std::array<std::array<Pos, kDirDifParts>, kDirDif> ddPart{};
     std::array<std::array<float, 3>, kDirDif> ddVec{};
     std::array<int, kDirDif> ddLeft{};

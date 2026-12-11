@@ -301,9 +301,9 @@ void OrganEngine::prepare(double sampleRate, int maxBlockSize)
             for (int m = 0; m < kDirDifParts; ++m)
             {
                 ddPart[(size_t)k][(size_t)m] = {wrapAz(az + off[m][0]), juce::jlimit(-90.0f, 90.0f, el + off[m][1]), 6.0f};
-                const float seg = (float)dlen / (float)kDifTaps;
+                const float seg = (float)dlen / (float)kDirDifTaps;
                 float e = 0.0f;
-                for (int t = 0; t < kDifTaps; ++t)
+                for (int t = 0; t < kDirDifTaps; ++t)
                 {
                     const int at = juce::jlimit(0, dlen - 1, (int)((float)t * seg + dr.uni() * seg));
                     const float g = (dr.uni() < 0.5f ? -1.0f : 1.0f) * std::exp(-2.5f * (float)at / (float)dlen);
@@ -1392,31 +1392,55 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
         const float S = 60.0f * w;
         const float form = juce::jlimit(-1.0f, 1.0f, p.stopWidForm[(size_t)v.stop]);
         const float sh = S * std::sqrt(0.5f * (1.0f + form)), sv = S * std::sqrt(0.5f * (1.0f - form));
+        const int nc = order == 0 ? 2 : juce::jmin(kMaxAmbiChannels, (order + 1) * (order + 1));
         if (sh + sv > 0.5f)
         {
-            const float ce = juce::jmax(0.25f, std::cos(juce::degreesToRadians(dpos.el)));
-            std::array<std::array<float, kMaxAmbiChannels>, 4> q;
-            for (int j = 0; j < 4; ++j)
+            const bool same = std::abs(std::remainder(dpos.az - v.wKeyAz, 360.0f)) < 0.5f &&
+                              std::abs(dpos.el - v.wKeyEl) < 0.5f && std::abs(sh - v.wKeySh) < 0.25f &&
+                              std::abs(sv - v.wKeySv) < 0.25f && std::abs(v.widNow - v.wKeyW) < 2.0e-3f &&
+                              order == v.wKeyOrder && gridN == v.wKeyGrid;
+            if (!same)
             {
-                Pos pj = dpos;
-                pj.az = wrapAz(dpos.az + (j < 2 ? 1.0f : -1.0f) * v.wideSH * sh / ce);
-                pj.el = juce::jlimit(-90.0f, 90.0f, dpos.el + (j % 2 == 0 ? 1.0f : -1.0f) * v.wideSV * sv);
-                gainsFor(pj, q[(size_t)j].data());
+                const float ce = juce::jmax(0.25f, std::cos(juce::degreesToRadians(dpos.el)));
+                std::array<std::array<float, kMaxAmbiChannels>, 4> q;
+                for (int j = 0; j < 4; ++j)
+                {
+                    Pos pj = dpos;
+                    pj.az = wrapAz(dpos.az + (j < 2 ? 1.0f : -1.0f) * v.wideSH * sh / ce);
+                    pj.el = juce::jlimit(-90.0f, 90.0f, dpos.el + (j % 2 == 0 ? 1.0f : -1.0f) * v.wideSV * sv);
+                    gainsFor(pj, q[(size_t)j].data());
+                }
+                const int nd = juce::jmin(nc, kWideChannels);
+                for (int c = 0; c < nc; ++c)
+                {
+                    const float a = q[0][(size_t)c], b = q[1][(size_t)c], cc = q[2][(size_t)c], d = q[3][(size_t)c];
+                    v.wMean[(size_t)c] = 0.25f * (a + b + cc + d);
+                    v.wDiff[0][(size_t)c] = c < nd ? 0.25f * (a + b - cc - d) : 0.0f;
+                    v.wDiff[1][(size_t)c] = c < nd ? 0.25f * (a - b + cc - d) : 0.0f;
+                    v.wDiff[2][(size_t)c] = c < nd ? 0.25f * (a - b - cc + d) : 0.0f;
+                }
+                spreadGains(v.widNow, v.wMean.data());
+                for (auto &wd : v.wDiff)
+                    spreadGains(v.widNow, wd.data());
+                v.wKeyAz = dpos.az;
+                v.wKeyEl = dpos.el;
+                v.wKeySh = sh;
+                v.wKeySv = sv;
+                v.wKeyW = v.widNow;
+                v.wKeyOrder = order;
+                v.wKeyGrid = gridN;
             }
-            const float k4 = 0.25f * g;
-            for (int c = 0; c < kMaxAmbiChannels; ++c)
+            for (int c = 0; c < nc; ++c)
             {
-                const float a = q[0][(size_t)c], b = q[1][(size_t)c], cc = q[2][(size_t)c], d = q[3][(size_t)c];
-                v.g1[(size_t)c] = k4 * (a + b + cc + d);
-                v.wg1[0][(size_t)c] = k4 * (a + b - cc - d);
-                v.wg1[1][(size_t)c] = k4 * (a - b + cc - d);
-                v.wg1[2][(size_t)c] = k4 * (a - b - cc + d);
+                v.g1[(size_t)c] = g * v.wMean[(size_t)c];
+                v.wg1[0][(size_t)c] = g * v.wDiff[0][(size_t)c];
+                v.wg1[1][(size_t)c] = g * v.wDiff[1][(size_t)c];
+                v.wg1[2][(size_t)c] = g * v.wDiff[2][(size_t)c];
             }
-            for (auto &wg : v.wg1)
-                spreadGains(v.widNow, wg.data());
             v.wide1 = true;
         }
-        spreadGains(v.widNow, v.g1.data());
+        else
+            spreadGains(v.widNow, v.g1.data());
         spreadGains(v.widNow, v.gh1.data());
         // the part that becomes diffuse: all around only towards 100 % (and at the head, Tiefe);
         // the rest stays where the pipe is, in the directional fields near it
@@ -1431,22 +1455,34 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
         v.gh1[0] *= wKeep;
         if (dirA > 1.0e-7f)
         {
-            const float a = juce::degreesToRadians(dpos.az), e = juce::degreesToRadians(dpos.el);
-            const float x = -std::sin(a) * std::cos(e), y = std::cos(a) * std::cos(e), z = std::sin(e);
-            float sum = 0.0f;
-            for (int k = 0; k < kDirDif; ++k)
+            if (std::abs(std::remainder(dpos.az - v.ddKeyAz, 360.0f)) >= 0.5f || std::abs(dpos.el - v.ddKeyEl) >= 0.5f)
             {
-                const auto &u = ddVec[(size_t)k];
-                // (a spot about 50 deg wide; narrower fields would only sharpen it a little)
-                const float pk = std::exp(5.0f * (x * u[0] + y * u[1] + z * u[2] - 1.0f));
-                v.dd1[(size_t)k] = pk < 0.02f ? 0.0f : pk;
-                sum += v.dd1[(size_t)k];
+                const float a = juce::degreesToRadians(dpos.az), e = juce::degreesToRadians(dpos.el);
+                const float x = -std::sin(a) * std::cos(e), y = std::cos(a) * std::cos(e), z = std::sin(e);
+                // (a spot about 50 deg wide on the fields near it - all of them: with only the three
+                // nearest, a steady tone's level and width came out by chance, +-1 dB)
+                std::array<float, kDirDif> pk{};
+                for (int k = 0; k < kDirDif; ++k)
+                {
+                    const auto &u = ddVec[(size_t)k];
+                    pk[(size_t)k] = std::exp(5.0f * (x * u[0] + y * u[1] + z * u[2] - 1.0f));
+                }
+                float sum = 0.0f;
+                for (int k = 0; k < kDirDif; ++k)
+                {
+                    v.ddUnit[(size_t)k] = pk[(size_t)k] < 0.02f ? 0.0f : pk[(size_t)k];
+                    sum += v.ddUnit[(size_t)k];
+                }
+                for (auto &d : v.ddUnit)
+                    d = d > 0.0f ? std::sqrt(d / sum) : 0.0f;
+                v.ddKeyAz = dpos.az;
+                v.ddKeyEl = dpos.el;
             }
-            for (auto &d : v.dd1)
-                d = d > 0.0f ? dirA * std::sqrt(d / sum) : 0.0f;
+            for (int k = 0; k < kDirDif; ++k)
+                v.dd1[(size_t)k] = dirA * v.ddUnit[(size_t)k];
         }
     }
-    if (!v.wide1)
+    if (!v.wide1 && v.wide0) // (once, when it stops being wide)
         for (auto &wg : v.wg1)
             wg.fill(0.0f);
     v.crkEnv = v.held ? 1.0f : v.crkEnv * spatialCrk;
@@ -1727,6 +1763,8 @@ OrganEngine::Voice *OrganEngine::startVoice(int stop, int key, int previewSample
     v->wideW = 0;
     v->dd0.fill(0.0f);
     v->dd1.fill(0.0f);
+    v->wKeyAz = v->ddKeyAz = 1.0e9f;
+    v->wKeyW = -1.0f;
     {
         // the two combs of the wide spot: their delays (a few ms, every pipe its own, so the
         // teeth of many pipes do not line up) and which corner is which
@@ -3878,21 +3916,30 @@ void OrganEngine::mixWide(Voice &v, float *const *outs, int start, int n, float 
         float *y = wideBuf.data(), *yr = wideBuf.data() + cap;
         const int ds[3]{v.wideD1, v.wideD2, v.wideD1 + v.wideD2};
         float ga[kMaxAmbiChannels], dg[kMaxAmbiChannels];
+        const int nd = juce::jmin(usedChannels, kWideChannels);
         for (int j = 0; j < 3; ++j)
         {
-            const int d = juce::jmin(ds[j], mask);
-            for (int i = 0; i < n; ++i)
-            {
-                y[i] = i >= d ? x[i - d] : v.wideHist[(size_t)((v.wideW + i - d) & mask)];
-                yr[i] = y[i] * (float)i;
-            }
-            for (int c = 0; c < usedChannels; ++c)
+            bool any = false, moving = false;
+            for (int c = 0; c < nd; ++c)
             {
                 const float a = v.wg0[(size_t)j][(size_t)c], b = v.wg1[(size_t)j][(size_t)c];
                 ga[c] = a + (b - a) * (float)start * inv;
                 dg[c] = (b - a) * inv;
+                any = any || std::abs(a) > 1.0e-9f || std::abs(b) > 1.0e-9f;
+                moving = moving || std::abs(dg[c]) > 1.0e-12f;
             }
-            mixInto(outs, start, usedChannels, y, yr, ga, dg, n);
+            if (!any)
+                continue; // (a row has no tap for up and down, a column none across)
+            const int d = juce::jmin(ds[j], mask);
+            const int head = juce::jmin(d, n);
+            for (int i = 0; i < head; ++i)
+                y[i] = v.wideHist[(size_t)((v.wideW + i - d) & mask)];
+            if (n > head)
+                std::copy(x, x + (n - head), y + head);
+            if (moving)
+                for (int i = 0; i < n; ++i)
+                    yr[i] = y[i] * (float)i;
+            mixInto(outs, start, nd, y, moving ? yr : nullptr, ga, moving ? dg : nullptr, n);
         }
     }
     // (the history is kept always: a pipe that becomes wide has its past at hand)
@@ -3930,7 +3977,7 @@ void OrganEngine::renderDirDiffuse(float *const *outs, int start, int n) noexcep
         for (int m = 0; m < kDirDifParts; ++m)
         {
             std::fill_n(y, n, 0.0f);
-            for (int t = 0; t < kDifTaps; ++t)
+            for (int t = 0; t < kDirDifTaps; ++t)
             {
                 const float g = ddGain[(size_t)k][(size_t)m][(size_t)t];
                 const uint32_t from = (uint32_t)ddW - (uint32_t)ddPos[(size_t)k][(size_t)m][(size_t)t];
@@ -7628,7 +7675,8 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
             v.gh0 = v.gh1;
             v.dif0 = v.dif1;
             v.dd0 = v.dd1;
-            v.wg0 = v.wg1;
+            if (v.wide0 || v.wide1)
+                v.wg0 = v.wg1;
             v.wide0 = v.wide1;
             v.send0 = v.send1;
             v.sendAz0 = v.sendAz1;
@@ -7641,7 +7689,8 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
             v.gh0 = v.gh1;
             v.dif0 = v.dif1;
             v.dd0 = v.dd1;
-            v.wg0 = v.wg1;
+            if (v.wide0 || v.wide1)
+                v.wg0 = v.wg1;
             v.wide0 = v.wide1;
             v.send0 = v.send1;
             v.sendAz0 = v.sendAz1;
@@ -7662,7 +7711,8 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
                 v.gh0 = v.gh1;
                 v.dif0 = v.dif1;
                 v.dd0 = v.dd1;
-                v.wg0 = v.wg1;
+                if (v.wide0 || v.wide1)
+                    v.wg0 = v.wg1;
                 v.wide0 = v.wide1;
                 v.send0 = v.send1;
                 v.sendAz0 = v.sendAz1;
