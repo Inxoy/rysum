@@ -278,6 +278,10 @@ private:
     juce::ComboBox inFollow;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> inFollowAttachment;
     std::unique_ptr<ParamRow> inLevel, inSend, inAz, inEl, inDist, inWidth, inSpin, inRelease;
+    // the plugins on the input (the standalone app): a button, and their own window
+    juce::TextButton inPlugins;
+    std::unique_ptr<juce::DocumentWindow> pluginWindow;
+    bool pluginsHere = false;
     juce::Rectangle<int> inputBox, inMeter, inHelp, pipeStripLabel;
     float inMeterShown = 0.0f;
     std::vector<std::unique_ptr<StopRow>> stopButtons;

@@ -696,6 +696,213 @@ void PipeStrip::mouseDrag(const juce::MouseEvent &e)
 }
 
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+/** the plugins on the live input (the standalone app): four slots in a row, the input runs through
+    them from the top down before it sounds in the room */
+class InputPluginsPanel : public juce::Component, private juce::ChangeListener
+{
+public:
+    explicit InputPluginsPanel(RysumProcessor &p) : proc(p)
+    {
+        for (int i = 0; i < kN; ++i)
+        {
+            auto &r = rows[(size_t)i];
+            r.load.setButtonText(rysum::tr("Laden") + juce::String::fromUTF8(" \xe2\x96\xbe"));
+            r.load.setTooltip(rysum::tr("Ein VST3-Plugin in diesen Platz laden: aus den \xc3\xbc"
+                                        "blichen Ordnern oder als Datei"));
+            r.load.onClick = [this, i] { loadMenu(i); };
+            r.edit.setButtonText(rysum::tr("Fenster"));
+            r.edit.setTooltip(rysum::tr("Das Fenster des Plugins \xc3\xb6"
+                                        "ffnen"));
+            r.edit.onClick = [this, i] { proc.inputPlugins.showEditor(i); };
+            r.on.setButtonText(rysum::tr("an"));
+            r.on.setClickingTogglesState(true);
+            r.on.setTooltip(rysum::tr("Das Plugin an / aus (aus: der Eingang geht an ihm vorbei)"));
+            r.on.onClick = [this, i] { proc.inputPlugins.setBypassed(i, !rows[(size_t)i].on.getToggleState()); };
+            r.remove.setButtonText(juce::String::fromUTF8("\xc3\x97"));
+            r.remove.setTooltip(rysum::tr("Das Plugin aus diesem Platz nehmen"));
+            r.remove.onClick = [this, i] { proc.inputPlugins.unload(i); };
+            for (auto *b : {&r.load, &r.edit, &r.on, &r.remove})
+                addAndMakeVisible(b);
+        }
+        proc.inputPlugins.addChangeListener(this);
+        update();
+        setSize(560, kHead + kN * kRow + kFoot);
+    }
+
+    ~InputPluginsPanel() override { proc.inputPlugins.removeChangeListener(this); }
+
+    void resized() override
+    {
+        for (int i = 0; i < kN; ++i)
+        {
+            auto r = rowArea(i).reduced(0, 5);
+            auto &w = rows[(size_t)i];
+            w.remove.setBounds(r.removeFromRight(28));
+            r.removeFromRight(6);
+            w.on.setBounds(r.removeFromRight(44));
+            r.removeFromRight(6);
+            w.edit.setBounds(r.removeFromRight(76));
+            r.removeFromRight(6);
+            w.load.setBounds(r.removeFromRight(86));
+        }
+    }
+
+    void paint(juce::Graphics &g) override
+    {
+        auto &A = Assets::get();
+        g.fillAll(col::panel);
+        g.setColour(col::ink);
+        g.setFont(A.sansFont(16.0f));
+        g.drawText(rysum::tr("Plugins am Eingang"), getLocalBounds().reduced(kPad, 0).removeFromTop(kHead),
+                   juce::Justification::centredLeft);
+        auto &chain = proc.inputPlugins;
+        for (int i = 0; i < kN; ++i)
+        {
+            auto r = rowArea(i);
+            g.setColour(col::line);
+            g.drawHorizontalLine(r.getY(), (float)r.getX(), (float)r.getRight());
+            g.setFont(A.monoFont(12.0f));
+            g.setColour(col::dim);
+            g.drawText(juce::String(i + 1), r.removeFromLeft(22), juce::Justification::centredLeft);
+            r.setWidth(r.getWidth() - (28 + 44 + 76 + 86 + 3 * 6 + 8));
+            g.setFont(A.sansFont(14.0f));
+            if (chain.isLoaded(i))
+            {
+                g.setColour(chain.isBypassed(i) ? col::faint : col::ink);
+                g.drawText(chain.nameOf(i), r, juce::Justification::centredLeft, true);
+            }
+            else if (chain.isMissing(i))
+            {
+                g.setColour(col::rubric.brighter(0.3f));
+                g.drawText(chain.nameOf(i) + " (" + rysum::tr("fehlt") + ")", r, juce::Justification::centredLeft, true);
+            }
+            else
+            {
+                g.setColour(col::faint);
+                g.drawText(rysum::tr("leer"), r, juce::Justification::centredLeft);
+            }
+        }
+        auto foot = getLocalBounds().reduced(kPad, 0).removeFromBottom(kFoot);
+        g.setColour(col::line);
+        g.drawHorizontalLine(foot.getY(), (float)foot.getX(), (float)foot.getRight());
+        foot.removeFromTop(8);
+        const int lat = chain.latencySamples();
+        g.setFont(A.monoFont(12.0f));
+        g.setColour(col::dim);
+        g.drawText(rysum::tr("Latenz") + ": " +
+                       juce::String(1000.0 * lat / juce::jmax(1.0, chain.sampleRate()), 1) + " ms",
+                   foot.removeFromTop(16), juce::Justification::centredLeft);
+        g.setFont(A.sansFont(13.0f));
+        g.setColour(col::mute);
+        g.drawFittedText(rysum::tr("Der Eingang (Gitarre, Mikrofon) l\xc3\xa4uft von oben nach unten durch diese "
+                                   "Plugins, bevor er im Raum klingt \xe2\x80\x93 etwa ein Verst\xc3\xa4rker, "
+                                   "dann eine R\xc3\xbc"
+                                   "ckkopplungsunterdr\xc3\xbc"
+                                   "ckung. Sie werden mit dem Projekt gespeichert."),
+                         foot.withTrimmedTop(4), juce::Justification::topLeft, 3);
+    }
+
+private:
+    static constexpr int kN = rysum::PluginChain::kSlots, kPad = 14, kHead = 40, kRow = 36, kFoot = 84;
+
+    juce::Rectangle<int> rowArea(int i) const
+    {
+        return getLocalBounds().reduced(kPad, 0).withTrimmedTop(kHead + i * kRow).withHeight(kRow);
+    }
+
+    void changeListenerCallback(juce::ChangeBroadcaster *) override { update(); }
+
+    void update()
+    {
+        auto &chain = proc.inputPlugins;
+        for (int i = 0; i < kN; ++i)
+        {
+            auto &r = rows[(size_t)i];
+            const bool loaded = chain.isLoaded(i);
+            r.edit.setEnabled(loaded);
+            r.on.setEnabled(loaded);
+            r.on.setToggleState(loaded && !chain.isBypassed(i), juce::dontSendNotification);
+            r.remove.setEnabled(loaded || chain.isMissing(i));
+        }
+        repaint();
+    }
+
+    void loadMenu(int slot)
+    {
+        const auto installed = rysum::PluginChain::findInstalled();
+        juce::PopupMenu m;
+        for (int j = 0; j < installed.size(); ++j)
+            m.addItem(j + 1, juce::File(installed[j]).getFileNameWithoutExtension());
+        if (installed.isEmpty())
+            m.addItem(-1, rysum::tr("Keine VST3-Plugins in den \xc3\xbc"
+                                    "blichen Ordnern"),
+                      false);
+        m.addSeparator();
+        m.addItem(100000, rysum::tr("Datei w\xc3\xa4hlen") + juce::String::fromUTF8(" \xe2\x80\xa6"));
+        juce::Component::SafePointer<InputPluginsPanel> safe(this);
+        m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&rows[(size_t)slot].load),
+                        [safe, slot, installed](int r)
+                        {
+                            if (safe == nullptr || r <= 0)
+                                return;
+                            if (r == 100000)
+                                safe->chooseFile(slot);
+                            else if (r - 1 < installed.size())
+                                safe->loadFile(slot, installed[r - 1]);
+                        });
+    }
+
+    void chooseFile(int slot)
+    {
+        chooser = std::make_unique<juce::FileChooser>(rysum::tr("VST3-Plugin laden"),
+                                                      juce::File::getSpecialLocation(juce::File::globalApplicationsDirectory)
+                                                          .getChildFile("Common Files/VST3"),
+                                                      "*.vst3");
+        juce::Component::SafePointer<InputPluginsPanel> safe(this);
+        chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                             [safe, slot](const juce::FileChooser &fc)
+                             {
+                                 if (safe != nullptr && fc.getResult() != juce::File())
+                                     safe->loadFile(slot, fc.getResult().getFullPathName());
+                             });
+    }
+
+    void loadFile(int slot, const juce::String &file)
+    {
+        juce::String error;
+        if (proc.inputPlugins.load(slot, file, error))
+            proc.inputPlugins.showEditor(slot);
+        else
+            juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon,
+                                                   rysum::tr("Das Plugin lie\xc3\x9f sich nicht laden"),
+                                                   juce::File(file).getFileName() + "\n" + error);
+    }
+
+    struct Row
+    {
+        juce::TextButton load, edit, on, remove;
+    };
+    RysumProcessor &proc;
+    std::array<Row, kN> rows;
+    std::unique_ptr<juce::FileChooser> chooser;
+};
+
+// the panel's own window: it stays open while the input is played (closing it only hides it)
+class InputPluginsWindow : public juce::DocumentWindow
+{
+public:
+    explicit InputPluginsWindow(RysumProcessor &p)
+        : DocumentWindow(rysum::tr("Plugins am Eingang"), col::panel, DocumentWindow::closeButton)
+    {
+        setUsingNativeTitleBar(true);
+        setContentOwned(new InputPluginsPanel(p), true);
+        centreWithSize(getWidth(), getHeight());
+    }
+
+    void closeButtonPressed() override { setVisible(false); }
+};
+
 SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel, voxSel)
 {
     addAndMakeVisible(circle);
@@ -786,6 +993,20 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
     inFollow.setTooltip(rysum::tr("Eigener Ort, oder auf den Pfeifen eines Registers: der Eingang macht dessen Bewegung mit "
         "(links auf der tiefen, rechts auf der hohen Seite)"));
     addChildComponent(inFollow);
+    // the plugins on the input: only in the standalone app (in a DAW the track has its own)
+    pluginsHere = juce::JUCEApplicationBase::isStandaloneApp() && rysum::PluginChain::available();
+    inPlugins.setTooltip(rysum::tr("VST3-Plugins auf dem Eingang, der Reihe nach: etwa ein Gitarrenverst\xc3\xa4rker "
+                                   "und eine R\xc3\xbc"
+                                   "ckkopplungsunterdr\xc3\xbc"
+                                   "ckung"));
+    inPlugins.onClick = [this]
+    {
+        if (pluginWindow == nullptr)
+            pluginWindow = std::make_unique<InputPluginsWindow>(proc);
+        pluginWindow->setVisible(true);
+        pluginWindow->toFront(true);
+    };
+    addChildComponent(inPlugins);
     inLevel = std::make_unique<ParamRow>(proc.apvts, "inpLevel", rysum::tr("Pegel"), true);
     inSend = std::make_unique<ParamRow>(proc.apvts, "inpSend", "Hall-Anteil", true);
     inAz = std::make_unique<ParamRow>(proc.apvts, "inpAz", rysum::tr("Richtung"), true);
@@ -1241,6 +1462,7 @@ void SpaceView::updateVisibility()
     for (auto *c : inputComps)
         if (c)
             c->setVisible(inputSel);
+    inPlugins.setVisible(inputSel && pluginsHere);
     inputRow.setToggleState(inputSel, juce::dontSendNotification);
     if (inputSel || voxSel)
         for (auto &b : stopButtons)
@@ -1560,6 +1782,11 @@ void SpaceView::resized()
             pr[1]->setBounds(line.getX() + half + 16, line.getY(), half, 26);
             ib.removeFromTop(6);
         }
+        if (pluginsHere)
+        {
+            inPlugins.setBounds(ib.removeFromTop(24).removeFromLeft(juce::jmin(ib.getWidth(), 360)));
+            ib.removeFromTop(8);
+        }
         ib.removeFromTop(6);
         inHelp = ib;
     }
@@ -1717,6 +1944,13 @@ void SpaceView::resized()
 
 void SpaceView::refresh()
 {
+    if (pluginsHere)
+    {
+        const auto chainText = proc.inputPlugins.summary();
+        const auto text = rysum::tr("Plugins") + (chainText.isEmpty() ? juce::String::fromUTF8(" \xe2\x80\xa6") : ": " + chainText);
+        if (inPlugins.getButtonText() != text)
+            inPlugins.setButtonText(text);
+    }
     {
         // the arrangement moved from outside (MIDI, the Verlauf, the dice): the sliders follow
         const auto &L = proc.layouts[(size_t)selected];
