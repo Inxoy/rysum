@@ -298,6 +298,8 @@ struct EngineParams
     // around; Abstrahlung 0 = Kugel, 0.5 = Niere, 1 = Acht; Ausrichtung in degrees (0 = towards
     // the listener, + = turned to the left); Drehung in turns per second
     std::array<float, kNumStops> stopWidth{}, stopDirPat{}, stopFace{}, stopSpin{};
+    // the shape of the Ausdehnung: -1 = a column (only up and down) .. 0 = round .. +1 = a row (only across)
+    std::array<float, kNumStops> stopWidForm{};
     GlitchParams glitch;
     // tuning made audible in space: beats ("Schwebung", motion mode and modulation source) and
     // difference tones
@@ -1115,6 +1117,16 @@ private:
         float erFace = 0.0f, erPat = 0.0f;
         double facePhase = 0.0; // (taken from the pipe's own turn when the note starts)
         float dif0 = 0.0f, dif1 = 0.0f;
+        // Ausdehnung made wide: the direct sound split by two comb filters (delays d1, d2) into four
+        // parts that sum to it, each at a corner of the spot; kept as the gains of the delayed taps
+        // x(d1), x(d2), x(d1 + d2) (the difference of the corners: no W). wide: those are not zero
+        std::array<std::array<float, kMaxAmbiChannels>, 3> wg0{}, wg1{};
+        bool wide0 = false, wide1 = false;
+        std::array<float, 1024> wideHist{};
+        int wideW = 0, wideD1 = 64, wideD2 = 160;
+        float wideSH = 1.0f, wideSV = 1.0f; // which corner is which (per pipe)
+        // the diffuse part with a direction: its amplitude into each of the directional fields
+        std::array<float, 12> dd0{}, dd1{};
         float widNow = 0.0f, dirNow = 1.0f; // Ausdehnung now, the direct sound's share of the pattern
         // the modulation as it glides (~5 ms): a stepped source - the mod wheel's 128 steps, a MIDI
         // controller, a stepped LFO - moves the pipe without a click
@@ -1743,6 +1755,22 @@ private:
     int difW = 0, difLeft = 0, difLen = 0;
     bool difUsed = false;
     void renderDiffuse(float *const *outs, int start, int n) noexcept;
+    // ... and twelve fields with a direction (the corners of an icosahedron): a wide pipe's diffuse
+    // part stays where the pipe is. Each is heard through four decorrelating filters at four
+    // directions around its corner. All around (the field above) only as the Ausdehnung nears 100 %.
+    static constexpr int kDirDif = 12, kDirDifParts = 4;
+    std::array<std::vector<float>, kDirDif> ddBus, ddRing;
+    std::array<std::array<std::array<int, kDifTaps>, kDirDifParts>, kDirDif> ddPos{};
+    std::array<std::array<std::array<float, kDifTaps>, kDirDifParts>, kDirDif> ddGain{};
+    std::array<std::array<Pos, kDirDifParts>, kDirDif> ddPart{};
+    std::array<std::array<float, 3>, kDirDif> ddVec{};
+    std::array<int, kDirDif> ddLeft{};
+    std::array<bool, kDirDif> ddUsed{};
+    int ddW = 0;
+    std::vector<float> wideBuf, ddTmp;
+    void renderDirDiffuse(float *const *outs, int start, int n) noexcept;
+    /** the wide taps of a voice into the output (and its history kept, always) */
+    void mixWide(Voice &v, float *const *outs, int start, int n, float inv, const float *x) noexcept;
     /** a pipe's gains (as gainsFor made them) blurred to its Ausdehnung: the higher orders fade
         (a spot growing on the sphere), and the part that becomes diffuse leaves */
     void spreadGains(float width, float *g) const noexcept;

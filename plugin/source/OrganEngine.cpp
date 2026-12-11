@@ -277,6 +277,52 @@ void OrganEngine::prepare(double sampleRate, int maxBlockSize)
     difW = difLeft = 0;
     difUsed = false;
     {
+        // the directional fields: the corners of an icosahedron, four places around each (24 deg
+        // across and up), each place its own sparse noise filter
+        const size_t len = (size_t)juce::jmax(maxBlock, kSubBlock) + 16;
+        wideBuf.assign(2 * len, 0.0f);
+        ddTmp.assign(len, 0.0f);
+        const float ph = 1.6180340f;
+        const float ico[kDirDif][3]{{0, 1, ph},  {0, -1, ph},  {0, 1, -ph},  {0, -1, -ph},
+                                    {1, ph, 0},  {-1, ph, 0},  {1, -ph, 0},  {-1, -ph, 0},
+                                    {ph, 0, 1},  {-ph, 0, 1},  {ph, 0, -1},  {-ph, 0, -1}};
+        XorShift dr(4711u);
+        const int dlen = juce::jlimit(64, kDifRing - 1, (int)(0.024 * sr));
+        for (int k = 0; k < kDirDif; ++k)
+        {
+            const float nrm = std::sqrt(1.0f + ph * ph);
+            // (turned so that a corner looks straight ahead: x <- z, y <- x, z <- y)
+            const float x = ico[k][1] / nrm, y = ico[k][2] / nrm, z = ico[k][0] / nrm;
+            ddVec[(size_t)k] = {x, y, z};
+            const float az = juce::radiansToDegrees(std::atan2(-x, y)),
+                        el = juce::radiansToDegrees(std::asin(juce::jlimit(-1.0f, 1.0f, z)));
+            const float ce = juce::jmax(0.3f, std::cos(juce::degreesToRadians(el)));
+            const float off[kDirDifParts][2]{{24.0f / ce, 0.0f}, {-24.0f / ce, 0.0f}, {0.0f, 24.0f}, {0.0f, -24.0f}};
+            for (int m = 0; m < kDirDifParts; ++m)
+            {
+                ddPart[(size_t)k][(size_t)m] = {wrapAz(az + off[m][0]), juce::jlimit(-90.0f, 90.0f, el + off[m][1]), 6.0f};
+                const float seg = (float)dlen / (float)kDifTaps;
+                float e = 0.0f;
+                for (int t = 0; t < kDifTaps; ++t)
+                {
+                    const int at = juce::jlimit(0, dlen - 1, (int)((float)t * seg + dr.uni() * seg));
+                    const float g = (dr.uni() < 0.5f ? -1.0f : 1.0f) * std::exp(-2.5f * (float)at / (float)dlen);
+                    ddPos[(size_t)k][(size_t)m][(size_t)t] = at;
+                    ddGain[(size_t)k][(size_t)m][(size_t)t] = g;
+                    e += g * g;
+                }
+                // (unit energy; the four places share the field's power)
+                for (auto &g : ddGain[(size_t)k][(size_t)m])
+                    g *= 0.5f / std::sqrt(juce::jmax(1.0e-9f, e));
+            }
+            ddBus[(size_t)k].assign(len, 0.0f);
+            ddRing[(size_t)k].assign((size_t)kDifRing, 0.0f);
+            ddLeft[(size_t)k] = 0;
+            ddUsed[(size_t)k] = false;
+        }
+        ddW = 0;
+    }
+    {
         difLen = juce::jlimit(64, kDifRing - 1, (int)(0.024 * sr));
         XorShift dr(90210u);
         const float seg = (float)difLen / (float)kDifTaps;
@@ -826,12 +872,13 @@ void OrganEngine::spreadGains(float width, float *g) const noexcept
 {
     if (width <= 1.0e-4f)
         return;
-    // the part that becomes diffuse (w^2: a little width is mostly a blur) leaves; the rest is
-    // blurred like a spot of light spreading on the sphere (each order l fades as
-    // exp(-l (l + 1) s^2 / 2), s up to about 100 degrees). W stays: the pressure is the same.
+    // the part that becomes diffuse (w^2) leaves; the rest is blurred a little, like a spot of light
+    // spreading on the sphere (each order l fades as exp(-l (l + 1) s^2 / 2), s up to about 40
+    // degrees: the width itself comes from the corners of the spot, see mixWide - a strong blur
+    // would wash their differences out). W stays here: the pressure is the same.
     const float w = juce::jmin(1.0f, width);
     const float keep = std::sqrt(juce::jmax(0.0f, 1.0f - w * w));
-    const float s2 = (1.75f * w) * (1.75f * w);
+    const float s2 = (0.7f * w) * (0.7f * w);
     if (order == 0)
     {
         // stereo: towards the middle
@@ -1334,12 +1381,74 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
     // Ausdehnung: the spot grows on the sphere, and the part that surrounds the listener goes to
     // the diffuse field
     v.dif1 = 0.0f;
+    v.dd1.fill(0.0f);
+    v.wide1 = false;
     if (v.widNow > 1.0e-4f)
     {
+        const float w = juce::jmin(1.0f, v.widNow);
+        // wide, not only blurred: four parts at the corners of the spot, half its spread across
+        // and up as the Form says (the ears hear them decorrelated: a source with a width). Up to
+        // +-30 deg at 50 %; the corners' mean is the pipe's gains, their differences the taps'.
+        const float S = 60.0f * w;
+        const float form = juce::jlimit(-1.0f, 1.0f, p.stopWidForm[(size_t)v.stop]);
+        const float sh = S * std::sqrt(0.5f * (1.0f + form)), sv = S * std::sqrt(0.5f * (1.0f - form));
+        if (sh + sv > 0.5f)
+        {
+            const float ce = juce::jmax(0.25f, std::cos(juce::degreesToRadians(dpos.el)));
+            std::array<std::array<float, kMaxAmbiChannels>, 4> q;
+            for (int j = 0; j < 4; ++j)
+            {
+                Pos pj = dpos;
+                pj.az = wrapAz(dpos.az + (j < 2 ? 1.0f : -1.0f) * v.wideSH * sh / ce);
+                pj.el = juce::jlimit(-90.0f, 90.0f, dpos.el + (j % 2 == 0 ? 1.0f : -1.0f) * v.wideSV * sv);
+                gainsFor(pj, q[(size_t)j].data());
+            }
+            const float k4 = 0.25f * g;
+            for (int c = 0; c < kMaxAmbiChannels; ++c)
+            {
+                const float a = q[0][(size_t)c], b = q[1][(size_t)c], cc = q[2][(size_t)c], d = q[3][(size_t)c];
+                v.g1[(size_t)c] = k4 * (a + b + cc + d);
+                v.wg1[0][(size_t)c] = k4 * (a + b - cc - d);
+                v.wg1[1][(size_t)c] = k4 * (a - b + cc - d);
+                v.wg1[2][(size_t)c] = k4 * (a - b - cc + d);
+            }
+            for (auto &wg : v.wg1)
+                spreadGains(v.widNow, wg.data());
+            v.wide1 = true;
+        }
         spreadGains(v.widNow, v.g1.data());
         spreadGains(v.widNow, v.gh1.data());
-        v.dif1 = v.widNow * g;
+        // the part that becomes diffuse: all around only towards 100 % (and at the head, Tiefe);
+        // the rest stays where the pipe is, in the directional fields near it
+        const float D = w * g;
+        const float omni = juce::jlimit(0.0f, 1.0f, juce::jmax(w * w, nearDryNow));
+        v.dif1 = D * omni;
+        const float dirA = D * std::sqrt(juce::jmax(0.0f, 1.0f - omni * omni));
+        // (the directional fields carry pressure too - a field with a direction has one; the pipe's
+        // own W gives up as much, so the power stays what it was)
+        const float wKeep = std::sqrt(juce::jmax(0.0f, 1.0f - w * w * (1.0f - omni * omni)));
+        v.g1[0] *= wKeep;
+        v.gh1[0] *= wKeep;
+        if (dirA > 1.0e-7f)
+        {
+            const float a = juce::degreesToRadians(dpos.az), e = juce::degreesToRadians(dpos.el);
+            const float x = -std::sin(a) * std::cos(e), y = std::cos(a) * std::cos(e), z = std::sin(e);
+            float sum = 0.0f;
+            for (int k = 0; k < kDirDif; ++k)
+            {
+                const auto &u = ddVec[(size_t)k];
+                // (a spot about 50 deg wide; narrower fields would only sharpen it a little)
+                const float pk = std::exp(5.0f * (x * u[0] + y * u[1] + z * u[2] - 1.0f));
+                v.dd1[(size_t)k] = pk < 0.02f ? 0.0f : pk;
+                sum += v.dd1[(size_t)k];
+            }
+            for (auto &d : v.dd1)
+                d = d > 0.0f ? dirA * std::sqrt(d / sum) : 0.0f;
+        }
     }
+    if (!v.wide1)
+        for (auto &wg : v.wg1)
+            wg.fill(0.0f);
     v.crkEnv = v.held ? 1.0f : v.crkEnv * spatialCrk;
     v.send1 =
         sg * lvl *
@@ -1366,6 +1475,9 @@ void OrganEngine::updateVoiceSpatial(Voice &v, const EngineParams &p, double blo
         const float k = 1.0f - (float)std::exp(-blockSeconds / 0.004);
         for (int c = 0; c < kMaxAmbiChannels; ++c)
             v.g1[(size_t)c] = v.g0[(size_t)c] + k * (v.g1[(size_t)c] - v.g0[(size_t)c]);
+        for (size_t j = 0; j < v.wg1.size(); ++j)
+            for (size_t c = 0; c < (size_t)kMaxAmbiChannels; ++c)
+                v.wg1[j][c] = v.wg0[j][c] + k * (v.wg1[j][c] - v.wg0[j][c]);
     }
 
     // air: far pipes lose their highs
@@ -1606,6 +1718,26 @@ OrganEngine::Voice *OrganEngine::startVoice(int stop, int key, int previewSample
     v->cloudAcc = 0.0;
     v->cloudDry = 1.0f;
     v->dif0 = v->dif1 = 0.0f;
+    for (auto &w : v->wg0)
+        w.fill(0.0f);
+    for (auto &w : v->wg1)
+        w.fill(0.0f);
+    v->wide0 = v->wide1 = false;
+    v->wideHist.fill(0.0f);
+    v->wideW = 0;
+    v->dd0.fill(0.0f);
+    v->dd1.fill(0.0f);
+    {
+        // the two combs of the wide spot: their delays (a few ms, every pipe its own, so the
+        // teeth of many pipes do not line up) and which corner is which
+        const float d1 = 1.1f + 1.6f * hash01((uint32_t)(stop * 409 + key * 53 + 3)),
+                    d2 = 2.9f + 1.8f * hash01((uint32_t)(stop * 211 + key * 29 + 17));
+        const double s = juce::jmin(1.0, 1000.0 / ((double)(d1 + d2) * 0.001 * sr));
+        v->wideD1 = juce::jmax(1, (int)std::lround(d1 * 0.001 * sr * s));
+        v->wideD2 = juce::jmax(1, (int)std::lround(d2 * 0.001 * sr * s));
+        v->wideSH = hash01((uint32_t)(stop * 71 + key * 7 + 23)) < 0.5f ? -1.0f : 1.0f;
+        v->wideSV = hash01((uint32_t)(stop * 43 + key * 19 + 29)) < 0.5f ? -1.0f : 1.0f;
+    }
     v->facePhase = pipeTurn[(size_t)stop][(size_t)juce::jlimit(0, kNumKeys - 1, key)];
     v->widNow = 0.0f;
     v->dirNow = 1.0f;
@@ -3358,6 +3490,13 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
                 juce::FloatVectorOperations::addWithMultiply(difBus.data() + start, buf, v.dif1, n);
                 difUsed = true;
             }
+            for (int k = 0; k < kDirDif; ++k)
+                if (v.dd1[(size_t)k] != 0.0f && (int)ddBus[(size_t)k].size() >= end)
+                {
+                    juce::FloatVectorOperations::addWithMultiply(ddBus[(size_t)k].data() + start, buf,
+                                                                 v.dd1[(size_t)k], n);
+                    ddUsed[(size_t)k] = true;
+                }
         }
         else
         {
@@ -3401,17 +3540,32 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
                 dg[c] = (b - a) * inv;
             }
             mixInto(outs, start, usedChannels, dirBuf, dirRamp, ga, dg, n);
-            // Ausdehnung: the part that surrounds the listener, into the diffuse field
+            // (wide: the comb taps at the corners of the spot)
+            mixWide(v, outs, start, n, inv, dirBuf);
+            // Ausdehnung: the part that surrounds the listener, into the diffuse field (and the part
+            // that stays near the pipe, into the directional fields)
             auto toDiffuse = [&](const float *x, const float *xr)
             {
-                if ((v.dif0 == 0.0f && v.dif1 == 0.0f) || (int)difBus.size() < end)
-                    return;
-                const float da = v.dif0 + (v.dif1 - v.dif0) * (float)start * inv,
-                            dd = (v.dif1 - v.dif0) * inv;
-                float *db = difBus.data() + start;
-                for (int i = 0; i < n; ++i)
-                    db[i] += da * x[i] + dd * xr[i];
-                difUsed = true;
+                if ((v.dif0 != 0.0f || v.dif1 != 0.0f) && (int)difBus.size() >= end)
+                {
+                    const float da = v.dif0 + (v.dif1 - v.dif0) * (float)start * inv,
+                                dd = (v.dif1 - v.dif0) * inv;
+                    float *db = difBus.data() + start;
+                    for (int i = 0; i < n; ++i)
+                        db[i] += da * x[i] + dd * xr[i];
+                    difUsed = true;
+                }
+                for (int k = 0; k < kDirDif; ++k)
+                {
+                    const float a0 = v.dd0[(size_t)k], a1 = v.dd1[(size_t)k];
+                    if ((a0 == 0.0f && a1 == 0.0f) || (int)ddBus[(size_t)k].size() < end)
+                        continue;
+                    const float da = a0 + (a1 - a0) * (float)start * inv, dd = (a1 - a0) * inv;
+                    float *db = ddBus[(size_t)k].data() + start;
+                    for (int i = 0; i < n; ++i)
+                        db[i] += da * x[i] + dd * xr[i];
+                    ddUsed[(size_t)k] = true;
+                }
             };
             toDiffuse(dirBuf, dirRamp);
             if (v.near.q0.gL + v.near.q0.gR + v.near.q1.gL + v.near.q1.gR > 1.0e-7f &&
@@ -3532,6 +3686,7 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
     }
     renderCloud(outs, start, n);
     renderDiffuse(outs, start, n);
+    renderDirDiffuse(outs, start, n);
 
     // noise one-shots
     for (auto &nv : noise)
@@ -3708,6 +3863,91 @@ void OrganEngine::renderDiffuse(float *const *outs, int start, int n) noexcept
     std::fill_n(db, n, 0.0f);
     difLeft -= n;
     difUsed = false;
+}
+
+/** Ausdehnung, wide: the delayed taps of the two combs with the corners' difference gains. With the
+    pipe's own gains (the corners' mean) on x the four parts are  (x +- x(d1) +- x(d2) +- x(d1+d2)) / 4,
+    each at its corner: they sum to x (W and the mono sum are untouched) and share its power, every
+    frequency leaning to another corner - the ears hear a source with a width, not a blurred point. */
+void OrganEngine::mixWide(Voice &v, float *const *outs, int start, int n, float inv, const float *x) noexcept
+{
+    constexpr int mask = (int)std::tuple_size<decltype(v.wideHist)>::value - 1;
+    const int cap = (int)wideBuf.size() / 2;
+    if ((v.wide0 || v.wide1) && n <= cap)
+    {
+        float *y = wideBuf.data(), *yr = wideBuf.data() + cap;
+        const int ds[3]{v.wideD1, v.wideD2, v.wideD1 + v.wideD2};
+        float ga[kMaxAmbiChannels], dg[kMaxAmbiChannels];
+        for (int j = 0; j < 3; ++j)
+        {
+            const int d = juce::jmin(ds[j], mask);
+            for (int i = 0; i < n; ++i)
+            {
+                y[i] = i >= d ? x[i - d] : v.wideHist[(size_t)((v.wideW + i - d) & mask)];
+                yr[i] = y[i] * (float)i;
+            }
+            for (int c = 0; c < usedChannels; ++c)
+            {
+                const float a = v.wg0[(size_t)j][(size_t)c], b = v.wg1[(size_t)j][(size_t)c];
+                ga[c] = a + (b - a) * (float)start * inv;
+                dg[c] = (b - a) * inv;
+            }
+            mixInto(outs, start, usedChannels, y, yr, ga, dg, n);
+        }
+    }
+    // (the history is kept always: a pipe that becomes wide has its past at hand)
+    for (int i = 0; i < n; ++i)
+        v.wideHist[(size_t)((v.wideW + i) & mask)] = x[i];
+    v.wideW = (v.wideW + n) & mask;
+}
+
+/** the directional fields of the Ausdehnung: each heard through four sparse noise filters at four
+    places around its corner, with their pressure (the pipes' own W has given it up) */
+void OrganEngine::renderDirDiffuse(float *const *outs, int start, int n) noexcept
+{
+    if (n <= 0 || (int)ddTmp.size() < n)
+        return;
+    const uint32_t mask = (uint32_t)kDifRing - 1u;
+    const int c0 = 0;
+    const int K = order == 0 ? juce::jmin(2, usedChannels) : juce::jmin(usedChannels, (order + 1) * (order + 1));
+    float *y = ddTmp.data();
+    for (int k = 0; k < kDirDif; ++k)
+    {
+        auto &bus = ddBus[(size_t)k];
+        auto &ring = ddRing[(size_t)k];
+        if ((!ddUsed[(size_t)k] && ddLeft[(size_t)k] <= 0) || (int)bus.size() < start + n ||
+            (int)ring.size() < kDifRing)
+            continue;
+        if (ddUsed[(size_t)k])
+        {
+            if (ddLeft[(size_t)k] <= 0)
+                std::fill(ring.begin(), ring.end(), 0.0f); // (woken: no stale past)
+            ddLeft[(size_t)k] = difLen + n;
+        }
+        const float *db = bus.data() + start;
+        for (int i = 0; i < n; ++i)
+            ring[(size_t)(((uint32_t)ddW + (uint32_t)i) & mask)] = db[i];
+        for (int m = 0; m < kDirDifParts; ++m)
+        {
+            std::fill_n(y, n, 0.0f);
+            for (int t = 0; t < kDifTaps; ++t)
+            {
+                const float g = ddGain[(size_t)k][(size_t)m][(size_t)t];
+                const uint32_t from = (uint32_t)ddW - (uint32_t)ddPos[(size_t)k][(size_t)m][(size_t)t];
+                for (int i = 0; i < n; ++i)
+                    y[i] += g * ring[(size_t)((from + (uint32_t)i) & mask)];
+            }
+            float gm[kMaxAmbiChannels];
+            gainsFor(ddPart[(size_t)k][(size_t)m], gm);
+            for (int c = c0; c < K; ++c)
+                if (std::abs(gm[c]) > 1.0e-6f)
+                    juce::FloatVectorOperations::addWithMultiply(outs[c] + start, y, gm[c], n);
+        }
+        std::fill_n(bus.data() + start, n, 0.0f);
+        ddLeft[(size_t)k] -= n;
+        ddUsed[(size_t)k] = false;
+    }
+    ddW = (int)(((uint32_t)ddW + (uint32_t)n) & mask);
 }
 
 // ---------------------------------------------------------------------------
@@ -7387,6 +7627,9 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
             v.g0 = v.g1;
             v.gh0 = v.gh1;
             v.dif0 = v.dif1;
+            v.dd0 = v.dd1;
+            v.wg0 = v.wg1;
+            v.wide0 = v.wide1;
             v.send0 = v.send1;
             v.sendAz0 = v.sendAz1;
             v.modCents0 = v.modCents1;
@@ -7397,6 +7640,9 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
             v.g0 = v.g1;
             v.gh0 = v.gh1;
             v.dif0 = v.dif1;
+            v.dd0 = v.dd1;
+            v.wg0 = v.wg1;
+            v.wide0 = v.wide1;
             v.send0 = v.send1;
             v.sendAz0 = v.sendAz1;
             v.modCents0 = v.modCents1;
@@ -7415,6 +7661,9 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
                 v.g0 = v.g1;
                 v.gh0 = v.gh1;
                 v.dif0 = v.dif1;
+                v.dd0 = v.dd1;
+                v.wg0 = v.wg1;
+                v.wide0 = v.wide1;
                 v.send0 = v.send1;
                 v.sendAz0 = v.sendAz1;
                 v.modCents0 = v.modCents1;
