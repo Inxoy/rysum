@@ -3,6 +3,7 @@
 #include "Audience.h"
 #include "Automation.h"
 #include "Concert.h"
+#include "PluginChain.h"
 #include "Binaural.h"
 #include "Convolver.h"
 #include "CueDesign.h"
@@ -589,6 +590,8 @@ public:
     // the stop arpeggio's grid ("Raster"): for every step the stops it sounds, as bits (stop index); the
     // console edits it, the project and patches keep it
     std::array<std::atomic<uint32_t>, rysum::EngineParams::kArpGridSteps> stopArpGrid{};
+    // plugins on the live input (the standalone app): the input runs through them before the room
+    rysum::PluginChain inputPlugins;
     static uint32_t defaultArpGridStep(int step) noexcept
     {
         // (the default: one stop per step, along the console from left to right)

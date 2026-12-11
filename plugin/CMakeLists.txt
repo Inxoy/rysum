@@ -198,6 +198,7 @@ set(RYSUM_PLUGIN_SOURCES
     source/Speakers.cpp
     source/SofaGunzip.cpp
     source/PluginProcessor.cpp
+    source/PluginChain.cpp
     source/Take.cpp
     source/Pano360.cpp
     source/PanoGpu.cpp
@@ -264,6 +265,9 @@ function(rysum_setup_plugin target)
 endfunction()
 
 rysum_setup_plugin(Rysum)
+# the instrument hosts VST3 plugins on its live input (the standalone app: a guitar amp simulation, a
+# feedback canceller ...); the effect and the listener do not
+target_compile_definitions(Rysum PUBLIC JUCE_PLUGINHOST_VST3=1)
 
 # ---------------------------------------------------------------------------
 # ASIO for the standalone app (Windows): JUCE 8 brings Steinberg's ASIO headers (GPLv3 / Steinberg licence,
@@ -458,6 +462,17 @@ if(RYSUM_BUILD_TESTS)
     target_link_libraries(RysumUiSnapshot PRIVATE RysumData rysum_mysofa rysum_mtsesp rysum_pffft rysum_vr
         juce::juce_audio_utils juce::juce_opengl juce::juce_audio_processors juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+
+    # the plugins on the input without the app: RysumPluginChainTest <a.vst3> [<b.vst3> ...]
+    juce_add_console_app(RysumPluginChainTest PRODUCT_NAME "RysumPluginChainTest")
+    target_sources(RysumPluginChainTest PRIVATE tests/PluginChainTest.cpp source/PluginChain.cpp)
+    target_include_directories(RysumPluginChainTest PRIVATE source)
+    target_compile_definitions(RysumPluginChainTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(RysumPluginChainTest PRIVATE user32 gdi32 juce::juce_audio_processors juce::juce_gui_basics
+        juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    if(MSVC)
+        target_compile_options(RysumPluginChainTest PRIVATE /utf-8)
+    endif()
 
     # hosts the "Rysum Konzert" VST3 as Reaper would (36 channels) and listens to a player
     juce_add_console_app(RysumKonzertHostTest PRODUCT_NAME "RysumKonzertHostTest")

@@ -2306,6 +2306,7 @@ bool RysumProcessor::isBusesLayoutSupported(const BusesLayout &busLayout) const
 void RysumProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     engine.prepare(sampleRate, samplesPerBlock);
+    inputPlugins.prepare(sampleRate, samplesPerBlock);
     masterBus.prepare(sampleRate);
     referenceTone.prepare(sampleRate);
     keyboardState.reset();
@@ -3497,6 +3498,9 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
                 }
             }
         }
+        // the plugins on the input (a guitar amp, a feedback canceller ...): before the room and the listeners
+        if (any && concertRole != rysum::ConcertLink::Role::listener)
+            inputPlugins.process(inBuf.getWritePointer(0), inBuf.getWritePointer(1), n);
         // Konzert: the player's input goes to the listeners; a listener hears the player's input
         // (in time with the notes), never its own
         if (concertRole == rysum::ConcertLink::Role::performer && any)
@@ -5791,6 +5795,9 @@ juce::ValueTree RysumProcessor::makeState(bool forPatch)
         extra.setProperty("loadPresetTuning", loadPresetTuning.load(), nullptr);
         extra.setProperty("extendedRange", extendedRange.load(), nullptr);
         extra.addChild(hexState(), -1, nullptr);
+        // (only when there are plugins: a project without them leaves the player's own chain alone)
+        if (!inputPlugins.empty())
+            extra.addChild(inputPlugins.getState(), -1, nullptr);
     }
     {
         // the stop arpeggio's grid, one number per step
@@ -6027,6 +6034,14 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
     }
     if (!forPatch)
     {
+        if (auto pl = extra.getChildWithName("PLUGINS"); pl.isValid())
+        {
+            // (plugins are made and shown on the message thread)
+            if (juce::MessageManager::getInstance()->isThisTheMessageThread())
+                inputPlugins.setState(pl);
+            else
+                juce::MessageManager::callAsync([this, pl] { inputPlugins.setState(pl); });
+        }
         loadPresetTuning.store(static_cast<bool>(extra.getProperty("loadPresetTuning", true)));
         extendedRange.store(static_cast<bool>(extra.getProperty("extendedRange", false)));
         setHexState(extra.getChildWithName("HEX"));
