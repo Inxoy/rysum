@@ -1330,10 +1330,6 @@ private:
     std::array<float, 16> sBend{}, sPress{}, sSlide{}, sGlideX{};
     float sLastPress = 0.0f, sLastSlide = 0.0f, sLastChanPress = 0.0f;
     void smoothExpression(const EngineParams &p, double dt) noexcept;
-    float lastPressChannel() const noexcept
-    {
-        return lastChanPress;
-    }
     int tableIndex(int noteId) const noexcept
     {
         return mpeNow || notesNow == &keyboardTable ? (noteId & 127) : noteId;
@@ -2175,11 +2171,6 @@ public:
     std::array<std::array<Vec3f, kNumKeys>, kNumStops> consAcc{};
     bool consAny = false;
     std::array<std::array<Vec3f, kNumKeys>, kNumStops> swayDone{}; // (the sway already given to each body)
-    /** the pull of the harmony on a flying pipe now (tests, the view) */
-    Vec3f consPullOf(int stop, int key) const noexcept
-    {
-        return consAcc[(size_t)stop][(size_t)key];
-    }
     /** consonance of two pipes from their frequencies: +1 a pure simple interval .. -1 a rough one */
     static float consonance(float f1, float f2) noexcept;
     std::atomic<int> ghostsNow{0};       // difference tones sounding (for tests / display)

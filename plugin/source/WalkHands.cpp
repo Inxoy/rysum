@@ -107,11 +107,6 @@ bool WalkView::setDown()
     return true;
 }
 
-bool WalkView::isPinned (int stop, int key) const noexcept
-{
-    return stop >= 0 && stop < kNumStops && key >= 0 && key < kNumKeys && ((proc.engine.pinMask[(size_t) stop].load() >> key) & 1u) != 0u;
-}
-
 bool WalkView::togglePin (int stop, int key)
 {
     if (stop < 0 || stop >= kNumStops || key < 0 || key >= kNumKeys) return false;

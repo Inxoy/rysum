@@ -19,14 +19,6 @@ public:
             repaint();
         }
     }
-    float getLo() const
-    {
-        return lo;
-    }
-    float getHi() const
-    {
-        return hi;
-    }
     bool isDragging() const
     {
         return dragging >= 0;

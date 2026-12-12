@@ -102,9 +102,6 @@ public:
     /** the headset's pictures per second (Meta: 72, 90, 120 ...; 0 = the runtime does not say) */
     float refreshRate() const noexcept { return hz; }
     int height() const noexcept { return swH; }
-    /** the pixels per unit of tangent the runtime recommends */
-    float pixelsPerTan() const noexcept { return pxPerTan; }
-    bool srgb() const noexcept { return isSrgb; }
     std::string runtime() const { return runtimeName; }
     std::string state() const;
 

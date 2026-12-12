@@ -170,8 +170,6 @@ public:
     V3 cameraFwd() const noexcept { return fwd; }
     /** depth stored at a pixel after finish() (0 = nothing there) */
     float depthAt (int x, int y) const noexcept;
-    /** a line in the room, clipped at the near plane: screen points (false if not visible) */
-    bool projectLine (V3 a, V3 b, juce::Point<float>& pa, juce::Point<float>& pb) const noexcept;
     /** distance from the eye to a point, along the view (negative = behind) */
     float viewDepth (V3 p) const noexcept;
     V3 eyePos() const noexcept { return eye; }

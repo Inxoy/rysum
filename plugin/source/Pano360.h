@@ -103,7 +103,6 @@ public:
     bool noScene() const noexcept { return lastNoScene.load(); }
     /** counts finished recordings (all frames drawn) */
     int finishedCount() const noexcept { return finished.load(); }
-    int64_t samplesLost() const noexcept { return lost.load(); }
     /** drawing: the graphics card that draws the frames (empty: the processor), and why not the card */
     juce::String drawingOn() const
     {

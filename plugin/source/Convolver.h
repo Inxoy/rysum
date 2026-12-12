@@ -82,10 +82,6 @@ public:
     {
         return info;
     }
-    const Settings &getSettings() const noexcept
-    {
-        return settings;
-    }
     void reset() noexcept;
 
 private:

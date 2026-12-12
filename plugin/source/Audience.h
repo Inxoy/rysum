@@ -112,11 +112,6 @@ public:
     {
         return address;
     }
-    /** the other addresses of this computer (if the first is the wrong network) */
-    juce::StringArray otherAddresses() const
-    {
-        return others;
-    }
     const QrCode &qr() const noexcept
     {
         return code;
@@ -158,10 +153,6 @@ public:
     int lastBreakKind() const noexcept
     {
         return lastBreakKindNow;
-    }
-    juce::File breakLog() const
-    {
-        return breakFile;
     }
     /** tests: one tick of the timer at once */
     void tickForTest()

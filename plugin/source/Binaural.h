@@ -74,10 +74,6 @@ public:
     {
         lastYaw = 0.0f;
     }
-    float lastYawDeg() const noexcept
-    {
-        return lastYaw;
-    }
 
 private:
     float lastYaw = 0.0f;
@@ -105,14 +101,6 @@ public:
     void reset() noexcept
     {
         lastYaw = lastPitch = 0.0f;
-    }
-    float lastYawDeg() const noexcept
-    {
-        return lastYaw;
-    }
-    float lastPitchDeg() const noexcept
-    {
-        return lastPitch;
     }
 
 private:

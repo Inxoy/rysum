@@ -89,7 +89,6 @@ public:
 private:
     using ButtonAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
     ParamRow &row(const char *id, const juce::String &name);
-    void setParams(std::initializer_list<std::pair<const char *, float>> values);
 
     RysumProcessor &proc;
     int editRoom = 0;

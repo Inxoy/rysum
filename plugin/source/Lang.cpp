@@ -112,11 +112,6 @@ Language language() noexcept
     return (Language)current().load(std::memory_order_relaxed);
 }
 
-const char *languageCode() noexcept
-{
-    return german() ? "de" : "en";
-}
-
 void setLanguage(Language l)
 {
     current().store((int)l);
@@ -159,11 +154,6 @@ juce::String tr(const char *germanUtf8, const char *context)
     if (it != t.end())
         return juce::String::fromUTF8(it->second);
     return tr(germanUtf8);
-}
-
-bool hasTranslation(const juce::String &german)
-{
-    return table().count(german.toStdString()) > 0;
 }
 
 namespace

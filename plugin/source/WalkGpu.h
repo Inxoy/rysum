@@ -92,7 +92,6 @@ public:
     void submitField (FieldGpuFrame& frame);
     /** the Klangfeld's passes compiled (else the processor draws the Klangfeld) */
     bool fieldReady() const noexcept { return fieldOk.load(); }
-    float drawMs() const noexcept { return lastMs.load(); }
 
     // ---- VR (OpenXR): the session lives on this context's thread; while it runs, the headset sets the pace
     /** wanted on (the session is started by the next frame) or off */
@@ -106,17 +105,12 @@ public:
     juce::String vrStatus() const;
     /** where the eyes and the head are (for the next picture) */
     vr::Located vrLatest() const { return xr.latest(); }
-    /** the size of each eye's picture */
-    int vrWidth() const noexcept { return vrW.load(); }
     /** the headset's pictures per second (0 = not known) */
     float vrRefresh() const noexcept { return vrHz.load(); }
-    int vrHeight() const noexcept { return vrH.load(); }
     /** the next frame for the headset (message thread; swapped like submit) */
     void submitVr (VrFrame& frame);
     /** pictures the card has drawn per second (measured over the last second) */
     float framesPerSecond() const noexcept { return fps.load(); }
-    /** frames whose comparison (GpuFrame::compareWith) has been written */
-    int comparisonsDone() const noexcept { return compared.load(); }
 
 private:
     void newOpenGLContextCreated() override;

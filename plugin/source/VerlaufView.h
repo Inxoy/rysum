@@ -263,18 +263,9 @@ private:
     void pieceError(const juce::String &message);
 
 public:
-    /** the page's test hook: the piece menu's actions without the menu */
-    void testPieceLoaded()
-    {
-        pieceLoaded();
-    }
     void testFill(int kind)
     {
         fillLane(kind);
-    }
-    void testTransform(int kind)
-    {
-        transformPoints(kind);
     }
 
 private:

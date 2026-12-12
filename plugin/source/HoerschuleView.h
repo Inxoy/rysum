@@ -20,10 +20,6 @@ public:
     void setParticipant(const juce::String &name);
     /** the code in use, as the logs write it */
     juce::String logId() const;
-    bool isDirty() const
-    {
-        return dirty;
-    }
     bool save();
     void setFolderForTest(const juce::File &f)
     {
@@ -39,10 +35,6 @@ public:
         design.bands.push_back(b);
         rebuildRows();
         changed();
-    }
-    int savedVersionForTest() const
-    {
-        return savedVersion;
     }
 
     /** the value bars: a plain filled bar with the value in it */
@@ -119,10 +111,6 @@ public:
     {
         return truth;
     }
-    int trialsLogged() const
-    {
-        return logged;
-    }
     int levelNow() const
     {
         return level;
@@ -137,10 +125,6 @@ public:
     {
         participant.setText(n, juce::sendNotificationSync);
         code.setParticipant(n);
-    }
-    void setStimulusForTest(int id)
-    {
-        stimulus.setSelectedId(id, juce::sendNotificationSync);
     }
     void setMovingForTest(bool on)
     {

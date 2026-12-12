@@ -95,7 +95,6 @@ public:
     bool isLoaded() const noexcept { return loaded; }
     int sampleRate() const noexcept { return synth.sampleRate(); }
     int latencySamples() const noexcept { return synth.hopSize(); }
-    int latentDim() const noexcept { return zDim; }
 
     // ---- controls (audio thread, between process() calls) ------------------------------------
     bool trackInput = true;   // run the pitch estimator on the input
@@ -141,13 +140,6 @@ public:
     {
         if (i >= 0 && i < nDesc)
             descKnobs[(size_t)i] = v;
-    }
-    /** test hook: use exactly this conditioning (nullptr = back to knobs) */
-    void setRawConditioning(const float *c) noexcept
-    {
-        useRaw = c != nullptr;
-        if (useRaw)
-            std::copy(c, c + condDim, raw.begin());
     }
 
     // ---- MIDI (played voices): times are samples into the next process() call ---------------
@@ -205,9 +197,6 @@ public:
     int numTrackedEvents() const noexcept { return nEvents; }
     const NoteEvent &trackedEvent(int i) const noexcept { return events[(size_t)i]; }
 
-    /** current tracked voice (for displays): folded key, gate */
-    float trackedKey(int v) const noexcept { return trk[(size_t)v].lastMidi; }
-    bool trackedGate(int v) const noexcept { return trk[(size_t)v].lastGate; }
     const std::vector<float> &conditioning() const noexcept { return cond; }
     /** voice v (0..7 tracked, 8..15 played) as it sounds now: key, level, harmonic bands */
     const OrganSynth::Display &voiceDisplay(int v) const noexcept { return synth.display(v); }
@@ -290,7 +279,6 @@ private:
         descKnobs.assign((size_t)nDesc, 0.0f);
         cond.assign((size_t)condDim, 0.0f);
         target.assign((size_t)condDim, 0.0f);
-        raw.assign((size_t)condDim, 0.0f);
         followed.assign((size_t)condDim, 0.0f);
         salP.assign((size_t)est.numBins(), 0.0f);
         onsP.assign((size_t)est.numBins(), 0.0f);
@@ -582,11 +570,6 @@ private:
 
     void updateConditioning() noexcept
     {
-        if (useRaw)
-        {
-            std::copy(raw.begin(), raw.end(), cond.begin());
-            return;
-        }
         for (int j = 0; j < zDim; ++j)
             target[(size_t)j] = follow ? followed[(size_t)j] : zManual[(size_t)j];
         for (int i = 0; i < zDim; ++i)
@@ -663,8 +646,8 @@ private:
     Linear slowHead;
     std::vector<float> ah, slowOut, followed, sA, sB, sC;
 
-    std::vector<float> zManual, dManual, zBasis, knobs, descKnobs, cond, target, raw;
-    bool condPrimed = false, useRaw = false;
+    std::vector<float> zManual, dManual, zBasis, knobs, descKnobs, cond, target;
+    bool condPrimed = false;
 
     std::vector<float> inBuf, outBuf, salP, onsP;
     std::array<std::vector<float>, kPipeOutputs> pipeBuf;

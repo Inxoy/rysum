@@ -26,8 +26,6 @@ inline bool german() noexcept
 }
 /** switch the language and remember it on this computer */
 void setLanguage(Language);
-/** the code of the current language, "en" / "de" */
-const char *languageCode() noexcept;
 
 /** the interface text in the current language (key: the German text, UTF-8) */
 juce::String tr(const char *germanUtf8);
@@ -37,6 +35,4 @@ juce::String tr(const char *germanUtf8, const char *context);
 /** a text put together from pieces (status lines: "287 Pfeifen geladen, 2 ersetzt"): the whole
     entry if there is one, else every known piece in it is replaced (longest first, whole words) */
 juce::String trText(const juce::String &german);
-/** true when the text has an English entry */
-bool hasTranslation(const juce::String &german);
 } // namespace rysum

@@ -25,8 +25,6 @@ public:
     bool open (juce::String& why);
     bool isOpen() const noexcept { return ok; }
     juce::String cardName() const { return card; }
-    /** the largest texture the card takes (a face and the panorama must fit) */
-    int maxTexture() const noexcept { return maxTex; }
 
     /** the faces' size; (re)made when it changes */
     bool beginFrame (int faceSize, int width, juce::String& why);

@@ -6614,11 +6614,6 @@ void RysumProcessor::sendPath(int stop)
 // ---------------------------------------------------------------------------
 // free tuning: Scala files, MTS-ESP
 // ---------------------------------------------------------------------------
-bool RysumProcessor::mtsActive() const
-{
-    return mts != nullptr && (MTS_HasMaster(mts) || MTS_HasReceivedMTSSysEx(mts));
-}
-
 bool RysumProcessor::mtsHasMaster() const
 {
     return mts != nullptr && MTS_HasMaster(mts);

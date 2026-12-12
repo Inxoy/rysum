@@ -945,17 +945,6 @@ ParamRow &SaalView::row(const char *id, const juce::String &name)
     return *rows.back();
 }
 
-void SaalView::setParams(std::initializer_list<std::pair<const char *, float>> values)
-{
-    for (auto &[id, v] : values)
-        if (auto *prm = proc.apvts.getParameter(id))
-        {
-            prm->beginChangeGesture();
-            prm->setValueNotifyingHost(prm->convertTo0to1(v));
-            prm->endChangeGesture();
-        }
-}
-
 SaalView::SaalView(RysumProcessor &p) : proc(p)
 {
     addAndMakeVisible(plan);

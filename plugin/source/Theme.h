@@ -25,32 +25,6 @@ const juce::Colour panel{0xff141413};
 const juce::Colour rubric{0xffa8442e}; // the red of rubricated initials
 } // namespace col
 
-/** sepia-tones a photo (like an old print), in place */
-inline juce::Image toneImage(juce::Image img, float amount = 0.55f)
-{
-    if (!img.isValid())
-        return img;
-    img = img.convertedToFormat(juce::Image::ARGB);
-    juce::Image::BitmapData bd(img, juce::Image::BitmapData::readWrite);
-    for (int y = 0; y < bd.height; ++y)
-        for (int x = 0; x < bd.width; ++x)
-        {
-            const auto c = bd.getPixelColour(x, y);
-            const float l = c.getPerceivedBrightness();
-            // dark umber -> parchment
-            const float r = juce::jlimit(0.0f, 1.0f, 0.08f + l * 0.95f),
-                        gg = juce::jlimit(0.0f, 1.0f, 0.06f + l * 0.84f),
-                        b = juce::jlimit(0.0f, 1.0f, 0.04f + l * 0.66f);
-            const float o = 1.0f - amount;
-            bd.setPixelColour(x, y,
-                              juce::Colour::fromFloatRGBA(c.getFloatRed() * o + r * amount,
-                                                          c.getFloatGreen() * o + gg * amount,
-                                                          c.getFloatBlue() * o + b * amount,
-                                                          c.getFloatAlpha()));
-        }
-    return img;
-}
-
 /** fonts and images from BinaryData, created once */
 struct Assets
 {
@@ -80,10 +54,6 @@ struct Assets
         return (h + juce::jmax(0.0f, 14.0f - h) * 0.45f + 0.5f) * k;
     }
     juce::Font sansFont(float h) const
-    {
-        return juce::Font(juce::FontOptions(fell).withHeight(readable(h, 1.16f)));
-    }
-    juce::Font boldFont(float h) const
     {
         return juce::Font(juce::FontOptions(fell).withHeight(readable(h, 1.16f)));
     }

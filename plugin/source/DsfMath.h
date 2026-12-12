@@ -18,32 +18,13 @@ inline double dsfBrightnessToBalance(double brightness)
     return 1.0 - remaining * remaining;
 }
 
-// finite integrated-DSF (Discrete Summation Formula) reference sum
+// the DSF (Discrete Summation Formula) in its cosine form, a finite sum of harmonics
 // phase: radians
 // balance: 0 = sine, 1 = harmonics weighted by 1/n
 // harmonics: number of harmonic partials, including fundamental
 //
 // this function does not apply output normalisation or a Nyquist limit
 // the oscillator will handle those separately
-
-inline double integratedDsf(double phase, double balance, int harmonics)
-{
-    if (!std::isfinite(phase) || !std::isfinite(balance) || balance < 0.0 || balance > 1.0 ||
-        harmonics < 1)
-        return 0.0;
-
-    double sum = 0.0;
-    double harmonicWeight = 1.0;
-
-    for (int n = 1; n <= harmonics && harmonicWeight > 0.0; ++n)
-    {
-        sum += (harmonicWeight / static_cast<double>(n)) * std::sin(static_cast<double>(n) * phase);
-
-        harmonicWeight *= balance;
-    }
-
-    return sum;
-}
 
 inline double cosineDsf(double phase, double balance, int harmonics)
 {

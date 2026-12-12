@@ -599,7 +599,6 @@ public:
         pending.swap(nextPending);
     }
 
-    int numVoices() const noexcept { return n; }
     double voiceMidi(int v) const noexcept { return midi[(size_t)v]; }
     bool voiceGate(int v) const noexcept { return active[(size_t)v]; }
     bool voiceStarted(int v) const noexcept { return started[(size_t)v]; }

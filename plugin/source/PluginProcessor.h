@@ -379,10 +379,6 @@ public:
     }
     juce::String getTuningStatus() const;
     juce::String getScalaReferenceText() const;
-    bool hasScala() const
-    {
-        return scalaReady.load();
-    }
     bool hasKbm() const
     {
         return kbmText.isNotEmpty();
@@ -986,7 +982,6 @@ public:
     {
         return paints[(size_t)juce::jlimit(0, rysum::kNumRooms - 1, room)];
     }
-    int paintSerial() const noexcept { return paintChanges; }
     int getSurfaceMaterial(int room, int surf) const
     {
         return drawnPlans[(size_t)juce::jlimit(0, rysum::kNumRooms - 1, room)]
@@ -1565,7 +1560,6 @@ private:
     int scalaVersionSeen = -1;
     rysum::NoteTable noteTable; // audio thread: what the engine plays
     MTSClient *mts = nullptr;
-    bool mtsActive() const;
 
     // binaural
     juce::File sofaFile;
@@ -1608,8 +1602,6 @@ private:
 public:
     /** the Vox humana's model could not be loaded: why (empty = fine) */
     juce::String voxError;
-    /** what the input plays right now (for the console): MIDI keys, -1 = none */
-    int voxTrackedNote(int v) const noexcept { return voxShown[(size_t)v].load(); }
     /** the Vox humana's voices for the 3D Saal (0..7 tracked, 8..15 played) */
     const vox::OrganSynth::Display &voxVoice(int v) const noexcept { return voxStop.display(v); }
     /** what the input's notes carried so far (tests): note-ons, velocity range, pressure messages */

@@ -76,8 +76,6 @@ public:
     void setVrViewForTest (const vr::Located& v) { if (! vrTestView.valid || ! v.valid) vrAnchored = false; vrTestView = v; if (! v.valid) { vrNow = false; pushPose(); } }
     const VrFrame& vrFrameForTest() const noexcept { return vrFrame; }
     float vrEyesMsForTest() const noexcept { return vrEyesMs; }
-    float vrYawForTest() const noexcept { return vrYaw; }
-    float vrPitchForTest() const noexcept { return vrPitch; }
     /** tests: one frame of the controllers (as the timer reads them); a hand's pipe; what the hand holds */
     void vrPadForTest (double dt) { const auto p = readVrPad(); advance (dt, p.f, p.b, p.l, p.r, 0.0f, p.fast, p.up); vrHandsStep (dt); updateActions (false, false); }
     int vrHandStopForTest (int h) const noexcept { return vrHands[h].stop; }
@@ -90,8 +88,6 @@ public:
     vr::Cam vrEyeCamForTest (int e) const noexcept { return vrEyeCam[e]; }
     float vrEyeTanForTest (int e) const noexcept { return vrEyeTan[e]; }
     void vrCalmForTest() { sickCalm(); }
-    void setSickOpenForTest (bool on) { showSick (on); }
-    bool sickOpenForTest() const noexcept { return sickOpen; }
     /** the pipe drawn in the last frame nearest to a point (its middle; the stop, -1 = none) */
     int anyPipeForTest (V3& c, V3 near) const
     {
@@ -156,16 +152,13 @@ public:
     bool setDown();
     /** the middle mouse button: the pipe stays where it is, whatever pushes it (again: free) */
     bool togglePin (int stop, int key);
-    bool isPinned (int stop, int key) const noexcept;
     /** the mouse held on a pipe: it sounds as long as it is held */
     bool bowStart (int stop, int key);
     void bowStop();
-    bool isBowing() const noexcept { return bowStop_ >= 0; }
     /** T: a whirlwind where the cross points, for a few seconds */
     void whirl (float strength = 1.0f);
     /** P: everything that moves stands still until P again; Z held: slow motion */
     void setPause (bool on);
-    bool isPaused() const noexcept { return paused; }
     void setSlow (bool on);
     // ---- the room
     /** Ctrl+wheel: the Saal larger or smaller (its "Groesse"); false with a room model loaded */
@@ -179,7 +172,6 @@ public:
     void clearLanterns();
     /** H: the ears stay where you stand now while you walk on and watch; H again: back */
     void leaveEars (bool on);
-    bool earsLeft() const noexcept { return earsAway; }
     // ---- the controls of this computer (Documents/Rysum/Steuerung.xml): mouse speed, upside-down mouse, walking pace
     struct Controls { float mouse = 1.0f, walk = 1.0f; bool invertY = false; };
     static Controls controls();

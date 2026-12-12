@@ -550,22 +550,6 @@ float Raster::depthAt (int x, int y) const noexcept
     return iz > 0.0f ? 1.0f / iz : 0.0f;
 }
 
-bool Raster::projectLine (V3 a, V3 b, juce::Point<float>& pa, juce::Point<float>& pb) const noexcept
-{
-    auto va = toView (a), vb = toView (b);
-    if (va.z < kNear && vb.z < kNear) return false;
-    auto clipTo = [] (VV& in, const VV& o)
-    {
-        const float t = (kNear - in.z) / (o.z - in.z);
-        in = { in.x + (o.x - in.x) * t, in.y + (o.y - in.y) * t, kNear, 0, 0, 0, 0 };
-    };
-    if (va.z < kNear) clipTo (va, vb);
-    if (vb.z < kNear) clipTo (vb, va);
-    pa = { 0.5f * (float) w + va.x / va.z * focal, 0.5f * (float) h - va.y / va.z * focal };
-    pb = { 0.5f * (float) w + vb.x / vb.z * focal, 0.5f * (float) h - vb.y / vb.z * focal };
-    return true;
-}
-
 float Raster::light (V3 p, V3 n, const Material& m) const noexcept
 {
     const V3 E = normalised (eye - p);
