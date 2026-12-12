@@ -1,6 +1,6 @@
 #pragma once
-// A jet-drive waveguide for stopped flue pipes (the physical modelling, phase 4): the Gedackt built
-// rather than recorded. The equations are those of scripts/fit_pipe_waveguide.py, which fits them per
+// A jet-drive waveguide for flue pipes (the physical modelling, phase 4): the Gedackt (stopped) and the
+// Praestant and Oktaves (open) built rather than recorded. The equations are those of scripts/fit_pipe_waveguide.py, which fits them per
 // pipe to the recording's steady partials; the plug-in plays them for every voice whose stop has
 // Quelle = Modell. All voices of a block are rendered together: one write position for all, each
 // voice's state in arrays, the voices the inner loop - the arithmetic runs across the voices.
@@ -28,12 +28,13 @@ struct WaveguideParams
     float delayCorr = 1.5f; // samples (at 48 kHz) the filters add to the loop
     float gain = 0.01f;    // the steady tone as loud as the recording's
     float cents = 0.0f;    // the fitted pitch's remaining error
+    bool open = false;     // an open pipe: the wave returns upright (all partials), else inverted (stopped)
 };
 
 class WaveguideBank
 {
 public:
-    static constexpr int kSlots = 48, kRing = 8192, kMask = kRing - 1, kMaxBlock = 4096;
+    static constexpr int kSlots = 192, kRing = 8192, kMask = kRing - 1, kMaxBlock = 4096;
 
     void prepare(double sampleRate) noexcept
     {
@@ -44,6 +45,7 @@ public:
         jet.assign((size_t)kSlots * kRing, 0.0f);
         out.assign((size_t)kSlots * kMaxBlock, 0.0f);
         dcR = (float)(1.0 - 0.005 * r48);
+        hR = (float)(1.0 - juce::MathConstants<double>::twoPi * 20.0 / sr);
         w = 0;
         for (auto &o : owner)
             o = -1;
@@ -66,7 +68,8 @@ public:
         owner[(size_t)s] = voice;
         std::fill_n(ring(bore, s), kRing, 0.0f);
         std::fill_n(ring(jet, s), kRing, 0.0f);
-        lp[(size_t)s] = dcx[(size_t)s] = dcy[(size_t)s] = env[(size_t)s] = 0.0f;
+        lp[(size_t)s] = dcx[(size_t)s] = dcy[(size_t)s] = env[(size_t)s] = hx[(size_t)s] = hy[(size_t)s] = 0.0f;
+        isOpen[(size_t)s] = p.open ? 1 : 0;
         lpA[(size_t)s] = (float)std::pow((double)p.lpA, r48); // (the same corner at any rate)
         drive[(size_t)s] = p.drive;
         bias[(size_t)s] = p.bias;
@@ -95,7 +98,7 @@ public:
     {
         const auto &p = par[(size_t)s];
         hz = juce::jlimit(8.0, 0.2 * sr, hz * std::exp2(-(double)p.cents / 1200.0));
-        D[(size_t)s] = (float)juce::jlimit(2.0, (double)kRing / 2 - 4, sr / (2.0 * hz) - p.delayCorr / r48);
+        D[(size_t)s] = (float)juce::jlimit(2.0, (double)kRing / 2 - 4, sr / ((p.open ? 1.0 : 2.0) * hz) - p.delayCorr / r48);
         J[(size_t)s] = (float)juce::jlimit(0.5, (double)kRing / 2 - 4, p.jetRatio * sr / hz);
         target[(size_t)s] = open ? 1.0f : 0.0f;
         driveNow[(size_t)s] = drive[(size_t)s] * juce::jlimit(0.0f, 1.0f, wind);
@@ -137,7 +140,17 @@ public:
                 float l = lp[(size_t)s];
                 l = (1.0f - lpA[(size_t)s]) * b + lpA[(size_t)s] * l;
                 lp[(size_t)s] = l;
-                const float r = -loss[(size_t)s] * l;
+                float r;
+                if (isOpen[(size_t)s] != 0)
+                {
+                    // an open pipe returns the wave upright: no resonance at 0 Hz, so a DC blocker in the loop
+                    const float h = l - hx[(size_t)s] + hR * hy[(size_t)s];
+                    hx[(size_t)s] = l;
+                    hy[(size_t)s] = h;
+                    r = loss[(size_t)s] * h;
+                }
+                else
+                    r = -loss[(size_t)s] * l;
                 // the jet, driven by it a little later, saturating
                 js[wi] = r;
                 const float u = read(js, wi, J[(size_t)s]);
@@ -184,12 +197,13 @@ private:
     }
 
     double sr = 48000.0, r48 = 1.0;
-    float dcR = 0.995f, kRel = 0.001f;
+    float dcR = 0.995f, hR = 0.997f, kRel = 0.001f;
     int w = 0, count = 0;
     std::array<int, kSlots> owner{};
     std::vector<float> bore, jet, out; // kSlots rings of kRing, kSlots blocks of kMaxBlock
     std::array<float, kSlots> lp{}, dcx{}, dcy{}, env{}, lpA{}, drive{}, driveNow{}, bias{}, t0{}, loss{}, noise{},
-        mouth{}, gain{}, kAtt{}, kEnv{}, target{}, D{}, J{};
+        mouth{}, gain{}, kAtt{}, kEnv{}, target{}, D{}, J{}, hx{}, hy{};
+    std::array<uint8_t, kSlots> isOpen{};
     std::array<uint32_t, kSlots> rng{};
     std::array<WaveguideParams, kSlots> par{};
 };

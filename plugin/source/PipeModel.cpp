@@ -145,6 +145,7 @@ std::shared_ptr<const PipeModel> buildPipe(const juce::var &row, const Pipe &pip
         w.delayCorr = f("delay_corr", 1.5f);
         w.gain = f("gain", 0.01f);
         w.cents = f("cents", 0.0f);
+        w.open = (bool)g["open"];
         w.valid = w.gain > 0.0f && w.loss < 1.0f;
     }
     m->pulseDepth = juce::jlimit(0.0f, 0.5f, (float)(double)row["steady"]["pulse_depth"]);
