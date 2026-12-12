@@ -1893,6 +1893,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
     l.add(std::make_unique<AudioParameterChoice>(ParameterID{"clickSrc", 1},
                                                  u8("Tastenger\xc3\xa4usche Quelle"),
                                                  StringArray{"Aufnahme", "Modell"}, 0));
+    // one switch for the whole organ: each stop's own Quelle, or all stops (and the key clicks) from
+    // the recording, the hybrid or the model (appended)
+    l.add(std::make_unique<AudioParameterChoice>(ParameterID{"engine", 1}, "Klangerzeugung",
+                                                 StringArray{"Je Register", "Aufnahme", "Hybrid", "Modell"}, 0));
     return l;
 }
 
@@ -2252,6 +2256,7 @@ RysumProcessor::RysumProcessor()
         for (int st = 0; st < kNumStops; ++st)
             ix.pipeSrc[(size_t)st] = I(pipeSndParamId("Src", st));
         ix.clickSrc = I("clickSrc");
+        ix.engine = I("engine");
         for (int r = 0; r < rysum::kNumRooms; ++r)
         {
             ix.door[(size_t)r][0] = I(roomParamId(r, "DoorTo"));
@@ -2695,6 +2700,12 @@ EngineParams RysumProcessor::readParams(const float *vals) const
     }
     p.windModel = juce::roundToInt(V(ix.windModel));
     p.clickSource = juce::roundToInt(V(ix.clickSrc));
+    // Klangerzeugung: one source for every stop and the key clicks, over their own settings
+    if (const int eng = juce::roundToInt(V(ix.engine)); eng > 0)
+    {
+        p.pipeSource.fill(eng - 1);
+        p.clickSource = eng == 1 ? 0 : 1;
+    }
 
     for (int i = 0; i < kNumLfos; ++i)
     {

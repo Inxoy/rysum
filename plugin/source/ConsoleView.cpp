@@ -794,6 +794,17 @@ ConsoleView::ConsoleView(RysumProcessor &p)
         "oder zuf\xc3\xa4llig. Stumm geschaltete Pfeifen (Seite Raum) werden \xc3\xbc"
         "bersprungen."));
     addAndMakeVisible(spreadChoice);
+    if (auto *choice = dynamic_cast<juce::AudioParameterChoice *>(proc.apvts.getParameter("engine")))
+        for (int i = 0; i < choice->choices.size(); ++i)
+            engineChoice.addItem(rysum::tr(choice->choices[i]), i + 1);
+    engineAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(proc.apvts, "engine",
+                                                                                          engineChoice);
+    engineChoice.setTooltip(rysum::tr(
+        "Woher der Klang aller Register kommt. Je Register: wie bei jedem Register eingestellt (Seite Pfeife, "
+        "Quelle). Aufnahme: die Samples. Hybrid: die Aufnahme mit modelliertem Anblasen, Hauch und "
+        "Tastenger\xc3\xa4uschen. Modell: die Labialregister als physikalisches Modell gebaut, die \xc3\xbc"
+        "brigen hybrid."));
+    addAndMakeVisible(engineChoice);
     const std::pair<const char *, const char *> decay[]{
         {"degAmount", "Menge"},    {"degGrain", "K\xc3\xb6rnung"},  {"degBits", "Bittiefe"},
         {"degRate", "Abtastrate"}, {"degWobble", "Windschwankung"}, {"degDropouts", "Aussetzer"}};
@@ -1160,6 +1171,12 @@ void ConsoleView::resized()
     r.reduce(28, 0);
     r.removeFromTop(22);
     stopsArea = r.removeFromTop(228);
+    {
+        // Klangerzeugung in the header, between the title and the count
+        auto h = stopsArea.withHeight(20).withSizeKeepingCentre(320, 20);
+        engineLabel = h.removeFromLeft(118);
+        engineChoice.setBounds(h);
+    }
     {
         auto t = stopsArea.withTrimmedTop(26);
         const int gap = 12;
@@ -1536,6 +1553,8 @@ void ConsoleView::paint(juce::Graphics &g)
         on += proc.apvts.getRawParameterValue(RysumProcessor::stopParamId(s))->load() > 0.5f;
     on += proc.apvts.getRawParameterValue("voxOn")->load() > 0.5f; // the Vox humana
     on += proc.apvts.getRawParameterValue("glkOn")->load() > 0.5f; // the Glocken
+    g.setFont(A.sansFont(11.0f).withExtraKerningFactor(0.18f));
+    g.drawText(rysum::tr("Klangerzeugung").toUpperCase(), engineLabel, juce::Justification::centredLeft);
     g.setFont(A.monoFont(11.0f));
     g.drawText(juce::String(on) + rysum::tr(" von ") + juce::String(kNumStops + 2) + rysum::tr(" gezogen"), head,
                juce::Justification::centredRight);

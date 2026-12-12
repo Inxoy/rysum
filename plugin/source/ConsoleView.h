@@ -238,6 +238,9 @@ private:
     juce::Rectangle<int> stopsArea, noiseArea, decayArea, outArea, keyboardArea, meterArea,
         photoArea;
     juce::ComboBox spreadChoice; // notes to single pipes
+    juce::ComboBox engineChoice; // Klangerzeugung: every stop from the recording, hybrid or model
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> engineAtt;
+    juce::Rectangle<int> engineLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> spreadAtt;
     juce::Rectangle<int> spreadLabel;
     float meterL = 0, meterR = 0;

@@ -1125,7 +1125,7 @@ private:
         std::array<std::array<int, 5>, rysum::kNumStops> radiate{}; // Width DirPat Face Spin WidForm
         std::array<int, rysum::kNumStops> hauch{};
         std::array<int, rysum::kNumStops> pipeSrc{};
-        int clickSrc = -1;
+        int clickSrc = -1, engine = -1;
         std::array<std::array<int, 3>, rysum::kNumRooms> door{};    // DoorTo DoorWall DoorOpen
         int kbGlide = -1;
         int chestLevel = -1, chestTone = -1, leakFollow = -1;
