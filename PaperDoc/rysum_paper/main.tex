@@ -1026,8 +1026,9 @@ release it is \SI{62}{dB} below its held level. With the defaults and 93 pipes s
 core (RysumBench, third order, blocks of 128, Ryzen~5 5500U).
 
 \paragraph{Hybrid source (\ui{Quelle}).} The analysis of Section~\ref{sec:model-analysis} played back. Per stop,
-\ui{Quelle} chooses \ui{Aufnahme} (the recording), \ui{Hybrid} or \ui{Modell} (reserved for a built pipe; until there
-is one it is \ui{Hybrid}). For \ui{Hybrid} the analysis writes, per pipe, the attack without its noise: the partials
+\ui{Quelle} chooses \ui{Aufnahme} (the recording), \ui{Hybrid} or \ui{Modell} (the built pipe below, where a stop
+has one, else \ui{Hybrid}); a global \ui{Klangerzeugung} on the console overrides all stops and the key clicks at
+once (\ui{Je Register} keeps the per-stop choices). For \ui{Hybrid} the analysis writes, per pipe, the attack without its noise: the partials
 tracked with a window of only two periods, the recording itself before the onset, up to \SI{120}{ms} past the
 measured attack end. Tracked with the analysis' four periods, the low and the highest pipes smeared tone up to
 \SI{20}{dB} above the recording into the silence before the onset; with two periods the difference before the onset

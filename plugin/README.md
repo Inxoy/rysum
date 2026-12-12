@@ -621,6 +621,13 @@ bit as before. Hybrid costs no more than the recording (RysumBench `ambi3_hybrid
 core against 16–20 % for `ambi3_dry`; its Hauch reads a loop instead of filtering), and the
 model takes about 90 MB of memory (the pipes 54, the clicks 35).
 
+**Klangerzeugung** (engine; Spieltisch, in the stops' header; *Je Register* by default) switches
+the whole organ at once: *Je Register* keeps each stop's own Quelle and the Klicks aus setting,
+*Aufnahme* plays every stop and click from the recording, *Hybrid* every stop hybrid with the
+modelled clicks, *Modell* the four flue stops built and the rest hybrid, with the modelled clicks.
+It overrides the per-stop settings without changing them, so going back to *Je Register* restores
+them.
+
 **How the pipes radiate** (Raum page, tab *Pfeife*, the last five rows, per stop, all off by
 default):
 - *Ausdehnung* (extent): from a sharp point to all around. Up to about 50 % the pipe becomes a
