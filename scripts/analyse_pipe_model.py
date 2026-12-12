@@ -73,9 +73,9 @@ def istft(spec, starts, w, length, hop):
 
 
 # ----------------------------------------------------------------------------- partials
-def track_partials(x, sr, f0):
+def track_partials(x, sr, f0, periods=4.0, min_n=2048):
     """Per frame and partial: amplitude, frequency; and the spectrum with the partials removed."""
-    n = 1 << int(math.ceil(math.log2(max(2048, 4.0 * sr / f0))))
+    n = 1 << int(math.ceil(math.log2(max(min_n, periods * sr / f0))))
     hop = n // 8
     spec, starts, w = stft(x, n, hop)
     mag = np.abs(spec)
@@ -311,18 +311,65 @@ def analyse_pipe(path, pipe, sr_lib, rng, compound=False):
     return res, tone, resid, sr
 
 
+ATTACK_AFTER_S = 0.12  # the attack tone runs this far past the attack end (the plug-in fades over the last 20 ms)
+
+
+def attack_tone(x, sr, f0, pipe):
+    """The pipe's attack without its noise: the partials, tracked with a window of two periods
+    (less smearing than the analysis), up to ATTACK_AFTER_S after the attack end; before the
+    onset the recording itself (the partials are not there yet), joined over 5 ms."""
+    end = min(len(x), pipe["attack_end"] + int(ATTACK_AFTER_S * sr))
+    seg = x[:min(len(x), end + int(0.1 * sr))]
+    tr = track_partials(seg, sr, f0, periods=2.0, min_n=512)
+    tone = seg - istft(tr["resid"], tr["starts"], tr["window"], len(seg), tr["hop"])
+    tone = tone[:end]
+    on, fade = pipe["onset"], int(0.005 * sr)
+    a = max(0, on - fade)
+    ramp = np.linspace(0.0, 1.0, on - a) if on > a else np.zeros(0)
+    tone[:a] = x[:a]
+    tone[a:on] = (1.0 - ramp) * x[a:on] + ramp * tone[a:on]
+    return tone
+
+
+def write_attack_tone(samples, stop, pipe, compound, sr_lib):
+    x, sr = sf.read(str(samples / pipe["file"]), dtype="float64", always_2d=True)
+    x = x.mean(axis=1)
+    f0 = float(pipe.get("measured_hz") or pipe["nominal_hz"])
+    if compound:
+        f0 /= max(1, round(f0 / float(pipe["nominal_hz"])))
+    rel = Path("model") / pipe["file"]
+    (samples / rel).parent.mkdir(parents=True, exist_ok=True)
+    sf.write(str(samples / rel), attack_tone(x, sr, f0, pipe), sr, subtype="FLOAT")
+    return rel.as_posix()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--samples", type=Path, required=True, help="the folder with rysum_samples.json")
     ap.add_argument("--stop", action="append", help="stop id (repeatable); default all")
     ap.add_argument("--wav", type=Path, help="write each pipe's tone and residual here")
     ap.add_argument("--out", type=Path, help="default: rysum_model.json next to rysum_samples.json")
+    ap.add_argument("--attack-only", action="store_true",
+                    help="only (re)write the attack tones (model/<stop>/<file>) into an existing model")
     args = ap.parse_args()
     lib = json.loads((args.samples / "rysum_samples.json").read_text(encoding="utf-8"))
     out = args.out or args.samples / "rysum_model.json"
     model = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {}
     model.update(version=VERSION, bark_edges_hz=BARK_EDGES, stops=model.get("stops", {}))
     rng = np.random.default_rng(1)
+    if args.attack_only:
+        for stop in lib["stops"]:
+            if args.stop and stop["id"] not in args.stop:
+                continue
+            rows = {r["key"]: r for r in model["stops"].get(stop["id"], [])}
+            for pipe in stop["pipes"]:
+                rel = write_attack_tone(args.samples, stop, pipe, bool(stop.get("compound")), lib["sample_rate"])
+                if pipe["key"] in rows:
+                    rows[pipe["key"]]["attack_tone"] = rel
+                print(stop["id"], pipe["key"], rel)
+        out.write_text(json.dumps(model, indent=1), encoding="utf-8")
+        print(f"written {out}")
+        return
     for stop in lib["stops"]:
         if args.stop and stop["id"] not in args.stop:
             continue
@@ -330,6 +377,8 @@ def main():
         for pipe in stop["pipes"]:
             res, tone, resid, sr = analyse_pipe(args.samples / pipe["file"], pipe, lib["sample_rate"], rng,
                                                 bool(stop.get("compound")))
+            res["attack_tone"] = write_attack_tone(args.samples, stop, pipe, bool(stop.get("compound")),
+                                                   lib["sample_rate"])
             rows.append(res)
             if args.wav:
                 d = args.wav / stop["id"]
