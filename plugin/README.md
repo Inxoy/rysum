@@ -574,12 +574,15 @@ have a cloud (256 grains in all); more pipes stay whole.
 **Hauch** (breath; Raum page, tab *Pfeife*, under *Abriss*, per stop): the air of the sounding
 pipe, the first step towards modelled pipes (see `docs/in-progress/PHYSICAL_MODELLING_SKETCH.md`).
 Noise through three resonators at the pipe's first partials (f0, 2·f0, 3·f0) and a gentle hiss
-band above them, pulsing with the tone (the jet swings at f0). It sits in the pipe's own signal,
+band above them, pulsing a little with the tone (the jet swings at f0; in the recordings the air
+hardly pulses, depth ≈ 0.01, so only 0.1). It sits in the pipe's own signal,
 so it has the pipe's place, width and reflections. It rises when the wind is short (a half-drawn
-stop, a starving supply: at 45 % wind the noise between the partials is 35 dB up instead of 17),
+stop, a starving supply: at 45 % wind the noise between the partials is 34 dB up instead of 16),
 with a soft key and in the attack, and it ends ~35 ms after the pallet closes. 100 % = −29 dB
-against the tone. The recordings already have their own air, so the defaults are low: Gedackt
-50 % (−35 dB), the principals 25 %, Sesquialtera 30 %, Mixtur 20 %, Trompete off. Off, it costs
+against the tone. The recordings already have their own air – about −36 dB against the tone
+in every stop (`scripts/analyse_pipe_model.py`) – so the defaults are low and Hauch mostly adds
+what a recording cannot do (more air with short wind and soft keys): Gedackt 25 % (−41 dB), the
+principals, Sesquialtera 20 %, Mixtur 15 %, Trompete off. Off, it costs
 nothing and the sound is bit for bit as before; with the defaults and all 93 pipes sounding it
 costs about 3 % of one core (RysumBench `ambi3_dry` against `ambi3_nohauch`).
 

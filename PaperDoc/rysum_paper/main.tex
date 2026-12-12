@@ -525,6 +525,56 @@ unusable and are replaced in the plug-in.}
 \label{fig:levels}
 \end{figure}
 
+\subsection{Tone and residual}
+\label{sec:model-analysis}
+The first step towards modelled pipes is to know what in a recording is the tone and what is not
+(\fn{scripts/analyse\_pipe\_model.py}). A short-time Fourier transform (periodic Hann window of at least four
+periods and \num{2048} samples, a power of two; hop one eighth) is computed for each pipe. In every frame the peak
+near each partial $k f_0$ ($\pm 0.35 f_0$, up to \SI{16}{kHz}) gives a frequency by parabolic interpolation and a
+complex amplitude by a least-squares fit of the window's own transform
+$W(\nu)=\tfrac12 D(\nu)-\tfrac14 D(\nu-1)-\tfrac14 D(\nu+1)$, $D$ the Dirichlet kernel, over $\pm4$ bins; that
+fitted sinusoid is subtracted from the frame. The overlap-added remainder is the \emph{residual}, the rest the
+\emph{tone}; together they are the sample. The residual is then described rather than kept: the attack as 24
+Bark bands in \SI{10}{ms} frames from the onset to \SI{50}{ms} after the measured attack end, with its strongest
+peaks near the first eight partials; the steady part as band levels, split at $0.75 f_0$ into the air above and
+the note's rumble below, and the depth with which the air's envelope above \SI{1}{kHz} moves at $f_0$; the
+release as the band levels of the \SI{150}{ms} after the pallet closes. The noise between the partials
+($(k+\tfrac12)f_0\pm\SI{35}{\%}$ above \SI{1}{kHz}, the region the tone touches least) measures how much the
+attack and the release rise above the steady air. A mixture is analysed on its key's \SI{8}{ft} series, of
+which all its ranks are harmonics. As a check the tone plus noise shaped to the steady bands is compared with the
+sample's band spectrum; pipes whose pitch is not where it was measured, whose partials leak into the residual or
+whose steady part is mostly noise are flagged. Everything goes to \fn{rysum\_model.json} next to the sample
+description.
+
+Over all 287 pipes the tone plus shaped noise matches the sample within a median \SI{0.7}{dB} per band. Nine
+pipes are flagged: Gedackt $f\sharp$, whose pitch wanders between 177 and \SI{222}{Hz}; three more whose loop is
+about \SI{13}{ct} from the measured pitch; and five of the highest pipes of the Oktaven and the Mixtur, where the
+band spectrum is off by 3.2--\SI{4.7}{dB}. What the analysis shows:
+\begin{itemize}
+\item The steady air lies at about \SI{-36}{dB} against the tone in every stop (medians from \SI{-37.3}{dB},
+  Trompete, to \SI{-35.1}{dB}, Mixtur); it barely pulses at $f_0$ (envelope depth 0.007--0.033).
+\item In the attack the noise between the partials rises a median 6--13\,dB above the steady air.
+\item A puff after the release is clearly there in the Trompete (median \SI{+12}{dB}, 22 of 41 pipes above
+  \SI{10}{dB}) and weaker in the Praestant, Sesquialtera and Mixtur (\SIrange{+4}{+5}{dB}); the Gedackt and the
+  Oktaven have none in the median, only a few single pipes (4--9 per stop) above \SI{10}{dB}.
+\item The chiff of a stopped pipe is mostly tone, not noise: the Gedackt's even partials, \SIrange{-47}{-41}{dB}
+  in the steady state, speak first (1--\SI{12}{ms} after the onset, against \SI{36}{ms} for the fundamental), rise
+  17--\SI{25}{dB} above their steady level and are strongly detuned (\SI{80}{ct} on the second).
+\end{itemize}
+
+\paragraph{Action noises as modes.} \fn{scripts/analyse\_action\_noises.py} describes each recorded click as up to
+eight damped modes struck by a pulse, so that the plug-in can strike them anew. Modes are the spectral peaks of
+the first \SI{250}{ms} that stand at least \SI{6}{dB} out of a running median over $\pm\frac13$ octave, at most
+two per octave; each one's T$_{60}$ is the slope of its STFT bin. The pulse has the 10--\SI{90}{\%} rise of the
+click's envelope, the \SI{-20}{dB} decay time of the whole click and the octave spectrum of its first
+\SI{50}{ms}. The strengths of modes and pulse are fitted together to the third-octave levels of those
+\SI{50}{ms}, first non-negatively in energy, then on the dB error. 111 of the 154 recorded clicks fit within
+\SI{6}{dB} (median \SI{3.3}{dB}); the others are hardly recorded (37, peaks below \SI{-55}{dBFS}) or masked
+by what came before them (6). A key click is a thump: the pulse carries about half the energy, centred on
+125--\SI{250}{Hz}; the strongest modes lie between 200 and \SI{4200}{Hz} (median \SI{650}{Hz}), ringing a median
+\SI{260}{ms} for key-down and \SI{190}{ms} for key-up, whose pulse rises faster (\SI{5}{ms} against
+\SI{10}{ms}).
+
 \subsection{The sample description}
 \label{sec:sampledesc}
 For every pipe \fn{rysum\_samples.json} stores, among others: key and file, \code{onset},
@@ -956,7 +1006,9 @@ loud as the key was struck and scaled by the pipe's level.
 rather than recorded. Uniform noise $n$ drives three two-pole resonators at $f_k = k f_0$, $k=1,2,3$
 (bandwidth $0.1 f_k + \SI{25}{Hz}$, peak gain 1, weights 1, 0.7, 0.45, each normalised to unit power) and a hiss
 band (a first-order high-pass at $\mathrm{clamp}(5f_0,\,\SI{2.5}{kHz},\,0.4f_s)$, then a low-pass at \SI{14}{kHz}, weight
-0.35); the resonators' sum is pulsed by $1 + 0.5\sin(2\pi f_0 t)$, since the jet swings with the tone. The result is
+0.35); the resonators' sum is pulsed by $1 + 0.1\sin(2\pi f_0 t)$, since the jet swings with the tone (only a
+trace: in the recordings the breath's envelope above \SI{1}{kHz} hardly moves at $f_0$, depth $\approx 0.01$,
+Section~\ref{sec:model-analysis}). The result is
 added to the pipe's own signal before the spatial mix, so it shares the pipe's place, width and reflections. Its
 level is
 \[ g = L\,h\,10^{-29/20}\;\sqrt{w}\,\bigl(1+3(1-w)\bigr)\;\bigl(1+0.8(1-v)\bigr)\;\bigl(1+1.5\,e(t)\bigr), \]
@@ -964,11 +1016,12 @@ with $L$ the pipe's level, $h\in[0,1]$ the \ui{Hauch}, $w$ the stop's wind, $v$ 
 of \ui{Ansprache} (1 at the onset, a raised cosine to 0 at the measured attack end): more air when the wind is
 short, but none without; more for a soft key and in the attack. It follows the key, rising in \SI{4}{ms} and falling
 with $\tau=\SI{35}{ms}$ when the pallet closes, and the gain is ramped across each block. The defaults are low
-because the recordings have their own air: Gedackt $h=0.5$ (\SI{-35}{dB}), the principals 0.25, Sesquialtera 0.3,
-Mixtur 0.2, Trompete 0. It has its own noise generator and runs after the tone, so when it is off nothing else
+because the recordings have their own air, about \SI{-36}{dB} against the tone in every stop
+(Section~\ref{sec:model-analysis}): Gedackt $h=0.25$ (\SI{-41}{dB}), the principals and the Sesquialtera 0.2,
+Mixtur 0.15, Trompete 0; so Hauch mostly adds what a recording cannot, more air with short wind and soft keys. It has its own noise generator and runs after the tone, so when it is off nothing else
 changes: the render test's 108 reference files are identical bit for bit. On the Praestant's $a'$ at $h=1$ the
-noise between the partials ($(k+\tfrac12)f_0 \pm 15\,\%$, $k=1\dots8$) rises by \SI{17.1}{dB} while the partials
-change by \SI{0.04}{dB}; at \SI{45}{\%} wind by \SI{35.2}{dB} (the tone itself \SI{-11.1}{dB}); \SI{0.2}{s} after the
+noise between the partials ($(k+\tfrac12)f_0 \pm 15\,\%$, $k=1\dots8$) rises by \SI{16.4}{dB} while the partials
+change by \SI{0.04}{dB}; at \SI{45}{\%} wind by \SI{34.3}{dB} (the tone itself \SI{-11.1}{dB}); \SI{0.2}{s} after the
 release it is \SI{62}{dB} below its held level. With the defaults and 93 pipes sounding it costs about 3\,\% of one
 core (RysumBench, third order, blocks of 128, Ryzen~5 5500U).
 
