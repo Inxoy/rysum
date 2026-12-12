@@ -7693,6 +7693,84 @@ int main(int argc, char **argv)
                 check(before == 0.0 && db(d, ref) > -30.0 && db(d, ref) < 6.0,
                       "Abriss: a puff when the key is let go (and nothing before)");
             }
+            // Hauch: noise between the partials, more at low wind; off (or on a stop that does not
+            // sound) changes nothing at all
+            {
+                const double f0 = pa.measuredHz > 0.0 ? pa.measuredHz : 440.0;
+                // the power at the partials (k f0 +- 6 %) and between them ((k + 1/2) f0 +- 15 %),
+                // k = 1..8, from 1.0 s on (the steady tone)
+                auto spec = [&](const juce::AudioBuffer<float> &b, double &tone, double &gap)
+                {
+                    constexpr int order = 15, N = 1 << order;
+                    juce::dsp::FFT fft(order);
+                    std::vector<float> w((size_t)(2 * N), 0.0f);
+                    const int i0 = (int)(1.0 * fsr);
+                    for (int i = 0; i < N && i0 + i < b.getNumSamples(); ++i)
+                        w[(size_t)i] = b.getSample(0, i0 + i) *
+                                       (0.5f - 0.5f * std::cos(juce::MathConstants<float>::twoPi * (float)i / (float)N));
+                    fft.performFrequencyOnlyForwardTransform(w.data());
+                    tone = gap = 0.0;
+                    const double hzPerBin = fsr / N;
+                    for (int k = 1; k <= 8; ++k)
+                        for (int bin = 1; bin < N / 2; ++bin)
+                        {
+                            const double hz = bin * hzPerBin, pw = (double)w[(size_t)bin] * w[(size_t)bin];
+                            if (std::abs(hz - k * f0) < 0.06 * f0)
+                                tone += pw;
+                            if (std::abs(hz - (k + 0.5) * f0) < 0.15 * f0)
+                                gap += pw;
+                        }
+                };
+                auto withWind = [](float wind, float hauch)
+                {
+                    return [wind, hauch](EngineParams &p)
+                    {
+                        p.stopWind[0] = wind;
+                        p.pipeSnd[0].hauch = hauch;
+                    };
+                };
+                auto d0 = note(withWind(1.0f, 0.0f), 2.0, -1, "");
+                auto h1 = note(withWind(1.0f, 1.0f), 2.0, -1, "64_hauch");
+                auto dL = note(withWind(0.45f, 0.0f), 2.0, -1, "");
+                auto hL = note(withWind(0.45f, 1.0f), 2.0, -1, "65_hauch_wenig_wind");
+                // off on the sounding stop, on at a stop that does not sound: bit for bit as today
+                auto other = note([](EngineParams &p) { p.pipeSnd[3].hauch = 1.0f; }, 2.0, -1, "");
+                bool same = true;
+                for (int c = 0; c < 2; ++c)
+                    for (int i = 0; i < dry.getNumSamples(); ++i)
+                        same = same && dry.getSample(c, i) == other.getSample(c, i) &&
+                               dry.getSample(c, i) == d0.getSample(c, i);
+                double tD, gD, tH, gH, tDL, gDL, tHL, gHL;
+                spec(d0, tD, gD);
+                spec(h1, tH, gH);
+                spec(dL, tDL, gDL);
+                spec(hL, tHL, gHL);
+                const double rise = db(gH, gD), riseL = db(gHL, gDL);
+                std::cout << "Hauch 100 %: between the partials " << rise << " dB, at the partials "
+                          << db(tH, tD) << " dB; at 45 % wind between " << riseL
+                          << " dB (the tone itself " << db(tDL, tD) << " dB); off: "
+                          << (same ? "bit for bit as without" : "DIFFERENT") << std::endl;
+                check(same, "Hauch: off, or on a stop that does not sound, changes nothing (bit for bit)");
+                check(rise > 3.0 && std::abs(db(tH, tD)) < 0.5,
+                      "Hauch: noise between the partials, the partials themselves as they were");
+                check(riseL > rise + 3.0, "Hauch: more air when the wind is short");
+                // the pallet closes: the air goes with it (nothing left 0.2 s after the release)
+                auto rel = note(withWind(1.0f, 1.0f), 2.0, 1.0, "");
+                auto relD = note(withWind(1.0f, 0.0f), 2.0, 1.0, "");
+                double after = 0, held = 0;
+                for (int i = (int)(1.2 * fsr); i < (int)(1.8 * fsr); ++i)
+                {
+                    const double x = rel.getSample(0, i) - relD.getSample(0, i);
+                    after += x * x;
+                }
+                for (int i = (int)(0.5 * fsr); i < (int)(0.9 * fsr); ++i)
+                {
+                    const double x = rel.getSample(0, i) - relD.getSample(0, i);
+                    held += x * x;
+                }
+                std::cout << "Hauch after the release: " << db(after, held) << " dB against while held" << std::endl;
+                check(db(after, held) < -60.0, "Hauch: it ends when the key is let go");
+            }
             // upper partials: +12 dB above 3 kHz, the lows the same
             {
                 auto hi = note(

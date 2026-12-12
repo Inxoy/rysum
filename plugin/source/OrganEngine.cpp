@@ -149,6 +149,7 @@ OrganEngine::OrganEngine()
         v.breath.f2 *= 4.0f;
         v.breath.f3 *= 2.0f;
         v.grainRng = XorShift(seed * 104729u + 17u);
+        v.hzRng = XorShift(seed * 2654435761u + 91u);
     }
 }
 
@@ -1799,6 +1800,12 @@ OrganEngine::Voice *OrganEngine::startVoice(int stop, int key, int previewSample
         // Abriss, upper partials, glitches
         v->puffPending = false;
         v->puffEnv = 0.0f;
+        v->hzEnv = v->hzG = v->hzF = 0.0f;
+        v->hzX1 = v->hzX2 = v->hzHpY = v->hzHpX = v->hzLpY = 0.0f;
+        v->hzY1.fill(0.0f);
+        v->hzY2.fill(0.0f);
+        v->hzC = 1.0f;
+        v->hzS = 0.0f;
         v->py1 = v->py2 = 0.0f;
         v->pLp = 0.0f;
         v->hiS1 = v->hiS2 = 0.0f;
@@ -3492,6 +3499,9 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
             }
         }
 
+        if (ps.hauch > 0.0f && !finished)
+            addHauch(v, pipe, ps, buf, n, rate);
+
         float *bufRamp = scratchRamp.data();
         if (v.hard)
         {
@@ -3907,6 +3917,125 @@ void OrganEngine::renderDiffuse(float *const *outs, int start, int n) noexcept
     pipe's own gains (the corners' mean) on x the four parts are  (x +- x(d1) +- x(d2) +- x(d1+d2)) / 4,
     each at its corner: they sum to x (W and the mono sum are untouched) and share its power, every
     frequency leaning to another corner - the ears hear a source with a width, not a blurred point. */
+void OrganEngine::addHauch(Voice &v, const Pipe &pipe, const PipeSoundParams &ps, float *buf, int n,
+                           double rate) noexcept
+{
+    // the level it aims for this block: the pipe's level, the amount, more with less wind (but
+    // none without), more for a soft key and in the attack; the pallet closing ends it in ~35 ms
+    const float lack = 1.0f - juce::jlimit(0.0f, 1.0f, v.windSm < 0.0f ? 1.0f : v.windSm);
+    const float windF = std::sqrt(1.0f - lack) * (1.0f + 3.0f * lack);
+    const float vel = juce::jlimit(0.0f, 1.0f, keyVelocity[(size_t)v.key]);
+    const float velF = 1.0f + 0.8f * (1.0f - vel);
+    float attF = 1.0f;
+    {
+        const double a = (double)pipe.onset, b = (double)juce::jmax(pipe.onset + 16, pipe.attackEnd);
+        if (v.pos < b)
+        {
+            const double u = (v.pos - a) / (b - a);
+            attF += 1.5f * (u <= 0.0 ? 1.0f : 0.5f + 0.5f * (float)std::cos(juce::MathConstants<double>::pi * u));
+        }
+    }
+    const float bn = (float)n / (float)sr;
+    if (v.held && !v.killing)
+        v.hzEnv += (1.0f - v.hzEnv) * (1.0f - std::exp(-bn / 0.004f));
+    else
+        v.hzEnv *= std::exp(-bn / 0.035f);
+    const float lvl = juce::Decibels::decibelsToGain(juce::jlimit(-60.0f, 0.0f, pipe.levelDb)) *
+                      juce::jlimit(0.0f, 1.0f, ps.hauch) * 0.0355f; // -29 dB
+    float g1 = lvl * windF * velF * attF * v.hzEnv;
+    if (v.killing)
+        g1 *= juce::jmax(0.0f, v.killGain);
+    if (g1 < 1.0e-7f && v.hzG < 1.0e-7f)
+    {
+        v.hzG = 0.0f;
+        return;
+    }
+
+    // the resonators follow the pitch (anew when it moved by more than half a percent)
+    const double hz0 = pipe.measuredHz > 0.0 ? pipe.measuredHz : juce::jmax(30.0, pipe.nominalHz);
+    const float f = (float)(hz0 * rate / kSampleFileRate * sr);
+    if (std::abs(f - v.hzF) > 0.005f * f)
+    {
+        v.hzF = f;
+        static constexpr float kW[3]{1.0f, 0.7f, 0.45f};
+        const float wH = 0.35f;
+        float sum = wH * wH;
+        for (int k = 0; k < 3; ++k)
+        {
+            const float fk = f * (float)(k + 1);
+            if (fk > 0.45f * (float)sr)
+            {
+                v.hzN[(size_t)k] = 0.0f;
+                v.hzA1[(size_t)k] = v.hzA2[(size_t)k] = v.hzB0[(size_t)k] = 0.0f;
+                continue;
+            }
+            const float bw = 0.1f * fk + 25.0f; // Hz
+            const float r = std::exp(-juce::MathConstants<float>::pi * bw / (float)sr);
+            v.hzA1[(size_t)k] = 2.0f * r * std::cos(juce::MathConstants<float>::twoPi * fk / (float)sr);
+            v.hzA2[(size_t)k] = -r * r;
+            v.hzB0[(size_t)k] = 0.5f * (1.0f - r * r); // (peak gain 1)
+            // unit power from uniform noise (variance 1/3) through about pi/2 times the bandwidth
+            v.hzN[(size_t)k] = kW[k] * std::sqrt(3.0f * (float)sr / (juce::MathConstants<float>::pi * bw));
+            sum += kW[k] * kW[k];
+        }
+        const float fh = juce::jlimit(2500.0f, 0.4f * (float)sr, 5.0f * f),
+                    fl = juce::jmin(14000.0f, 0.45f * (float)sr);
+        v.hzHpA = std::exp(-juce::MathConstants<float>::twoPi * fh / (float)sr);
+        v.hzLpA = 1.0f - std::exp(-juce::MathConstants<float>::twoPi * fl / (float)sr);
+        v.hzHN = wH * std::sqrt(3.0f / juce::jmax(0.05f, (fl - fh) / (0.5f * (float)sr)));
+        const float norm = 1.0f / std::sqrt(sum);
+        for (auto &x : v.hzN)
+            x *= norm;
+        v.hzHN *= norm;
+        const float ph = juce::MathConstants<float>::twoPi * f / (float)sr;
+        v.hzRc = std::cos(ph);
+        v.hzRs = std::sin(ph);
+    }
+
+    float g = v.hzG;
+    const float dg = (g1 - g) / (float)n;
+    float x1 = v.hzX1, x2 = v.hzX2, c = v.hzC, s = v.hzS, hpY = v.hzHpY, hpX = v.hzHpX,
+          lpY = v.hzLpY;
+    std::array<float, 3> y1 = v.hzY1, y2 = v.hzY2;
+    const float rc = v.hzRc, rs = v.hzRs, hpA = v.hzHpA, lpA = v.hzLpA, hN = v.hzHN;
+    for (int i = 0; i < n; ++i)
+    {
+        const float nz = v.hzRng.bi();
+        float band = 0.0f;
+        for (int k = 0; k < 3; ++k)
+        {
+            const float y = v.hzB0[(size_t)k] * (nz - x2) + v.hzA1[(size_t)k] * y1[(size_t)k] +
+                            v.hzA2[(size_t)k] * y2[(size_t)k];
+            y2[(size_t)k] = y1[(size_t)k];
+            y1[(size_t)k] = y;
+            band += v.hzN[(size_t)k] * y;
+        }
+        x2 = x1;
+        x1 = nz;
+        // the hiss above the partials: a first-order high-pass, then a gentle low-pass
+        hpY = hpA * (hpY + nz - hpX);
+        hpX = nz;
+        lpY += lpA * (hpY - lpY);
+        // the breath pulses with the tone (the jet swings at f0)
+        const float c2 = c * rc - s * rs;
+        s = s * rc + c * rs;
+        c = c2;
+        g += dg;
+        buf[i] += g * (band * (1.0f + 0.5f * s) + hN * lpY);
+    }
+    const float m = 1.0f / std::sqrt(juce::jmax(1.0e-12f, c * c + s * s));
+    v.hzC = c * m;
+    v.hzS = s * m;
+    v.hzG = g1;
+    v.hzX1 = x1;
+    v.hzX2 = x2;
+    v.hzY1 = y1;
+    v.hzY2 = y2;
+    v.hzHpY = hpY;
+    v.hzHpX = hpX;
+    v.hzLpY = lpY;
+}
+
 void OrganEngine::mixWide(Voice &v, float *const *outs, int start, int n, float inv, const float *x) noexcept
 {
     constexpr int mask = (int)std::tuple_size<decltype(v.wideHist)>::value - 1;

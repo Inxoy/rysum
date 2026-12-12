@@ -31,6 +31,9 @@ struct PipeSoundParams
     float attRep = 0.0f;   // 0..1: the chiff repeats as a short burst (up to 6 times)
     // Abriss: a puff of air when the pallet closes
     float puff = 0.0f;
+    // Hauch: the air of the sounding pipe - noise at its first partials, pulsing with its tone;
+    // 0 = off (and costs nothing), 1 = -29 dB against the tone
+    float hauch = 0.0f;
     // upper partials above hiFreq as their own layer: gain and transient shaping
     float hiFreq = 4000.0f, hiGain = 0.0f /* dB */, hiShape = 0.0f /* -1 soft .. +1 spiky */;
     bool attOn() const noexcept
@@ -1093,6 +1096,13 @@ private:
         bool puffPending = false;
         float puffEnv = 0.0f, puffDec = 0.0f, puffAmp = 0.0f, pb1 = 0.0f, pb2 = 0.0f, py1 = 0.0f,
               py2 = 0.0f, pLp = 0.0f, pLpA = 1.0f;
+        // Hauch: noise through resonators at f0, 2 f0, 3 f0 and a hiss band, pulsing at f0 (its
+        // own noise: the other random effects stay as they are whether it is on or not)
+        XorShift hzRng{7};
+        float hzEnv = 0.0f, hzG = 0.0f, hzF = 0.0f, hzX1 = 0.0f, hzX2 = 0.0f, hzHpA = 0.0f,
+              hzHpY = 0.0f, hzHpX = 0.0f, hzLpA = 0.0f, hzLpY = 0.0f, hzHN = 0.0f, hzC = 1.0f,
+              hzS = 0.0f, hzRc = 1.0f, hzRs = 0.0f;
+        std::array<float, 3> hzA1{}, hzA2{}, hzB0{}, hzN{}, hzY1{}, hzY2{};
         // upper partials as their own layer
         float hiS1 = 0.0f, hiS2 = 0.0f, hiEf = 0.0f,
               hiEs = 0.0f; // (2nd-order high-pass state, envelopes)
@@ -1779,6 +1789,9 @@ private:
     std::vector<float> wideBuf, ddTmp;
     void renderDirDiffuse(float *const *outs, int start, int n) noexcept;
     /** the wide taps of a voice into the output (and its history kept, always) */
+    /** Hauch: adds the pipe's air (noise at its partials, pulsing at f0) to its block */
+    void addHauch(Voice &v, const Pipe &pipe, const PipeSoundParams &ps, float *buf, int n,
+                  double rate) noexcept;
     void mixWide(Voice &v, float *const *outs, int start, int n, float inv, const float *x) noexcept;
     /** a pipe's gains (as gainsFor made them) blurred to its Ausdehnung: the higher orders fade
         (a spot growing on the sphere), and the part that becomes diffuse leaves */
