@@ -513,6 +513,16 @@ public:
             wideAll();
             run("ambi3_wide", 36);
         }
+        // the Hauch is on by default (every stop at its own amount): the same scene without it
+        if (want("ambi3_nohauch"))
+        {
+            resetParams();
+            allStops(true);
+            set("output", 3);
+            for (int st = 0; st < rysum::kNumStops; ++st)
+                set(RysumProcessor::pipeSndParamId("Hauch", st).toRawUTF8(), 0.0f);
+            run("ambi3_nohauch", 36);
+        }
         if (want("binaural3_saal_wide"))
         {
             resetParams();

@@ -28,6 +28,15 @@ endif()
 # linked in statically; the headset's own runtime (SteamVR, VIVE Hub, ...) is found when VR is switched on.
 # Turn off with -DRYSUM_VR=OFF.
 # ---------------------------------------------------------------------------
+# how many files MSVC compiles at once per program (/MP): 0 = one per core. On a computer with little
+# memory set e.g. -DRYSUM_COMPILE_JOBS=1 (a full build at once needs about half a GB per job)
+set(RYSUM_COMPILE_JOBS 0 CACHE STRING "Files compiled at once per program (MSVC /MP), 0 = one per core")
+if(RYSUM_COMPILE_JOBS GREATER 0)
+    set(RYSUM_MP /MP${RYSUM_COMPILE_JOBS})
+else()
+    set(RYSUM_MP /MP)
+endif()
+
 option(RYSUM_VR "The 3D Saal in a VR headset (OpenXR, Windows)" ON)
 if(WIN32 AND RYSUM_VR)
     include(FetchContent)
@@ -262,7 +271,7 @@ function(rysum_setup_plugin target)
             juce::juce_recommended_lto_flags
             juce::juce_recommended_warning_flags)
     if(MSVC)
-        target_compile_options(${target} PRIVATE /MP /utf-8)
+        target_compile_options(${target} PRIVATE ${RYSUM_MP} /utf-8)
     endif()
 endfunction()
 
@@ -335,7 +344,7 @@ if(RYSUM_BUILD_KONZERT)
         juce::juce_audio_utils juce::juce_opengl juce::juce_audio_processors juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
     if(MSVC)
-        target_compile_options(RysumKonzert PRIVATE /MP /utf-8)
+        target_compile_options(RysumKonzert PRIVATE ${RYSUM_MP} /utf-8)
     endif()
     # the samples go with it: the app looks for "rysum-samples" next to itself first
     set(RYSUM_SAMPLES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../rysum-samples" CACHE PATH "The sample library the listener app ships with")
@@ -492,7 +501,7 @@ if(RYSUM_BUILD_TESTS)
         juce::juce_audio_utils juce::juce_opengl juce::juce_audio_processors juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
     if(MSVC)
-        target_compile_options(RysumVoxRender PRIVATE /MP /utf-8)
+        target_compile_options(RysumVoxRender PRIVATE ${RYSUM_MP} /utf-8)
     endif()
 
     # short films of the plugin, rendered offline frame by frame (scripts/make-video.ps1):
@@ -508,7 +517,7 @@ if(RYSUM_BUILD_TESTS)
         juce::juce_audio_utils juce::juce_opengl juce::juce_audio_processors juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
     if(MSVC)
-        target_compile_options(RysumVideo PRIVATE /MP /utf-8)
+        target_compile_options(RysumVideo PRIVATE ${RYSUM_MP} /utf-8)
         target_link_options(RysumVideo PRIVATE /STACK:16777216)
     endif()
 endif()
@@ -530,7 +539,7 @@ if(RYSUM_BUILD_BENCH)
         juce::juce_audio_utils juce::juce_opengl juce::juce_audio_processors juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
     if(MSVC)
-        target_compile_options(RysumBench PRIVATE /MP /utf-8)
+        target_compile_options(RysumBench PRIVATE ${RYSUM_MP} /utf-8)
     endif()
 endif()
 
@@ -552,6 +561,6 @@ if(RYSUM_BUILD_DATASET)
         juce::juce_audio_utils juce::juce_opengl juce::juce_audio_processors juce::juce_audio_formats juce::juce_dsp
         juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
     if(MSVC)
-        target_compile_options(RysumDataset PRIVATE /MP /utf-8)
+        target_compile_options(RysumDataset PRIVATE ${RYSUM_MP} /utf-8)
     endif()
 endif()
