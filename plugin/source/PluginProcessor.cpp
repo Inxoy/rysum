@@ -1872,6 +1872,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
                     return (v > 0.0f ? rysum::tr("breit") : rysum::tr("hoch")) + " " +
                            String(roundToInt(std::abs(v) * 100.0f)) + " %";
                 })));
+    // Hauch: the air of the sounding pipe (appended: patches keep indices)
+    for (int s = 0; s < kNumStops; ++s)
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{pipeSndParamId("Hauch", s), 1}, prettyLabel(kStops[(size_t)s].label) + " Hauch",
+            NormalisableRange<float>(0.0f, 1.0f, 0.01f), kHauchDefault[(size_t)s],
+            AudioParameterFloatAttributes().withStringFromValueFunction(
+                [](float v, int)
+                {
+                    if (v < 0.005f)
+                        return rysum::tr("aus");
+                    return String(juce::Decibels::gainToDecibels(v * 0.0355f), 0) + " dB";
+                })));
     return l;
 }
 
@@ -2226,6 +2238,8 @@ RysumProcessor::RysumProcessor()
         for (int st = 0; st < kNumStops; ++st)
             for (int k = 0; k < 5; ++k)
                 ix.radiate[(size_t)st][(size_t)k] = I(pipeSndParamId(kRadiateKeys[k], st));
+        for (int st = 0; st < kNumStops; ++st)
+            ix.hauch[(size_t)st] = I(pipeSndParamId("Hauch", st));
         for (int r = 0; r < rysum::kNumRooms; ++r)
         {
             ix.door[(size_t)r][0] = I(roomParamId(r, "DoorTo"));
@@ -2587,6 +2601,7 @@ EngineParams RysumProcessor::readParams(const float *vals) const
             q.hiFreq = Q(5);
             q.hiGain = Q(6);
             q.hiShape = Q(7);
+            q.hauch = V(ix.hauch[(size_t)st]);
             // the stop's own tremulant, crackle, leaks, speed spread
             p.stopTrem[(size_t)st] = V(ix.stopFx[(size_t)st][0]);
             p.stopCrack[(size_t)st] = V(ix.stopFx[(size_t)st][1]);

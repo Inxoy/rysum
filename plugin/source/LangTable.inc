@@ -1010,7 +1010,7 @@
 {" \xe2\x80\x93 eine nahe Seite (du im Brennpunkt)", " \xe2\x80\x93 one near side (you at the focus)"},
 {" \xe2\x80\x93 zwei nahe Seiten (du in der Mitte)", " \xe2\x80\x93 two near sides (you in the middle)"},
 {" nahe Seiten", " near sides"},
-{"Der Klang der Pfeifen dieses Registers: Ansprache (Chiff), Abriss beim Loslassen, Obert\xc3\xb6ne als eigene Schicht, wie die Pfeifen abstrahlen", "The sound of the pipes of this stop: speech (chiff), cut-off on release, overtones as their own layer, how the pipes radiate"},
+{"Der Klang der Pfeifen dieses Registers: Ansprache (Chiff), Abriss beim Loslassen, Hauch, Obert\xc3\xb6ne als eigene Schicht, wie die Pfeifen abstrahlen", "The sound of the pipes of this stop: speech (chiff), cut-off on release, breath, overtones as their own layer, how the pipes radiate"},
 {"Diese Werte f\xc3\xbcr alle Register setzen", "Set these values for all stops"},
 {"K\xc3\xb6rnerwolke: der Klang jeder Pfeife zerstreut sich in K\xc3\xb6rnern \xc3\xbc" "ber die Kugel um die Pfeife", "Grain cloud: the sound of every pipe scatters in grains over the sphere around the pipe"},
 {"Alle Werte der Wolke f\xc3\xbcr alle Register setzen", "Set all the cloud's values for all stops"},
@@ -2529,3 +2529,4 @@
 {"0 = die Effekte so stark wie eingestellt. Mehr: nur bei jedem Anschlag einer Note, so stark wie er, und danach abklingend.", "0 = the effects as strong as set. More: only on each note attack, as strong as it, then dying away."},
 {"Wie lange ein Anschlag die Effekte tr\xc3\xa4gt.", "How long an attack carries the effects."},
 {"Glitch: das Bild absichtlich gest\xc3\xb6rt \xe2\x80\x93 Datamosh, Pixel sortieren, Farbversatz, Bl\xc3\xb6" "cke, Risse, Zeilen, Stottern, auf Wunsch nur bei Anschl\xc3\xa4gen. Jeder Regler l\xc3\xa4sst sich modulieren (Rechtsklick), \xc3\xbc" "ber MIDI steuern und im Verlauf zeichnen; die Filme zeigen dasselbe. In der Brille gemildert (kein Stottern, kein Datamosh, der Rest halb so stark).", "Glitch: the picture broken on purpose \xe2\x80\x93 datamosh, pixel sort, colour split, blocks, tears, scan lines, stutter, if you like only on attacks. Every control can be modulated (right-click), driven by MIDI and drawn in the timeline; the films show the same. Milder in the headset (no stutter, no datamosh, the rest at half)."},
+{"Die Luft der klingenden Pfeife: Rauschen an ihren ersten Teilt\xc3\xb6nen, das mit dem Ton pulsiert. Lauter mit weniger Wind, bei leisem Anschlag und im Einschwingen. Die Aufnahmen haben schon ihre eigene Luft: wenig reicht.", "The air of the sounding pipe: noise at its first partials, pulsing with the tone. Louder with less wind, with a soft key and in the attack. The recordings already have their own air: a little is enough."},

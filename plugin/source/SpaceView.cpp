@@ -1230,7 +1230,7 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
     tabCloud.onClick = [this] { showTab(2); };
     tabPipe.onClick = [this] { showTab(3); };
     tabPipe.setTooltip(rysum::tr("Der Klang der Pfeifen dieses Registers: Ansprache (Chiff), Abriss beim "
-                          "Loslassen, Obert\xc3\xb6ne als eigene Schicht, wie die Pfeifen abstrahlen"));
+                          "Loslassen, Hauch, Obert\xc3\xb6ne als eigene Schicht, wie die Pfeifen abstrahlen"));
     addAndMakeVisible(tabPipe);
     pipeAll.setTooltip(rysum::tr("Diese Werte f\xc3\xbcr alle Register setzen"));
     pipeAll.onClick = [this]
@@ -1238,6 +1238,7 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
         std::vector<const char *> keys(std::begin(RysumProcessor::kPipeSndKeys), std::end(RysumProcessor::kPipeSndKeys));
         keys.insert(keys.end(), std::begin(RysumProcessor::kStopFxKeys), std::end(RysumProcessor::kStopFxKeys));
         keys.insert(keys.end(), std::begin(RysumProcessor::kRadiateKeys), std::end(RysumProcessor::kRadiateKeys));
+        keys.push_back("Hauch");
         for (const char *k : keys)
         {
             auto *src = proc.apvts.getParameter(RysumProcessor::pipeSndParamId(k, selected));
@@ -1650,6 +1651,13 @@ void SpaceView::selectStop(int s)
             row->setTooltip(rysum::tr(radTips[k]));
             addAndMakeVisible(*row);
         }
+        {
+            auto &row = pipeRows[17];
+            row = std::make_unique<ParamRow>(proc.apvts, RysumProcessor::pipeSndParamId("Hauch", s),
+                                             rysum::tr("Hauch"), true);
+            row->setTooltip(rysum::tr("Die Luft der klingenden Pfeife: Rauschen an ihren ersten Teilt\xc3\xb6nen, das mit dem Ton pulsiert. Lauter mit weniger Wind, bei leisem Anschlag und im Einschwingen. Die Aufnahmen haben schon ihre eigene Luft: wenig reicht."));
+            addAndMakeVisible(*row);
+        }
     }
     jumpHardAttachment = rysum::ui::attachButton(
         proc.apvts, RysumProcessor::jumpHardParamId(s), jumpHard);
@@ -1829,9 +1837,10 @@ void SpaceView::resized()
             col[c] = cols.removeFromLeft(cw);
             cols.removeFromLeft(14);
         }
-        static const int column[17]{0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 2, 2, 2, 2, 2};
-        // (the Form right under the Ausdehnung)
-        static const int rowOrder[17]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 13, 14, 15};
+        // (the Hauch under the Abriss; the speed spread moved to the motion, the Form right under
+        // the Ausdehnung)
+        static const int column[18]{0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 2, 2, 2, 2, 2, 2, 1};
+        static const int rowOrder[18]{0, 1, 2, 3, 8, 9, 4, 17, 5, 6, 7, 10, 12, 16, 13, 14, 15, 11};
         for (int k : rowOrder)
             if (pipeRows[(size_t)k])
                 pipeRows[(size_t)k]->setBounds(col[column[k]].removeFromTop(rh));

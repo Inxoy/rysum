@@ -1040,6 +1040,9 @@ public:
     static constexpr const char *kStopFxKeys[4]{"Trem", "Crack", "Leak", "Spread"};
     /** how a stop's pipes radiate (Raum page, tab "Pfeife"): ids "pipeWidth<s>" ... */
     static constexpr const char *kRadiateKeys[5]{"Width", "DirPat", "Face", "Spin", "WidForm"};
+    /** Hauch per stop, as it comes from the organ: the flutes breathe, the principals a little,
+        the reed not at all (the samples have their own air, so these stay low) */
+    static constexpr float kHauchDefault[rysum::kNumStops]{0.25f, 0.5f, 0.25f, 0.25f, 0.3f, 0.2f, 0.0f, 0.25f};
     static constexpr const char *kPipeSndKeys[8]{"Att",  "Sharp",  "Iso",    "Rep",
                                                  "Puff", "HiFreq", "HiGain", "HiShape"};
     static constexpr const char *kSpcIds[7]{"spcErode", "spcWeather", "spcGrid", "spcBits",
@@ -1120,6 +1123,7 @@ private:
         std::array<int, 15> space2{};
         std::array<int, kNumLive> live{}; // (one per LiveIndex: never a fixed number)
         std::array<std::array<int, 5>, rysum::kNumStops> radiate{}; // Width DirPat Face Spin WidForm
+        std::array<int, rysum::kNumStops> hauch{};
         std::array<std::array<int, 3>, rysum::kNumRooms> door{};    // DoorTo DoorWall DoorOpen
         int kbGlide = -1;
         int chestLevel = -1, chestTone = -1, leakFollow = -1;
