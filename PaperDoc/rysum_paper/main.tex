@@ -1064,6 +1064,31 @@ the recorded ones. With every stop on \ui{Aufnahme} the 111 reference files are 
 since its \ui{Hauch} reads a loop instead of running three resonators; the model's buffers take about
 \SI{90}{MB} (\SI{54}{MB} for the pipes, \SI{35}{MB} for the clicks, which are cut at \SI{0.7}{s}).
 
+\paragraph{A built Gedackt (\ui{Quelle}: \ui{Modell}).} The last step of the physical modelling replaces the
+recording of one rank by a model of the pipe, as an experiment on the Gedackt. Each voice is a digital waveguide
+with a jet drive \citep[after][]{verge1997}: with $b$ the bore's output after the round-trip delay $D$, a one-pole
+low-pass $L$ and a loss $\ell$, the wave back at the mouth is
+\[ r[n] = -\ell\,L\{b\}[n], \qquad
+   e[n] = E(t)\bigl(\sigma(G\,r[n-J] + \beta) - \sigma(\beta)\bigr) + E(t)\,\gamma\,\xi[n], \]
+and $r+e$ enters the bore; $\sigma(x)=x\,(27+x^2)/(27+9x^2)$ (clamped to $\pm1$) is a rational $\tanh$, $\xi$
+uniform noise, $E$ the pallet's envelope (rising with the pipe's measured attack, falling in \SI{20}{ms}). The
+inversion at the mouth with the stopped end's upright reflection makes the odd modes of a stopped pipe; the jet's
+delay $J$ and drive $G$ select and sustain the fundamental, and its offset $\beta$ makes even partials, which reach
+the listener because the mouth also radiates the jet's flow: the output is $r+\mu e$, DC-blocked. The stop's wind
+scales $G$, so a starving stop falls silent by itself. \fn{scripts/fit\_pipe\_waveguide.py} simulates the same
+equations (Numba) and fits the seven values $(L, J/P, G, \beta, \ell, \gamma, \mu)$ per pipe by differential
+evolution to the recording's steady levels of partials 1--10 (weighted twice for the first four); then a scan and
+a bisection find the correction of $D$ that puts the fundamental on the measured pitch (the jet's delay shifts the
+phase, so the loop is not simply $f_s/2f_0$), and a gain matches the recording's RMS. All 41 pipes speak; the
+partials are matched within a median \SI{3.7}{dB} RMS (at most \SI{8.2}{dB}) and 39 pipes are within
+\SI{2}{ct} of their pitch (the remaining error is corrected in the plug-in). The plug-in renders all voices of a
+block in one bank (one write position, each voice's state in arrays, the voices the inner loop) and lets them
+replace the sample's value, so everything else -- the loop and release bookkeeping, the stop's wind, \ui{Hauch},
+\ui{Abriss}, the room -- stays as it is. In the render test the built Gedackt $a'$ is \SI{1.1}{ct} from the
+recording's pitch, \SI{0.1}{dB} from its level and \SI{4.8}{dB} RMS from its partials 2--6, and it is silent after
+the release; on the bench (third order, all stops, the Gedackt built) it costs about one percentage point of a core
+more than the recording (16.9 against 15.9\,\%).
+
 \paragraph{Upper partials as a layer.} Above \ui{Obertöne ab} (default \SI{4}{kHz}) a second-order Butterworth
 high-pass (state-variable form) splits off the upper partials $h$; the output is $x+(G\,t-1)h$ with the layer
 gain $G$ (\ui{Obertöne Pegel}, $\pm\SI{24}{dB}$) and a transient shaper

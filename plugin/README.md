@@ -596,7 +596,17 @@ from the attack's fitted noise (24 Bark bands in 10 ms frames, every note its ow
 recording over 20 ms. *Ansprache* then drives the chiff, not the tone: −1 removes it, +1 makes it
 four times as loud, and *Schärfe* sharpens only the chiff. *Hauch* and *Abriss* use the measured
 spectra: the breath's loop from the steady air, the puff from the release, each as strong as
-measured. *Modell* is meant for the built pipe of the next phase and is Hybrid until then.
+measured. *Modell* builds the pipe instead of playing it, where a stop has a fitted model – so
+far the Gedackt (an experiment; the other stops play Hybrid). Each Gedackt voice is a jet-drive
+waveguide: the wave in the stopped bore comes back to the mouth through a lossy low-pass and is
+reflected inverted, so the pipe has the odd partials of a stopped pipe; the jet, delayed by its way
+across the mouth, drives it through a saturation whose offset makes the even partials, and the
+mouth also radiates the jet's flow. `scripts/fit_pipe_waveguide.py` fits the seven values per pipe
+to the recording's steady partials, tunes the bore to its pitch and matches its level; the stop's
+wind is the jet's drive, so a starving stop stops speaking by itself. All Modell voices of a block
+are computed together in one bank. On the Gedackt a′ the built pipe is 1 cent from the recording,
+0.1 dB from its level and 4.8 dB (RMS) from its partials 2–6; it costs about one percent of a core
+more than playing the recording (RysumBench `model3_dry`).
 *Klicks aus* (Aktion page, beside the click levels) does the same for the key clicks. *Modell*
 strikes each click anew from its fitted modes and pulse: three variants of every well-fitted click,
 a little detuned, as loud as the recorded ones in the median. With Aufnahme everything is bit for
