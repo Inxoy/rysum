@@ -1042,7 +1042,7 @@ public:
     static constexpr const char *kRadiateKeys[5]{"Width", "DirPat", "Face", "Spin", "WidForm"};
     /** Hauch per stop, as it comes from the organ: the flutes breathe, the principals a little,
         the reed not at all (the samples have their own air, so these stay low) */
-    static constexpr float kHauchDefault[rysum::kNumStops]{0.25f, 0.5f, 0.25f, 0.25f, 0.3f, 0.2f, 0.0f, 0.25f};
+    static constexpr float kHauchDefault[rysum::kNumStops]{0.2f, 0.25f, 0.2f, 0.2f, 0.2f, 0.15f, 0.0f, 0.2f};
     static constexpr const char *kPipeSndKeys[8]{"Att",  "Sharp",  "Iso",    "Rep",
                                                  "Puff", "HiFreq", "HiGain", "HiShape"};
     static constexpr const char *kSpcIds[7]{"spcErode", "spcWeather", "spcGrid", "spcBits",

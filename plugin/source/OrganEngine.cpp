@@ -4016,12 +4016,13 @@ void OrganEngine::addHauch(Voice &v, const Pipe &pipe, const PipeSoundParams &ps
         hpY = hpA * (hpY + nz - hpX);
         hpX = nz;
         lpY += lpA * (hpY - lpY);
-        // the breath pulses with the tone (the jet swings at f0)
+        // the breath pulses a little with the tone (the jet swings at f0; in the recordings the air
+        // pulses hardly at all - a depth of about 0.01 - so only a trace)
         const float c2 = c * rc - s * rs;
         s = s * rc + c * rs;
         c = c2;
         g += dg;
-        buf[i] += g * (band * (1.0f + 0.5f * s) + hN * lpY);
+        buf[i] += g * (band * (1.0f + 0.1f * s) + hN * lpY);
     }
     const float m = 1.0f / std::sqrt(juce::jmax(1.0e-12f, c * c + s * s));
     v.hzC = c * m;
