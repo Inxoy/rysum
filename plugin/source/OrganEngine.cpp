@@ -158,6 +158,11 @@ void OrganEngine::prepare(double sampleRate, int maxBlockSize)
 {
     sr = sampleRate > 0 ? sampleRate : 48000.0;
     maxBlock = juce::jmax(1, maxBlockSize);
+    if (wgBank == nullptr)
+        wgBank = std::make_unique<WaveguideBank>();
+    wgBank->prepare(sr);
+    for (auto &vv : voices)
+        vv.wgSlot = -1;
     scratch.assign((size_t)maxBlock, 0.0f);
     bodyMode.fill(-1);
     bodySamples = 0;
@@ -1803,6 +1808,15 @@ OrganEngine::Voice *OrganEngine::startVoice(int stop, int key, int previewSample
         v->mPuff = false;
         v->mChG = 1.0f;
         v->mAirPos = v->mPuffPos = 0.0;
+        // Modell: a slot in the waveguide bank where the stop has a built pipe
+        if (v->wgSlot >= 0 && wgBank != nullptr && wgBank->ownerOf(v->wgSlot) == (int)(v - voices.data()))
+            wgBank->stop(v->wgSlot);
+        v->wgSlot = -1;
+        v->wgRate = v->baseRate;
+        if (pipeSourceNow[(size_t)stop] == 2 && pipe.model != nullptr && pipe.model->wg.valid && wgBank != nullptr)
+            v->wgSlot = wgBank->start((int)(v - voices.data()), pipe.model->wg,
+                                      juce::jmax(0.002, (pipe.attackEnd - pipe.onset) / kSampleFileRate / 3.0),
+                                      v->mRng.next() | 1u);
         if (pipeSourceNow[(size_t)stop] > 0 && pipe.model != nullptr)
         {
             v->mChG = (0.84f + 0.35f * v->mRng.uni()) * (v->mRng.uni() < 0.5f ? -1.0f : 1.0f);
@@ -2921,6 +2935,7 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
     }
 #endif
 
+    renderWaveguides(n);
     for (auto &v : voices)
     {
         if (!v.active)
@@ -3030,7 +3045,11 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
         // over 20 ms about 120 ms after the measured attack end
         const PipeModel *pm =
             p.pipeSource[(size_t)v.stop] > 0 && pipe.model != nullptr ? pipe.model.get() : nullptr;
-        const bool pmAtt = pm != nullptr && v.pos < (double)pm->toneEnd;
+        // Modell: the built pipe's output replaces the recording (its attack is its own)
+        const float *wgOut = v.wgSlot >= 0 && wgBank != nullptr && n <= WaveguideBank::kMaxBlock
+                                 ? wgBank->output(v.wgSlot)
+                                 : nullptr;
+        const bool pmAtt = pm != nullptr && wgOut == nullptr && v.pos < (double)pm->toneEnd;
         const float pmChG =
             pm != nullptr ? v.mChG * (ps.attGain >= 0.0f ? 1.0f + 3.0f * ps.attGain : 1.0f + ps.attGain)
                           : 0.0f;
@@ -3169,7 +3188,7 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
         // slice - in a loop of its own: the same arithmetic in the same order (bit for bit), but
         // with its state in registers and none of the other branches in the way
         const bool plain = !v.frozen && !v.relXfade && v.splLeft <= 0 && !glOn &&
-                           gl.splice <= 0.0f && !attOn && ps.attIso <= 0.0f && !chOn && !pmAtt &&
+                           gl.splice <= 0.0f && !attOn && ps.attIso <= 0.0f && !chOn && !pmAtt && wgOut == nullptr &&
                            !hiOn && !puffOn && !split && !crackle &&
                            (v.previewRemain <= 0 || v.previewRemain > n);
         if (plain)
@@ -3289,6 +3308,8 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
                         (v.pos - (double)(pm->toneEnd - PipeModel::kHandOver)) / (double)PipeModel::kHandOver;
                     x = h <= 0.0 ? t : t + (x - t) * (float)h;
                 }
+                if (wgOut != nullptr)
+                    x = wgOut[i];
 
                 bool jumped = false;
                 if (v.relXfade)
@@ -3565,6 +3586,7 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
 
         if (ps.hauch > 0.0f && !finished)
             addHauch(v, pipe, ps, pm, buf, n, rate);
+        v.wgRate = rate;
 
         float *bufRamp = scratchRamp.data();
         if (v.hard)
@@ -3981,6 +4003,31 @@ void OrganEngine::renderDiffuse(float *const *outs, int start, int n) noexcept
     pipe's own gains (the corners' mean) on x the four parts are  (x +- x(d1) +- x(d2) +- x(d1+d2)) / 4,
     each at its corner: they sum to x (W and the mono sum are untouched) and share its power, every
     frequency leaning to another corner - the ears hear a source with a width, not a blurred point. */
+/** Modell: the bank's slots follow their voices (pitch, wind, the pallet), free the ones whose voice
+    is gone, and render the block for all of them at once */
+void OrganEngine::renderWaveguides(int n) noexcept
+{
+    if (wgBank == nullptr)
+        return;
+    for (int s = 0; s < WaveguideBank::kSlots; ++s)
+    {
+        const int o = wgBank->ownerOf(s);
+        if (o < 0)
+            continue;
+        auto &v = voices[(size_t)o];
+        if (!v.active || v.wgSlot != s || v.pipe == nullptr)
+        {
+            wgBank->stop(s);
+            continue;
+        }
+        const Pipe &pipe = *v.pipe;
+        const double hz0 = pipe.measuredHz > 0.0 ? pipe.measuredHz : juce::jmax(30.0, pipe.nominalHz);
+        wgBank->set(s, hz0 * v.wgRate * sr / kSampleFileRate, v.windSm < 0.0f ? 1.0f : v.windSm,
+                    v.held && !v.killing);
+    }
+    wgBank->render(n);
+}
+
 void OrganEngine::addHauch(Voice &v, const Pipe &pipe, const PipeSoundParams &ps, const PipeModel *pm,
                            float *buf, int n, double rate) noexcept
 {

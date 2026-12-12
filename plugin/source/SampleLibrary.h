@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Common.h"
+#include "Waveguide.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <memory>
 #include <vector>
@@ -32,6 +33,7 @@ struct PipeModel
     float pulseDepth = 0.0f;  // how much the breath pulses at f0 in the recording
     float puffGain = 1.0f;    // the puff's strength from the measured release (1 = average)
     int toneEnd = 0;          // where the attack tone hands over to the recording (fully)
+    WaveguideParams wg;       // the built pipe (Quelle = Modell; scripts/fit_pipe_waveguide.py)
     static constexpr int kHandOver = 960; // over the last 20 ms
 };
 

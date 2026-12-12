@@ -131,6 +131,22 @@ std::shared_ptr<const PipeModel> buildPipe(const juce::var &row, const Pipe &pip
     }
     m->puff = bandNoise(rel, 8192, sr, rnd);
     scaleTo(m->puff, 1.0);
+    if (const auto &g = row["waveguide"]; g.isObject() && (bool)g["speaks"])
+    {
+        auto &w = m->wg;
+        auto f = [&g](const char *k, float def) { return g.hasProperty(k) ? (float)(double)g[k] : def; };
+        w.lpA = f("lp_a", 0.3f);
+        w.jetRatio = f("jet_ratio", 0.05f);
+        w.drive = f("drive", 2.0f);
+        w.bias = f("bias", 0.3f);
+        w.loss = f("loss", 0.95f);
+        w.noise = f("noise", 0.005f);
+        w.mouth = f("mouth", 0.3f);
+        w.delayCorr = f("delay_corr", 1.5f);
+        w.gain = f("gain", 0.01f);
+        w.cents = f("cents", 0.0f);
+        w.valid = w.gain > 0.0f && w.loss < 1.0f;
+    }
     m->pulseDepth = juce::jlimit(0.0f, 0.5f, (float)(double)row["steady"]["pulse_depth"]);
     m->puffGain = (float)std::pow(10.0, juce::jlimit(-6.0, 12.0, (double)row["release"]["noise_rise_db"]) / 40.0);
 

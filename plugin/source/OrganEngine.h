@@ -1114,6 +1114,9 @@ private:
         double mAirPos = 0.0, mPuffPos = 0.0;
         float mChG = 1.0f, mChLp = 0.0f;
         bool mPuff = false;
+        // Modell: this voice's slot in the waveguide bank (-1 = none) and the speed it last played at
+        int wgSlot = -1;
+        double wgRate = 1.0;
         // upper partials as their own layer
         float hiS1 = 0.0f, hiS2 = 0.0f, hiEf = 0.0f,
               hiEs = 0.0f; // (2nd-order high-pass state, envelopes)
@@ -2147,6 +2150,9 @@ private:
     //      for the places that have no params at hand (voice start, release)
     std::array<PipeSoundParams, kNumStops> pipeSndNow{};
     std::array<int, kNumStops> pipeSourceNow{};
+    // Modell: the built pipes, all voices of a block at once (made in prepare: ~4 MB)
+    std::unique_ptr<WaveguideBank> wgBank;
+    void renderWaveguides(int n) noexcept;
     GlitchParams glitchNow;
     void setupResonators(NoiseVoice &nv, int key, float velocity, const EngineParams &p) noexcept;
     // ---- spatial degradation
