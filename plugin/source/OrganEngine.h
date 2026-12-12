@@ -2150,7 +2150,7 @@ private:
     //      for the places that have no params at hand (voice start, release)
     std::array<PipeSoundParams, kNumStops> pipeSndNow{};
     std::array<int, kNumStops> pipeSourceNow{};
-    // Modell: the built pipes, all voices of a block at once (made in prepare: ~4 MB)
+    // Modell: the built pipes, all voices of a block at once (192 slots, made in prepare: ~15 MB)
     std::unique_ptr<WaveguideBank> wgBank;
     void renderWaveguides(int n) noexcept;
     GlitchParams glitchNow;
