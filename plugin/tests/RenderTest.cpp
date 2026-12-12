@@ -7933,6 +7933,78 @@ int main(int argc, char **argv)
             }
             else
                 std::cout << "Hybrid: no rysum_model.json in the library, not tested" << std::endl;
+            // Modell (phase 4): the Gedackt's a' built as a waveguide - its pitch, level and partials
+            // against the recording, and it ends with the key
+            if (const auto &pg = lib->pipes[1][(size_t)keyA]; pg.model != nullptr && pg.model->wg.valid)
+            {
+                auto ged = [](int src)
+                {
+                    return [src](EngineParams &p)
+                    {
+                        p.stopOn = {};
+                        p.stopOn[1] = true;
+                        p.pipeSource[1] = src;
+                    };
+                };
+                auto rec = note(ged(0), 2.5, 2.0, "");
+                auto wg = note(ged(2), 2.5, 2.0, "72_modell_gedackt");
+                const double f0 = pg.measuredHz > 0.0 ? pg.measuredHz : 444.0;
+                auto parts = [&](const juce::AudioBuffer<float> &b, std::array<double, 6> &amp, double &f1)
+                {
+                    constexpr int order = 15, N = 1 << order;
+                    juce::dsp::FFT fft(order);
+                    std::vector<float> w((size_t)(2 * N), 0.0f);
+                    const int i0 = (int)(1.0 * fsr);
+                    for (int i = 0; i < N && i0 + i < b.getNumSamples(); ++i)
+                        w[(size_t)i] = b.getSample(0, i0 + i) *
+                                       (0.5f - 0.5f * std::cos(juce::MathConstants<float>::twoPi * (float)i / (float)N));
+                    fft.performFrequencyOnlyForwardTransform(w.data());
+                    f1 = 0;
+                    for (int k = 1; k <= 6; ++k)
+                    {
+                        double best = 0;
+                        int bi = 1;
+                        for (int bin = 1; bin < N / 2; ++bin)
+                        {
+                            const double hz = bin * fsr / N;
+                            if (std::abs(hz - k * f0) < 0.3 * f0 && w[(size_t)bin] > best)
+                                best = w[(size_t)bin], bi = bin;
+                        }
+                        amp[(size_t)k - 1] = best * best;
+                        if (k == 1)
+                        {
+                            const double a = std::log(w[(size_t)bi - 1] + 1e-20), bb = std::log(w[(size_t)bi] + 1e-20),
+                                         c = std::log(w[(size_t)bi + 1] + 1e-20);
+                            const double den = a - 2 * bb + c;
+                            f1 = (bi + (den != 0 ? juce::jlimit(-0.5, 0.5, 0.5 * (a - c) / den) : 0.0)) * fsr / N;
+                        }
+                    }
+                };
+                std::array<double, 6> aR{}, aW{};
+                double fR, fW;
+                parts(rec, aR, fR);
+                parts(wg, aW, fW);
+                double dist = 0;
+                for (int k = 1; k < 6; ++k)
+                {
+                    const double d = juce::jmax(-60.0, db(aW[(size_t)k], aW[0])) - juce::jmax(-60.0, db(aR[(size_t)k], aR[0]));
+                    dist += d * d;
+                }
+                dist = std::sqrt(dist / 5.0);
+                const double lvl = db(energy(wg, 1.0, 1.8, fsr), energy(rec, 1.0, 1.8, fsr));
+                const double cents = 1200.0 * std::log2(fW / juce::jmax(1.0, fR));
+                double tail = 0, held = 0;
+                for (int i = (int)(2.3 * fsr); i < (int)(2.5 * fsr); ++i)
+                    tail += (double)wg.getSample(0, i) * wg.getSample(0, i);
+                held = energy(wg, 1.6, 1.8, fsr);
+                std::cout << "Modell Gedackt a': pitch " << cents << " ct from the recording, level " << lvl
+                          << " dB, partials 2-6 " << dist << " dB rms from the recording's; 0.3 s after the release "
+                          << db(tail, held) << " dB" << std::endl;
+                check(finite(wg) && std::abs(cents) < 10.0 && std::abs(lvl) < 4.0,
+                      "Modell: the built Gedackt speaks at the recording's pitch and level");
+                check(dist < 12.0, "Modell: its partials near the recording's");
+                check(db(tail, held) < -30.0, "Modell: it stops when the key is let go");
+            }
             // upper partials: +12 dB above 3 kHz, the lows the same
             {
                 auto hi = note(

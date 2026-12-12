@@ -535,6 +535,15 @@ public:
             set("clickSrc", 1.0f);
             run("ambi3_hybrid", 36);
         }
+        if (want("model3_dry"))
+        {
+            // the Gedackt built (Quelle = Modell: a waveguide per voice), the other stops recorded
+            resetParams();
+            allStops(true);
+            set("output", 3);
+            set(RysumProcessor::pipeSndParamId("Src", 1).toRawUTF8(), 2.0f);
+            run("model3_dry", 36);
+        }
         if (want("binaural3_saal_wide"))
         {
             resetParams();
