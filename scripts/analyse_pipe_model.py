@@ -202,11 +202,15 @@ def shaped_noise(levels, length, sr, rng):
 
 
 # ----------------------------------------------------------------------------- one pipe
-def analyse_pipe(path, pipe, sr_lib, rng):
+def analyse_pipe(path, pipe, sr_lib, rng, compound=False):
     x, sr = sf.read(str(path), dtype="float64", always_2d=True)
     x = x.mean(axis=1)
     assert sr == sr_lib
     f0 = float(pipe.get("measured_hz") or pipe["nominal_hz"])
+    if compound:
+        # a mixture's measured pitch is one of its ranks: analyse it on the key's 8' series, of
+        # which every rank is a harmonic
+        f0 /= max(1, round(f0 / float(pipe["nominal_hz"])))
     on, att_end, rel = pipe["onset"], pipe["attack_end"], pipe["release"]
     ls, le = pipe.get("loop_start"), pipe.get("loop_end")
     if ls is None or le is None or ls < 0 or le <= ls:
@@ -241,8 +245,10 @@ def analyse_pipe(path, pipe, sr_lib, rng):
         else:
             onset_ms.append(None)
             overshoot_db.append(None)
-    f1 = freq[loop, 0]
-    f1 = f1[~np.isnan(f1)]
+    # the pitch check on the strongest partial (a mixture has no 8' fundamental)
+    kmax = int(np.argmax(steady)) if np.any(steady > 0) else 0
+    f1 = freq[loop, kmax]
+    f1 = f1[~np.isnan(f1)] / (kmax + 1)
     f1_hz = float(np.median(f1)) if len(f1) else float("nan")
 
     # the residual: the attack (bands x 10 ms), the breath, the release puff
@@ -322,7 +328,8 @@ def main():
             continue
         rows = []
         for pipe in stop["pipes"]:
-            res, tone, resid, sr = analyse_pipe(args.samples / pipe["file"], pipe, lib["sample_rate"], rng)
+            res, tone, resid, sr = analyse_pipe(args.samples / pipe["file"], pipe, lib["sample_rate"], rng,
+                                                bool(stop.get("compound")))
             rows.append(res)
             if args.wav:
                 d = args.wav / stop["id"]
