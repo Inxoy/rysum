@@ -7771,6 +7771,168 @@ int main(int argc, char **argv)
                 std::cout << "Hauch after the release: " << db(after, held) << " dB against while held" << std::endl;
                 check(db(after, held) < -60.0, "Hauch: it ends when the key is let go");
             }
+            // Hybrid (rysum_model.json, the physical modelling, phase 3): the attack from the
+            // analysis' tone with a modelled chiff, the breath and the puff with the fitted spectra
+            if (pa.model != nullptr)
+            {
+                const auto &pm = *pa.model;
+                std::cout << "Hybrid: " << lib->modelPipes << " pipes with a model, "
+                          << lib->modelClicksDown.size() << "/" << lib->modelClicksUp.size()
+                          << " modal clicks down/up; a' hands over at "
+                          << pm.toneEnd / 48000.0 * 1000.0 << " ms" << std::endl;
+                check(lib->modelPipes >= 280 && !lib->modelClicksDown.empty() && !lib->modelClicksUp.empty(),
+                      "Hybrid: the model of the pipes and the modal clicks are loaded");
+                auto hybrid = [](float att, float hauch, float puff)
+                {
+                    return [att, hauch, puff](EngineParams &p)
+                    {
+                        p.pipeSource[0] = 1;
+                        p.pipeSnd[0].attGain = att;
+                        p.pipeSnd[0].hauch = hauch;
+                        p.pipeSnd[0].puff = puff;
+                    };
+                };
+                auto h0 = note(hybrid(0.0f, 0.0f, 0.0f), 2.0, -1, "66_hybrid");
+                auto hM = note(hybrid(-1.0f, 0.0f, 0.0f), 2.0, -1, "67_hybrid_ohne_chiff");
+                auto hP = note(hybrid(1.0f, 0.0f, 0.0f), 2.0, -1, "68_hybrid_chiff_plus");
+                // tone and noise in the attack: at the partials (k f0 +- 4 %) and between them
+                // ((k + 1/2) f0 +- 25 %), k = 1..16, from the onset over 4096 samples
+                const double f0 = pa.measuredHz > 0.0 ? pa.measuredHz : 440.0;
+                auto attack = [&](const juce::AudioBuffer<float> &b, double t0, double &tone, double &gap)
+                {
+                    constexpr int order = 12, N = 1 << order;
+                    juce::dsp::FFT fft(order);
+                    std::vector<float> w((size_t)(2 * N), 0.0f);
+                    const int i0 = (int)(t0 * fsr);
+                    for (int i = 0; i < N && i0 + i < b.getNumSamples(); ++i)
+                        w[(size_t)i] = b.getSample(0, i0 + i) *
+                                       (0.5f - 0.5f * std::cos(juce::MathConstants<float>::twoPi * (float)i / (float)N));
+                    fft.performFrequencyOnlyForwardTransform(w.data());
+                    tone = gap = 0.0;
+                    for (int bin = 1; bin < N / 2; ++bin)
+                    {
+                        const double hz = bin * fsr / N, pw = (double)w[(size_t)bin] * w[(size_t)bin];
+                        const double k = hz / f0;
+                        if (k < 0.5 || k > 16.5)
+                            continue;
+                        const double fr = k - std::floor(k);
+                        if (fr < 0.04 || fr > 0.96)
+                            tone += pw;
+                        else if (std::abs(fr - 0.5) < 0.25)
+                            gap += pw;
+                    }
+                };
+                double tR, gR, t0_, g0, tM, gM, tP, gP;
+                attack(dry, tOn, tR, gR);
+                attack(h0, tOn, t0_, g0);
+                attack(hM, tOn, tM, gM);
+                attack(hP, tOn, tP, gP);
+                std::cout << "Hybrid attack: noise between the partials " << db(g0, gR)
+                          << " dB against the recording (tone " << db(t0_, tR) << " dB); Ansprache -1 "
+                          << db(gM, gR) << " dB, +1 " << db(gP, gR) << " dB (tone " << db(tP, tR) << " dB)"
+                          << std::endl;
+                check(std::abs(db(g0, gR)) < 4.0 && std::abs(db(t0_, tR)) < 1.0,
+                      "Hybrid: the attack's tone as recorded, its chiff about as loud");
+                // (the tone file is the same; at +1 the louder chiff also fills the bins at the partials)
+                check(db(gM, gR) < -4.0 && db(gP, gR) > 6.0 && std::abs(db(tP, tR)) < 2.5,
+                      "Hybrid: Ansprache drives the modelled chiff (none .. four times), not the tone");
+                // after the hand-over: the recording again (only the filters' memory differs)
+                double diff = 0;
+                const double tHand = pm.toneEnd / 48000.0 + 0.05;
+                for (int i = (int)(tHand * fsr); i < (int)(1.8 * fsr); ++i)
+                {
+                    const double x = h0.getSample(0, i) - dry.getSample(0, i);
+                    diff += x * x;
+                }
+                std::cout << "Hybrid after the hand-over: " << db(diff, energy(dry, tHand, 1.8, fsr))
+                          << " dB from the recording" << std::endl;
+                check(db(diff, energy(dry, tHand, 1.8, fsr)) < -60.0,
+                      "Hybrid: after the attack the recording, as it is");
+                // the breath: the fitted spectrum (the added noise against the model's loop, in
+                // Bark bands)
+                auto hz1 = note(hybrid(0.0f, 1.0f, 0.0f), 2.0, -1, "69_hybrid_hauch");
+                auto bark = [&](const float *x, int n, std::array<double, 24> &out)
+                {
+                    static const double edges[25]{0,    100,  200,  300,  400,  510,  630,  770,  920,
+                                                  1080, 1270, 1480, 1720, 2000, 2320, 2700, 3150, 3700,
+                                                  4400, 5300, 6400, 7700, 9500, 12000, 15500};
+                    constexpr int order = 14, N = 1 << order;
+                    juce::dsp::FFT fft(order);
+                    std::vector<float> w((size_t)(2 * N), 0.0f);
+                    for (int i = 0; i < N && i < n; ++i)
+                        w[(size_t)i] = x[i] * (0.5f - 0.5f * std::cos(juce::MathConstants<float>::twoPi * (float)i / (float)N));
+                    fft.performFrequencyOnlyForwardTransform(w.data());
+                    out.fill(0.0);
+                    for (int bin = 1; bin < N / 2; ++bin)
+                    {
+                        const double hz = bin * fsr / N;
+                        for (int k = 0; k < 24; ++k)
+                            if (hz >= edges[k] && hz < edges[k + 1])
+                                out[(size_t)k] += (double)w[(size_t)bin] * w[(size_t)bin];
+                    }
+                };
+                std::vector<float> added((size_t)16384);
+                const int a0 = (int)(1.0 * fsr);
+                for (int i = 0; i < 16384; ++i)
+                    added[(size_t)i] = hz1.getSample(0, a0 + i) - h0.getSample(0, a0 + i);
+                std::array<double, 24> bA{}, bM{};
+                bark(added.data(), 16384, bA);
+                bark(pm.air.data(), (int)pm.air.size(), bM);
+                double sA = 0, sM = 0;
+                for (int k = 0; k < 24; ++k)
+                    sA += bA[(size_t)k], sM += bM[(size_t)k];
+                double lsd = 0;
+                int nb = 0;
+                for (int k = 2; k < 22; ++k)
+                    if (bM[(size_t)k] > sM * 1e-5)
+                    {
+                        const double d = db(bA[(size_t)k] / sA, bM[(size_t)k] / sM);
+                        lsd += d * d;
+                        ++nb;
+                    }
+                lsd = std::sqrt(lsd / juce::jmax(1, nb));
+                double eAdd = 0;
+                for (float x : added)
+                    eAdd += (double)x * x;
+                std::cout << "Hybrid Hauch: the added air " << db(eAdd, energy(h0, 1.0, 1.0 + 16384 / fsr, fsr))
+                          << " dB against the tone, its spectrum " << lsd << " dB from the fitted one (" << nb << " bands)"
+                          << std::endl;
+                check(lsd < 3.0, "Hybrid: Hauch has the breath's fitted spectrum");
+                // the puff: there after the release, nothing before
+                auto pf = note(hybrid(0.0f, 0.0f, 1.0f), 2.0, 1.0, "70_hybrid_abriss");
+                auto np = note(hybrid(0.0f, 0.0f, 0.0f), 2.0, 1.0, "");
+                double dP = 0, before = 0;
+                for (int i = 0; i < (int)(1.15 * fsr); ++i)
+                {
+                    const double x = pf.getSample(0, i) - np.getSample(0, i);
+                    (i < (int)(0.99 * fsr) ? before : dP) += x * x;
+                }
+                std::cout << "Hybrid Abriss: puff " << db(dP, energy(np, 1.0, 1.15, fsr))
+                          << " dB against the release, before it " << before << std::endl;
+                check(before == 0.0 && db(dP, energy(np, 1.0, 1.15, fsr)) > -30.0 &&
+                          db(dP, energy(np, 1.0, 1.15, fsr)) < 6.0,
+                      "Hybrid: the puff with the release's spectrum, when the key is let go");
+                // modal clicks: heard, finite, and not the recordings
+                auto clickOnly = [](int src)
+                {
+                    return [src](EngineParams &p)
+                    {
+                        p.stopOn = {};
+                        p.clickSource = src;
+                    };
+                };
+                auto cR = note(clickOnly(0), 1.0, 0.5, "", true);
+                auto cM = note(clickOnly(1), 1.0, 0.5, "71_modale_klicks", true);
+                const double eR = energy(cR, 0.0, 0.45, fsr), eM = energy(cM, 0.0, 0.45, fsr);
+                const double uR = energy(cR, 0.5, 0.95, fsr), uM = energy(cM, 0.5, 0.95, fsr);
+                std::cout << "modal clicks: key-down " << db(eM, eR) << " dB, key-up " << db(uM, uR)
+                          << " dB against the recorded ones" << std::endl;
+                check(finite(cM) && db(eM, eR) > -20.0 && db(eM, eR) < 20.0 && db(uM, uR) > -20.0 &&
+                          db(uM, uR) < 20.0,
+                      "Hybrid: the key clicks struck from their modes are heard, as loud as recorded (+-20 dB)");
+            }
+            else
+                std::cout << "Hybrid: no rysum_model.json in the library, not tested" << std::endl;
             // upper partials: +12 dB above 3 kHz, the lows the same
             {
                 auto hi = note(

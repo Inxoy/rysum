@@ -523,6 +523,18 @@ public:
                 set(RysumProcessor::pipeSndParamId("Hauch", st).toRawUTF8(), 0.0f);
             run("ambi3_nohauch", 36);
         }
+        if (want("ambi3_hybrid"))
+        {
+            // every stop from the hybrid model (rysum_model.json): the attack tone, the modelled chiff,
+            // the fitted breath; the modal clicks
+            resetParams();
+            allStops(true);
+            set("output", 3);
+            for (int st = 0; st < rysum::kNumStops; ++st)
+                set(RysumProcessor::pipeSndParamId("Src", st).toRawUTF8(), 1.0f);
+            set("clickSrc", 1.0f);
+            run("ambi3_hybrid", 36);
+        }
         if (want("binaural3_saal_wide"))
         {
             resetParams();
