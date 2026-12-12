@@ -195,7 +195,7 @@ endif()
 set(RYSUM_PLUGIN_SOURCES
     ${RYSUM_KERNEL_SOURCES}
     source/Lang.cpp
-    source/SampleLibrary.cpp source/SampleArchive.cpp
+    source/SampleLibrary.cpp source/SampleArchive.cpp source/PipeModel.cpp
     source/OrganEngine.cpp
     source/OrganLive.cpp
     source/OrganBodies.cpp
@@ -437,7 +437,7 @@ if(RYSUM_BUILD_TESTS)
         tests/RenderTest.cpp
         ${RYSUM_KERNEL_SOURCES}
         source/Lang.cpp
-        source/SampleLibrary.cpp source/SampleArchive.cpp
+        source/SampleLibrary.cpp source/SampleArchive.cpp source/PipeModel.cpp
         source/OrganEngine.cpp
         source/OrganLive.cpp
         source/OrganBodies.cpp

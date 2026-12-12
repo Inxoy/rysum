@@ -18,10 +18,28 @@ struct Sample
     }
 };
 
+/** what the hybrid playback needs of one pipe, made from rysum_model.json when the library loads
+    (scripts/analyse_pipe_model.py; the physical modelling, phase 3). All at the recording's rate,
+    the noises read at the pipe's own speed so they move with its pitch. */
+struct PipeModel
+{
+    std::shared_ptr<const Sample> attackTone; // the attack without its noise: the tracked partials
+                                              // from the file start to ~120 ms past the attack end
+    std::vector<float> chiff; // the attack's noise from its fitted bands, from the onset on, at the
+                              // recording's level (it ends with the attack tone)
+    std::vector<float> air;   // a seamless loop with the steady breath's spectrum, unit RMS
+    std::vector<float> puff;  // a seamless loop with the release's spectrum, unit RMS
+    float pulseDepth = 0.0f;  // how much the breath pulses at f0 in the recording
+    float puffGain = 1.0f;    // the puff's strength from the measured release (1 = average)
+    int toneEnd = 0;          // where the attack tone hands over to the recording (fully)
+    static constexpr int kHandOver = 960; // over the last 20 ms
+};
+
 /** one pipe of one stop, as described by rysum_samples.json */
 struct Pipe
 {
     std::shared_ptr<const Sample> sample;
+    std::shared_ptr<const PipeModel> model; // the hybrid model (null without rysum_model.json)
     int onset = 0, attackEnd = 0, release = 0, loopStart = -1, loopEnd = -1;
 
     // Native pitch transposition, excluding sample-rate conversion.
@@ -66,6 +84,10 @@ public:
     std::array<std::array<Pipe, kNumKeys>, kNumStops> pipes;
     std::vector<NoiseSample> clicksDown, clicksUp, clicksOther, stopPulls;
     std::vector<NoiseSample> custom; // own sounds from noise/eigene (screws, clanks, ...)
+    // the key clicks struck anew from their modal fits (rysum_model.json "noises"): a few variants
+    // of every well-fitted recorded click, each with its modes a little detuned and its own pulse
+    std::vector<NoiseSample> modelClicksDown, modelClicksUp, modelClicksOther;
+    int modelPipes = 0; // pipes with a hybrid model
     std::vector<std::shared_ptr<const Sample>> wind;
     /** impulse responses measured in the room ("irs" in rysum_samples.json); the first is the
         default for a new instance */
@@ -98,6 +120,11 @@ public:
     /** the same from any folder (with its subfolders) */
     static std::vector<NoiseSample> loadCustomDir(const juce::File &dir,
                                                   std::function<bool()> shouldExit = {});
+
+    /** reads rysum_model.json next to rysum_samples.json (if there is one) and builds the pipes'
+        models and the modal clicks; 'read' loads a mono WAV of the library (PipeModel.cpp) */
+    void loadModel(const std::function<std::shared_ptr<const Sample>(const juce::File &)> &read,
+                   const std::function<bool()> &shouldExit);
 
     static bool looksLikeSampleFolder(const juce::File &f)
     {

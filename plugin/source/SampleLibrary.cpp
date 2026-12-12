@@ -205,6 +205,31 @@ juce::Array<juce::File> SampleLibrary::candidateFolders()
     return c;
 }
 
+/** the modal clicks as loud as the recorded ones of their kind (the medians of the peaks, after
+    tidyClicks): switching the source changes the clicks, not their loudness */
+static void matchLevel(std::vector<NoiseSample> &model, const std::vector<NoiseSample> &rec)
+{
+    auto median = [](const std::vector<NoiseSample> &pool)
+    {
+        std::vector<float> pk;
+        for (const auto &ns : pool)
+        {
+            float m = 0.0f;
+            for (auto v : ns.sample->data)
+                m = juce::jmax(m, std::abs(v));
+            pk.push_back(m * ns.level);
+        }
+        if (pk.empty())
+            return 0.0f;
+        std::nth_element(pk.begin(), pk.begin() + (long)(pk.size() / 2), pk.end());
+        return pk[pk.size() / 2];
+    };
+    const float a = median(model), b = median(rec);
+    if (a > 0.0f && b > 0.0f)
+        for (auto &ns : model)
+            ns.level *= b / a;
+}
+
 std::unique_ptr<SampleLibrary> SampleLibrary::load(const juce::File &folder, juce::String &error,
                                                    std::function<bool()> shouldExit)
 {
@@ -318,6 +343,9 @@ std::unique_ptr<SampleLibrary> SampleLibrary::load(const juce::File &folder, juc
         }
     }
 
+    // the hybrid model of the pipes (before the substitutes and the 16': they copy it along)
+    lib->loadModel([&fm](const juce::File &f) { return readMono(fm, f); }, shouldExit);
+
     // replace missing / unusable pipes by the nearest good neighbour, pitch-shifted to
     // the meantone pitch of the missing key
     for (int s = 0; s < kNumStops; ++s)
@@ -419,6 +447,12 @@ std::unique_ptr<SampleLibrary> SampleLibrary::load(const juce::File &folder, juc
         tidyClicks(lib->clicksDown);
         tidyClicks(lib->clicksUp);
         tidyClicks(lib->clicksOther);
+        tidyClicks(lib->modelClicksDown);
+        tidyClicks(lib->modelClicksUp);
+        tidyClicks(lib->modelClicksOther);
+        matchLevel(lib->modelClicksDown, lib->clicksDown.empty() ? lib->clicksOther : lib->clicksDown);
+        matchLevel(lib->modelClicksUp, lib->clicksUp.empty() ? lib->clicksOther : lib->clicksUp);
+        matchLevel(lib->modelClicksOther, lib->clicksOther);
         if (auto *w = noise->getProperty("wind").getArray())
             for (auto &e : *w)
                 if (auto s = readMono(fm, folder.getChildFile(e["file"].toString())))
