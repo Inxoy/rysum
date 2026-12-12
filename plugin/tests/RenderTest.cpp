@@ -7933,21 +7933,23 @@ int main(int argc, char **argv)
             }
             else
                 std::cout << "Hybrid: no rysum_model.json in the library, not tested" << std::endl;
-            // Modell (phase 4): the Gedackt's a' built as a waveguide - its pitch, level and partials
-            // against the recording, and it ends with the key
-            if (const auto &pg = lib->pipes[1][(size_t)keyA]; pg.model != nullptr && pg.model->wg.valid)
+            // Modell (phase 4): a' of the Gedackt (stopped) and the Praestant (open) built as a waveguide -
+            // its pitch, level and partials against the recording, and it ends with the key
+            for (const int ms : {1, 0})
+            if (const auto &pg = lib->pipes[(size_t)ms][(size_t)keyA]; pg.model != nullptr && pg.model->wg.valid)
             {
-                auto ged = [](int src)
+                const std::string nm = ms == 1 ? "Gedackt" : "Praestant";
+                auto ged = [ms](int src)
                 {
-                    return [src](EngineParams &p)
+                    return [src, ms](EngineParams &p)
                     {
                         p.stopOn = {};
-                        p.stopOn[1] = true;
-                        p.pipeSource[1] = src;
+                        p.stopOn[(size_t)ms] = true;
+                        p.pipeSource[(size_t)ms] = src;
                     };
                 };
                 auto rec = note(ged(0), 2.5, 2.0, "");
-                auto wg = note(ged(2), 2.5, 2.0, "72_modell_gedackt");
+                auto wg = note(ged(2), 2.5, 2.0, ms == 1 ? "72_modell_gedackt" : "73_modell_praestant");
                 const double f0 = pg.measuredHz > 0.0 ? pg.measuredHz : 444.0;
                 auto parts = [&](const juce::AudioBuffer<float> &b, std::array<double, 6> &amp, double &f1)
                 {
@@ -7997,13 +7999,13 @@ int main(int argc, char **argv)
                 for (int i = (int)(2.3 * fsr); i < (int)(2.5 * fsr); ++i)
                     tail += (double)wg.getSample(0, i) * wg.getSample(0, i);
                 held = energy(wg, 1.6, 1.8, fsr);
-                std::cout << "Modell Gedackt a': pitch " << cents << " ct from the recording, level " << lvl
+                std::cout << "Modell " << nm << " a': pitch " << cents << " ct from the recording, level " << lvl
                           << " dB, partials 2-6 " << dist << " dB rms from the recording's; 0.3 s after the release "
                           << db(tail, held) << " dB" << std::endl;
                 check(finite(wg) && std::abs(cents) < 10.0 && std::abs(lvl) < 4.0,
-                      "Modell: the built Gedackt speaks at the recording's pitch and level");
-                check(dist < 12.0, "Modell: its partials near the recording's");
-                check(db(tail, held) < -30.0, "Modell: it stops when the key is let go");
+                      "Modell: the built " + nm + " speaks at the recording's pitch and level");
+                check(dist < 12.0, "Modell: the " + nm + "'s partials near the recording's");
+                check(db(tail, held) < -30.0, "Modell: the " + nm + " stops when the key is let go");
             }
             // upper partials: +12 dB above 3 kHz, the lows the same
             {

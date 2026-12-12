@@ -544,6 +544,16 @@ public:
             set(RysumProcessor::pipeSndParamId("Src", 1).toRawUTF8(), 2.0f);
             run("model3_dry", 36);
         }
+        if (want("model3_flues"))
+        {
+            // all four flue stops built (Gedackt stopped; Praestant, Oktave 4', Oktave 2' open)
+            resetParams();
+            allStops(true);
+            set("output", 3);
+            for (int st = 0; st < 4; ++st)
+                set(RysumProcessor::pipeSndParamId("Src", st).toRawUTF8(), 2.0f);
+            run("model3_flues", 36);
+        }
         if (want("binaural3_saal_wide"))
         {
             resetParams();
