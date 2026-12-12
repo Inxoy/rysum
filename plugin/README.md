@@ -596,17 +596,24 @@ from the attack's fitted noise (24 Bark bands in 10 ms frames, every note its ow
 recording over 20 ms. *Ansprache* then drives the chiff, not the tone: −1 removes it, +1 makes it
 four times as loud, and *Schärfe* sharpens only the chiff. *Hauch* and *Abriss* use the measured
 spectra: the breath's loop from the steady air, the puff from the release, each as strong as
-measured. *Modell* builds the pipe instead of playing it, where a stop has a fitted model – so
-far the Gedackt (an experiment; the other stops play Hybrid). Each Gedackt voice is a jet-drive
-waveguide: the wave in the stopped bore comes back to the mouth through a lossy low-pass and is
-reflected inverted, so the pipe has the odd partials of a stopped pipe; the jet, delayed by its way
+measured. *Modell* builds the pipe instead of playing it, where a stop has a fitted model – the
+four flue stops Gedackt, Praestant, Oktave 4′ and Oktave 2′ (the Sesquialtera, Mixtur and Trompete
+play Hybrid). Each voice is a jet-drive waveguide: the wave in the bore comes back to the mouth
+through a lossy low-pass, inverted in the stopped Gedackt (the odd partials of a stopped pipe) and
+upright in the open pipes (all partials; a DC blocker in their loop, since an open pipe has no
+resonance at 0 Hz); the jet, delayed by its way
 across the mouth, drives it through a saturation whose offset makes the even partials, and the
 mouth also radiates the jet's flow. `scripts/fit_pipe_waveguide.py` fits the seven values per pipe
 to the recording's steady partials, tunes the bore to its pitch and matches its level; the stop's
 wind is the jet's drive, so a starving stop stops speaking by itself. All Modell voices of a block
-are computed together in one bank. On the Gedackt a′ the built pipe is 1 cent from the recording,
-0.1 dB from its level and 4.8 dB (RMS) from its partials 2–6; it costs about one percent of a core
-more than playing the recording (RysumBench `model3_dry`).
+are computed together in one bank. An open pipe overblows easily (to its octave or twelfth), so its fit is
+confined to a short jet and a strong loss filter, tunes every candidate before scoring it, and
+retries a pipe from a fresh start when it does not speak on its pitch; the plug-in's own pitch
+correction is checked in the script. All 164 pipes speak, within a median 3.7 dB (Gedackt) and
+4.0 dB (open stops) of the recording's partials, at most 10.6 dB. On a′ the built Gedackt is 1 cent,
+0.1 dB and 4.8 dB (partials 2–6) from the recording, the built Praestant 1.5 cents, 0.2 dB and
+2.8 dB. The Gedackt alone costs about one percent of a core more than the recording (RysumBench
+`model3_dry`), all four flue stops six to ten (`model3_flues`).
 *Klicks aus* (Aktion page, beside the click levels) does the same for the key clicks. *Modell*
 strikes each click anew from its fitted modes and pulse: three variants of every well-fitted click,
 a little detuned, as loud as the recorded ones in the median. With Aufnahme everything is bit for

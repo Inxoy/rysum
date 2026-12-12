@@ -1064,8 +1064,9 @@ the recorded ones. With every stop on \ui{Aufnahme} the 111 reference files are 
 since its \ui{Hauch} reads a loop instead of running three resonators; the model's buffers take about
 \SI{90}{MB} (\SI{54}{MB} for the pipes, \SI{35}{MB} for the clicks, which are cut at \SI{0.7}{s}).
 
-\paragraph{A built Gedackt (\ui{Quelle}: \ui{Modell}).} The last step of the physical modelling replaces the
-recording of one rank by a model of the pipe, as an experiment on the Gedackt. Each voice is a digital waveguide
+\paragraph{Built flue pipes (\ui{Quelle}: \ui{Modell}).} The last step of the physical modelling replaces the
+recording of the flue stops by a model of the pipe: first, as an experiment, the stopped Gedackt, then the open
+Praestant, Oktave~4' and Oktave~2'. Each voice is a digital waveguide
 with a jet drive \citep[after][]{verge1997}: with $b$ the bore's output after the round-trip delay $D$, a one-pole
 low-pass $L$ and a loss $\ell$, the wave back at the mouth is
 \[ r[n] = -\ell\,L\{b\}[n], \qquad
@@ -1088,6 +1089,20 @@ replace the sample's value, so everything else -- the loop and release bookkeepi
 recording's pitch, \SI{0.1}{dB} from its level and \SI{4.8}{dB} RMS from its partials 2--6, and it is silent after
 the release; on the bench (third order, all stops, the Gedackt built) it costs about one percentage point of a core
 more than the recording (16.9 against 15.9\,\%).
+
+For the open stops the wave returns to the mouth upright: $r[n] = \ell\,H\{L\{b\}\}[n]$ with $H$ a \SI{20}{Hz}
+DC blocker (an open pipe has no resonance at \SI{0}{Hz}, and without it the loop drifts), the loop one bore delay
+$D = f_s/f_0$ instead of two, all partials sounding. Such a loop overblows readily: depending on $J$ and $L$ it
+locks onto the octave or the twelfth. A map of the regimes shows the fundamental winning for a short jet ($J/P$
+about 0.05--0.15) and a strong loss filter, so the search is confined to that region. Because the regime can
+change with the tuning, every candidate is tuned (three secant steps) on a render long enough to settle (at least
+60 periods) before its spectrum is scored, the final bisection takes the crossing nearest that tuning, and the
+plug-in's correction of the remaining error is rendered and checked; a pipe that still misses its pitch by more
+than \SI{3}{ct} is fitted again from a fresh random population (at most twice). All 123 open pipes speak, within a
+median \SI{4.0}{dB} of the recording's partials (at most \SI{10.6}{dB}); the built Praestant $a'$ in the render
+test is \SI{1.5}{ct}, \SI{0.2}{dB} and \SI{2.8}{dB} (partials 2--6) from the recording. With all four flue stops
+built the bench costs 21.6--25.7 against 15.7--16.1\,\% of a core. The compound stops would need one waveguide
+per rank and the Trompete a reed model; they play \ui{Hybrid}.
 
 \paragraph{Upper partials as a layer.} Above \ui{Obertöne ab} (default \SI{4}{kHz}) a second-order Butterworth
 high-pass (state-variable form) splits off the upper partials $h$; the output is $x+(G\,t-1)h$ with the layer
