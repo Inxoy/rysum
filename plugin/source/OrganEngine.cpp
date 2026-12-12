@@ -150,6 +150,7 @@ OrganEngine::OrganEngine()
         v.breath.f3 *= 2.0f;
         v.grainRng = XorShift(seed * 104729u + 17u);
         v.hzRng = XorShift(seed * 2654435761u + 91u);
+        v.mRng = XorShift(seed * 2246822519u + 13u);
     }
 }
 
@@ -1797,6 +1798,17 @@ OrganEngine::Voice *OrganEngine::startVoice(int stop, int key, int previewSample
         v->chAge = -1;
         v->chCount = 0;
         v->chPos = 0.0;
+        // Hybrid: every note its own chiff (+-1.5 dB, either sign) and its own place in the loops
+        v->mChLp = 0.0f;
+        v->mPuff = false;
+        v->mChG = 1.0f;
+        v->mAirPos = v->mPuffPos = 0.0;
+        if (pipeSourceNow[(size_t)stop] > 0 && pipe.model != nullptr)
+        {
+            v->mChG = (0.84f + 0.35f * v->mRng.uni()) * (v->mRng.uni() < 0.5f ? -1.0f : 1.0f);
+            v->mAirPos = v->mRng.uni() * (float)pipe.model->air.size();
+            v->mPuffPos = v->mRng.uni() * (float)pipe.model->puff.size();
+        }
         // Abriss, upper partials, glitches
         v->puffPending = false;
         v->puffEnv = 0.0f;
@@ -2301,8 +2313,10 @@ void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int no
         // velocity: a light touch gives a quieter and duller click
         const float v = juce::jlimit(0.0f, 1.0f, velocity);
         keyVelocity[(size_t)key] = v;
+        const bool modal = p.clickSource == 1 && !library->modelClicksDown.empty();
         if (auto *nv = playNoise(
-                library->clicksDown.empty() ? library->clicksOther : library->clicksDown,
+                modal ? library->modelClicksDown
+                      : (library->clicksDown.empty() ? library->clicksOther : library->clicksDown),
                 p.clickLevel * clickCurve(v) * 1.6f, g.data(), lastDown, 0.5f, clickTone(v)))
             setupResonators(*nv, key, v, p);
     }
@@ -2661,8 +2675,10 @@ void OrganEngine::keyUp(int key, const EngineParams &p, int noteId)
     if (library != nullptr)
     {
         const float v = keyVelocity[(size_t)key]; // the key comes up about as hard as it went down
+        const bool modal = p.clickSource == 1 && !library->modelClicksUp.empty();
         if (auto *nv = playNoise(
-                library->clicksUp.empty() ? library->clicksOther : library->clicksUp,
+                modal ? library->modelClicksUp
+                      : (library->clicksUp.empty() ? library->clicksOther : library->clicksUp),
                 p.releaseClick * clickCurve(v) * 1.6f, console.data(), lastUp, 0.5f, clickTone(v)))
             setupResonators(*nv, key, v, p);
     }
@@ -3009,6 +3025,15 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
         const bool chaosModel = p.windModel == 1;
         // ---- the sound of this pipe: Ansprache, Abriss, upper partials; glitches
         const PipeSoundParams ps = pipeSndFor(p.pipeSnd[(size_t)v.stop], v);
+        // Hybrid: the attack is the analysis' tone plus a chiff made from its fitted bands (Ansprache
+        // drives that chiff: -1 none .. 0 as recorded .. +1 four times), handing over to the recording
+        // over 20 ms about 120 ms after the measured attack end
+        const PipeModel *pm =
+            p.pipeSource[(size_t)v.stop] > 0 && pipe.model != nullptr ? pipe.model.get() : nullptr;
+        const bool pmAtt = pm != nullptr && v.pos < (double)pm->toneEnd;
+        const float pmChG =
+            pm != nullptr ? v.mChG * (ps.attGain >= 0.0f ? 1.0f + 3.0f * ps.attGain : 1.0f + ps.attGain)
+                          : 0.0f;
         const bool attOn = ps.attOn();
         const int attA = pipe.onset, attB = juce::jmax(pipe.onset + 16, pipe.attackEnd);
         const double attInv = 1.0 / (double)(attB - attA);
@@ -3056,6 +3081,12 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
                         juce::Decibels::decibelsToGain(juce::jlimit(-60.0f, 0.0f, pipe.levelDb)) *
                         (1.0f - (float)r);
             v.puffEnv = 1.0f;
+            // Hybrid: the release's own spectrum, as strong as the measured puff (half in dB)
+            v.mPuff = pm != nullptr;
+            if (pm != nullptr)
+                v.puffAmp = ps.puff * clickCurve(vel) * 0.9f *
+                            juce::Decibels::decibelsToGain(juce::jlimit(-60.0f, 0.0f, pipe.levelDb)) *
+                            0.45f * pm->puffGain;
         }
         const bool puffOn = v.puffEnv > 1.0e-4f;
         const GlitchParams gl = glitchFor(p.glitch, v);
@@ -3138,7 +3169,7 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
         // slice - in a loop of its own: the same arithmetic in the same order (bit for bit), but
         // with its state in registers and none of the other branches in the way
         const bool plain = !v.frozen && !v.relXfade && v.splLeft <= 0 && !glOn &&
-                           gl.splice <= 0.0f && !attOn && ps.attIso <= 0.0f && !chOn &&
+                           gl.splice <= 0.0f && !attOn && ps.attIso <= 0.0f && !chOn && !pmAtt &&
                            !hiOn && !puffOn && !split && !crackle &&
                            (v.previewRemain <= 0 || v.previewRemain > n);
         if (plain)
@@ -3242,6 +3273,22 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
                 }
                 else
                     x = readSample(d, len, v.pos);
+                if (pmAtt && v.pos < (double)pm->toneEnd)
+                {
+                    const auto &td = pm->attackTone->data;
+                    float t = readSample(td.data(), (int)td.size(), v.pos);
+                    const double ci = v.pos - (double)pipe.onset;
+                    if (ci >= 0.0 && ci < (double)pm->chiff.size() - 2.0)
+                    {
+                        float c = readSample(pm->chiff.data(), (int)pm->chiff.size(), ci);
+                        v.mChLp += attLpA * (c - v.mChLp);
+                        c += attSharpG * (c - v.mChLp); // (Ansprache Schärfe: on the chiff alone)
+                        t += pmChG * c;
+                    }
+                    const double h =
+                        (v.pos - (double)(pm->toneEnd - PipeModel::kHandOver)) / (double)PipeModel::kHandOver;
+                    x = h <= 0.0 ? t : t + (x - t) * (float)h;
+                }
 
                 bool jumped = false;
                 if (v.relXfade)
@@ -3313,9 +3360,14 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
                             : (u >= 1.0 ? 0.0f
                                         : 0.5f + 0.5f * (float)std::cos(
                                                             juce::MathConstants<double>::pi * u));
-                    v.attLp += attLpA * (x - v.attLp);
-                    x += attSharpG * e * (x - v.attLp);
-                    x *= (1.0f + attBoost * e) * (1.0f - attCut * e);
+                    if (pm != nullptr)
+                        x *= 1.0f - attCut * e; // (Hybrid: the boost and the sharpening are the chiff's)
+                    else
+                    {
+                        v.attLp += attLpA * (x - v.attLp);
+                        x += attSharpG * e * (x - v.attLp);
+                        x *= (1.0f + attBoost * e) * (1.0f - attCut * e);
+                    }
                 }
                 if (ps.attIso > 0.0f)
                 {
@@ -3444,11 +3496,23 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
             if (puffOn)
             {
                 // Abriss: band-passed noise with a fast decay, at the pipe
-                const float nz = v.grainRng.bi();
-                v.pLp += v.pLpA * (nz - v.pLp);
-                const float y = v.pLp + v.pb1 * v.py1 + v.pb2 * v.py2;
-                v.py2 = v.py1;
-                v.py1 = y;
+                float y;
+                if (v.mPuff && pm != nullptr)
+                {
+                    const int np = (int)pm->puff.size();
+                    y = pm->puff[(size_t)((int)v.mPuffPos % np)];
+                    v.mPuffPos += rate;
+                    if (v.mPuffPos >= (double)np)
+                        v.mPuffPos -= (double)np;
+                }
+                else
+                {
+                    const float nz = v.grainRng.bi();
+                    v.pLp += v.pLpA * (nz - v.pLp);
+                    y = v.pLp + v.pb1 * v.py1 + v.pb2 * v.py2;
+                    v.py2 = v.py1;
+                    v.py1 = y;
+                }
                 x += v.puffAmp * v.puffEnv * y * (v.killing ? juce::jmax(0.0f, v.killGain) : 1.0f);
                 v.puffEnv *= v.puffDec;
             }
@@ -3500,7 +3564,7 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
         }
 
         if (ps.hauch > 0.0f && !finished)
-            addHauch(v, pipe, ps, buf, n, rate);
+            addHauch(v, pipe, ps, pm, buf, n, rate);
 
         float *bufRamp = scratchRamp.data();
         if (v.hard)
@@ -3917,8 +3981,8 @@ void OrganEngine::renderDiffuse(float *const *outs, int start, int n) noexcept
     pipe's own gains (the corners' mean) on x the four parts are  (x +- x(d1) +- x(d2) +- x(d1+d2)) / 4,
     each at its corner: they sum to x (W and the mono sum are untouched) and share its power, every
     frequency leaning to another corner - the ears hear a source with a width, not a blurred point. */
-void OrganEngine::addHauch(Voice &v, const Pipe &pipe, const PipeSoundParams &ps, float *buf, int n,
-                           double rate) noexcept
+void OrganEngine::addHauch(Voice &v, const Pipe &pipe, const PipeSoundParams &ps, const PipeModel *pm,
+                           float *buf, int n, double rate) noexcept
 {
     // the level it aims for this block: the pipe's level, the amount, more with less wind (but
     // none without), more for a soft key and in the attack; the pallet closing ends it in ~35 ms
@@ -3994,6 +4058,33 @@ void OrganEngine::addHauch(Voice &v, const Pipe &pipe, const PipeSoundParams &ps
 
     float g = v.hzG;
     const float dg = (g1 - g) / (float)n;
+    if (pm != nullptr)
+    {
+        // Hybrid: the breath's own spectrum (a seamless loop made from the analysis, read at the
+        // pipe's speed), pulsing at f0 as deep as measured
+        const float *a = pm->air.data();
+        const int na = (int)pm->air.size();
+        const float depth = pm->pulseDepth, rc = v.hzRc, rs = v.hzRs;
+        double ap = v.mAirPos;
+        float c = v.hzC, s = v.hzS;
+        for (int i = 0; i < n; ++i)
+        {
+            const float c2 = c * rc - s * rs;
+            s = s * rc + c * rs;
+            c = c2;
+            g += dg;
+            buf[i] += g * a[(int)ap] * (1.0f + depth * s);
+            ap += rate;
+            if (ap >= (double)na)
+                ap -= (double)na;
+        }
+        const float m = 1.0f / std::sqrt(juce::jmax(1.0e-12f, c * c + s * s));
+        v.hzC = c * m;
+        v.hzS = s * m;
+        v.hzG = g1;
+        v.mAirPos = ap;
+        return;
+    }
     float x1 = v.hzX1, x2 = v.hzX2, c = v.hzC, s = v.hzS, hpY = v.hzHpY, hpX = v.hzHpX,
           lpY = v.hzLpY;
     std::array<float, 3> y1 = v.hzY1, y2 = v.hzY2;
@@ -7767,6 +7858,7 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
 
     updateGrid(p.space.grid);
     pipeSndNow = p.pipeSnd;
+    pipeSourceNow = p.pipeSource;
     glitchNow = p.glitch;
     // ---- the living organ: bellows, the walking listener, wear, pure tuning, sympathetic pipes;
     // the Tonnetz walker

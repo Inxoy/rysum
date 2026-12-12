@@ -1239,6 +1239,7 @@ SpaceView::SpaceView(RysumProcessor &p) : proc(p), circle(p, selected, inputSel,
         keys.insert(keys.end(), std::begin(RysumProcessor::kStopFxKeys), std::end(RysumProcessor::kStopFxKeys));
         keys.insert(keys.end(), std::begin(RysumProcessor::kRadiateKeys), std::end(RysumProcessor::kRadiateKeys));
         keys.push_back("Hauch");
+        keys.push_back("Src");
         for (const char *k : keys)
         {
             auto *src = proc.apvts.getParameter(RysumProcessor::pipeSndParamId(k, selected));
@@ -1658,6 +1659,13 @@ void SpaceView::selectStop(int s)
             row->setTooltip(rysum::tr("Die Luft der klingenden Pfeife: Rauschen an ihren ersten Teilt\xc3\xb6nen, das mit dem Ton pulsiert. Lauter mit weniger Wind, bei leisem Anschlag und im Einschwingen. Die Aufnahmen haben schon ihre eigene Luft: wenig reicht."));
             addAndMakeVisible(*row);
         }
+        {
+            auto &row = pipeRows[18];
+            row = std::make_unique<ParamRow>(proc.apvts, RysumProcessor::pipeSndParamId("Src", s),
+                                             rysum::tr("Quelle"), true);
+            row->setTooltip(rysum::tr("Woher der Klang kommt. Aufnahme: die Samples, wie sie sind. Hybrid: das Einschwingen aus den Teilt\xc3\xb6nen der Analyse mit einem nachgebildeten Chiff (Ansprache steuert ihn), Hauch und Abriss mit den gemessenen Spektren \xe2\x80\x93 braucht rysum_model.json. Modell: die gebaute Pfeife, wo es sie gibt, sonst Hybrid."));
+            addAndMakeVisible(*row);
+        }
     }
     jumpHardAttachment = rysum::ui::attachButton(
         proc.apvts, RysumProcessor::jumpHardParamId(s), jumpHard);
@@ -1828,8 +1836,8 @@ void SpaceView::resized()
         // three columns of compact rows (two did not leave a row its height: each slider lay over
         // the name below it): the attack with tremulant and crackle | release puff and upper
         // partials with leak and speed spread | extent, radiation, facing, rotation
-        const int rh = juce::jlimit(28, 34, (pb.getHeight() - 30) / 6);
-        auto cols = pb.removeFromTop(rh * 6);
+        const int rh = juce::jlimit(26, 34, (pb.getHeight() - 30) / 7);
+        auto cols = pb.removeFromTop(rh * 7);
         const int cw = (cols.getWidth() - 2 * 14) / 3;
         juce::Rectangle<int> col[3];
         for (int c = 0; c < 3; ++c)
@@ -1839,8 +1847,8 @@ void SpaceView::resized()
         }
         // (the Hauch under the Abriss; the speed spread moved to the motion, the Form right under
         // the Ausdehnung)
-        static const int column[18]{0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 2, 2, 2, 2, 2, 2, 1};
-        static const int rowOrder[18]{0, 1, 2, 3, 8, 9, 4, 17, 5, 6, 7, 10, 12, 16, 13, 14, 15, 11};
+        static const int column[19]{0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 2, 2, 2, 2, 2, 2, 1, 0};
+        static const int rowOrder[19]{18, 0, 1, 2, 3, 8, 9, 4, 17, 5, 6, 7, 10, 12, 16, 13, 14, 15, 11};
         for (int k : rowOrder)
             if (pipeRows[(size_t)k])
                 pipeRows[(size_t)k]->setBounds(col[column[k]].removeFromTop(rh));

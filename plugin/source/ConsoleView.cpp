@@ -774,6 +774,7 @@ ConsoleView::ConsoleView(RysumProcessor &p)
         {"click", "Tastenklick"},
         {"clickBlend", "Klick \xe2\x86\x92 ins Anschlagen"},
         {"releaseClick", "Loslassklick"},
+        {"clickSrc", "Klicks aus"},
         {"stopPull", "Registerzug"},
         {"wind", "Wind (global)"}};
     for (auto &n : noise)
@@ -1204,9 +1205,10 @@ void ConsoleView::resized()
     outArea = panels;
 
     auto rows = noiseArea.withTrimmedTop(40);
+    const int noiseRh = juce::jlimit(28, 36, (rows.getHeight() - 30) / juce::jmax(1, (int)noiseRows.size()));
     for (auto &row : noiseRows)
     {
-        row->setBounds(rows.removeFromTop(36));
+        row->setBounds(rows.removeFromTop(noiseRh));
     }
     {
         rows.removeFromTop(6);

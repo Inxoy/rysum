@@ -294,6 +294,11 @@ struct EngineParams
     // key
     float resClick = 0.0f, resDecay = 0.4f /* s */, resBright = 0.5f;
     std::array<PipeSoundParams, kNumStops> pipeSnd{};
+    // where a stop's sound comes from: 0 = Aufnahme (the recording), 1 = Hybrid (the attack's tone
+    // from the analysis with a modelled chiff, the breath and the puff with the fitted spectra),
+    // 2 = Modell (phase 4; until then as Hybrid). Without rysum_model.json all are Aufnahme.
+    std::array<int, kNumStops> pipeSource{};
+    int clickSource = 0; // key clicks: 0 = the recordings, 1 = struck anew from their modal fits
     // each stop's own effects ("Pfeife" tab), on top of the global ones: tremulant depth,
     // crackle, its own wind leaks, and how differently fast its pipes move (0 = all alike)
     std::array<float, kNumStops> stopTrem{}, stopCrack{}, stopLeak{}, rateSpread{};
@@ -1103,6 +1108,12 @@ private:
               hzHpY = 0.0f, hzHpX = 0.0f, hzLpA = 0.0f, hzLpY = 0.0f, hzHN = 0.0f, hzC = 1.0f,
               hzS = 0.0f, hzRc = 1.0f, hzRs = 0.0f;
         std::array<float, 3> hzA1{}, hzA2{}, hzB0{}, hzN{}, hzY1{}, hzY2{};
+        // Hybrid (PipeModel): the chiff's gain and sign for this note, its sharpening, where the
+        // breath and the puff loops are read (an own generator: the recording's path is untouched)
+        XorShift mRng{11};
+        double mAirPos = 0.0, mPuffPos = 0.0;
+        float mChG = 1.0f, mChLp = 0.0f;
+        bool mPuff = false;
         // upper partials as their own layer
         float hiS1 = 0.0f, hiS2 = 0.0f, hiEf = 0.0f,
               hiEs = 0.0f; // (2nd-order high-pass state, envelopes)
@@ -1790,8 +1801,8 @@ private:
     void renderDirDiffuse(float *const *outs, int start, int n) noexcept;
     /** the wide taps of a voice into the output (and its history kept, always) */
     /** Hauch: adds the pipe's air (noise at its partials, pulsing at f0) to its block */
-    void addHauch(Voice &v, const Pipe &pipe, const PipeSoundParams &ps, float *buf, int n,
-                  double rate) noexcept;
+    void addHauch(Voice &v, const Pipe &pipe, const PipeSoundParams &ps, const PipeModel *pm,
+                  float *buf, int n, double rate) noexcept;
     void mixWide(Voice &v, float *const *outs, int start, int n, float inv, const float *x) noexcept;
     /** a pipe's gains (as gainsFor made them) blurred to its Ausdehnung: the higher orders fade
         (a spot growing on the sphere), and the part that becomes diffuse leaves */
@@ -2135,6 +2146,7 @@ private:
     // settings,
     //      for the places that have no params at hand (voice start, release)
     std::array<PipeSoundParams, kNumStops> pipeSndNow{};
+    std::array<int, kNumStops> pipeSourceNow{};
     GlitchParams glitchNow;
     void setupResonators(NoiseVoice &nv, int key, float velocity, const EngineParams &p) noexcept;
     // ---- spatial degradation

@@ -1884,6 +1884,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
                         return rysum::tr("aus");
                     return String(juce::Decibels::gainToDecibels(v * 0.0355f), 0) + " dB";
                 })));
+    // where each stop's sound comes from: the recording, or the hybrid model (rysum_model.json);
+    // "Modell" is the waveguide of phase 4 where a stop has one, else the hybrid (appended)
+    for (int s = 0; s < kNumStops; ++s)
+        l.add(std::make_unique<AudioParameterChoice>(
+            ParameterID{pipeSndParamId("Src", s), 1}, prettyLabel(kStops[(size_t)s].label) + " Quelle",
+            StringArray{"Aufnahme", "Hybrid", "Modell"}, 0));
+    l.add(std::make_unique<AudioParameterChoice>(ParameterID{"clickSrc", 1},
+                                                 u8("Tastenger\xc3\xa4usche Quelle"),
+                                                 StringArray{"Aufnahme", "Modell"}, 0));
     return l;
 }
 
@@ -2240,6 +2249,9 @@ RysumProcessor::RysumProcessor()
                 ix.radiate[(size_t)st][(size_t)k] = I(pipeSndParamId(kRadiateKeys[k], st));
         for (int st = 0; st < kNumStops; ++st)
             ix.hauch[(size_t)st] = I(pipeSndParamId("Hauch", st));
+        for (int st = 0; st < kNumStops; ++st)
+            ix.pipeSrc[(size_t)st] = I(pipeSndParamId("Src", st));
+        ix.clickSrc = I("clickSrc");
         for (int r = 0; r < rysum::kNumRooms; ++r)
         {
             ix.door[(size_t)r][0] = I(roomParamId(r, "DoorTo"));
@@ -2602,6 +2614,7 @@ EngineParams RysumProcessor::readParams(const float *vals) const
             q.hiGain = Q(6);
             q.hiShape = Q(7);
             q.hauch = V(ix.hauch[(size_t)st]);
+            p.pipeSource[(size_t)st] = juce::roundToInt(V(ix.pipeSrc[(size_t)st]));
             // the stop's own tremulant, crackle, leaks, speed spread
             p.stopTrem[(size_t)st] = V(ix.stopFx[(size_t)st][0]);
             p.stopCrack[(size_t)st] = V(ix.stopFx[(size_t)st][1]);
@@ -2681,6 +2694,7 @@ EngineParams RysumProcessor::readParams(const float *vals) const
         lv.wallPull = Lv(lvWallPull);
     }
     p.windModel = juce::roundToInt(V(ix.windModel));
+    p.clickSource = juce::roundToInt(V(ix.clickSrc));
 
     for (int i = 0; i < kNumLfos; ++i)
     {
