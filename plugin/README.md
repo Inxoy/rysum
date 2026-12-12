@@ -586,6 +586,24 @@ principals, Sesquialtera 20 %, Mixtur 15 %, Trompete off. Off, it costs
 nothing and the sound is bit for bit as before; with the defaults and all 93 pipes sounding it
 costs about 3 % of one core (RysumBench `ambi3_dry` against `ambi3_nohauch`).
 
+**Quelle** (source; Raum page, tab *Pfeife*, the first row, per stop; *Aufnahme* by default):
+where a stop's sound comes from. *Aufnahme* plays the recordings as they are. *Hybrid* uses the
+analysis of the library (`rysum_model.json` and the folder `model/`, written by
+`scripts/analyse_pipe_model.py`; without them Hybrid sounds like Aufnahme). The attack becomes
+the recording's tone alone – its partials, tracked and resynthesised – plus a chiff made anew
+from the attack's fitted noise (24 Bark bands in 10 ms frames, every note its own level within
+±1.5 dB and its own sign). About 120 ms after the measured attack end, Hybrid hands back to the
+recording over 20 ms. *Ansprache* then drives the chiff, not the tone: −1 removes it, +1 makes it
+four times as loud, and *Schärfe* sharpens only the chiff. *Hauch* and *Abriss* use the measured
+spectra: the breath's loop from the steady air, the puff from the release, each as strong as
+measured. *Modell* is meant for the built pipe of the next phase and is Hybrid until then.
+*Klicks aus* (Aktion page, beside the click levels) does the same for the key clicks. *Modell*
+strikes each click anew from its fitted modes and pulse: three variants of every well-fitted click,
+a little detuned, as loud as the recorded ones in the median. With Aufnahme everything is bit for
+bit as before. Hybrid costs no more than the recording (RysumBench `ambi3_hybrid`: 15–16 % of one
+core against 16–20 % for `ambi3_dry`; its Hauch reads a loop instead of filtering), and the
+model takes about 90 MB of memory (the pipes 54, the clicks 35).
+
 **How the pipes radiate** (Raum page, tab *Pfeife*, the last five rows, per stop, all off by
 default):
 - *Ausdehnung* (extent): from a sharp point to all around. Up to about 50 % the pipe becomes a

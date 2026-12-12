@@ -1025,6 +1025,45 @@ change by \SI{0.04}{dB}; at \SI{45}{\%} wind by \SI{34.3}{dB} (the tone itself \
 release it is \SI{62}{dB} below its held level. With the defaults and 93 pipes sounding it costs about 3\,\% of one
 core (RysumBench, third order, blocks of 128, Ryzen~5 5500U).
 
+\paragraph{Hybrid source (\ui{Quelle}).} The analysis of Section~\ref{sec:model-analysis} played back. Per stop,
+\ui{Quelle} chooses \ui{Aufnahme} (the recording), \ui{Hybrid} or \ui{Modell} (reserved for a built pipe; until there
+is one it is \ui{Hybrid}). For \ui{Hybrid} the analysis writes, per pipe, the attack without its noise: the partials
+tracked with a window of only two periods, the recording itself before the onset, up to \SI{120}{ms} past the
+measured attack end. Tracked with the analysis' four periods, the low and the highest pipes smeared tone up to
+\SI{20}{dB} above the recording into the silence before the onset; with two periods the difference before the onset
+stays within \SI{2}{dB}, and 7--\SI{28}{dB} of the attack's noise is gone. When the library loads,
+\fn{PipeModel.cpp} builds from \fn{rysum\_model.json}, per pipe:
+\begin{itemize}
+\item the chiff: for every \SI{10}{ms} frame of the attack, noise with the frame's 24 Bark-band powers (random phases,
+  inverse FFT of 1024 points), at the recording's level (the bands are relative to the tone's mean square in the
+  loop), overlap-added with a Hann window and divided by $\sqrt{\sum w^2}$ so the variance stays as fitted; after the
+  measured frames the steady breath, up to the end of the attack tone;
+\item the breath: a seamless loop of 16384 samples with the steady air's band powers, unit RMS;
+\item the puff: a loop of 8192 samples with the release's band powers.
+\end{itemize}
+The voice reads the attack tone in place of the recording and adds the chiff from the onset on with the gain
+\[ c = s\,\bigl(1 + 3\max(a,0) + \min(a,0)\bigr), \]
+$a$ the \ui{Ansprache} and $s$ a factor drawn per note ($\pm\SI{1.5}{dB}$, either sign), so the chiff varies
+from note to note and $a=-1$ removes it while $a=1$ makes it four times as loud; \ui{Schärfe} adds the chiff's own
+high-passed part. Over the last \SI{20}{ms} of the attack tone it hands over linearly to the recording, which goes on
+untouched. \ui{Hauch} reads the breath loop at the pipe's speed instead of filtering noise, pulsing with the measured
+depth, and \ui{Abriss} reads the puff loop with its envelope, its level scaled by $10^{\Delta/40}$ with $\Delta$ the
+measured rise of the release noise (clamped to $-6\dots+12$\,dB). The key clicks can be struck anew from their modal
+fits (\ui{Klicks aus}: \ui{Modell}): three variants of each of the 111 well-fitted clicks, each mode detuned by up
+to \SI{1.2}{\%}, the pulse shaped to the click's octave spectrum, its rise and decay, mixed in the fitted
+energy share and brought to the recorded peak; each pool is then levelled to the median of the recorded clicks of
+its kind.
+
+On the Praestant's $a'$ the render test finds the hybrid attack's tone \SI{0.06}{dB} from the recording and the
+noise between its partials \SI{2.2}{dB} above it; \ui{Ansprache} $-1$ takes that noise \SI{9.7}{dB} down and $+1$
+\SI{12.2}{dB} up. After the hand-over the output equals the recording (\SI{-320}{dB}). The hybrid \ui{Hauch} adds
+air \SI{27}{dB} below the tone with a spectrum \SI{0.9}{dB} (RMS over 20 bands) from the fitted one; the hybrid puff
+lies \SI{16}{dB} below the release; the modal clicks are \SI{0.2}{dB} (key-down) and \SI{3.7}{dB} (key-up) from
+the recorded ones. With every stop on \ui{Aufnahme} the 111 reference files are identical bit for bit. On the bench
+(third order, all stops, 93 pipes) \ui{Hybrid} costs 15--16\,\% of one core against 16--20\,\% for the recording,
+since its \ui{Hauch} reads a loop instead of running three resonators; the model's buffers take about
+\SI{90}{MB} (\SI{54}{MB} for the pipes, \SI{35}{MB} for the clicks, which are cut at \SI{0.7}{s}).
+
 \paragraph{Upper partials as a layer.} Above \ui{Obertöne ab} (default \SI{4}{kHz}) a second-order Butterworth
 high-pass (state-variable form) splits off the upper partials $h$; the output is $x+(G\,t-1)h$ with the layer
 gain $G$ (\ui{Obertöne Pegel}, $\pm\SI{24}{dB}$) and a transient shaper
