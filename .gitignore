@@ -33,6 +33,8 @@ october30_samples/
 # browser profile used for screenshots stay local
 PaperDoc/*
 !PaperDoc/rysum_paper/
+# the compiled paper: online as the release "paper" (scripts/publish_paper.ps1), not in the history
+PaperDoc/rysum_paper/main.pdf
 
 # the organ's recordings and everything made from them stay with the author, never in this repository
 rysum-samples/

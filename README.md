@@ -992,7 +992,7 @@ The technical documentation (about 150 pages, with the mathematics of the instru
 
 > Christoffer Schöne. *Rysum: A spatial sample instrument of a fifteenth-century meantone organ. Technical
 > documentation of the plug-in (VST3 / Standalone).* Technische Universität Berlin, 2026.
-> https://github.com/Inxoy/rysum/blob/main/PaperDoc/rysum_paper/main.pdf
+> https://github.com/Inxoy/rysum/releases/download/paper/rysum_paper.pdf
 
 BibTeX:
 
