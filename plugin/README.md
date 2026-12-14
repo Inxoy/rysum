@@ -422,8 +422,10 @@ step in the Verlauf can crash it on cue. In a DAW only the sound crashes.
 **Spieltisch** – click the stop knobs (photos) to pull/push stops. Under every stop:
 *Lautst.* (volume, −48…+12 dB) and *Wind* – how far the stop is drawn: below 100 % the
 pipes get quieter, flatter, unsteady and duller, at 0 % they are silent (move it while
-holding chords). *Traktur* is the noise layer (key click, how much of the click goes into
-the pipe's attack position, release click, stop-pull sound, *Wind (global)*: blower noise,
+holding chords). *Traktur* is the noise layer (key click; *Klick → ins Anschlagen*: how much of the key-down
+and the key-up click comes from the pipes instead of the console – that part is heard from every
+pulled pipe of the key at once, each in its direction and as loud as its distance makes it, with
+its reflections from where the pipes stand; release click, stop-pull sound, *Wind (global)*: blower noise,
 and above ~35 % an increasingly unstable wind supply that shakes the pitch and level of
 all pipes together – wild at 100 %). The recorded clicks are tidied when the library loads:
 recordings of the noise floor or of a late event are left out, and the rest keep their own level

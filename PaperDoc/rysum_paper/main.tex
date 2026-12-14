@@ -932,9 +932,19 @@ and brightness of the click, also on release:
   f_c(v) = \SI{900}{Hz}\cdot\left(\tfrac{20000}{900}\right)^{\min(1,\,1.25 v)} ,
 \end{equation}
 where $f_c$ is the corner of a one-pole low-pass. The clicks come from the console position; the
-parameter \ui{Klick $\rightarrow$ ins Anschlagen} blends them towards the mean position of the
-sounding pipes, so that part of the click appears inside the attack of the pipes, where in reality
-the pallet noise is heard through the pipe foot. The pools hold the clicks of both sessions (\S\ref{sec:recording}).
+parameter \ui{Klick $\rightarrow$ ins Anschlagen} $b$ moves part of them to the pipes, so that it appears
+inside the attack of the pipes, where in reality the pallet noise is heard through the pipe foot. Since
+14 December 2026 this holds for the key-up click too, and the part at the pipes is placed like the pipes
+themselves: one sample $c$ played twice,
+\begin{equation}
+  \mathbf x = (1-b)\,c\;\mathbf y(\boldsymbol\theta_\text{console})
+            + b\,c\;\frac1n\sum_{s=1}^{n} g_d(r_s)\,\mathbf y(\boldsymbol\theta_s),
+\end{equation}
+over the $n$ pulled stops' pipes of the key at their directions $\boldsymbol\theta_s$ and distances $r_s$,
+$g_d$ the pipes' distance gain. Because the encoding is linear, the second part is the same click from
+every pipe at once, each as loud as its distance makes it; it costs one voice. Its early reflections and
+its room send start from the pipes' mean position instead of the console. Before, the two parts were one
+voice: without $g_d$, with reflections from the console, and the key-up click entirely at the console. The pools hold the clicks of both sessions (\S\ref{sec:recording}).
 The cutting paired the events by their timing only, so the pools also held recordings of the noise floor and late
 events, and from one key to the next the click varied by \SI{45}{dB}. When the library loads, clicks more than
 \SI{18}{dB} under the median peak of their kind, with a crest factor under \SI{15}{dB} or with their peak after
