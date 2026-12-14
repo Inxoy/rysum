@@ -10883,6 +10883,62 @@ int main(int argc, char **argv)
                     check(s1 < 1.6 * s2 && finiteB(flying),
                           "room motion: flying pipes (reflections, out of sight) do not click");
                 }
+                // the key clicks at the pipes: with "Klick ins Anschlagen" at 100 % the click (down and up) is
+                // encoded where the pipe sound is - its first-order channels in the same ratio to W - and as
+                // loud as the pipe's distance makes it; at 0 % it stays at the console
+                {
+                    const int key = 64;
+                    auto dirOf = [&](const juce::AudioBuffer<float> &b, double t0, double t1)
+                    {
+                        double w = 0, c[3]{};
+                        for (int i = (int)(t0 * fsr); i < juce::jmin(b.getNumSamples(), (int)(t1 * fsr)); ++i)
+                        {
+                            const double W = b.getSample(0, i);
+                            w += W * W;
+                            for (int k = 0; k < 3; ++k)
+                                c[k] += W * b.getSample(k + 1, i);
+                        }
+                        return std::array<double, 4>{c[0] / juce::jmax(1e-30, w), c[1] / juce::jmax(1e-30, w),
+                                                     c[2] / juce::jmax(1e-30, w), w};
+                    };
+                    auto setup = [&](float level, float release, float blend, float gain, float dist)
+                    {
+                        return [=](EngineParams &p)
+                        {
+                            p.stopOn = {};
+                            p.stopOn[2] = true; // the Octave 4'
+                            p.stopGain[2] = gain;
+                            p.clickLevel = level;
+                            p.releaseClick = release;
+                            p.clickBlend = blend;
+                            p.distAmount = dist;
+                            p.consoleAz = 180.0f; // the console behind, the pipes in front
+                        };
+                    };
+                    OrganEngine ep, ed, eu, ec, en;
+                    const auto pipe = play(ep, setup(0.0f, 0.0f, 1.0f, 1.0f, 0.7f), {key}, 1.2, 1);
+                    const auto down = play(ed, setup(1.0f, 0.0f, 1.0f, 0.0f, 0.7f), {key}, 0.4, 1);
+                    const auto up = play(eu, setup(0.0f, 1.0f, 1.0f, 0.0f, 0.7f), {key}, 0.9, 1, 100, 0.4);
+                    const auto atConsole = play(ec, setup(1.0f, 0.0f, 0.0f, 0.0f, 0.7f), {key}, 0.4, 1);
+                    const auto near = play(en, setup(1.0f, 0.0f, 1.0f, 0.0f, 0.0f), {key}, 0.4, 1);
+                    const auto dp = dirOf(pipe, 0.3, 1.2), dd = dirOf(down, 0.0, 0.4), du = dirOf(up, 0.4, 0.9),
+                               dc = dirOf(atConsole, 0.0, 0.4), dn = dirOf(near, 0.0, 0.4);
+                    auto off = [](const std::array<double, 4> &a, const std::array<double, 4> &b)
+                    { return std::sqrt(juce::square(a[0] - b[0]) + juce::square(a[1] - b[1]) + juce::square(a[2] - b[2])); };
+                    EngineParams q;
+                    setup(0, 0, 1, 1, 0.7f)(q);
+                    const float dist = juce::jlimit(kMinDist, kMaxDist, ep.currentPosition(2, key - 36, q).dist);
+                    const double wantDb = 20.0 * std::log10(distanceGain(dist, 0.7f)),
+                                 gotDb = 10.0 * std::log10(juce::jmax(1e-30, dd[3]) / juce::jmax(1e-30, dn[3]));
+                    std::cout << "key clicks at the pipes: pipe (" << dp[0] << ", " << dp[1] << ", " << dp[2] << "), click down ("
+                              << dd[0] << ", " << dd[1] << ", " << dd[2] << "), up (" << du[0] << ", " << du[1] << ", " << du[2]
+                              << "), at the console (" << dc[0] << ", " << dc[1] << ", " << dc[2] << "); the pipe " << dist
+                              << " m away: " << gotDb << " dB (distance gain " << wantDb << " dB)" << std::endl;
+                    check(off(dd, dp) < 0.05 && dd[3] > 0.0, "key clicks: the key-down click at 100 % is where the pipe sounds");
+                    check(off(du, dp) < 0.05 && du[3] > 0.0, "key clicks: the key-up click at 100 % is where the pipe sounds");
+                    check(off(dc, dp) > 0.3, "key clicks: at 0 % the click stays at the console");
+                    check(std::abs(gotDb - wantDb) < 1.0, "key clicks: the click at the pipe is as loud as its distance makes it");
+                }
                 // what it costs: all eight stops flocking, a chord
                 {
                     OrganEngine e;
