@@ -1047,6 +1047,13 @@ public:
                                                  "Puff", "HiFreq", "HiGain", "HiShape"};
     static constexpr const char *kSpcIds[7]{"spcErode", "spcWeather", "spcGrid", "spcBits",
                                             "spcRate",  "spcDrops",   "spcAlias"};
+    /** the Raumglitch (its own window): how the Raum-Aussetzer happen */
+    static constexpr const char *kSpcGlIds[15]{"spcGlTrigger", "spcGlRate",   "spcGlDiv",    "spcGlCount",
+                                               "spcGlLenMin",  "spcGlLenMax", "spcGlEdge",   "spcGlOrder",
+                                               "spcGlErase",   "spcGlRotate", "spcGlDegrade", "spcGlAngle",
+                                               "spcGlSpin",    "spcGlBits",   "spcGlHold"};
+    /** the Raumglitch: which Ambisonics channels (bit ACN) it may hit; saved with the patch (EXTRA "spcGlMask") */
+    std::atomic<uint64_t> spaceGlitchMask{~(uint64_t)0};
 
     // ---- drawn trajectories (message thread)
     struct DrawnPath
@@ -1112,6 +1119,8 @@ private:
         std::array<std::array<int, 12>, rysum::kNumRooms> room{};
         std::array<int, rysum::kNumStops> stopRoom{};
         std::array<int, 7> spc{};
+        std::array<int, 15> spcGl{};                     // the Raumglitch (kSpcGlIds)
+        std::array<int, rysum::kMaxOrder + 1> spcGlOrd{}; // ... which orders it may hit
         std::array<std::array<int, 5>, rysum::kNumStops> cloud{};
         std::array<int, rysum::kNumStops> cloudRoom{};
         std::array<std::array<int, 8>, rysum::kNumStops> cloudMore{};

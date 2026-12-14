@@ -880,8 +880,20 @@ public:
     bool spaceDegInProcess = true;
     void applySpaceDegradation(float *const *ch, int order, int n, const EngineParams &p) noexcept
     {
-        eroder.process(ch, order, n, p.space, activeVoices.load() > 0);
+        SpaceGlitchClock clk;
+        clk.bpm = p.bpm;
+        clk.ppq = p.ppq;
+        clk.playing = p.playing;
+        clk.attacks = spaceAttacks;
+        spaceAttacks = 0;
+        eroder.process(ch, order, n, p.space, activeVoices.load() > 0, clk);
     }
+    /** the Raumglitch window: what happens to each Ambisonics channel now, each order's angle */
+    const SpaceEroder &spaceEroder() const noexcept
+    {
+        return eroder;
+    }
+    int spaceAttacks = 0; // audio thread: note attacks since the Raumglitch last ran
     std::atomic<float> spaceErosionNow{0.0f}; // for the display
     std::atomic<int> cloudGrainsNow{0};
 

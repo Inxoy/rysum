@@ -2295,6 +2295,7 @@ void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int no
     keyHeld[(size_t)key] = true;
     keySustained[(size_t)key] = false;
     globalTrig = true;
+    ++spaceAttacks; // (the Raumglitch on attacks)
     lastKeyPos = (float)key / (float)(kNumKeys - 1) * 2.0f - 1.0f;
     lastRandom = rng.bi();
     lastVelocity = juce::jlimit(0.0f, 1.0f, velocity);

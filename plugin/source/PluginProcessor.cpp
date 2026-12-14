@@ -1897,6 +1897,58 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
     // the recording, the hybrid or the model (appended)
     l.add(std::make_unique<AudioParameterChoice>(ParameterID{"engine", 1}, "Klangerzeugung",
                                                  StringArray{"Je Register", "Aufnahme", "Hybrid", "Modell"}, 0));
+    // "Raumglitch" (its own window): how the Raum-Aussetzer happen - when, how long, how hard, what they do to
+    // which Ambisonics channels and orders. At the defaults they are what they always were (appended).
+    {
+        auto ms = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return v < 0.05f ? rysum::tr("hart") : String(v < 10.0f ? v : (float)roundToInt(v), v < 10.0f ? 1 : 0) + " ms"; });
+        auto deg = AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float v, int) { return String(roundToInt(v)) + String::fromUTF8("\xc2\xb0"); });
+        l.add(std::make_unique<AudioParameterChoice>(
+            ParameterID{"spcGlTrigger", 1}, u8("Raumglitch Ausl\xc3\xb6ser"),
+            StringArray{"Zufall", "Im Takt", u8("Auf Anschl\xc3\xa4ge")}, 0));
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{"spcGlRate", 1}, "Raumglitch Tempo", NormalisableRange<float>(0.1f, 40.0f, 0.01f, 0.4f), 3.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction(
+                [](float v, int) { return String(v, v < 10.0f ? 1 : 0) + " /s"; })));
+        l.add(std::make_unique<AudioParameterChoice>(
+            ParameterID{"spcGlDiv", 1}, "Raumglitch Schritt",
+            StringArray{"1/1", "1/2", "1/4", "1/8", "1/16", "1/2 T", "1/4 T", "1/8 T", "1/16 T", "1/32", "1/64",
+                        "1/32 T", "1/64 T"},
+            3));
+        l.add(std::make_unique<AudioParameterInt>(ParameterID{"spcGlCount", 1}, "Raumglitch Ziele je Schlag", 1, 8, 1));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"spcGlLenMin", 1}, u8("Raumglitch L\xc3\xa4nge min"),
+                                                    NormalisableRange<float>(2.0f, 4000.0f, 0.1f, 0.3f), 50.0f, ms));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"spcGlLenMax", 1}, u8("Raumglitch L\xc3\xa4nge max"),
+                                                    NormalisableRange<float>(2.0f, 4000.0f, 0.1f, 0.3f), 400.0f, ms));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"spcGlEdge", 1}, "Raumglitch Kanten",
+                                                    NormalisableRange<float>(0.0f, 200.0f, 0.01f, 0.35f), 5.0f, ms));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"spcGlOrder", 1}, "Raumglitch ganze Ordnung",
+                                                    NormalisableRange<float>(0, 1), 0.3f, pct));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"spcGlErase", 1}, u8("Raumglitch L\xc3\xb6schen"),
+                                                    NormalisableRange<float>(0, 1), 1.0f, pct));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"spcGlRotate", 1}, "Raumglitch Drehen",
+                                                    NormalisableRange<float>(0, 1), 0.0f, pct));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"spcGlDegrade", 1}, "Raumglitch Zersetzen",
+                                                    NormalisableRange<float>(0, 1), 0.0f, pct));
+        l.add(std::make_unique<AudioParameterFloat>(ParameterID{"spcGlAngle", 1}, "Raumglitch Drehwinkel",
+                                                    NormalisableRange<float>(0.0f, 180.0f, 0.1f), 90.0f, deg));
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{"spcGlSpin", 1}, "Raumglitch Kreiseln", NormalisableRange<float>(-720.0f, 720.0f, 0.1f, 0.4f, true),
+            0.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction(
+                [](float v, int) { return std::abs(v) < 0.05f ? rysum::tr("aus") : String(v, std::abs(v) < 10.0f ? 1 : 0) + String::fromUTF8("\xc2\xb0/s"); })));
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{"spcGlBits", 1}, "Raumglitch Bittiefe", NormalisableRange<float>(1.0f, 16.0f, 0.1f), 4.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1) + " bit"; })));
+        l.add(std::make_unique<AudioParameterFloat>(
+            ParameterID{"spcGlHold", 1}, "Raumglitch Abtastrate", NormalisableRange<float>(20.0f, 48000.0f, 1.0f, 0.3f), 1000.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction(
+                [](float v, int) { return v >= 1000.0f ? String(v / 1000.0f, 2) + " kHz" : String(roundToInt(v)) + " Hz"; })));
+        for (int o = 0; o <= rysum::kMaxOrder; ++o)
+            l.add(std::make_unique<AudioParameterBool>(ParameterID{"spcGlOrd" + String(o), 1},
+                                                       "Raumglitch Ordnung " + String(o), o > 0));
+    }
     return l;
 }
 
@@ -2218,6 +2270,10 @@ RysumProcessor::RysumProcessor()
         ix.noteSpread = I("noteSpread");
         for (int k = 0; k < 7; ++k)
             ix.spc[(size_t)k] = I(kSpcIds[k]);
+        for (int k = 0; k < 15; ++k)
+            ix.spcGl[(size_t)k] = I(kSpcGlIds[k]);
+        for (int o = 0; o <= rysum::kMaxOrder; ++o)
+            ix.spcGlOrd[(size_t)o] = I("spcGlOrd" + juce::String(o));
         for (int st = 0; st < kNumStops; ++st)
             for (int k = 0; k < 8; ++k)
                 ix.pipeSnd[(size_t)st][(size_t)k] = I(pipeSndParamId(kPipeSndKeys[k], st));
@@ -2587,6 +2643,28 @@ EngineParams RysumProcessor::readParams(const float *vals) const
         p.space.rateHz = Sp(4);
         p.space.drops = Sp(5);
         p.space.alias = Sp(6);
+        auto G = [&](int k) { return V(ix.spcGl[(size_t)k]); };
+        p.space.glTrigger = juce::jlimit(0, 2, juce::roundToInt(G(0)));
+        p.space.glRate = G(1);
+        p.space.glDiv = juce::roundToInt(G(2));
+        p.space.glCount = juce::roundToInt(G(3));
+        p.space.glLenMin = G(4);
+        p.space.glLenMax = G(5);
+        p.space.glEdge = G(6);
+        p.space.glOrderShare = G(7);
+        p.space.glErase = G(8);
+        p.space.glRotate = G(9);
+        p.space.glDegrade = G(10);
+        p.space.glAngle = G(11);
+        p.space.glSpin = G(12);
+        p.space.glBits = G(13);
+        p.space.glHoldHz = G(14);
+        uint32_t ords = 0;
+        for (int o = 0; o <= rysum::kMaxOrder; ++o)
+            if (V(ix.spcGlOrd[(size_t)o]) > 0.5f)
+                ords |= 1u << o;
+        p.space.glOrders = ords;
+        p.space.glMask = spaceGlitchMask.load(std::memory_order_relaxed);
         for (int st = 0; st < kNumStops; ++st)
         {
             auto C = [&](int k) { return V(ix.cloud[(size_t)st][(size_t)k]); };
@@ -3014,7 +3092,8 @@ void RysumProcessor::startCrash()
 void RysumProcessor::repairAudio()
 {
     static const char *offIds[]{"degAmount", "degStutter", "degSplice", "degZero", "degClip"};
-    static const char *spaceIds[]{"spcErode", "spcWeather", "spcGrid", "spcBits", "spcRate", "spcDrops", "spcAlias"};
+    static const char *spaceIds[]{"spcErode", "spcWeather", "spcGrid", "spcBits", "spcRate", "spcDrops", "spcAlias",
+                                  "spcGlSpin"}; // (the Raumglitch's spin turns without the Aussetzer)
     auto setTo = [this](const juce::String &id, bool toDefault)
     {
         if (auto *prm = apvts.getParameter(id))
@@ -5966,6 +6045,9 @@ juce::ValueTree RysumProcessor::makeState(bool forPatch)
             cells.add(juce::String((int64_t)c.load()));
         extra.setProperty("stopArpGrid", cells.joinIntoString(","), nullptr);
     }
+    // the Raumglitch's channels (all: not written, so old versions and factory patches read the same)
+    if (const auto mask = spaceGlitchMask.load(); mask != ~(uint64_t)0)
+        extra.setProperty("spcGlMask", juce::String::toHexString((juce::int64)mask), nullptr);
     if (!forPatch)
     {
         // the 3D view: the loaded room model and where one stands in it (the project's, not a
@@ -6185,6 +6267,9 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
         return;
     auto extra = state.getChildWithName("EXTRA");
     const bool loadTuning = !forPatch || loadPresetTuning.load();
+    spaceGlitchMask.store(extra.hasProperty("spcGlMask")
+                              ? (uint64_t)extra.getProperty("spcGlMask").toString().getHexValue64()
+                              : ~(uint64_t)0);
     if (extra.hasProperty("stopArpGrid"))
     {
         const auto cells = juce::StringArray::fromTokens(extra.getProperty("stopArpGrid").toString(), ",", "");
