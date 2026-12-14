@@ -415,6 +415,108 @@ public:
             wv.setLookAndFeel(nullptr);
             return;
         }
+        if (std::getenv("RYSUM_THUMB_SHOTS") != nullptr)
+        {
+            // pictures without any controls, for thumbnails and covers (videos/thumbnails/make_thumbnails.py):
+            // the Klangfeld in black and white, and the Saal with the light off as 360 degree pictures
+            auto save = [&](const juce::Image &img, const juce::String &name)
+            {
+                auto f = outDir.getChildFile(name);
+                f.deleteFile();
+                juce::FileOutputStream os(f);
+                juce::PNGImageFormat().writeImageToStream(img, os);
+                std::cout << "wrote " << f.getFullPathName() << std::endl;
+            };
+            setReal(RysumProcessor::stopParamId(6), 1.0f);
+            setReal(RysumProcessor::stopParamId(2), 1.0f);
+            setReal(RysumProcessor::stopParamId(0), 1.0f);
+            const std::vector<std::vector<int>> chords{{36, 43, 48, 55, 60, 64, 67}, {50, 57, 62, 65}, {41, 48, 53, 56, 60}, {38, 45, 52, 59, 66}};
+            auto hold = [&](const std::vector<int> &notes, int blocks)
+            {
+                juce::MidiBuffer mb;
+                for (int n : notes)
+                    mb.addEvent(juce::MidiMessage::noteOn(1, n, (juce::uint8)100), 0);
+                st.clear();
+                proc->processBlock(st, mb);
+                run(blocks, {});
+            };
+            auto release = [&]()
+            {
+                juce::MidiBuffer mb;
+                mb.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+                st.clear();
+                proc->processBlock(st, mb);
+                run(20, {});
+            };
+            {
+                rysum::ui::FieldView fv(*proc);
+                fv.setLookAndFeel(&lnf.get());
+                fv.setTestMode(true);
+                fv.setSize(1920, 1080);
+                fv.setVisible(true);
+                setReal("fieldMono", 1.0f);
+                struct FieldShot { int shape; int chord; float yaw, pitch, zoom, waves, echo, trails; };
+                const FieldShot shots[] = {{0, 0, 0, 20, 1.0f, 0.7f, 0.5f, 0.6f},  {0, 1, -40, 60, 1.3f, 1.0f, 1.0f, 1.0f},
+                                           {6, 2, 90, 10, 1.6f, 1.0f, 0.5f, 1.0f}, {3, 3, 180, 80, 1.0f, 0.4f, 1.0f, 1.0f},
+                                           {1, 0, 30, -10, 2.0f, 1.0f, 0.0f, 1.0f}, {5, 2, -120, 45, 0.8f, 1.0f, 1.0f, 0.3f},
+                                           {2, 1, 60, 30, 2.4f, 0.0f, 1.0f, 1.0f},  {7, 3, -70, 5, 1.2f, 1.0f, 0.7f, 1.0f}};
+                int i = 0;
+                for (const auto &s : shots)
+                {
+                    setReal(RysumProcessor::roomParamId(0, "Shape"), (float)s.shape);
+                    setReal("fieldWaves", s.waves);
+                    setReal("fieldEcho", s.echo);
+                    setReal("fieldTrails", s.trails);
+                    fv.setOrbitForTest(s.yaw, s.pitch, s.zoom);
+                    hold(chords[(size_t)s.chord], 0);
+                    for (int f = 0; f < 40; ++f)
+                    {
+                        run(2, {});
+                        fv.stepForTest(1, 1.0 / 30.0);
+                    }
+                    save(fv.pictureForTest(), "thumb_field_" + juce::String(i++) + ".png");
+                    release();
+                }
+                setReal("fieldMono", 0.0f);
+                setReal(RysumProcessor::roomParamId(0, "Shape"), 0.0f);
+                fv.setLookAndFeel(nullptr);
+            }
+            {
+                // the Saal in the dark: only the sounding pipes light it
+                wv.setDarkForTest(true);
+                struct Place { float x, y, yaw; int chord; };
+                const Place places[] = {{0, -2, 0, 0}, {0, 0, 0, 1}, {3, 4, 120, 2}, {-4, 2, -60, 3}, {0, 3, 180, 0}, {-2, -3, 30, 2}};
+                int i = 0;
+                for (const auto &p : places)
+                {
+                    wv.setPoseForTest(p.x, p.y, p.yaw);
+                    hold(chords[(size_t)p.chord], 60);
+                    save(wv.panoramaForTest(4096), "thumb_dark360_" + juce::String(i++) + ".png");
+                    release();
+                }
+                // the Klangfeld as seen from inside the Saal
+                setReal("fieldOn", 1.0f);
+                setReal("fieldMono", 1.0f);
+                i = 0;
+                for (const auto &p : places)
+                {
+                    wv.setPoseForTest(p.x, p.y, p.yaw);
+                    hold(chords[(size_t)p.chord], 0);
+                    for (int f = 0; f < 30; ++f)
+                    {
+                        run(1, {});
+                        wv.fieldFrameForTest(1.0 / 30.0);
+                    }
+                    save(wv.fieldPictureForTest(), "thumb_fieldsaal_" + juce::String(i++) + ".png");
+                    release();
+                }
+                setReal("fieldOn", 0.0f);
+                setReal("fieldMono", 0.0f);
+                wv.setDarkForTest(false);
+            }
+            wv.setLookAndFeel(nullptr);
+            return;
+        }
         if (std::getenv("RYSUM_ONLY_FIELD") != nullptr)
         {
             // "Klangfeld": the abstract view of the Saal and its sound field
