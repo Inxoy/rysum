@@ -223,6 +223,7 @@ set(RYSUM_PLUGIN_SOURCES
     source/PluginEditor.cpp
     source/ConsoleView.cpp
     source/SpaceView.cpp
+    source/SpaceGlitchView.cpp
     source/KlangView.cpp
     source/HoerschuleView.cpp
     source/HexView.cpp

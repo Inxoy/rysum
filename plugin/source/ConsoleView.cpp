@@ -1,4 +1,5 @@
 #include "ConsoleView.h"
+#include "SpaceGlitchView.h"
 
 namespace rysum::ui
 {
@@ -1069,6 +1070,17 @@ ConsoleView::ConsoleView(RysumProcessor &p)
             b->setClickingTogglesState(false);
             addAndMakeVisible(*b);
         }
+        spaceGlitchBtn.onClick = [this]
+        {
+            if (spaceGlitchWindow == nullptr)
+                spaceGlitchWindow = std::make_unique<SpaceGlitchWindow>(proc);
+            spaceGlitchWindow->setVisible(true);
+            spaceGlitchWindow->toFront(true);
+        };
+        spaceGlitchBtn.setButtonText(rysum::tr("Raumglitch"));
+        spaceGlitchBtn.setTooltip(rysum::tr("Die Raum-Aussetzer im Einzelnen: wann sie kommen, wie lange, was sie mit welchen "
+                                            "Ambisonics-Kan\xc3\xa4len und Ordnungen tun (eigenes Fenster)"));
+        addChildComponent(spaceGlitchBtn);
         tabNoise.onClick = [this] { showActionTab(0); };
         tabRes.onClick = [this] { showActionTab(1); };
         tabArp.onClick = [this] { showActionTab(2); };
@@ -1241,6 +1253,9 @@ void ConsoleView::resized()
             row->setBounds(rows.removeFromTop(36));
         }
         auto r3 = r2;
+        // (the Raumglitch window's button under the sliders, at the right)
+        spaceGlitchBtn.setBounds(r2.removeFromBottom(24).removeFromRight(130));
+        r2.removeFromBottom(4);
         const int rh = juce::jmin(36, r2.getHeight() / (int)spaceRows.size());
         for (auto &row : spaceRows)
             row->setBounds(r2.removeFromTop(rh));
@@ -1473,6 +1488,7 @@ void ConsoleView::showDecayTab(int tab)
         r->setVisible(tab == 0);
     for (auto &r : spaceRows)
         r->setVisible(space);
+    spaceGlitchBtn.setVisible(space);
     perPipe.setVisible(tab == 0);
     onSum.setVisible(tab == 0);
     repaint(decayArea);

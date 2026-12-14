@@ -174,6 +174,9 @@ private:
     // Verfall: of the sound ("Klang") or of the spatial image ("Raum")
     juce::TextButton tabSound { "Klang" }, tabSpace { "Raum" }, tabGlitch { "Glitch" };
     std::vector<std::unique_ptr<ParamRow>> spaceRows, glitchRows;
+    // the Raumglitch's own window (the Raum-Aussetzer in detail), opened from the Raum tab
+    juce::TextButton spaceGlitchBtn{"Raumglitch"};
+    std::unique_ptr<juce::DocumentWindow> spaceGlitchWindow;
     bool spaceTab = false;
     int decayTab = 0;                          // 0 Klang, 1 Raum, 2 Glitch
     void showDecayTab (int tab);
