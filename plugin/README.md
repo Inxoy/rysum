@@ -447,7 +447,27 @@ output (AmbiX, binaural, loudspeakers); in stereo only the direction grid is hea
 - *Raum-Bittiefe* / *Raum-Abtastrate*: bit crushing and sample-and-hold of the directional
   channels; the higher the order, the coarser (W stays clean) – fine directions decay first.
 - *Raum-Aussetzer*: single channels or whole orders fall out for 50–400 ms (5 ms ramps) – the
-  sound tips to one side or goes flat for a moment.
+  sound tips to one side or goes flat for a moment. The button *Raumglitch* under the sliders opens
+  a window of their own, with every detail (the defaults are the Aussetzer as described here):
+  - **Which channels:** the Ambisonics channels as a pyramid, one row per order (W at the top, ACN
+    from left to right). Click a channel to pick it, drag over several, click a row's number to let
+    the whole order be hit or not (W is off by default). *Alle*, *Keine*, *Ohne W*, *Umkehren*.
+    While it plays, each channel shows what is happening to it: a hole (erased), crumbs (degraded),
+    a red frame (its order turned), and each order's angle on a small dial.
+  - **When:** *Auslöser* at random (with *Tempo*, per channel and second at 100 %), *im Takt* (every
+    *Schritt*, 1/1 to 1/64 and triplets, in the project's tempo; locked to the host while it plays)
+    or *auf Anschläge*. On the beat and on attacks *Menge* is the chance of each hit, and *Ziele je
+    Schlag* how many channels it takes.
+  - **How long, how hard:** *Länge min* / *max* (2 ms to 4 s), *Kanten* (the fade in and out;
+    0 = hard, a click in space), *ganze Ordnung* (how often the whole order is hit, 30 %).
+  - **What it does:** *Auslöschen* (silence), *Drehen* (the order turns about the vertical axis
+    by ±*Drehwinkel*, so it points somewhere else than the other orders and the image tears),
+    *Zersetzen* (crushed to *Bittiefe* and held at *Abtastrate*); the three are weights, an event
+    does one of them. *Kreiseln* turns the chosen orders all the time, each faster the higher it
+    is, so they drift apart (it needs no *Menge*; *Reparieren* stops it).
+  - Under the pyramid the rest of the Raumverfall, so all of it is in one place.
+  The channel selection is saved with the patch; the rest are parameters like any other
+  (modulation, Verlauf, MIDI).
 - *Raum-Aliasing*: the field is sampled at too few points and encoded again (fewer points the
   higher the amount): ghost directions, slowly wandering as the sampling grid turns.
 All of them are modulation targets (group "Verfall") and part of the dice group Traktur und Verfall.

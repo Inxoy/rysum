@@ -1309,6 +1309,24 @@ $B=8$ and $f_h=\SI{4}{kHz}$ at $N=5$); $W$ stays clean.}
 \item[{\ui{Raum-Aussetzer} (drops $d$).}] Single channels, or in 30\,\% of the cases a whole degree, fall out for
   \SIrange{50}{400}{ms} (\SI{5}{ms} ramps). Checked every 64 samples with probability proportional to $d^2$
   (up to 3 per second and channel): the sound tips to one side or goes flat for a moment.
+
+  Since 14 December 2026 these dropouts have a window of their own, \ui{Raumglitch}, and every one of the numbers
+  above is a parameter, at the old value by default. An event starts at random (rate $r\,d^2$ per channel and
+  second, $r=3$ before), on the beat (at every step boundary $b=\lceil q/s\rceil s$ that falls into the block,
+  $q$ the host's position in quarter notes or a free beat counter, $s$ the step) or on note attacks; on the beat
+  and on attacks each hit takes $k$ allowed channels, each with probability $d$. Its length is drawn uniformly
+  between two limits, its fades last $t_e$ ($t_e=0$: hard), and with probability $p_o$ it takes the whole degree.
+  It does one of three things, drawn with the weights of \ui{Auslöschen}, \ui{Drehen} and \ui{Zersetzen}:
+  the channel falls silent; its degree $l$ turns about the vertical axis by $\pm\phi$, which for the AmbiX pair
+  of order $m$ (cosine $c$, sine $s$) is
+  \begin{equation}
+    c' = c\cos m\phi - s\sin m\phi,\qquad s' = s\cos m\phi + c\sin m\phi,
+  \end{equation}
+  reached within $t_e$; or the channel is rounded to $2^{B-1}$ steps and held at $f$. \ui{Kreiseln} adds a
+  steady turn of $\omega\,l$ degrees per second to every chosen degree, so the degrees drift apart. Which
+  channels may be hit is the product of a switch per degree (parameters, $W$ off) and a mask of the 64 channels
+  saved with the patch. The random draws keep the order of the old code, so at the defaults the dropouts are
+  the same sample for sample.
 \item[{\ui{Raum-Aliasing} (alias $\alpha$).}] The field is \emph{sampled at too few points and encoded again}.
   With $K=\max\bigl(4,\mathrm{round}((N+1)^2(1-0.85\alpha))\bigr)$ directions $\boldsymbol\theta_k$ of a Fibonacci lattice
   the channels pass through
