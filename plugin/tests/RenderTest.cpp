@@ -6313,7 +6313,10 @@ int main(int argc, char **argv)
                         wLate = lowRms(wait, 0.6, 1.0);
             std::cout << "tracker path: pipe band early " << wEarly << " dB (waiting) vs " << nEarly
                       << " dB, later " << wLate << " dB" << std::endl;
-            check(nEarly - wEarly > 15.0f && wLate > nEarly - 3.0f,
+            // (what is left early while waiting is the ticks, about -37 dB with any library; how far
+            // the pipe lies above them depends on its level - 17.5 dB in rysum-samples, 13.5 dB in the
+            // loudness-matched library, ~0 if it did not wait)
+            check(nEarly - wEarly > 10.0f && wLate > nEarly - 3.0f,
                   "pipes wait for the tracker path");
             auto ticks = run(
                 [](EngineParams &p)
@@ -7816,8 +7819,10 @@ int main(int argc, char **argv)
                 std::cout << "Ansprache wiederholt: energy after the attack "
                           << db(energy(rep, tAtt, 1.2, fsr), energy(one, tAtt, 1.2, fsr))
                           << " dB more" << std::endl;
+                // (0 dB without repeats; 6.2 dB in rysum-samples, 5.0 dB in the declicked library -
+                // the repeats replay the onset, and there the key click is gone)
                 check(finite(rep) &&
-                          db(energy(rep, tAtt, 1.2, fsr), energy(one, tAtt, 1.2, fsr)) > 6.0,
+                          db(energy(rep, tAtt, 1.2, fsr), energy(one, tAtt, 1.2, fsr)) > 3.0,
                       "Ansprache: the chiff repeats as a burst");
             }
             // Abriss: a puff at the release, stronger with a harder key
