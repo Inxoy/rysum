@@ -5903,6 +5903,156 @@ int main(int argc, char **argv)
                 es.advance(ep, 0.01f);
             check(std::abs(sus - 0.5f) < 0.01f && es.level == 0.0f, "envelope sustain + release");
         }
+        { // the Raumglitch: erase on the beat, turn on an attack, degrade, spin, only the chosen channels, order 7
+            constexpr int N = 256;
+            const double gsr = 48000.0;
+            // a steady source straight ahead (az 0): X (ACN 3) carries it, Y (ACN 1) is silent
+            auto field = [&](int order, std::vector<std::vector<float>> &buf)
+            {
+                const int C = (order + 1) * (order + 1);
+                float y[kMaxAmbiChannels]{};
+                encodeAmbiX(0.0f, 0.0f, order, y);
+                buf.assign((size_t)C, std::vector<float>(N, 0.0f));
+                for (int c = 0; c < C; ++c)
+                    for (int i = 0; i < N; ++i)
+                        buf[(size_t)c][(size_t)i] = 0.5f * y[c];
+            };
+            auto run = [&](SpaceEroder &er, int order, const SpaceDegParams &sp, SpaceGlitchClock clk,
+                           std::vector<std::vector<float>> &buf)
+            {
+                field(order, buf);
+                float *ptr[kMaxAmbiChannels]{};
+                for (size_t c = 0; c < buf.size(); ++c)
+                    ptr[c] = buf[c].data();
+                er.process(ptr, order, N, sp, true, clk);
+            };
+            std::vector<std::vector<float>> buf;
+            float y1[kMaxAmbiChannels]{};
+            encodeAmbiX(0.0f, 0.0f, 1, y1);
+            const float x0 = 0.5f * y1[3];
+            { // erase on the beat: only ACN 2 (Z), hard edges, 100 ms, every quarter at 120 BPM (0.5 s)
+                SpaceEroder er;
+                er.prepare(gsr);
+                SpaceDegParams sp;
+                sp.drops = 1.0f;
+                sp.glTrigger = 1;
+                sp.glDiv = 2;
+                sp.glLenMin = sp.glLenMax = 100.0f;
+                sp.glEdge = 0.0f;
+                sp.glOrderShare = 0.0f;
+                sp.glMask = (uint64_t)1 << 2;
+                SpaceGlitchClock clk;
+                float zFirst = 1.0f, zLater = 0.0f, zAgain = 1.0f, xMin = 1.0f;
+                for (int b = 0; b < (int)(0.6 * gsr / N); ++b)
+                {
+                    clk.ppq = b * N / gsr * 2.0; // (the free beat is used: not playing)
+                    // a constant Z so the erasing shows
+                    field(1, buf);
+                    for (auto &v : buf[2])
+                        v = 0.3f;
+                    float *ptr[4]{buf[0].data(), buf[1].data(), buf[2].data(), buf[3].data()};
+                    er.process(ptr, 1, N, sp, true, clk);
+                    const double t = b * N / gsr;
+                    if (t > 0.02 && t < 0.08)
+                        zFirst = juce::jmin(zFirst, std::abs(buf[2][N / 2]));
+                    if (t > 0.2 && t < 0.4)
+                        zLater = juce::jmax(zLater, std::abs(buf[2][N / 2]));
+                    if (t > 0.52 && t < 0.58)
+                        zAgain = juce::jmin(zAgain, std::abs(buf[2][N / 2]));
+                    xMin = juce::jmin(xMin, std::abs(buf[3][N / 2]));
+                }
+                check(zFirst < 1.0e-6f && zLater > 0.29f && zAgain < 1.0e-6f && std::abs(xMin - std::abs(x0)) < 1.0e-5f,
+                      "Raumglitch on the beat erases only the chosen channel, for its length, on every quarter (Z " +
+                          juce::String(zFirst) + " / " + juce::String(zLater) + " / " + juce::String(zAgain) + ")");
+            }
+            { // turn on an attack: order 1, 90 degrees, hard: X moves into Y
+                SpaceEroder er;
+                er.prepare(gsr);
+                SpaceDegParams sp;
+                sp.drops = 1.0f;
+                sp.glTrigger = 2;
+                sp.glErase = 0.0f;
+                sp.glRotate = 1.0f;
+                sp.glAngle = 90.0f;
+                sp.glEdge = 0.0f;
+                sp.glLenMin = sp.glLenMax = 500.0f;
+                sp.glOrders = 1u << 1;
+                SpaceGlitchClock clk;
+                clk.attacks = 1;
+                run(er, 1, sp, clk, buf); // (the event starts; this block turns into it)
+                clk.attacks = 0;
+                run(er, 1, sp, clk, buf);
+                const float xs = buf[3][N / 2], ys = buf[1][N / 2];
+                check(std::abs(xs) < 1.0e-4f && std::abs(std::abs(ys) - std::abs(x0)) < 1.0e-4f && buf[0][N / 2] == 0.5f * y1[0],
+                      "Raumglitch turns order 1 by 90 degrees on an attack (X " + juce::String(xs) + ", Y " + juce::String(ys) + ")");
+                for (int b = 0; b < (int)(0.6 * gsr / N); ++b)
+                    run(er, 1, sp, clk, buf);
+                check(std::abs(buf[3][N / 2] - x0) < 1.0e-4f, "... and turns back when the event ends");
+            }
+            { // spin: 90 degrees per second at order 1, two seconds = 180: X flips
+                SpaceEroder er;
+                er.prepare(gsr);
+                SpaceDegParams sp;
+                sp.glSpin = 90.0f;
+                for (int b = 0; b < (int)(2.0 * gsr / N); ++b)
+                    run(er, 1, sp, {}, buf);
+                const float ang = er.uiAngle[1].load();
+                check(std::abs(std::remainder(ang, 360.0f) - 180.0f) < 2.0f || std::abs(std::remainder(ang, 360.0f) + 180.0f) < 2.0f,
+                      "Raumglitch Kreiseln turns order 1 at its speed (" + juce::String(ang) + " deg after 2 s)");
+            }
+            { // degrade: only ACN 1..3 at 2 bit: few levels left, W clean
+                SpaceEroder er;
+                er.prepare(gsr);
+                SpaceDegParams sp;
+                sp.drops = 1.0f;
+                sp.glTrigger = 2;
+                sp.glErase = 0.0f;
+                sp.glDegrade = 1.0f;
+                sp.glBits = 2.0f;
+                sp.glEdge = 0.0f;
+                sp.glOrderShare = 1.0f;
+                sp.glLenMin = sp.glLenMax = 300.0f;
+                SpaceGlitchClock clk;
+                clk.attacks = 1;
+                run(er, 1, sp, clk, buf);
+                clk.attacks = 0;
+                run(er, 1, sp, clk, buf);
+                const float xv = buf[3][N / 2];
+                check(std::abs(xv) < 1.0e-6f || std::abs(std::abs(xv) - 0.5f) < 1.0e-6f,
+                      "Raumglitch Zersetzen crushes the order (X " + juce::String(xv) + " at 2 bit)");
+                check(buf[0][N / 2] == 0.5f * y1[0], "... and leaves W alone");
+            }
+            { // at random, only the chosen channels; and order 7 with the old Raum-Bittiefe (its arrays)
+                SpaceEroder er;
+                er.prepare(gsr);
+                SpaceDegParams sp;
+                sp.drops = 1.0f;
+                sp.glRate = 40.0f;
+                sp.glMask = ((uint64_t)1 << 5) | ((uint64_t)1 << 6);
+                sp.bits = 8.0f;
+                bool others = true, hit = false;
+                for (int b = 0; b < (int)(1.0 * gsr / N); ++b)
+                {
+                    run(er, 3, sp, {}, buf);
+                    for (int c = 0; c < 16; ++c)
+                        if (c != 5 && c != 6 && c != 0)
+                            others = others && std::abs(er.uiState[(size_t)c].load() & 1) == 0;
+                    hit = hit || (er.uiState[5].load() & 1) != 0 || (er.uiState[6].load() & 1) != 0;
+                }
+                check(others && hit, "Raumglitch at random hits only the chosen channels");
+                SpaceEroder e7;
+                e7.prepare(gsr);
+                bool finite = true;
+                for (int b = 0; b < 20; ++b)
+                {
+                    run(e7, 7, sp, {}, buf);
+                    for (auto &chn : buf)
+                        for (float v : chn)
+                            finite = finite && std::isfinite(v);
+                }
+                check(finite && buf.size() == 64, "Raum-Bittiefe and the Raumglitch at order 7");
+            }
+        }
         { // a global envelope starts again from zero with every key, also while a chord is held
             OrganEngine e;
             constexpr int B = 512;
