@@ -3,6 +3,7 @@
 // Renders the three views of the editor into PNG files (for checking the UI without a host).
 //   RysumUiSnapshot <samples folder> <output folder>
 #include "ConsoleView.h"
+#include "SpaceGlitchView.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 #include "SpaceView.h"
@@ -4853,6 +4854,53 @@ public:
                 std::cout << "Raum tab button not found  FAIL" << std::endl;
             juce::MessageManager::getInstance()->runDispatchLoopUntil(80);
             shoot(0, "ui_spieltisch_raumverfall.png");
+            // the Raumglitch window: its button on the Raum tab; a click on a channel picks it, on a row's number
+            // the whole order; the mask goes into the patch and comes back
+            {
+                bool btn = false;
+                if (auto *cv = findView(content, true))
+                    if (auto *b = findButton(cv, "Raumglitch"))
+                        btn = b->isVisible() && b->getWidth() > 40;
+                rysum::ui::SpaceGlitchPanel panel(*proc);
+                panel.setSize(panel.getWidth(), panel.getHeight());
+                const uint64_t before = proc->spaceGlitchMask.load();
+                auto click = [&](juce::Point<float> at)
+                {
+                    auto &src = juce::Desktop::getInstance().getMainMouseSource();
+                    const auto now = juce::Time::getCurrentTime();
+                    juce::MouseEvent e(src, at, juce::ModifierKeys(), 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &panel, &panel, now, at, now,
+                                       1, false);
+                    panel.mouseDown(e);
+                };
+                click(panel.cellBounds(5).getCentre());
+                const uint64_t after = proc->spaceGlitchMask.load();
+                const bool ord0Before = proc->apvts.getRawParameterValue("spcGlOrd0")->load() > 0.5f;
+                click(panel.orderLabelBounds(0).getCentre());
+                const bool ord0After = proc->apvts.getRawParameterValue("spcGlOrd0")->load() > 0.5f;
+                // the saved state keeps the mask (as a host saves and restores the plugin)
+                juce::MemoryBlock saved;
+                proc->getStateInformation(saved);
+                proc->spaceGlitchMask.store(~(uint64_t)0);
+                proc->setStateInformation(saved.getData(), (int)saved.getSize());
+                juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
+                const uint64_t restored = proc->spaceGlitchMask.load();
+                auto img = panel.createComponentSnapshot(panel.getLocalBounds(), true, 1.0f);
+                {
+                    juce::PNGImageFormat png;
+                    auto f = outDir.getChildFile("ui_raumglitch.png");
+                    f.deleteFile();
+                    juce::FileOutputStream os(f);
+                    png.writeImageToStream(img, os);
+                }
+                const bool ok = btn && before == ~(uint64_t)0 && after == (before & ~((uint64_t)1 << 5)) && !ord0Before &&
+                                ord0After && restored == after;
+                std::cout << "Raumglitch window: button " << (btn ? "yes" : "no") << ", channel 5 off "
+                          << ((after >> 5) & 1u ? "no" : "yes") << ", order 0 on " << (ord0After ? "yes" : "no")
+                          << ", mask through the patch " << (restored == after ? "yes" : "no") << (ok ? "  ok" : "  FAIL")
+                          << std::endl;
+                proc->spaceGlitchMask.store(~(uint64_t)0);
+                setN("spcGlOrd0", 0.0f);
+            }
             if (auto *b = findView(content, true) ? findButton(findView(content, true), "Glitch")
                                                   : nullptr)
                 b->triggerClick();
