@@ -120,7 +120,7 @@ public:
         const float oEff = (float) order * (1.0f - e);
         // ---- bit depth / sample-and-hold per order (higher orders coarser), dropouts per channel
         const bool crush = p.bits < 15.95f, hold = p.rateHz < 47999.0f;
-        float q[6] {}, inc[6] {};
+        float q[kMaxOrder + 1] {}, inc[kMaxOrder + 1] {}; // (one per order: AmbiX 6 and 7 too)
         for (int l = 1; l <= order; ++l)
         {
             const float f = (float) l / (float) order;
