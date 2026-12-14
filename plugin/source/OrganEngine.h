@@ -1474,6 +1474,14 @@ private:
     void releaseStopKey(int stop, int key, int noteId = -1);
     NoiseVoice *playNoise(const std::vector<NoiseSample> &pool, float gain, const float *gains,
                           int &lastIndex, float send, float tone = 1.0f);
+    /** a noise voice for one sample, its gains and the place its reflections and room send come from */
+    NoiseVoice *startNoise(const Sample &s, float gain, double rate, const float *gains, Pos where,
+                           const float *sendW, float send, float tone);
+    /** the key's click (down or up): one sample, part at the console and part at the pipes of the pulled
+        stops (Klick ins Anschlagen) - there each pipe's direction and distance, the reflections from them */
+    void keyClick(const std::vector<NoiseSample> &pool, float gain, int key, float velocity,
+                  const EngineParams &p, int &lastIndex);
+    void roomWeights(float az, float *w) const noexcept;
     void spawnSound(const Sample &s, float gain, float tone, double rate, Pos pos, float azVel,
                     float send);
     void schedule(const Scheduled &e);

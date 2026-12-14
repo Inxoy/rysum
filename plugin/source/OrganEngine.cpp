@@ -488,19 +488,24 @@ const std::vector<NoiseSample> &OrganEngine::customPool() const noexcept
     return library->stopPulls;
 }
 
+void OrganEngine::roomWeights(float az, float *w) const noexcept
+{
+    const double a = juce::degreesToRadians((double)(roomFollowNow ? az : roomBaseAzNow));
+    w[0] = 1.0f;
+    for (int m = 1; 2 * m < kMaxRoomSends; ++m)
+    {
+        w[2 * m - 1] = (float)std::cos(m * a);
+        w[2 * m] = (float)std::sin(m * a);
+    }
+}
+
 void OrganEngine::placedGains(NoiseVoice &nv) noexcept
 {
     gainsFor(nv.where, nv.g.data());
     const float dg = distanceGain(nv.where.dist, distAmountNow);
     for (auto &x : nv.g)
         x *= dg;
-    const double a = juce::degreesToRadians((double)(roomFollowNow ? nv.where.az : roomBaseAzNow));
-    nv.sendW[0] = 1.0f;
-    for (int m = 1; 2 * m < kMaxRoomSends; ++m)
-    {
-        nv.sendW[(size_t)(2 * m - 1)] = (float)std::cos(m * a);
-        nv.sendW[(size_t)(2 * m)] = (float)std::sin(m * a);
-    }
+    roomWeights(nv.where.az, nv.sendW.data());
 }
 
 void OrganEngine::spawnSound(const Sample &s, float gain, float tone, double rate, Pos pos,
@@ -2216,7 +2221,15 @@ OrganEngine::NoiseVoice *OrganEngine::playNoise(const std::vector<NoiseSample> &
         idx = (idx + 1) % (int)pool.size();
     idx = juce::jlimit(0, (int)pool.size() - 1, idx);
     lastIndex = idx;
-    const auto &s = pool[(size_t)idx].sample;
+    const double rate = 0.97 + 0.06 * rng.uni(); // tiny variation per click
+    const float g = gain * pool[(size_t)idx].level * (0.85f + 0.3f * rng.uni());
+    return startNoise(*pool[(size_t)idx].sample, g, rate, gains, {consoleAzNow, consoleElNow, 2.0f},
+                      noiseRoomW.data(), send, tone); // reflections: from the console
+}
+
+OrganEngine::NoiseVoice *OrganEngine::startNoise(const Sample &s, float gain, double rate, const float *gains,
+                                                 Pos where, const float *sendW, float send, float tone)
+{
     NoiseVoice *nv = nullptr;
     for (auto &n : noise)
         if (!n.active)
@@ -2229,13 +2242,13 @@ OrganEngine::NoiseVoice *OrganEngine::playNoise(const std::vector<NoiseSample> &
     if (nv->active)
         releaseSlot(nv->erSlot);
     nv->active = true;
-    nv->where = {consoleAzNow, consoleElNow, 2.0f}; // reflections: from the console
+    nv->where = where;
     nv->erSlot = roomOnNow ? allocSlot(-1, (int)(nv - noise.data())) : -1;
-    nv->data = s->data.data();
-    nv->length = s->size();
+    nv->data = s.data.data();
+    nv->length = s.size();
     nv->pos = 0.0;
-    nv->rate = s->sampleRate / sr * (0.97 + 0.06 * rng.uni()); // tiny variation per click
-    nv->gain = gain * pool[(size_t)idx].level * (0.85f + 0.3f * rng.uni());
+    nv->rate = s.sampleRate / sr * rate;
+    nv->gain = gain;
     nv->send = send;
     nv->lp = 0.0f;
     nv->lpA = juce::jlimit(0.02f, 1.0f, tone);
@@ -2243,8 +2256,71 @@ OrganEngine::NoiseVoice *OrganEngine::playNoise(const std::vector<NoiseSample> &
     nv->resN = 0;
     nv->resTail = 0;
     std::copy(gains, gains + kMaxAmbiChannels, nv->g.begin());
-    nv->sendW = noiseRoomW;
+    std::copy(sendW, sendW + kMaxRoomSends, nv->sendW.begin());
     return nv;
+}
+
+void OrganEngine::keyClick(const std::vector<NoiseSample> &pool, float gain, int key, float velocity,
+                           const EngineParams &p, int &lastIndex)
+{
+    if (pool.empty() || gain <= 0.0001f)
+        return;
+    // the pipes this key opens: each in its direction, as loud as its distance makes it (the same click from
+    // all of them - the encodings summed, one voice); its reflections from their middle
+    std::array<float, kMaxAmbiChannels> pipes{}, tmp{};
+    float mx = 0.0f, my = 0.0f, mz = 0.0f, md = 0.0f;
+    int n = 0;
+    for (int s = 0; s < kNumStops; ++s)
+    {
+        if (!p.stopOn[(size_t)s])
+            continue;
+        Pos q = currentPosition(s, key, p);
+        q.dist = juce::jlimit(kMinDist, kMaxDist, q.dist);
+        gainsFor(q, tmp.data());
+        const float dg = distanceGain(q.dist, p.distAmount);
+        for (int c = 0; c < kMaxAmbiChannels; ++c)
+            pipes[(size_t)c] += tmp[(size_t)c] * dg;
+        const float a = juce::degreesToRadians(q.az), e = juce::degreesToRadians(q.el);
+        mx += -std::sin(a) * std::cos(e);
+        my += std::cos(a) * std::cos(e);
+        mz += std::sin(e);
+        md += q.dist;
+        ++n;
+    }
+    const float atPipes = n > 0 ? juce::jlimit(0.0f, 1.0f, p.clickBlend) : 0.0f;
+
+    // one sample and one speed for both parts (the same click, heard from both places)
+    int idx = (int)(rng.uni() * (float)pool.size());
+    if (pool.size() > 1 && idx == lastIndex)
+        idx = (idx + 1) % (int)pool.size();
+    idx = juce::jlimit(0, (int)pool.size() - 1, idx);
+    lastIndex = idx;
+    const double rate = 0.97 + 0.06 * rng.uni();
+    const float g = gain * pool[(size_t)idx].level * (0.85f + 0.3f * rng.uni());
+    const auto &smp = *pool[(size_t)idx].sample;
+    const float tone = clickTone(velocity);
+
+    if (atPipes < 0.9999f)
+    {
+        std::array<float, kMaxAmbiChannels> console{};
+        gainsFor({p.consoleAz, p.consoleEl}, console.data());
+        if (auto *nv = startNoise(smp, g * (1.0f - atPipes), rate, console.data(), {consoleAzNow, consoleElNow, 2.0f},
+                                  noiseRoomW.data(), 0.5f, tone))
+            setupResonators(*nv, key, velocity, p);
+    }
+    if (atPipes > 0.0001f)
+    {
+        for (auto &x : pipes)
+            x /= (float)n;
+        const float h = std::sqrt(mx * mx + my * my);
+        const Pos mid{h > 1.0e-6f ? juce::radiansToDegrees(std::atan2(-mx, my)) : 0.0f,
+                      juce::radiansToDegrees(std::atan2(mz, juce::jmax(1.0e-6f, h))),
+                      juce::jlimit(kMinDist, kMaxDist, md / (float)n)};
+        std::array<float, kMaxRoomSends> w{};
+        roomWeights(mid.az, w.data());
+        if (auto *nv = startNoise(smp, g * atPipes, rate, pipes.data(), mid, w.data(), 0.5f, tone))
+            setupResonators(*nv, key, velocity, p);
+    }
 }
 
 /** resonated clicks: the click rings the harmonics of the pressed key (in the current tuning) */
@@ -2305,35 +2381,16 @@ void OrganEngine::keyDown(int key, float velocity, const EngineParams &p, int no
     lastDownNote = noteId;
     laneKeyDown(key, noteId, lastVelocity);
 
-    // click: blend between the console position and the average position of the pipes
-    std::array<float, kMaxAmbiChannels> console{}, pipes{}, tmp{};
-    gainsFor({p.consoleAz, p.consoleEl}, console.data());
-    int n = 0;
-    for (int s = 0; s < kNumStops; ++s)
-    {
-        if (!p.stopOn[(size_t)s])
-            continue;
-        gainsFor(currentPosition(s, key, p), tmp.data());
-        for (int c = 0; c < kMaxAmbiChannels; ++c)
-            pipes[(size_t)c] += tmp[(size_t)c];
-        ++n;
-    }
-    std::array<float, kMaxAmbiChannels> g{};
-    for (int c = 0; c < kMaxAmbiChannels; ++c)
-        g[(size_t)c] = n > 0 ? (1.0f - p.clickBlend) * console[(size_t)c] +
-                                   p.clickBlend * pipes[(size_t)c] / (float)n
-                             : console[(size_t)c];
+    // click: part at the console, part at the pipes (Klick ins Anschlagen)
     if (library != nullptr)
     {
         // velocity: a light touch gives a quieter and duller click
         const float v = juce::jlimit(0.0f, 1.0f, velocity);
         keyVelocity[(size_t)key] = v;
         const bool modal = p.clickSource == 1 && !library->modelClicksDown.empty();
-        if (auto *nv = playNoise(
-                modal ? library->modelClicksDown
-                      : (library->clicksDown.empty() ? library->clicksOther : library->clicksDown),
-                p.clickLevel * clickCurve(v) * 1.6f, g.data(), lastDown, 0.5f, clickTone(v)))
-            setupResonators(*nv, key, v, p);
+        keyClick(modal ? library->modelClicksDown
+                       : (library->clicksDown.empty() ? library->clicksOther : library->clicksDown),
+                 p.clickLevel * clickCurve(v) * 1.6f, key, v, p, lastDown);
     }
 
     // effects: own sounds, ticks running to the pipes
@@ -2685,17 +2742,15 @@ void OrganEngine::keyUp(int key, const EngineParams &p, int noteId)
         keyHeld[(size_t)key] = false;
     }
     laneKeyUp(key, noteId);
-    std::array<float, kMaxAmbiChannels> console{};
-    gainsFor({p.consoleAz, p.consoleEl}, console.data());
     if (library != nullptr)
     {
-        const float v = keyVelocity[(size_t)key]; // the key comes up about as hard as it went down
+        // the key comes up about as hard as it went down; placed like the key-down click (the pallet
+        // closing under the pipes, the key at the console)
+        const float v = keyVelocity[(size_t)key];
         const bool modal = p.clickSource == 1 && !library->modelClicksUp.empty();
-        if (auto *nv = playNoise(
-                modal ? library->modelClicksUp
-                      : (library->clicksUp.empty() ? library->clicksOther : library->clicksUp),
-                p.releaseClick * clickCurve(v) * 1.6f, console.data(), lastUp, 0.5f, clickTone(v)))
-            setupResonators(*nv, key, v, p);
+        keyClick(modal ? library->modelClicksUp
+                       : (library->clicksUp.empty() ? library->clicksOther : library->clicksUp),
+                 p.releaseClick * clickCurve(v) * 1.6f, key, v, p, lastUp);
     }
     if (p.fx.custLevel > 0.0001f && rng.uni() < p.fx.custUp)
         customSounds(key, 0.8f * keyVelocity[(size_t)key], p);
