@@ -2377,6 +2377,130 @@ static void testPipeTargets(std::shared_ptr<const SampleLibrary> lib)
 // ---------------- AmbiX up to the 7th order ----------------
 // a held note, the pipe hovering: rendered at AmbiX 5 (36 channels) and AmbiX 7 (64), the 7th order's
 // first 36 channels are the 5th order's (Ambisonics orders nest), and orders 6 and 7 carry sound too
+// The Saal's reflections at 1st..3rd order in a shoebox and two polygon rooms, rotating pipes: a
+// fingerprint of every output sample (changing the engine for the offline mode must not change
+// these), plus the energy of the reflections for the comparison with the offline mode.
+struct ErRender
+{
+    uint64_t hash = 1469598103934665603ull;
+    double energy = 0.0;
+    int active = 0;
+    bool finite = true;
+};
+static ErRender renderEr(std::shared_ptr<const SampleLibrary> lib, int shape, int order, bool hq,
+                         bool tail, double secs = 3.0)
+{
+    const double sr = 48000.0;
+    const int B = 256;
+    OrganEngine e;
+    e.prepare(sr, B);
+    e.setLibrary(lib);
+    EngineParams p;
+    p.stopOn = {};
+    p.stopOn[0] = p.stopOn[1] = p.stopOn[2] = true;
+    p.clickLevel = 0;
+    p.releaseClick = 0;
+    p.motionMode.fill((int)Motion::Rotation);
+    p.motionRate.fill(0.3f);
+    p.outputMode = 3;
+    p.room.on = true;
+    p.room.order = order;
+    p.room.offlineHq = hq;
+    p.room.shape = shape;
+    p.room.shapeAmt = 0.5f;
+    p.room.absWalls = 0.03f;
+    p.room.absFloor = 0.05f;
+    p.room.scatter = 0.1f;
+    if (!tail)
+        p.room.tailGain = 0.0f;
+    else
+        e.setTailIR(TailIR::build(p.room, p.air, 3, sr, 1));
+    ErRender out;
+    juce::AudioBuffer<float> b(16, B);
+    const int blocks = (int)(secs * sr / B);
+    for (int i = 0; i < blocks; ++i)
+    {
+        juce::MidiBuffer mb;
+        if (i == 0)
+            for (int m : {48, 55, 60, 64, 67, 72})
+                mb.addEvent(juce::MidiMessage::noteOn(1, m, (juce::uint8)90), 0);
+        if (i == blocks / 2)
+            for (int m : {48, 55, 60, 64, 67, 72})
+                mb.addEvent(juce::MidiMessage::noteOff(1, m), 0);
+        e.process(b, mb, p);
+        out.active = juce::jmax(out.active, e.erActive.load());
+        for (int c = 0; c < b.getNumChannels(); ++c)
+        {
+            const float *d = b.getReadPointer(c);
+            for (int s = 0; s < B; ++s)
+            {
+                uint32_t bits;
+                std::memcpy(&bits, d + s, 4);
+                out.hash = (out.hash ^ bits) * 1099511628211ull;
+                out.finite = out.finite && std::isfinite(d[s]);
+                if (c == 0)
+                    out.energy += (double)d[s] * (double)d[s];
+            }
+        }
+    }
+    return out;
+}
+
+static void testErFingerprints(std::shared_ptr<const SampleLibrary> lib)
+{
+    const int shapes[]{shapeBox, shapeCross, shapeRound};
+    const char *names[]{"box", "cross", "round"};
+    for (int si = 0; si < 3; ++si)
+        for (int ord = 1; ord <= 3; ++ord)
+        {
+            const auto r = renderEr(lib, shapes[si], ord, false, false);
+            std::cout << "er fingerprint " << names[si] << " order " << ord << ": " << std::hex
+                      << r.hash << std::dec << " energy " << r.energy << std::endl;
+        }
+    // the offline mode (highest quality): more reflections, the same every time, and the whole
+    // (with the tail) not much louder than 3rd order
+    for (int si = 0; si < 3; ++si)
+    {
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        const auto a = renderEr(lib, shapes[si], 3, true, false);
+        const double rt = 3.0 / std::chrono::duration<double>(
+                                    std::chrono::high_resolution_clock::now() - t0)
+                                    .count();
+        const auto b = renderEr(lib, shapes[si], 3, true, false);
+        const auto o3 = renderEr(lib, shapes[si], 3, false, false);
+        std::cout << "er offline " << names[si] << ": " << std::hex << a.hash << std::dec
+                  << " energy " << a.energy << " (3rd order " << o3.energy << "), "
+                  << rt << " x real time" << std::endl;
+        check(a.finite && a.hash == b.hash, juce::String("er offline ") + names[si] +
+                                                ": finite and the same every time");
+        check(a.energy > o3.energy, juce::String("er offline ") + names[si] +
+                                        ": more reflections than at 3rd order");
+        const auto wa = renderEr(lib, shapes[si], 3, true, true, 4.0);
+        const auto w3 = renderEr(lib, shapes[si], 3, false, true, 4.0);
+        const double db = 10.0 * std::log10(wa.energy / juce::jmax(1.0e-12, w3.energy));
+        std::cout << "er offline " << names[si] << " with the tail: " << db
+                  << " dB against 3rd order" << std::endl;
+        check(wa.finite && db > 0.0 && db < 3.0, juce::String("er offline ") + names[si] +
+                                                    ": with the tail at most 3 dB louder");
+    }
+    {
+        RoomParams r;
+        r.offlineHq = true;
+        r.absWalls = 0.03f;
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        auto ir = TailIR::build(r, 0.5f, 3, 48000.0, 1);
+        const double s = std::chrono::duration<double>(
+                             std::chrono::high_resolution_clock::now() - t0)
+                             .count();
+        r.offlineHq = false;
+        auto ir0 = TailIR::build(r, 0.5f, 3, 48000.0, 1);
+        std::cout << "er offline tail: " << ir->rays << " rays in " << s << " s, T30 low "
+                  << ir->rtLow << " s (4000 rays: " << ir0->rtLow << " s)" << std::endl;
+        check(ir->rays == kHqRays && std::abs(ir->rtLow - ir0->rtLow) < 0.1f * ir0->rtLow,
+              "er offline tail: more rays, the same decay");
+    }
+}
+
 static void testHighOrders(std::shared_ptr<const SampleLibrary> lib)
 {
     const double sr = 48000.0;
@@ -4583,6 +4707,13 @@ int main(int argc, char **argv)
     if (std::getenv("RYSUM_ONLY_KALKANT") != nullptr)
     {
         testKalkantPatch(lib, outDir);
+        std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures))
+                  << std::endl;
+        return failures;
+    }
+    if (std::getenv("RYSUM_ONLY_ERHQ") != nullptr)
+    {
+        testErFingerprints(lib);
         std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures))
                   << std::endl;
         return failures;

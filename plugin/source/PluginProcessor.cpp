@@ -474,7 +474,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
     F("simScatter", "Saal Streuung", NormalisableRange<float>(0, 1), 0.3f, pct);
     l.add(std::make_unique<AudioParameterChoice>(
         ParameterID{"simOrder", 1}, "Saal Reflexionen",
-        StringArray{"bis 1. Ordnung", "bis 2. Ordnung", "bis 3. Ordnung"}, 1));
+        // (new choices only at the end: the index is stored)
+        StringArray{"bis 1. Ordnung", "bis 2. Ordnung", "bis 3. Ordnung",
+                    "Offline: h" + oe + "chste Qualit" + ae + "t"},
+        1));
     F("simEr", ("Saal fr" + ue + "he Reflexionen"),
       NormalisableRange<float>(-60.0f, 12.0f, 0.1f, 2.0f), 0.0f, dbOff);
     F("simTail", "Saal Nachhall", NormalisableRange<float>(-60.0f, 12.0f, 0.1f, 2.0f), 0.0f, dbOff);
@@ -2874,7 +2877,12 @@ EngineParams RysumProcessor::readParams(const float *vals) const
     r.absFloor = S(simAbsFloor);
     r.highDamp = S(simHigh);
     r.scatter = S(simScatter);
-    r.order = 1 + juce::roundToInt(S(simOrder));
+    {
+        // 0..2: up to 1st..3rd order; 3: offline, the highest quality (rysum::kHqOrder)
+        const int oi = juce::jlimit(0, 3, juce::roundToInt(S(simOrder)));
+        r.order = 1 + juce::jmin(oi, 2);
+        r.offlineHq = oi == 3;
+    }
     r.erGain = S(simEr) <= -59.9f ? 0.0f : dbToGain(S(simEr));
     r.tailGain = S(simTail) <= -59.9f ? 0.0f : dbToGain(S(simTail));
     r.tailModel = juce::roundToInt(S(simTailModel));
@@ -4767,6 +4775,7 @@ rysum::RoomParams RysumProcessor::heardRoom(int room) const
     r.scatter = h.scat.load();
     r.shape = h.shape.load();
     r.shapeAmt = h.shapeAmt.load();
+    r.offlineHq = apvts.getRawParameterValue("simOrder")->load() > 2.5f;
     rysum::finishPlan(r, drawnPlans[(size_t)juce::jlimit(0, rysum::kNumRooms - 1, room)]);
     return r;
 }
@@ -5000,7 +5009,7 @@ juce::String RysumProcessor::roomKey(int room) const
            q(r.absFloor, 0.004f) + "|" + q(r.highDamp, 0.01f) + "|" + q(r.scatter, 0.02f) + "|" +
            q(engine.roomAir.load(), 0.02f) + "|" +
            juce::String(juce::jmin(2, engine.roomOutOrder.load())) + "|" +
-           juce::String(hostRate.load(), 0) +
+           juce::String(hostRate.load(), 0) + (r.offlineHq ? "|hq" : "") +
            (r.box() ? juce::String() : "|" + juce::String(r.shape) + "|" + planString(r.plan)) +
            (r.plan.anySurf() ? "|s" + surfString(r.plan) : juce::String()) + goneString(r) + paintString(r) +
            // (Saal 1 with a model that is heard: the rays go through the model)

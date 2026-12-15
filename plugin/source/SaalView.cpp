@@ -972,7 +972,10 @@ SaalView::SaalView(RysumProcessor &p) : proc(p)
     order.setTooltip(rysum::tr("Fr\xc3\xbche Reflexionen bis zu dieser Ordnung (Quader 1: 6 "
                        "Spiegelquellen, 2: 24, 3: 62 \xe2\x80\x93 rechenintensiv; "
                        "andere Grundrisse: nur die sichtbaren Wege, h\xc3\xb6"
-                       "chstens 62)"));
+                       "chstens 62). Offline: bis 6. Ordnung (Quader: 376 Spiegelquellen; andere "
+                       "Grundrisse: h\xc3\xb6" "chstens 3 W\xc3\xa4nde, dazu Boden und Decke), alle "
+                       "voll gerichtet, Nachhall mit 24000 Strahlen \xe2\x80\x93 nicht f\xc3\xbcr "
+                       "Echtzeit, zum Rendern (Bounce)"));
     addAndMakeVisible(order);
 
     struct Preset

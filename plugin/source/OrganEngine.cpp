@@ -211,7 +211,7 @@ void OrganEngine::prepare(double sampleRate, int maxBlockSize)
         w.y.assign(8 * slice, 0.0f);
         w.bus.assign(20 * slice, 0.0f);
         w.paths.assign((size_t)kPlanPaths, PlanPath{});
-        w.cands.assign((size_t)kPlanCand, PlanImage{});
+        w.cands.assign((size_t)kPlanCandHq, PlanImage{});
         w.active = 0;
         w.used = false;
     }
@@ -4778,7 +4778,7 @@ void OrganEngine::updateSlotTaps(ErSlot &s, ErWork &w, Pos srcPos, float base,
         const std::array<float, ErSlot::kKey> key{
             srcPos.az, srcPos.el,      srcPos.dist, base,          r.W(),      r.L(),
             r.H(),     r.listenerX,    r.listenerY, r.absWalls,    r.absFloor, r.highDamp,
-            r.scatter, (float)r.order, r.erGain,    distAmountNow, p.air,      (float)order,
+            r.scatter, (float)erOrder(r), r.erGain, distAmountNow, p.air,      (float)order,
             surfKey(r), r.listenerZ,   0.0f};
         if (!s.fresh && s.keyValid && erKeyStill(key, s.key))
             return;
@@ -4790,7 +4790,7 @@ void OrganEngine::updateSlotTaps(ErSlot &s, ErWork &w, Pos srcPos, float base,
                                         : roomPoint(placeFrom != nullptr ? *placeFrom : r, srcPos);
     const float rd = seenFrom(L, S).dist;
     std::array<ImageSource, kMaxTaps> ims;
-    const int n = imageSources(r, S, r.order, ims.data(), kMaxTaps);
+    const int n = imageSources(r, S, erOrder(r), ims.data(), r.offlineHq ? kMaxTaps : kMaxTapsRt);
     // every surface with its own absorption (walls, floor and ceiling can be of different stuff):
     // the reflection factor and the loss of highs per hit
     const auto ab = SurfAbs::from(r);
@@ -4806,7 +4806,10 @@ void OrganEngine::updateSlotTaps(ErSlot &s, ErWork &w, Pos srcPos, float base,
     const int encOrder = order == 0 ? 0 : juce::jmin(order, 3);
     const float maxDelay = (float)(kErRing - 4 * kSubBlock);
     float tmp[kMaxAmbiChannels];
-    const float specPow[4]{1.0f, spec, spec * spec, spec * spec * spec};
+    // (the specular part after 0..6 reflections)
+    float specPow[kHqOrder + 1]{1.0f};
+    for (int k = 1; k <= kHqOrder; ++k)
+        specPow[k] = specPow[k - 1] * spec;
     // the walls an image's path meets, from its numbers: along x the left / right wall, along y the
     // back / front wall, along z floor / ceiling
     auto imageLoss = [&](const ImageSource &im, float &g, float &sh)
@@ -4830,7 +4833,7 @@ void OrganEngine::updateSlotTaps(ErSlot &s, ErWork &w, Pos srcPos, float base,
         axisHits(im.mz, lo, hi);
         hit(kSurfFloor, lo);
         hit(kSurfCeiling, hi);
-        g *= specPow[juce::jlimit(0, 3, im.hitsWalls + im.hitsFloor)];
+        g *= specPow[juce::jlimit(0, kHqOrder, im.hitsWalls + im.hitsFloor)];
     };
     for (int i = 0; i < n; ++i)
     {
@@ -4858,8 +4861,9 @@ void OrganEngine::updateSlotTaps(ErSlot &s, ErWork &w, Pos srcPos, float base,
         t.r1 = shelf * std::exp(-airDiff * seen.dist);
         std::fill(tmp, tmp + kMaxAmbiChannels, 0.0f);
         // first reflections sharp (up to 3rd order), the later ones at first order: they are many,
-        // quieter and more diffuse anyway, and this keeps the cost down
-        const int o = (im.hitsWalls + im.hitsFloor == 1) ? encOrder : juce::jmin(encOrder, 1);
+        // quieter and more diffuse anyway, and this keeps the cost down (offline: all sharp)
+        const int o = (r.offlineHq || im.hitsWalls + im.hitsFloor == 1) ? encOrder
+                                                                         : juce::jmin(encOrder, 1);
         const double cosAz = rh > 1.0e-6f ? dy / rh : 1.0, sinAz = rh > 1.0e-6f ? -dx / rh : 0.0;
         const double sinEl =
             seen.dist > 1.0e-6f ? juce::jlimit(-1.0, 1.0, (double)(dz / seen.dist)) : 0.0;
@@ -4937,7 +4941,7 @@ void OrganEngine::updateSlotTapsPlan(ErSlot &s, ErWork &w, Pos srcPos, float bas
     const std::array<float, ErSlot::kKey> key{
         srcPos.az,      srcPos.el,      srcPos.dist,    base,          r.W(),      r.L(),
         r.H(),          r.listenerX,    r.listenerY,    r.absWalls,    r.absFloor, r.highDamp,
-        r.scatter,      (float)r.order, r.erGain,       distAmountNow, p.air,      (float)order,
+        r.scatter,      (float)erOrder(r), r.erGain,    distAmountNow, p.air,      (float)order,
         (float)r.shape, r.shapeAmt,     (float)r.plan.n, surfKey(r),   r.listenerZ};
     if (!s.fresh && s.keyValid && erKeyStill(key, s.key) && !s.fading)
         return;
@@ -4969,12 +4973,14 @@ void OrganEngine::updateSlotTapsPlan(ErSlot &s, ErWork &w, Pos srcPos, float bas
     const bool need = s.fresh || !s.visValid || topo || roomChanged || moved > 0.12f;
     // the searches are spread evenly: every slot may search in one block out of kPlanEvery (new
     // sounds and new plans at once)
-    const bool myTurn = ((static_cast<uint32_t>(w.slotIndex) + erBlockCount) %
-                         static_cast<uint32_t>(kPlanEvery)) == 0;
+    // (offline: every slot searches whenever it needs to)
+    const bool myTurn = r.offlineHq || ((static_cast<uint32_t>(w.slotIndex) + erBlockCount) %
+                                        static_cast<uint32_t>(kPlanEvery)) == 0;
+    const int cap = r.offlineHq ? kMaxTaps : kMaxTapsRt;
     if (need && (s.fresh || topo || !s.visValid || myTurn))
     {
-        const int nc = planImageSources(r, g, S, L, r.order, w.paths.data(), kPlanPaths,
-                                        w.cands.data(), kPlanCand, kMaxTaps);
+        const int nc = planImageSources(r, g, S, L, erOrder(r), w.paths.data(), kPlanPaths,
+                                        w.cands.data(), r.offlineHq ? kPlanCandHq : kPlanCand, cap);
 
         if (topo && !s.fresh)
             for (int i = 0; i < s.numTaps; ++i)
@@ -5012,9 +5018,9 @@ void OrganEngine::updateSlotTapsPlan(ErSlot &s, ErWork &w, Pos srcPos, float bas
         int slot = 0;
         for (int f = 0; f < nFresh; ++f)
         {
-            while (slot < kMaxTaps && s.taps[(size_t)slot].code != -1)
+            while (slot < cap && s.taps[(size_t)slot].code != -1)
                 ++slot;
-            if (slot >= kMaxTaps)
+            if (slot >= cap)
                 break; // full of fading taps: the rest come at the next search
             const auto &im = w.cands[(size_t)fresh[f]];
             auto &t = s.taps[(size_t)slot];
@@ -5023,7 +5029,7 @@ void OrganEngine::updateSlotTapsPlan(ErSlot &s, ErWork &w, Pos srcPos, float bas
             t.w = im.w;
             t.mz = im.mz;
             t.hw = juce::jlimit(0, 3, im.hitsWalls);
-            t.hf = juce::jlimit(0, 3, im.hitsFloor);
+            t.hf = juce::jlimit(0, kHqOrder, im.hitsFloor);
             t.hold = false;
             t.born = true;
             t.vis = s.fresh ? 1.0f : 0.0f;
@@ -5049,7 +5055,10 @@ void OrganEngine::updateSlotTapsPlan(ErSlot &s, ErWork &w, Pos srcPos, float bas
     const int encOrder = order == 0 ? 0 : juce::jmin(order, 3);
     const float maxDelay = (float)(kErRing - 4 * kSubBlock);
     const float step = (float)erBlockN / (float)(0.025 * sr);
-    const float specPow[4]{1.0f, spec, spec * spec, spec * spec * spec};
+    // (the specular part after 0..6 reflections)
+    float specPow[kHqOrder + 1]{1.0f};
+    for (int k = 1; k <= kHqOrder; ++k)
+        specPow[k] = specPow[k - 1] * spec;
     // the walls a path meets (in order), floor and ceiling from its image number
     auto tapLoss = [&](const ErTap &t, float &g, float &sh)
     {
@@ -5072,12 +5081,12 @@ void OrganEngine::updateSlotTapsPlan(ErSlot &s, ErWork &w, Pos srcPos, float bas
             g *= Rs[kSurfCeiling];
             sh *= Sh[kSurfCeiling];
         }
-        g *= specPow[juce::jlimit(0, 3, t.hw + t.hf)];
+        g *= specPow[juce::jlimit(0, kHqOrder, t.hw + t.hf)];
     };
     float tmp[kMaxAmbiChannels];
     bool fading = false;
     int last = -1;
-    for (int i = 0; i < kMaxTaps; ++i)
+    for (int i = 0, lim = juce::jmax(cap, s.numTaps); i < lim; ++i)
     {
         auto &t = s.taps[(size_t)i];
         if (t.code == -1)
@@ -5138,7 +5147,8 @@ void OrganEngine::updateSlotTapsPlan(ErSlot &s, ErWork &w, Pos srcPos, float bas
             t.g1 = gain * t.vis;
             t.r1 = shelf * std::exp(-airDiff * dist);
             std::fill(tmp, tmp + kMaxAmbiChannels, 0.0f);
-            const int o = (t.hw + t.hf == 1) ? encOrder : juce::jmin(encOrder, 1);
+            const int o =
+                (r.offlineHq || t.hw + t.hf == 1) ? encOrder : juce::jmin(encOrder, 1);
             const double cosAz = rh > 1.0e-6f ? dy / rh : 1.0,
                          sinAz = rh > 1.0e-6f ? -dx / rh : 0.0;
             const double sinEl =

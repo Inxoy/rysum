@@ -1209,7 +1209,8 @@ private:
     // ---- simulated room ----
     static constexpr int kErSlots = 48; // sounds with their own early reflections at once
     static constexpr int kErRingBits = 16, kErRing = 1 << kErRingBits;
-    static constexpr int kMaxTaps = 62; // image sources up to 3rd order
+    static constexpr int kMaxTapsRt = 62; // image sources up to 3rd order (the real-time modes)
+    static constexpr int kMaxTaps = 376;  // ... up to 6th order (offline, highest quality)
     static constexpr int kErCh = 16;    // reflections are encoded up to 3rd order
     struct ErTap
     {
@@ -1252,7 +1253,7 @@ private:
     };
     // polygon rooms: scratch for the path search (audio thread), and how many searches a block may
     // do
-    static constexpr int kPlanPaths = 2048, kPlanCand = 1024;
+    static constexpr int kPlanPaths = 2048, kPlanCand = 1024, kPlanCandHq = 8192;
     // The reflections are rendered in groups of slots, every group into its own bus with its own
     // scratch memory, and the buses added in a fixed order: the groups can be done on several
     // threads (AudioWorkers), and the result is the same whoever did which.

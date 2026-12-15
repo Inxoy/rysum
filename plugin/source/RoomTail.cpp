@@ -31,8 +31,8 @@ std::shared_ptr<const TailIR> TailIR::build(const RoomParams &r, float air, int 
     // ---- decay per band from ray tracing
     // (a loaded model: the rays go through its geometry, the Saal's shoebox underneath)
     const auto res = mesh != nullptr
-                         ? traceMesh(*mesh, r, air, 1500, 1234u)
-                         : traceRoom(r, air, 4000,
+                         ? traceMesh(*mesh, r, air, r.offlineHq ? 6000 : 1500, 1234u)
+                         : traceRoom(r, air, r.offlineHq ? kHqRays : 4000,
                                      1234u); // same rays every time: no random jumps while modulating
     const float stretch = mesh != nullptr ? juce::jlimit(0.2f, 40.0f, meshScale) : 1.0f;
     ir->gone = r.gone;

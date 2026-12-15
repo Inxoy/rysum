@@ -118,6 +118,10 @@ struct RoomParams
     float highDamp = 0.5f;  // extra absorption of the highs
     float scatter = 0.3f;   // part of the energy reflected diffusely
     int order = 2;          // early reflections up to this order (1..3)
+    /** the offline mode (highest quality): reflections up to kHqOrder (polygon rooms: still at
+        most 3 wall reflections, floor / ceiling on top), every one encoded at the full order, no
+        cap on the visible paths, a tail traced with more rays. Not meant for real time. */
+    bool offlineHq = false;
     /** surfaces taken out (the room keyboard), 0 = there .. 1 = gone: they absorb everything. Only
         the late reverb's response is built with them (the processor sets them); the engine applies
         them to the early reflections and to the decay itself. */
@@ -671,6 +675,15 @@ inline void keepInsidePlan(const PlanGeo &g, float &x, float &y, float margin) n
     y = by;
 }
 
+/** the order of the highest-quality (offline) mode: 376 mirror images in a shoebox. ErTap::sf
+    holds six surfaces, one per reflection. */
+constexpr int kHqOrder = 6;
+constexpr int kHqRays = 24000; // rays for the late reverb in that mode (else 4000)
+inline int erOrder(const RoomParams &r) noexcept
+{
+    return r.offlineHq ? kHqOrder : juce::jlimit(1, 3, r.order);
+}
+
 /** a 2D path of wall reflections (walls in order from the source), and its image */
 struct PlanPath
 {
@@ -827,7 +840,7 @@ inline int planPaths(const PlanGeo &g, float sx, float sy, float lx, float ly, i
 inline int planCode(int k, const std::array<uint8_t, 3> &w, int mz) noexcept
 {
     return k | (k > 0 ? (int)w[0] << 2 : 0) | (k > 1 ? (int)w[1] << 6 : 0) |
-           (k > 2 ? (int)w[2] << 10 : 0) | ((mz + 3) << 14);
+           (k > 2 ? (int)w[2] << 10 : 0) | ((mz + kHqOrder) << 14);
 }
 
 /** image sources of a polygon room: wall paths combined with floor / ceiling images, at most
@@ -837,7 +850,7 @@ inline int planImageSources(const RoomParams &r, const PlanGeo &g, const Vec3f &
                             const Vec3f &lis, int order, PlanPath *paths, int maxPaths,
                             PlanImage *cand, int maxCand, int maxOut) noexcept
 {
-    order = juce::jlimit(1, 3, order);
+    order = juce::jlimit(1, kHqOrder, order); // (walls: at most 3, see planPaths)
     const int np = planPaths(g, src.x, src.y, lis.x, lis.y, order, paths + 1, maxPaths - 1);
     paths[0] = PlanPath(); // the direct path (for floor / ceiling images)
     paths[0].ix = src.x;
@@ -1096,12 +1109,12 @@ struct ImageSource
     int mx = 0, my = 0, mz = 0;
 };
 
-/** all images up to 'order' reflections (order 1: 6, 2: 24, 3: 62) */
+/** all images up to 'order' reflections (order 1: 6, 2: 24, 3: 62, ... 6: 376) */
 inline int imageSources(const RoomParams &r, const Vec3f &src, int order, ImageSource *out,
                         int maxOut) noexcept
 {
     int n = 0;
-    order = juce::jlimit(1, 3, order);
+    order = juce::jlimit(1, kHqOrder, order);
     for (int mx = -order; mx <= order; ++mx)
         for (int my = -order; my <= order; ++my)
             for (int mz = -order; mz <= order; ++mz)
