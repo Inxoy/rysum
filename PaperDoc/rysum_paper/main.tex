@@ -2231,7 +2231,14 @@ while a chord is held, or be walked through.
 \citep{allen1979image} up to order 1, 2 or 3 (6, 24 or 62 reflections), each with its own delay, direction,
 wall and air absorption -- and its own Doppler when the pipe moves (Figure~\ref{fig:images}). First-order
 reflections are encoded up to third-order Ambisonics, later ones at first order, which keeps the cost
-down where reflections are dense and diffuse anyway. Up to 48 sounds have their own reflections at a time;
+down where reflections are dense and diffuse anyway. A fourth choice, \ui{Offline: h\"ochste Qualit\"at}, is
+meant for rendering rather than playing: image sources up to order 6 (376 per sound in the shoebox; in the
+polygon rooms still at most three wall reflections, combined with floor and ceiling images up to six in all,
+without the cap of 62 visible paths and searched as soon as a sound needs them), every reflection encoded at
+the full order, and a late reverb traced with 24\,000 instead of 4000 rays (the decay agrees within
+\SI{3}{\%}). A three-stop chord of rotating pipes runs at 1.4--2$\times$ real time; with the tail the result is
+about \SI{0.5}{dB} louder than at third order, and the first three choices render bit-identically to before
+(checked by a fingerprint of every output sample in the render test). Up to 48 sounds have their own reflections at a time;
 all sounds reach the late reverb. The delay lines keep integer clock and fractional delay apart: an
 earlier version kept the read position as a single \code{float}, which after a few minutes of running lost
 the fraction and produced aliasing heard as a high ringing.

@@ -741,6 +741,15 @@ switches it on (the IR on the Raum page pauses meanwhile and comes back when it 
     that move get their reflections moving with them, with their own Doppler shift. The first
     reflections are encoded at up to 3rd order, the later ones at 1st order (cheaper, and they
     are diffuse anyway).
+  - *Offline: höchste Qualität* (the fourth choice next to the orders) is for rendering, not
+    for playing: reflections up to the 6th order (376 mirror images per sound in the shoebox;
+    in the other floor plans still at most 3 wall reflections, with floor and ceiling up to 6
+    in all, and no cap of 62 on the visible paths, every path searched as soon as it is
+    needed), every reflection encoded at the full order (up to 3rd), and the late reverb traced
+    with 24000 rays instead of 4000. A 3-stop chord with rotating pipes runs at about 1.4–2×
+    real time on one laptop core, so bounce offline (or freeze the track). With the tail the
+    whole is about 0.5 dB louder than at 3rd order; the three other choices sound exactly as
+    before.
   - *Late reverb*: the way room-acoustics software (e.g. RAVEN) does it. **Ray tracing**
     (4000 rays with specular and diffuse reflections and air absorption) gives the room's decay
     in two bands; from it a dense noise response is synthesised – one independent noise per
