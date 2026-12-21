@@ -1952,6 +1952,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
             l.add(std::make_unique<AudioParameterBool>(ParameterID{"spcGlOrd" + String(o), 1},
                                                        "Raumglitch Ordnung " + String(o), o > 0));
     }
+    // the 3D Saal as a photograph (the graphics card draws it: PhotoGpu)
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"lookPhoto", 1}, "3D-Saal fotoreal",
+                                                NormalisableRange<float>(0, 1), 0.0f));
     return l;
 }
 

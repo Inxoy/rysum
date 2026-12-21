@@ -4,6 +4,7 @@
 #include "FieldGpu.h"
 #include "VrXr.h"
 #include "GlitchGpu.h"
+#include "PhotoGpu.h"
 #include <juce_opengl/juce_opengl.h>
 #include <thread>
 
@@ -38,6 +39,9 @@ struct GpuFrame
     std::vector<float> veils;
     // "Glitch" (Glitch.h): over the finished picture, glows and bands of light included
     glitch::Frame glitch;
+    // "Fotoreal": this frame as a photograph instead of the print (the triangles above are then only needed until
+    // the card has shown that it can)
+    PhotoFrame photo;
     void addGlow (float x, float y, float rx, float ry, float strength);
     // a test: the same frame as the processor drew it - the card's picture is read back and compared
     juce::Image compareWith;
@@ -92,6 +96,14 @@ public:
     void submitField (FieldGpuFrame& frame);
     /** the Klangfeld's passes compiled (else the processor draws the Klangfeld) */
     bool fieldReady() const noexcept { return fieldOk.load(); }
+
+    /** "Fotoreal": its shaders compiled and a picture drawn / the card cannot do it (photoWhy: the reason) */
+    bool photoLive() const noexcept { return photoOk.load(); }
+    bool photoFailed() const noexcept { return photoBad.load(); }
+    juce::String photoWhy() const;
+    /** the card's time for a photograph (ms, 0 = not measured) and the resolution it draws at (1 = the screen's) */
+    float photoMs() const noexcept { return photoTime.load(); }
+    float photoScale() const noexcept { return photoRes.load(); }
 
     // ---- VR (OpenXR): the session lives on this context's thread; while it runs, the headset sets the pace
     /** wanted on (the session is started by the next frame) or off */
@@ -153,6 +165,13 @@ private:
     bool havePending = false;
     std::atomic<bool> ready { false }, failed { false };
     FieldGpu field;
+    PhotoGpu photo;
+    bool photoMade = false;
+    std::atomic<bool> photoOk { false }, photoBad { false };
+    std::atomic<float> photoTime { 0.0f }, photoRes { 1.0f };
+    juce::String photoText;                      // (under the lock)
+    /** the frame as a photograph; false: not possible (or not wanted), the print is to be drawn */
+    bool drawPhoto (const GpuFrame&, int w, int h);
     glitch::Gpu glitchGpu, glitchVr;            // (the window's and the headset's: each its own last picture)
     FieldGpuFrame fieldPending, fieldDrawing;    // (fieldPending: under the lock)
     bool fieldHavePending = false;

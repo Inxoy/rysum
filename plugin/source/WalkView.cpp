@@ -129,7 +129,7 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
 {
     setWantsKeyboardFocus (true);
     setMouseCursor (juce::MouseCursor::CrosshairCursor);
-    for (juce::Button* b : std::initializer_list<juce::Button*> { &back, &load, &clear, &fit, &zUp, &home, &hear, &immerse, &actShock, &actGrab, &actFreeze, &actHome, &actClap, &actMat, &actJump, &actLight, &actAudience, &actPano, &controlsButton, &actLook, &toField })
+    for (juce::Button* b : std::initializer_list<juce::Button*> { &back, &load, &clear, &fit, &zUp, &home, &hear, &immerse, &actShock, &actGrab, &actFreeze, &actHome, &actClap, &actMat, &actJump, &actLight, &actAudience, &actPano, &controlsButton, &actLook, &toField, &toPhoto })
     {
         b->setWantsKeyboardFocus (false);
         addAndMakeVisible (b);
@@ -144,6 +144,11 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
         syncField();
         grabKeyboardFocus();
     };
+    toPhoto.setTooltip (rysum::tr ("Fotoreal (O): der Saal wie fotografiert \xe2\x80\x93 Stein, Holz und Zinn, Sonne durch die Fenster, weiche Schatten, "
+                                   "Spiegelungen im Boden und in den Pfeifen. Tageszeit, Lichtstrahlen, Nebel, Spuren und Sch\xc3\xa4rfentiefe der Atmosph\xc3\xa4re gelten auch hier. "
+                                   "Braucht die Grafikkarte (G)."));
+    toPhoto.setClickingTogglesState (true);
+    toPhoto.onClick = [this] { setPhoto (toPhoto.getToggleState()); grabKeyboardFocus(); };
     fieldOutside.setWantsKeyboardFocus (false);
     fieldOutside.setClickingTogglesState (true);
     fieldOutside.setTooltip (rysum::tr ("Das Klangfeld von au\xc3\x9f" "en: der Blick kreist um den Raum, Umherschauen dreht ihn. Du gehst weiter, wo du bist (der Ring sind deine Ohren)."));
@@ -484,6 +489,7 @@ void WalkView::resized()
     actNoclip.setBounds (getWidth() - 206 + 86, getHeight() - 186 - 60, 104, 24);
     actVr.setBounds (getWidth() - 206, getHeight() - 186 - 90, 80, 24);
     actSick.setBounds (getWidth() - 206 + 86, getHeight() - 186 - 90, 104, 24);
+    toPhoto.setBounds (getWidth() - 206, getHeight() - 186 - (juce::JUCEApplicationBase::isStandaloneApp() && vr::available() ? 120 : 90), 104, 24);
     {
         // the hands: a row above the hints at the bottom
         auto h = getLocalBounds().reduced (18, 0).withTrimmedBottom (26).removeFromBottom (22);
@@ -1113,6 +1119,7 @@ void WalkView::timerCallback()
         if (hz != timerHz) { timerHz = hz; startTimerHz (hz); }
     }
     syncField();
+    syncPhoto();
     if (fieldShown)
     {
         // the Klangfeld: the scene's bookkeeping as always (the cross, the hands, the map), its picture instead
@@ -1204,7 +1211,9 @@ void WalkView::updateGpu()
 
 juce::String WalkView::pictureInfo() const
 {
-    if (gpuOn()) return rysum::tr("Grafikkarte (") + gpu->cardName() + "), " + juce::String (gpu->framesPerSecond(), 1) + rysum::tr(" Bilder/s");
+    if (gpuOn())
+        return rysum::tr("Grafikkarte (") + gpu->cardName() + "), " + juce::String (gpu->framesPerSecond(), 1) + rysum::tr(" Bilder/s")
+               + (photoOn() && gpu->photoLive() ? ", " + rysum::tr ("Fotoreal") + " " + juce::String (gpu->photoMs(), 1) + " ms, " + juce::String (juce::roundToInt (100.0f * gpu->photoScale())) + " %" : juce::String());
     return rysum::tr("Prozessor") + (gpuNote.isNotEmpty() ? rysum::tr(" (Grafikkarte: ") + gpuNote + ")" : juce::String());
 }
 
@@ -1224,7 +1233,7 @@ bool WalkView::shownWhileListening (juce::Component* c) const
     if (c == &back) return ! alwaysSpectator;
     if (c == &immerse || c == &home || c == &actJump || c == &controlsButton || c == &actLight || c == &actPano || c == &actLook || c == &actGlitch) return true;
     if (c == &actClap) return true;
-    if (c == &toField || c == &fieldOutside || c == &actFly || c == &actNoclip || c == &actVr || c == &actSick || c == &actCalm) return true;
+    if (c == &toField || c == &toPhoto || c == &fieldOutside || c == &actFly || c == &actNoclip || c == &actVr || c == &actSick || c == &actCalm) return true;
     if (c == &actShock) return handsMay (1);
     if (c == &actGrab || c == &actHome) return handsMay (2);
     return false;
@@ -1280,6 +1289,7 @@ bool WalkView::keyPressed (const juce::KeyPress& k)
         const bool ctrlKey = k.getModifiers().isCtrlDown() || k.getModifiers().isCommandDown();
         if (c == 'i' && ! ctrlKey) { toggleImmersive(); return true; }
         if (c == 'l') { setDark (! proc.walkDark); return true; }
+        if (c == 'o' && ! ctrlKey) { setPhoto (! photoOn()); return true; }
         if (c == 'u' && ! ctrlKey) { sickCalm(); return true; }
         if (c == 'h' && ! ctrlKey) { leaveEars (! earsAway); return true; }
         if (c == 'g' && ! ctrlKey) { setGpuWanted (! gpuWanted()); gpuGaveUp = false; gpuNote = {}; return true; }
@@ -1340,6 +1350,7 @@ bool WalkView::keyPressed (const juce::KeyPress& k)
     if (c == 'i' && ! k.getModifiers().isCtrlDown() && ! k.getModifiers().isCommandDown()) { toggleImmersive(); return true; }
     if (c == 'm') { cycleMaterial(); return true; }
     if (c == 'l') { setDark (! proc.walkDark); return true; }
+    if (c == 'o' && ! k.getModifiers().isCtrlDown() && ! k.getModifiers().isCommandDown()) { setPhoto (! photoOn()); return true; }
     if (c == 'u' && ! k.getModifiers().isCtrlDown() && ! k.getModifiers().isCommandDown()) { sickCalm(); return true; }
     if (c == 'g' && ! k.getModifiers().isCtrlDown() && ! k.getModifiers().isCommandDown())
     {
@@ -1629,6 +1640,43 @@ void WalkView::syncField()
         showLook (actLook.getToggleState());
     }
     repaint();
+}
+
+bool WalkView::photoOn() const
+{
+    const auto* v = proc.apvts.getRawParameterValue ("lookPhoto");
+    return v != nullptr && v->load() > 0.5f;
+}
+
+void WalkView::setPhoto (bool on)
+{
+    if (auto* prm = proc.apvts.getParameter ("lookPhoto")) prm->setValueNotifyingHost (on ? 1.0f : 0.0f);
+    if (on && ! gpuWanted()) { setGpuWanted (true); gpuGaveUp = false; gpuNote = {}; }
+    photoTold = false;
+    syncPhoto();
+}
+
+void WalkView::syncPhoto()
+{
+    const bool on = photoOn();
+    if (on != photoShown)
+    {
+        photoShown = on;
+        toPhoto.setToggleState (on, juce::dontSendNotification);
+    }
+    if (! on) { photoTold = false; return; }
+    if (photoTold) return;
+    // (once: why it is still the print)
+    if (gpu != nullptr && gpu->photoFailed())
+    {
+        say (rysum::tr ("Fotoreal geht mit dieser Grafikkarte nicht: ") + gpu->photoWhy().upToFirstOccurrenceOf (juce::String::charToString ((juce::juce_wchar) 10), false, false).substring (0, 80), 6000.0);
+        photoTold = true;
+    }
+    else if (gpuGaveUp)
+    {
+        say (rysum::tr ("Fotoreal braucht die Grafikkarte."), 5000.0);
+        photoTold = true;
+    }
 }
 
 void WalkView::renderField (double dt)
@@ -3078,8 +3126,11 @@ void WalkView::buildVeils (float isc)
         const float pa = juce::jlimit (0.6f, 400.0f, 0.5f * wa / da * focalPx), pb = juce::jlimit (0.6f, 400.0f, 0.5f * wb / db * focalPx);
         veils.push_back ({ sa - nrm * pa, sa + nrm * pa, sb - nrm * pb, sb + nrm * pb, ca, cb });
     };
+    // (the photograph's rays are real ones, through its windows; in the dark the pipes' light stays as drawn)
+    const bool ownRays = gpuFrame.photo.on && ! gpuFrame.photo.dark;
     for (const auto& bm : beams)
     {
+        if (ownRays) break;
         // a core and a wider, fainter halo
         const float s = juce::jlimit (0.0f, 1.0f, bm.strength);
         band (bm.a, bm.b, bm.width, bm.width * 1.25f, bm.colour.withAlpha (0.16f * s), bm.colour.withAlpha (0.05f * s));
@@ -3150,6 +3201,144 @@ void WalkView::paint (juce::Graphics& g)
     }
     if (! gpuOn()) buildScene (juce::jlimit (1.0f, 2.5f, g.getInternalContext().getPhysicalPixelScaleFactor()));
     drawOver (g);
+}
+
+/** "Fotoreal": the frame for PhotoGpu. The room's part is only made anew when it changed (the card keeps it). */
+void WalkView::buildPhoto (PhotoFrame& f, const std::vector<Raster::Call>& calls, size_t fixedCount, size_t count, bool dark, int doorWall)
+{
+    const auto& r = scene.r;
+    const auto& lk = lookNow;
+    const auto& mesh = scene.mesh;
+    constexpr size_t kV = (size_t) PhotoFrame::kFloats;
+    auto write = [&] (std::vector<float>& to, size_t from, size_t until)
+    {
+        to.resize ((until - from) * 3 * kV);
+        float* o = to.data();
+        for (size_t i = from; i < until; ++i)
+        {
+            const auto& c = calls[i];
+            for (const auto* v : { &c.a, &c.b, &c.c })
+            {
+                const float a[PhotoFrame::kFloats] { v->p.x, v->p.y, v->p.z, v->n.x, v->n.y, v->n.z, v->u, v->v, (float) c.slot, c.tone, c.emissive };
+                std::copy (std::begin (a), std::end (a), o);
+                o += kV;
+            }
+        }
+    };
+    f.on = true;
+    // (a model can have hundreds of thousands of triangles and never changes: not even looked at again)
+    if (mesh == nullptr || photoFixed == nullptr || photoMesh != mesh.get() || photoMeshCount != fixedCount)
+    {
+        write (photoScratch, 0, fixedCount);
+        if (photoFixed == nullptr || *photoFixed != photoScratch) photoFixed = std::make_shared<const std::vector<float>> (photoScratch);
+        photoMesh = mesh.get();
+        photoMeshCount = fixedCount;
+    }
+    f.fixed = photoFixed;
+    write (f.moving, fixedCount, count);
+    const auto& mats = rast.materials();
+    for (size_t i = 0; i < 32; ++i)
+    {
+        const auto& m = mats[i];
+        f.mats[4 * i] = (float) m.kind; f.mats[4 * i + 1] = m.tone; f.mats[4 * i + 2] = m.rough; f.mats[4 * i + 3] = m.gone;
+        f.gloss[i] = m.gloss;
+    }
+    // the eye, as the renderer's camera stands
+    const float ya = juce::degreesToRadians (fieldCam.yaw), pa = juce::degreesToRadians (juce::jlimit (-89.0f, 89.0f, fieldCam.pitch));
+    f.fwd = { -std::sin (ya) * std::cos (pa), std::cos (ya) * std::cos (pa), std::sin (pa) };
+    f.right = { std::cos (ya), std::sin (ya), 0.0f };
+    f.up = cross (f.right, f.fwd);
+    f.eye = fieldCam.eye;
+    f.focalPerWidth = rast.focalPerWidth();
+    f.frameNo = frame;
+    f.dark = dark;
+    f.mesh = mesh != nullptr;
+    // the room: its outline (the inside to the left of every wall), what stands open, its windows
+    const float W = r.W(), L = r.L(), H = r.H();
+    f.height = mesh != nullptr ? juce::jmax (H, mesh->size.z) : H;
+    f.extent[0] = mesh != nullptr ? mesh->size.x : W;
+    f.extent[1] = mesh != nullptr ? mesh->size.y : L;
+    f.wall = {}; f.wallLook = {};
+    f.numWalls = 0;
+    f.ceilingGone = mesh != nullptr ? 0.0f : mats[(size_t) kSlotCeiling].gone;
+    bool daylight = f.ceilingGone > 0.05f || mesh != nullptr;
+    const float hw = juce::jlimit (0.32f, 0.95f, 0.105f * H);         // (half a window's width)
+    f.sill = juce::jlimit (0.8f, 2.6f, 0.24f * H);
+    f.spring = 0.9f * H - 1.732f * hw;
+    const bool tall = f.spring > f.sill + 0.4f;
+    if (mesh == nullptr)
+    {
+        std::array<P2, kMaxPlanVerts> c {};
+        const bool box = r.box() || r.plan.n < 3;
+        const int n = box ? 4 : juce::jmin (r.plan.n, kMaxPlanVerts);
+        if (box) { c[0] = { 0, 0 }; c[1] = { W, 0 }; c[2] = { W, L }; c[3] = { 0, L }; }
+        else for (int i = 0; i < n; ++i) c[(size_t) i] = { r.plan.x[(size_t) i] * W, r.plan.y[(size_t) i] * L };
+        float area = 0.0f;
+        for (int i = 0; i < n; ++i) { const auto& a = c[(size_t) i]; const auto& b = c[(size_t) ((i + 1) % n)]; area += a.x * b.y - b.x * a.y; }
+        f.numWalls = n;
+        for (int i = 0; i < n; ++i)
+        {
+            auto a = c[(size_t) i], b = c[(size_t) ((i + 1) % n)];
+            if (area < 0.0f) std::swap (a, b);
+            float* w = f.wall.data() + 4 * i;
+            w[0] = a.x; w[1] = a.y; w[2] = b.x; w[3] = b.y;
+            float* k = f.wallLook.data() + 4 * i;
+            const auto& m = mats[(size_t) (kSlotWall0 + i)];
+            const float len = std::hypot (b.x - a.x, b.y - a.y);
+            k[3] = m.gone;
+            if (m.kind == Material::glass) k[0] = 2.0f;
+            else if (tall && i != doorWall && m.kind != Material::curtain && m.kind != Material::mirror && len > 5.0f * hw)
+            {
+                k[0] = 1.0f;
+                k[1] = (float) juce::jmax (1, (int) (len / (5.4f * hw)));
+                k[2] = hw;
+            }
+            daylight = daylight || k[0] > 0.0f || m.gone > 0.05f;
+        }
+    }
+    f.probeAt = mesh != nullptr || ! (r.box() || r.plan.n < 3) ? V3 { scene.homeP.x, scene.homeP.y, juce::jlimit (0.8f, 4.0f, 0.45f * f.height) }
+                                                               : V3 { 0.5f * W, 0.5f * L, juce::jlimit (0.8f, 4.0f, 0.45f * H) };
+    // the light: a sun half-way up, warm, unless the time of day says another
+    V3 sun = normalised ({ 0.75f, -0.38f, 0.55f });
+    float tint[3] { 1.0f, 0.9f, 0.74f }, sky[3] { 0.80f, 0.92f, 1.1f };
+    if (lk.day > 0.0f)
+    {
+        V3 d; float t[3];
+        dayLight (lk.hour, d, t);
+        sun = normalised (sun * (1.0f - lk.day) + d * lk.day);
+        for (int i = 0; i < 3; ++i)
+        {
+            const float to = juce::jmax (0.0f, t[i]);
+            tint[i] += (to * to * to - tint[i]) * lk.day;              // (the print's tints are gentle: light itself changes far more)
+            sky[i] += (sky[i] * to * to - sky[i]) * lk.day;
+        }
+    }
+    f.sun = sun;
+    for (int i = 0; i < 3; ++i)
+    {
+        f.sunCol[i] = dark ? 0.0f : 11.0f * tint[i];
+        f.skyCol[i] = dark ? 0.012f * (0.7f + 0.3f * (float) i) : 1.0f * sky[i];
+    }
+    // the lamps; a Saal without any window (all curtains, mirrors) is lit by some under its ceiling
+    f.lamps.clear();
+    auto lamp = [&] (V3 at, float power, float reach, float cr, float cg, float cb)
+    { f.lamps.insert (f.lamps.end(), { at.x, at.y, at.z, power, 1.0f / juce::jmax (0.01f, reach * reach), cr, cg, cb }); };
+    for (const auto& l : lamps) lamp (l.at, l.power, l.reach, l.r, l.g, l.b);
+    if (! daylight && ! dark)
+        for (int i = 0; i < 4; ++i)
+            lamp ({ W * (i & 1 ? 0.72f : 0.28f), L * (i & 2 ? 0.72f : 0.28f), 0.86f * H }, 5.0f, 0.75f * juce::jmax (W, L, H), 1.0f, 0.82f, 0.6f);
+    f.wear = lk.wear;
+    f.cell = lk.wallGrain < 0.05f ? 0.0f : 0.05f + 0.6f * lk.wallGrain;
+    f.fog = fogDensNow;
+    f.shafts = lk.rays;
+    f.shadows = juce::jlimit (0.0f, 1.0f, lk.shadows);
+    f.rippleAmt = lk.ripple;
+    for (size_t i = 0; i < ripples.size(); ++i)
+    {
+        const auto& q = ripples[i];
+        const float a[5] { q.at.x, q.at.y, q.at.z, q.age, q.age < 1.0f ? q.strength : 0.0f };
+        std::copy (a, a + 5, f.ripples.begin() + (ptrdiff_t) (5 * i));
+    }
 }
 
 /** the frame's picture: the room and the pipes as triangles, drawn into the renderer's image */
@@ -3301,17 +3490,21 @@ void WalkView::buildScene (float phys)
     const float fogToneNow = fogTone0 + (dark ? 0.12f : 0.62f) * fogDensNow;
     const float fogDistNow = fogDist / (1.0f + 16.0f * fogDensNow);
     rast.begin (fogToneNow, fogDistNow, grainAmt, ++frame);
+    // "Fotoreal": the card gets the triangles as they stand in the room, all round (they throw shadows and are
+    // mirrored from behind the eye too). The headset, the 360° films and the comparison keep the print.
+    const bool photoNow = photoOn() && ! compareNow && ! fieldNow && ! vrNow && (photoTest || (card && ! gpu->photoFailed()));
     // the 360° recording: this frame's triangles are kept (all around the eye: nothing left out for lying
     // behind the view) when the next video frame is due and the renderer is free
     {
         auto& rec = proc.pano360;
         const bool on = rec.isRecording() || panoForce;
-        rast.setAllAround (on);
+        rast.setAllAround (on || photoNow);
         panoCapturing = panoForce || (on && ! compareNow && rec.wantsScene());
         panoCalls.clear();
         panoStatic = 0;
         vrCalls.clear();
-        rast.setRecording (panoCapturing ? &panoCalls : (vrNow ? &vrCalls : nullptr));
+        photoCalls.clear();
+        rast.setRecording (panoCapturing ? &panoCalls : (vrNow ? &vrCalls : (photoNow ? &photoCalls : nullptr)));
     }
 
     // the surfaces from the Saal's absorption, scatter and high damping
@@ -3463,7 +3656,7 @@ void WalkView::buildScene (float phys)
         // (the surface the cross points at - the one M gives another material - a little lighter)
         aimSurf = surfaceAhead (r, eye);
         const int aimSlot = aimSurf < 0 ? -1 : (aimSurf == kSurfFloor ? (int) kSlotFloor : (aimSurf == kSurfCeiling ? (int) kSlotCeiling : kSlotWall0 + aimSurf - kSurfWall0));
-        for (const auto& t : roomTris) rast.triangle (t.a, t.b, t.c, t.slot, t.slot == aimSlot && ! panoCapturing ? t.tone * 1.1f : t.tone);
+        for (const auto& t : roomTris) rast.triangle (t.a, t.b, t.c, t.slot, t.slot == aimSlot && ! panoCapturing && ! photoNow ? t.tone * 1.1f : t.tone);
         {
             // the paint: every material its own slot, looking as it would as the whole wall
             for (int m = 0; m < kNumSurfMaterials; ++m)
@@ -3480,6 +3673,7 @@ void WalkView::buildScene (float phys)
         }
     }
 
+    const size_t photoStatic = panoCapturing ? panoCalls.size() : photoCalls.size();
     panoStatic = panoCalls.size();          // (the 360° recording: up to here the room, kept only when it changes)
     casters.clear();
     // the pipes, where Ambisonics puts them (as heard from the listener's place; you walk among them)
@@ -3656,7 +3850,16 @@ void WalkView::buildScene (float phys)
         }
         rast.setLamps (lamps, dark ? kDarkRest : 1.0f);
     }
-    if (mesh == nullptr) castShadows (r, dark);
+    if (photoNow)
+    {
+        const auto& calls = panoCapturing ? panoCalls : photoCalls;
+        buildPhoto (gpuFrame.photo, calls, photoStatic, calls.size(), dark, cutNow.wall);
+        if (! panoCapturing) rast.setRecording (nullptr);
+    }
+    else gpuFrame.photo.on = false;
+    // (the photograph has a shadow map: the quads only for a 360° picture taken of this frame)
+    if (mesh == nullptr && (! photoNow || panoCapturing)) castShadows (r, dark);
+    else if (photoNow) shadowQuads = 0;
     updateAir (r, params, glows);
     {
         // "Schaerfentiefe": sharp is what you look at - the pipe under the cross, else what lies in the middle of the
@@ -3706,7 +3909,14 @@ void WalkView::buildScene (float phys)
         gpuFrame.ambient = rast.ambientNow();
         gpuFrame.focalPerWidth = rast.focalPerWidth();
         gpuFrame.lamps = rast.lampsInView();
-        rast.exportGpu (gpuFrame.verts, gpuFrame.mats);
+        if (photoNow && gpu->photoLive()) gpuFrame.verts.clear();         // (the card draws the photograph: the print is not needed)
+        else rast.exportGpu (gpuFrame.verts, gpuFrame.mats);
+        if (photoNow)
+        {
+            gpuFrame.photo.focusInv = 1.0f / juce::jmax (0.2f, focusNow);
+            gpuFrame.photo.focus = lk.focus;
+            gpuFrame.photo.unsharp = rast.unsharpNow();
+        }
         rast.lookForGpu (gpuFrame.tint, gpuFrame.look, gpuFrame.ripples.data());
         gpuFrame.focus[0] = 1.0f / juce::jmax (0.2f, focusNow);
         gpuFrame.sky = rast.skyNow();
@@ -3756,7 +3966,7 @@ void WalkView::buildScene (float phys)
                 const float rad = gw.px > 0.0f ? juce::jlimit (0.8f, 5.0f, gw.px * 4.0f / d)
                                                : juce::jlimit (6.0f, 260.0f, (0.6f + 0.35f * gw.size) / d * 0.5f * (float) area.getWidth());
                 gpuFrame.addGlow (sx / rw * 2.0f - 1.0f, 1.0f - sy / rh * 2.0f, 2.0f * rad / (float) area.getWidth(), 2.0f * rad / (float) area.getHeight(),
-                                  juce::jlimit (0.0f, 1.0f, gw.amount));
+                                  juce::jlimit (0.0f, 1.0f, gw.amount) * (photoNow ? (gw.px > 0.0f ? 0.5f : 0.22f) : 1.0f));      // (the photograph has its own bloom)
             }
         buildVeils ((float) area.getWidth() / rw);
         gpuFrame.veils.clear();

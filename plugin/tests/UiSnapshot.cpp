@@ -15,6 +15,13 @@
 #include <set>
 #include <typeinfo>
 
+namespace rysum
+{
+// (PanoGpu.cpp: an OpenGL context without a window to be seen)
+bool openPanoContext(void *&handle, juce::String &why);
+void closePanoContext(void *&handle);
+} // namespace rysum
+
 // ---------------------------------------------------------------------------
 // layout audit (RYSUM_UI_AUDIT=1): on every page shot, visible sibling controls that lie over one
 // another, controls that reach out of their parent, and button / label texts wider than their box
@@ -412,6 +419,12 @@ public:
         if (std::getenv("RYSUM_WALK_GLITCH") != nullptr)
         {
             glitchChecks(wv, setReal, run, shot);
+            wv.setLookAndFeel(nullptr);
+            return;
+        }
+        if (const char *which = std::getenv("RYSUM_WALK_PHOTO"))
+        {
+            photoChecks(wv, setReal, run, which);
             wv.setLookAndFeel(nullptr);
             return;
         }
@@ -1129,6 +1142,164 @@ public:
         std::cout << "walk: done" << std::endl;
         wv.setLookAndFeel(nullptr);
         std::cout << "walk: look reset" << std::endl;
+    }
+
+    /** "Fotoreal": the 3D Saal as a photograph, drawn by the graphics card in a hidden context, in several rooms and
+        lights (which = part of a name: only those). Checked: the shaders compile, no OpenGL error, every picture
+        properly exposed and with contrast, the light and the window reaching it; the card's time is printed. */
+    template <typename Set, typename Run> void photoChecks(rysum::ui::WalkView &wv, Set &&setReal, Run &&run, const juce::String &which)
+    {
+        using namespace rysum;
+        using namespace juce::gl;
+        auto say = [](const juce::String &what, bool ok)
+        { std::cout << (ok ? "ok   " : "FAIL ") << "photo: " << what << std::endl; };
+        void *ctx = nullptr;
+        juce::String why;
+        if (!openPanoContext(ctx, why))
+        {
+            std::cout << "photo: skipped, no OpenGL here (" << why << ")" << std::endl;
+            return;
+        }
+        juce::gl::loadFunctions();
+        std::cout << "photo: " << (const char *)glGetString(GL_RENDERER) << std::endl;
+        {
+            PhotoGpu gpu;
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            const bool made = gpu.create(why);
+            say("shaders and textures made in " + juce::String(juce::Time::getMillisecondCounterHiRes() - t0, 0) + " ms " + why, made);
+            const int w = 1280, h = 760;
+            GLuint fbo = 0, tex = 0;
+            glGenFramebuffers(1, &fbo);
+            glGenTextures(1, &tex);
+            glBindTexture(GL_TEXTURE_2D, tex);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+            auto wanted = [&](const char *name) { return which.length() < 2 || juce::String(name).contains(which); };
+            auto photo = [&](const char *name)
+            {
+                gpu.fixScaleForTest(0);
+                glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+                glViewport(0, 0, w, h);
+                PhotoFrame f = wv.photoFrameForTest();
+                // (the probe, a face a picture, and the exposure need some pictures to settle)
+                for (int i = 0; i < 70; ++i)
+                {
+                    ++f.frameNo;
+                    gpu.render(f, w, h);
+                }
+                glFinish();
+                // (the time of a picture as the clock has it, every one waited for)
+                const double t1 = juce::Time::getMillisecondCounterHiRes();
+                for (int i = 0; i < 12; ++i)
+                {
+                    ++f.frameNo;
+                    gpu.render(f, w, h);
+                    glFinish();
+                }
+                const double msEach = (juce::Time::getMillisecondCounterHiRes() - t1) / 12.0;
+                std::vector<uint8_t> px((size_t)(w * h * 4));
+                glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+                const auto err = glGetError();
+                juce::Image img(juce::Image::RGB, w, h, false);
+                double sum = 0.0, sq = 0.0;
+                int white = 0;
+                {
+                    juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
+                    for (int y = 0; y < h; ++y)
+                        for (int x = 0; x < w; ++x)
+                        {
+                            const auto *p = px.data() + 4 * ((h - 1 - y) * w + x);
+                            bd.setPixelColour(x, y, juce::Colour(p[0], p[1], p[2]));
+                            const double l = (0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2]) / 255.0;
+                            sum += l;
+                            sq += l * l;
+                            white += l > 0.985 ? 1 : 0;
+                        }
+                }
+                const double n = (double)w * h, mean = sum / n, dev = std::sqrt(juce::jmax(0.0, sq / n - mean * mean));
+                auto file = outDir.getChildFile(juce::String("photo_") + name + ".png");
+                file.deleteFile();
+                juce::FileOutputStream os(file);
+                juce::PNGImageFormat().writeImageToStream(img, os);
+                const bool night = juce::String(name).contains("dark");
+                say(juce::String(name) + ": " + juce::String(msEach, 1) + " ms a picture (the card says " + juce::String(gpu.gpuMs(), 1) + "), brightness " + juce::String(mean, 2) +
+                        ", contrast " + juce::String(dev, 2) + ", burnt out " + juce::String(100.0 * white / n, 1) + " %, " +
+                        juce::String((int)(((f.fixed != nullptr ? f.fixed->size() : 0) + f.moving.size()) / PhotoFrame::kFloats / 3)) +
+                        " triangles, OpenGL " + juce::String((int)err),
+                    gpu.isOk() && f.on && f.moving.size() > 1000 && err == GL_NO_ERROR && mean > (night ? 0.01 : 0.12) && mean < 0.75 && dev > (night ? 0.02 : 0.07) && white < 0.12 * n);
+                return img;
+            };
+            auto pose = [&](float x, float y, float yaw, float pitch)
+            {
+                wv.setPoseForTest(x, y, yaw);
+                wv.setPitchForTest(pitch);
+            };
+            if (made)
+            {
+                setReal("lookPhoto", 1.0f);
+                for (int s = 0; s < kNumStops; ++s)
+                    setReal(RysumProcessor::stopParamId(s), s == 0 || s == 1 || s == 2 || s == 5 || s == 6 ? 1.0f : 0.0f);
+                if (wanted("hall")) { pose(0.0f, 0.0f, 0.0f, 0.0f); run(20, {}); photo("hall"); }
+                if (wanted("side")) { pose(-3.0f, 2.0f, -70.0f, 4.0f); run(5, {}); photo("side"); }
+                if (wanted("floor")) { pose(2.0f, 1.0f, 40.0f, -28.0f); run(5, {}); photo("floor"); }
+                if (wanted("evening"))
+                {
+                    setReal("lookDay", 1.0f); setReal("lookHour", 18.8f); setReal("lookRays", 0.8f);
+                    pose(-3.0f, 2.0f, -70.0f, 4.0f); run(5, {}); photo("evening");
+                    setReal("lookDay", 0.0f); setReal("lookHour", 12.0f); setReal("lookRays", 0.0f);
+                }
+                if (wanted("dark"))
+                {
+                    proc->walkDark = true;
+                    pose(0.0f, 0.0f, 0.0f, 0.0f); run(20, {60, 64, 67}); photo("dark");
+                    proc->walkDark = false;
+                }
+                const auto shapeId = RysumProcessor::roomParamId(0, "Shape");
+                if (wanted("shape"))
+                {
+                    setReal(shapeId, 7.0f); // (with an apse)
+                    pose(0.0f, -2.0f, 10.0f, 5.0f); run(5, {}); photo("shape_apse");
+                    setReal(shapeId, 6.0f);
+                    pose(0.0f, 0.0f, 35.0f, 5.0f); run(5, {}); photo("shape_cross");
+                    setReal(shapeId, 0.0f);
+                }
+                if (wanted("stuff"))
+                {
+                    // slabs, a wall of glass, one of mirrors, one of wood
+                    proc->setSurfaceMaterial(0, kSurfFloor, 0); proc->setSurfaceMaterial(0, kSurfWall0 + 1, 3);
+                    proc->setSurfaceMaterial(0, kSurfWall0 + 2, 5); proc->setSurfaceMaterial(0, kSurfWall0 + 3, 2);
+                    pose(1.0f, -1.0f, 20.0f, -4.0f); run(5, {}); photo("stuff");
+                    // all curtains, a carpet: no window (its own lamps)
+                    proc->setSurfaceMaterial(0, -1, 4);
+                    run(5, {}); photo("stuff_curtains");
+                    proc->setSurfaceMaterial(0, -1, 1);
+                    run(5, {}); photo("stuff_plaster");
+                    proc->setSurfaceMaterial(0, -1, -1);
+                }
+                if (wanted("open"))
+                {
+                    setReal("simOpen", 2.0f); pose(0.0f, -3.0f, 15.0f, 8.0f); run(40, {}); photo("open_ruin"); setReal("simOpen", 0.0f);
+                    run(40, {});
+                }
+                if (wanted("model"))
+                {
+                    auto objFile = outDir.getChildFile("photo_room.obj");
+                    objFile.replaceWithText(rysum::makeTestObj());
+                    proc->walkZUp = true;
+                    wv.loadModelForTest(objFile);
+                    pose(0.0f, 0.0f, 0.0f, 0.0f); run(5, {}); photo("model");
+                }
+                setReal("lookPhoto", 0.0f);
+                say("switched off: nothing is gathered for the card", !wv.photoFrameForTest().on);
+            }
+            gpu.release();
+            glDeleteFramebuffers(1, &fbo);
+            glDeleteTextures(1, &tex);
+            say("everything released, OpenGL " + juce::String((int)glGetError()), true);
+        }
+        closePanoContext(ctx);
     }
 
     /** the 360 degree picture of the last panoramaForTest drawn again by the graphics card (on a thread of its

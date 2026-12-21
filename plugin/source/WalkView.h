@@ -42,6 +42,8 @@ public:
     /** "Klangfeld" (the parameter fieldOn): the picture is the abstract one of the sound field (FieldView) instead
         of the Saal's; walking, looking, the cross, the hands and the map stay as they are */
     bool fieldOn() const;
+    /** "Fotoreal" (the parameter lookPhoto): the 3D Saal as a photograph, drawn by the graphics card (PhotoGpu) */
+    bool photoOn() const;
     /** tests: one frame of the Klangfeld from the processor (the scene's bookkeeping as well); its picture */
     void fieldFrameForTest (double dt);
     const juce::Image& fieldPictureForTest() const;
@@ -510,6 +512,17 @@ private:
     std::unique_ptr<FieldView> fieldR;                  // (draws the Klangfeld; not a child: this view shows its picture)
     std::array<std::unique_ptr<ParamRow>, 9> fieldRows; // (its controls, in the Atmosphaere panel while it is on)
     bool fieldShown = false;
+    juce::TextButton toPhoto { "Fotoreal" };
+    bool photoShown = false, photoTold = false, photoTest = false;
+    std::vector<Raster::Call> photoCalls;               // (this frame's triangles, as they stand in the room)
+    std::shared_ptr<const std::vector<float>> photoFixed;
+    std::vector<float> photoScratch;
+    const void* photoMesh = nullptr;                    // (the model photoFixed was made from, and how many triangles)
+    size_t photoMeshCount = 0;
+    void syncPhoto();
+    void setPhoto (bool on);
+    /** what the photograph needs of this frame, from the first 'count' of 'calls' (up to 'fixedCount' the room) */
+    void buildPhoto (PhotoFrame& out, const std::vector<Raster::Call>& calls, size_t fixedCount, size_t count, bool dark, int doorWall);
     struct { V3 eye; float yaw = 0.0f, pitch = 0.0f; } fieldCam;    // (the camera of the last scene, sway and shake included)
     void renderField (double dt);
     void syncField();
@@ -544,6 +557,8 @@ public:
     /** tests: a frame of the view (the scene kept when the recording wants one) */
     void frameForTest() { buildScene (1.0f); }
     V3 eyeForTest() const { return eyeNow(); }
+    /** tests: the frame as "Fotoreal" gives it to the graphics card (drawn there in a hidden context) */
+    const PhotoFrame& photoFrameForTest() { photoTest = true; buildScene (1.0f); photoTest = false; return gpuFrame.photo; }
     size_t panoTrianglesForTest() const noexcept { return panoTestJob.calls.size(); }
     /** the scene panoramaForTest last drew (to draw it again, e.g. on the graphics card) */
     const PanoJob& panoJobForTest() const noexcept { return panoTestJob; }

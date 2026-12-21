@@ -358,7 +358,7 @@ void WalkView::drawHelp (juce::Graphics& g, juce::Rectangle<int> area)
                             { "F halten", "anhalten" }, { "P", "Pause / weiter" }, { "Z halten", "Zeitlupe" } } },
         { "Raum", { { "M", "Material der Fl\xc3\xa4" "che (Alt: aller)" }, { "Strg + Rad", "Saal gr\xc3\xb6\xc3\x9f" "er / kleiner" },
                     { "L", "Licht aus / an" }, { "K", "Laterne (Shift: weg, Strg: alle)" }, { "H", "die Ohren hier lassen" },
-                    { "I", "immersiv" }, { "G", "Grafikkarte / Prozessor" }, { "Tab halten", "diese Tasten" }, { "Esc", "zur\xc3\xbc" "ck" } } },
+                    { "I", "immersiv" }, { "G", "Grafikkarte / Prozessor" }, { "O", "fotoreal" }, { "Tab halten", "diese Tasten" }, { "Esc", "zur\xc3\xbc" "ck" } } },
         { "Ordnen", { { "Strg + Klick", "Pfeife w\xc3\xa4hlen" }, { "Strg + Doppelklick", "ganzes Register" }, { "Strg + ziehen", "Rahmen ziehen" },
                       { "Esc", "Auswahl leeren" }, { "1 2 3 4 5", "Reihe, Kreis, Spirale, Raster, verstreut" }, { "F1 \xe2\x80\x93 F8", "Aufstellung abrufen" },
                       { "Strg + F1 \xe2\x80\x93 F8", "Aufstellung speichern" }, { "Strg + Z", "r\xc3\xbc" "ckg\xc3\xa4ngig" }, { "F9", "Aufnahme f\xc3\xbcr einen Film (an / aus)" } } } };
@@ -385,7 +385,7 @@ void WalkView::drawHelp (juce::Graphics& g, juce::Rectangle<int> area)
         hands.lines.push_back ({ "C", "klatschen (alle h\xc3\xb6ren es)" });
         groups.push_back (hands);
         groups.push_back ({ all[2].title, { { "L", "Licht aus / an" }, { "H", "die Ohren hier lassen" }, { "I", "immersiv" },
-                                            { "G", "Grafikkarte / Prozessor" }, { "Tab halten", "diese Tasten" } } });
+                                            { "G", "Grafikkarte / Prozessor" }, { "O", "fotoreal" }, { "Tab halten", "diese Tasten" } } });
     }
     const int colW = 380, lineH = 20, headH = 38, pad = 22;
     const int cols = area.getWidth() >= 2 * colW + 3 * pad ? 2 : 1;

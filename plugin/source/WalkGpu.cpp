@@ -496,6 +496,8 @@ void GpuPicture::openGLContextClosing()
     ready = false;
     fieldOk = false;
     field.release();
+    photo.release();
+    photoMade = false; photoOk = false; photoBad = false;
     glitchGpu.release();
     glitchVr.release();
     if (vbo != 0) glDeleteBuffers (1, &vbo);
@@ -510,6 +512,43 @@ void GpuPicture::openGLContextClosing()
     program.reset();
     overProgram.reset();
     dofProgram.reset();
+}
+
+juce::String GpuPicture::photoWhy() const { const juce::ScopedLock l (lock); return photoText; }
+
+bool GpuPicture::drawPhoto (const GpuFrame& f, int w, int h)
+{
+    if (! f.photo.on)
+    {
+        // (switched off: its textures and pictures - some hundred megabytes - are given back)
+        if (photoMade) { photo.release(); photoMade = false; photoOk = false; }
+        return false;
+    }
+    if (photoBad.load()) return false;
+    if (! photoMade)
+    {
+        juce::String why;
+        if (! photo.create (why))
+        {
+            const juce::ScopedLock l (lock);
+            photoText = why;
+            photoBad = true;
+            return false;
+        }
+        photoMade = true;
+    }
+    photo.render (f.photo, w, h);
+    if (! photo.isOk())
+    {
+        const juce::ScopedLock l (lock);
+        photoText = "OpenGL";
+        photoBad = true; photoOk = false; photoMade = false;
+        photo.release();
+        return false;
+    }
+    photoTime = photo.gpuMs(); photoRes = photo.scale();
+    photoOk = true;
+    return true;
 }
 
 void GpuPicture::renderOpenGL()
@@ -531,7 +570,7 @@ void GpuPicture::renderOpenGL()
     const int w = juce::jmax (1, vp[2]), h = juce::jmax (1, vp[3]);
     // "Glitch": the scene and what lies over it into a picture of its own, then broken onto the screen
     const bool gl = glitchGpu.begin (drawing.glitch, w, h);
-    drawScene (drawing, w, h, true);
+    if (! drawPhoto (drawing, w, h)) drawScene (drawing, w, h, true);
     drawOver (drawing);
     if (gl) glitchGpu.finish (drawing.glitch);
     // (test: what the screen got, the glitch included - a comparison frame has nothing over the picture)

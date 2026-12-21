@@ -1393,6 +1393,24 @@ at once – *Klarer Blick* (all off), *Morgenandacht*, *Mittagslicht*, *Abendrot
 (the light off), *Ruine im Nebel* (an open ruin), *Hof unter Sternen*, *Verlassene Kirche*; what it
 does not name goes back to its start, and everything can be changed afterwards.
 
+**Fotoreal** (the switch over the map in the corner, or **O**; the parameter `lookPhoto`) shows the same Saal
+as if photographed instead of as a print: ashlar, plaster, oak, slabs, velvet and carpet with their own colour,
+relief and polish, pipes of tin that mirror the room, lancet windows with leaded glass cut half a metre deep
+into the walls, the sun falling through them onto floor and walls, soft shadows, the light thrown back by every
+surface, the pipes' mirror image in a polished floor, haze, bloom, and an exposure that adapts like an eye.
+Everything else stays as it is (walking, grabbing, the cross, the map), and the *Atmosphäre* works here too:
+*Tageslicht* and *Uhrzeit* move the sun (without them it stands half-way up, on the right), *Lichtstrahlen*
+thicken the shafts in the windows' light, *Hallnebel*, *Pfeifenlicht*, *Gebrauchsspuren*, *Schärfentiefe*,
+*Schatten* and *Wellen* do what they say, open Säle show the sky (a ruin has torn holes). The windows are
+the picture's own: they change nothing in the sound. Walls of stone, plaster and wood have them where they
+are high and long enough, a glass wall is all window, curtains and mirrors have none; a Saal without any is
+lit by lamps under its ceiling. With the light off the lanterns and the sounding pipes light the room.
+A loaded model gets the materials and the sun, but no windows.
+It needs the graphics card (*G*). It lowers its resolution in five steps (100 to 50 %) until a picture takes
+less than about 13 ms on the card; **Ctrl+Shift+P** shows the time and the step.
+What it does not do: the lamps throw no shadows, a wall of mirrors shows the room only softly and without the
+pipes, and the headset, the 360° recording and the films keep the print.
+
 **Klangfeld** (the switch over the map in the corner of the 3D Saal; the parameter `fieldOn`) shows the
 same Saal and what sounds in it as an abstract picture instead of the Saal's own. Everything else of the
 3D Saal stays as it is: walking, looking, jumping, the cross, grabbing, knocking, clapping, the map,
@@ -2307,6 +2325,13 @@ surface, a model, the glitch effects) to `Documents/Rysum/gpu-test`; each `resul
 whether the glitch shaders built. (On an RX 6700 XT the glitch frame differs from the processor's by
 0.36 of 255 on average.)
 
+**Fotoreal** is a renderer of its own (`PhotoGpu`, `PhotoShaders.inl`) in the same OpenGL context. The processor
+only hands over the triangles as they stand in the room (the room's part once, until it changes). On the built-in
+graphics of a Ryzen 5 5500U a picture of 1280 × 760 at full resolution takes 13 to 20 ms. The test:
+`RYSUM_ONLY_WALK=1 RYSUM_WALK_PHOTO=1` on RysumUiSnapshot (or part of a scene's name instead of the 1)
+draws rooms and lights in a hidden context, checks and saves them; `RYSUM_PHOTO_SHADERS=<folder>` takes
+`scene.glsl`, `film.glsl` ... from there instead of the built-in ones, for working on them without a build.
+
 **For the sound the graphics card is not used**, and it would not help: the work is thousands of
 small jobs that must each be done within about a millisecond, and the way to the card and back takes
 longer than the job.
@@ -2325,7 +2350,8 @@ into 36 channels at 5th order), binaural / loudspeaker decoding. How the plugin 
   a single block had to do the whole convolution - the CPU meter's peaks). Latency unchanged.
 - **AVX2.** The innermost loops (`Source/Kernels.*`) exist twice; on CPUs with AVX2 + FMA (Intel
   since 2013, AMD since 2015) the faster version runs, otherwise the plain one - decided at start-up.
-- **Early reflections** four mirror images at a time; the Ambisonics encoder without per-channel
+- **Early reflections** eight mirror images at a time (their filters side by side, SSE2), and a new sound clears
+  only as much of its delay line as its reflections read, not all 256 KB (a full chord wrote 12 MB in one block); the Ambisonics encoder without per-channel
   trigonometry; the mixing of every pipe into the output channels in one pass per four channels.
 
 If it is still too much: the reflection order of the Saal (1st order = 6 instead of 24 / 62 mirror
