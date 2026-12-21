@@ -3,7 +3,7 @@
 #include "Kernels.h"
 #include "SamplePitch.h"
 #if JUCE_INTEL
-#include <xmmintrin.h> // (_mm_prefetch)
+#include <emmintrin.h> // (_mm_prefetch, the reflections' filters)
 #endif
 
 namespace rysum
@@ -208,7 +208,7 @@ void OrganEngine::prepare(double sampleRate, int maxBlockSize)
     for (auto &w : erWork)
     {
         const size_t slice = (size_t)juce::jmax(maxBlock, kSubBlock);
-        w.y.assign(8 * slice, 0.0f);
+        w.y.assign(16 * slice, 0.0f);
         w.bus.assign(20 * slice, 0.0f);
         w.paths.assign((size_t)kPlanPaths, PlanPath{});
         w.cands.assign((size_t)kPlanCandHq, PlanImage{});
@@ -4681,6 +4681,13 @@ void OrganEngine::applyPhotoFx(float *const *ch, int outputMode, int n,
 // ---------------------------------------------------------------------------
 // simulated room ("Saal"): early reflections (image sources, per sound) and the late tail (FDN)
 // ---------------------------------------------------------------------------
+static void clearRing(float *ring, int size, uint32_t from, int count) noexcept
+{
+    const int at = (int)(from & (uint32_t)(size - 1)), first = juce::jmin(count, size - at);
+    std::fill_n(ring + at, first, 0.0f);
+    std::fill_n(ring, count - first, 0.0f);
+}
+
 int OrganEngine::allocSlot(int voice, int noiseVoice) noexcept
 {
     int best = -1, bestDrain = std::numeric_limits<int>::max();
@@ -4708,8 +4715,9 @@ int OrganEngine::allocSlot(int voice, int noiseVoice) noexcept
     s.input = -1;
     s.drain = 0;
     s.numTaps = 0;
-    for (auto &t : s.taps)
+    for (int i = 0, used = juce::jmin(s.tapsUsed, kMaxTaps); i < used; ++i)
     {
+        auto &t = s.taps[(size_t)i];
         t.lp = 0.0f;
         t.code = -1;
         t.vis = t.visT = 0.0f;
@@ -4719,7 +4727,12 @@ int OrganEngine::allocSlot(int voice, int noiseVoice) noexcept
     s.fading = false;
     s.visShape = -1;
     s.visN = -1;
-    std::fill_n(erRing.data() + (size_t)best * (size_t)kErRing, kErRing, 0.0f);
+    s.tapsUsed = 0;
+    // this chunk's part of the ring; what lies before it is cleared as far as the reflections reach
+    // (renderErGroup)
+    s.cleanFrom = erClock;
+    s.ringClean = false;
+    clearRing(erRing.data() + (size_t)best * (size_t)kErRing, kErRing, erClock, 2 * kSubBlock);
     return best;
 }
 
@@ -4922,6 +4935,7 @@ void OrganEngine::updateSlotTaps(ErSlot &s, ErWork &w, Pos srcPos, float base,
     for (int i = n; i < s.numTaps; ++i)
         s.taps[(size_t)i].g1 = 0.0f; // order lowered: fade the extra taps out
     s.numTaps = juce::jmax(n, s.fresh ? n : s.numTaps);
+    s.tapsUsed = juce::jmax(s.tapsUsed, s.numTaps);
     s.lastS = S;
     s.lastL = L;
     s.fresh = false;
@@ -5213,6 +5227,7 @@ void OrganEngine::updateSlotTapsPlan(ErSlot &s, ErWork &w, Pos srcPos, float bas
         }
     }
     s.numTaps = last + 1;
+    s.tapsUsed = juce::jmax(s.tapsUsed, cap, s.numTaps);
     s.fading = fading;
     s.lastS = S;
     s.lastL = L;
@@ -5258,6 +5273,82 @@ void OrganEngine::applyTapLive(ErSlot &s, int room, float face, float pat, bool 
         t.g1 = t.gb * f;
         if (wasFresh)
             t.g0 = t.g1;
+    }
+}
+
+/** the filters of eight (or four) reflections side by side */
+struct ShelfLanes
+{
+    alignas(16) float lp[8]{}, r0[8]{}, dr[8]{}, g0[8]{}, dg[8]{};
+};
+
+/** ys = high shelf (one-pole low part) and ramped level of xs. A one-pole filter has to wait for its own
+    last value, so it is the number of filters running side by side that counts: eight at a time, four to a
+    register. The arithmetic is that of the plain loop below, operation by operation (the same bits). */
+static void shelfAndGain(ShelfLanes &q, float *const *xs, float *const *ys, int lanes, float a, int n) noexcept
+{
+    const float k1 = 1.0f - a;
+    int i = 0;
+#if JUCE_INTEL
+    // (written out for two registers, without arrays: the compiler kept those in memory, and the filters
+    // then waited for the store as long as the plain loop)
+    const __m128 vk = _mm_set1_ps(k1), va = _mm_set1_ps(a);
+    __m128 lpA = _mm_load_ps(q.lp), lpB = _mm_load_ps(q.lp + 4);
+    const __m128 rA = _mm_load_ps(q.r0), rB = _mm_load_ps(q.r0 + 4), drA = _mm_load_ps(q.dr), drB = _mm_load_ps(q.dr + 4),
+                 gA = _mm_load_ps(q.g0), gB = _mm_load_ps(q.g0 + 4), dgA = _mm_load_ps(q.dg), dgB = _mm_load_ps(q.dg + 4);
+    auto step = [&](__m128 &x, __m128 &lp, __m128 f, __m128 r0, __m128 dr, __m128 g0, __m128 dg)
+    {
+        lp = _mm_add_ps(_mm_mul_ps(lp, vk), _mm_mul_ps(va, x));
+        const __m128 hi = _mm_mul_ps(_mm_add_ps(r0, _mm_mul_ps(dr, f)), _mm_sub_ps(x, lp));
+        x = _mm_mul_ps(_mm_add_ps(lp, hi), _mm_add_ps(g0, _mm_mul_ps(dg, f)));
+    };
+    const __m128 four = _mm_set1_ps(4.0f);
+    __m128 f0 = _mm_set1_ps(1.0f), f1 = _mm_set1_ps(2.0f), f2 = _mm_set1_ps(3.0f), f3 = four;
+    for (; i + 4 <= n; i += 4)
+    {
+        __m128 a0 = _mm_loadu_ps(xs[0] + i), a1 = _mm_loadu_ps(xs[1] + i), a2 = _mm_loadu_ps(xs[2] + i), a3 = _mm_loadu_ps(xs[3] + i);
+        _MM_TRANSPOSE4_PS(a0, a1, a2, a3);
+        step(a0, lpA, f0, rA, drA, gA, dgA);
+        step(a1, lpA, f1, rA, drA, gA, dgA);
+        step(a2, lpA, f2, rA, drA, gA, dgA);
+        step(a3, lpA, f3, rA, drA, gA, dgA);
+        _MM_TRANSPOSE4_PS(a0, a1, a2, a3);
+        _mm_storeu_ps(ys[0] + i, a0);
+        _mm_storeu_ps(ys[1] + i, a1);
+        _mm_storeu_ps(ys[2] + i, a2);
+        _mm_storeu_ps(ys[3] + i, a3);
+        if (lanes > 4)
+        {
+            __m128 b0 = _mm_loadu_ps(xs[4] + i), b1 = _mm_loadu_ps(xs[5] + i), b2 = _mm_loadu_ps(xs[6] + i), b3 = _mm_loadu_ps(xs[7] + i);
+            _MM_TRANSPOSE4_PS(b0, b1, b2, b3);
+            step(b0, lpB, f0, rB, drB, gB, dgB);
+            step(b1, lpB, f1, rB, drB, gB, dgB);
+            step(b2, lpB, f2, rB, drB, gB, dgB);
+            step(b3, lpB, f3, rB, drB, gB, dgB);
+            _MM_TRANSPOSE4_PS(b0, b1, b2, b3);
+            _mm_storeu_ps(ys[4] + i, b0);
+            _mm_storeu_ps(ys[5] + i, b1);
+            _mm_storeu_ps(ys[6] + i, b2);
+            _mm_storeu_ps(ys[7] + i, b3);
+        }
+        f0 = _mm_add_ps(f0, four); // (whole numbers: exact)
+        f1 = _mm_add_ps(f1, four);
+        f2 = _mm_add_ps(f2, four);
+        f3 = _mm_add_ps(f3, four);
+    }
+    _mm_store_ps(q.lp, lpA);
+    _mm_store_ps(q.lp + 4, lpB);
+#endif
+    for (; i < n; ++i)
+    {
+        const float f = (float)(i + 1);
+        for (int j = 0; j < lanes; ++j)
+        {
+            const float x = xs[j][i];
+            const float l = q.lp[j] * k1 + a * x;
+            q.lp[j] = l;
+            ys[j][i] = (l + (q.r0[j] + q.dr[j] * f) * (x - l)) * (q.g0[j] + q.dg[j] * f);
+        }
     }
 }
 
@@ -5372,11 +5463,12 @@ void OrganEngine::renderErGroup(int group) noexcept
             continue;
         }
 
-        const float *ring = erRing.data() + si * (size_t)kErRing;
+        float *ring = erRing.data() + si * (size_t)kErRing;
         // the audible taps, sorted by how many channels they are encoded to (first reflections up
         // to 3rd order, later ones at 1st order), then rendered four at a time: four independent
         // filters per sample, and the four results mixed into the channels in one pass
         int hi[kMaxTaps], lo[kMaxTaps], nHi = 0, nLo = 0;
+        float reach = 0.0f;
         for (int ti = 0; ti < s.numTaps; ++ti)
         {
             auto &t = s.taps[(size_t)ti];
@@ -5387,32 +5479,46 @@ void OrganEngine::renderErGroup(int group) noexcept
                 t.r0 = t.r1;
                 continue;
             } // below -90 dB
+            reach = juce::jmax(reach, t.d0, t.d1);
             if (t.ch > 4)
                 hi[nHi++] = ti;
             else
                 lo[nLo++] = ti;
         }
+        if (!s.ringClean)
+        {
+            // (a sound that has only just begun: the ring before it still holds the slot's last one)
+            const uint32_t age = erClock - s.cleanFrom;
+            const uint32_t need = (uint32_t)juce::jmin(kErRing - 2 * kSubBlock, (int)reach + 8);
+            if (age >= (uint32_t)kErRing)
+                s.ringClean = true;
+            else if (need > age)
+            {
+                clearRing(ring, kErRing, erClock - need, (int)(need - age));
+                s.cleanFrom = erClock - need;
+            }
+        }
         for (int list = 0; list < 2; ++list)
         {
             const int *idx = list == 0 ? hi : lo;
             const int cnt = list == 0 ? nHi : nLo;
-            for (int g0i = 0; g0i < cnt; g0i += 4)
+            for (int g0i = 0; g0i < cnt; g0i += 8)
             {
-                const int J = juce::jmin(4, cnt - g0i);
-                ErTap *tp[4]{nullptr, nullptr, nullptr, nullptr};
-                float *xs[4];
-                float *ys[4];
-                for (int j = 0; j < 4; ++j)
+                const int J = juce::jmin(8, cnt - g0i), lanes = J > 4 ? 8 : 4;
+                ErTap *tp[8]{};
+                float *xs[8];
+                float *ys[8];
+                for (int j = 0; j < 8; ++j)
                 {
                     xs[j] = y + (size_t)j * (size_t)n;
-                    ys[j] = y + (size_t)(4 + j) * (size_t)n;
+                    ys[j] = y + (size_t)(8 + j) * (size_t)n;
                 }
-                int kc = 0;
+                int kc[2]{0, 0}; // (the channels of the first four and of the second four)
                 for (int j = 0; j < J; ++j)
                 {
                     auto &t = s.taps[(size_t)idx[g0i + j]];
                     tp[j] = &t;
-                    kc = juce::jmax(kc, juce::jmin(K, t.ch));
+                    kc[j / 4] = juce::jmax(kc[j / 4], juce::jmin(K, t.ch));
                     // the delayed signal (fractional delay ramped over the slice). Integer and
                     // fractional part of the delay kept apart: the clock itself grows without end,
                     // and as a float it would lose the fraction after a few minutes (aliasing, a
@@ -5450,65 +5556,37 @@ void OrganEngine::renderErGroup(int group) noexcept
                         x[i] = b + fd * (a - b);
                     }
                 }
-                for (int j = J; j < 4; ++j)
+                for (int j = J; j < lanes; ++j)
                     std::fill_n(xs[j], n, 0.0f);
-                // high shelf (one-pole low part), four filters side by side
+                // high shelf (one-pole low part), then the shelf's gain and the level, ramped
                 {
-                    const float k1 = 1.0f - shelfA;
-                    float l0 = tp[0]->lp, l1 = J > 1 ? tp[1]->lp : 0.0f,
-                          l2 = J > 2 ? tp[2]->lp : 0.0f, l3 = J > 3 ? tp[3]->lp : 0.0f;
-                    const float *x0 = xs[0];
-                    const float *x1 = xs[1];
-                    const float *x2 = xs[2];
-                    const float *x3 = xs[3];
-                    float *y0 = ys[0];
-                    float *y1 = ys[1];
-                    float *y2 = ys[2];
-                    float *y3 = ys[3];
-                    for (int i = 0; i < n; ++i)
+                    ShelfLanes q;
+                    for (int j = 0; j < J; ++j)
                     {
-                        l0 = l0 * k1 + shelfA * x0[i];
-                        y0[i] = l0;
-                        l1 = l1 * k1 + shelfA * x1[i];
-                        y1[i] = l1;
-                        l2 = l2 * k1 + shelfA * x2[i];
-                        y2[i] = l2;
-                        l3 = l3 * k1 + shelfA * x3[i];
-                        y3[i] = l3;
+                        const auto &t = *tp[j];
+                        q.lp[j] = t.lp;
+                        q.r0[j] = t.r0;
+                        q.dr[j] = (t.r1 - t.r0) * inv;
+                        q.g0[j] = t.g0;
+                        q.dg[j] = (t.g1 - t.g0) * inv;
                     }
-                    tp[0]->lp = l0;
-                    if (J > 1)
-                        tp[1]->lp = l1;
-                    if (J > 2)
-                        tp[2]->lp = l2;
-                    if (J > 3)
-                        tp[3]->lp = l3;
+                    shelfAndGain(q, xs, ys, lanes, shelfA, n);
+                    for (int j = 0; j < J; ++j)
+                        tp[j]->lp = q.lp[j];
                 }
-                // shelf gain and level, ramped
-                for (int j = 0; j < J; ++j)
-                {
-                    auto &t = *tp[j];
-                    const float *x = xs[j];
-                    float *yy = ys[j];
-                    const float dr = (t.r1 - t.r0) * inv, dgn = (t.g1 - t.g0) * inv;
-                    for (int i = 0; i < n; ++i)
-                    {
-                        const float f = (float)(i + 1);
-                        const float l = yy[i];
-                        yy[i] = (l + (t.r0 + dr * f) * (x[i] - l)) * (t.g0 + dgn * f);
-                    }
-                }
-                for (int j = J; j < 4; ++j)
-                    std::fill_n(ys[j], n, 0.0f);
                 static const float zeroEnc[kErCh]{};
-                const float *e[4];
-                for (int j = 0; j < 4; ++j)
-                    e[j] = j < J ? tp[j]->enc.data() : zeroEnc;
-                if (iceOn)
-                    mixGroup4(list == 0 ? busP.data() : busP.data() + 16,
-                              list == 0 ? juce::jmin(kc, 16) : juce::jmin(kc, 4), ys, e, n);
-                else
-                    mixGroup4(busP.data(), kc, ys, e, n);
+                for (int q = 0; q < lanes; q += 4)
+                {
+                    const float *e[4];
+                    for (int j = 0; j < 4; ++j)
+                        e[j] = q + j < J ? tp[q + j]->enc.data() : zeroEnc;
+                    const int k = kc[q / 4];
+                    if (iceOn)
+                        mixGroup4(list == 0 ? busP.data() : busP.data() + 16,
+                                  list == 0 ? juce::jmin(k, 16) : juce::jmin(k, 4), ys + q, e, n);
+                    else
+                        mixGroup4(busP.data(), k, ys + q, e, n);
+                }
                 for (int j = 0; j < J; ++j)
                 {
                     auto &t = *tp[j];
@@ -5517,7 +5595,8 @@ void OrganEngine::renderErGroup(int group) noexcept
                     t.r0 = t.r1;
                 }
             }
-        }    }
+        }
+    }
 }
 
 void OrganEngine::renderRoom(juce::AudioBuffer<float> &out, int n, const EngineParams &p)

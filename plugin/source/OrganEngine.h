@@ -1238,6 +1238,12 @@ private:
         int input = -1;      // ... or one of the input sources
         int drain = 0;
         int numTaps = 0;
+        int tapsUsed = 0; // the taps that were touched since the slot was taken (what allocSlot sets back)
+        // the ring is not cleared as a whole when the slot is taken (256 KB a sound: a full chord wrote
+        // megabytes in one block), only as far back as its reflections really read: from this clock on it
+        // holds this sound and nothing older
+        uint32_t cleanFrom = 0;
+        bool ringClean = false; // (the whole ring has been gone round: nothing old is left)
         std::array<ErTap, kMaxTaps> taps{};
         // what the taps were computed from: unchanged (a pipe that does not move) = nothing to
         // recompute
@@ -1260,7 +1266,7 @@ private:
     static constexpr int kErGroups = 12, kErGroupSlots = kErSlots / kErGroups;
     struct ErWork
     {
-        std::vector<float> y;         // 8 x slice: four delayed signals, four filtered ones
+        std::vector<float> y;         // 16 x slice: eight delayed signals, eight filtered ones
         std::vector<float> bus;       // 20 x slice: the group's reflections (16 + 4 for "Eis")
         std::vector<PlanPath> paths;  // polygon rooms: the path search
         std::vector<PlanImage> cands;
