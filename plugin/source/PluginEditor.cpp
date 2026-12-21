@@ -998,18 +998,39 @@ public:
         {
             proc.concert.setPassword(pwField.getText());
             lastRelay() = relayField.getText().trim();
-            if (lastRelay().isNotEmpty())
+            // (with a room: a relay; without: an address outside that leads to this computer - a tunnel, an open port)
+            const bool relay = lastRelay().containsChar('/');
+            proc.concert.setPublicAddress(relay ? juce::String() : lastRelay());
+            if (relay)
                 proc.concert.startPerformerRelay(lastRelay());
             else
                 proc.concert.startPerformer();
+            if (auto s = ownSettings(); s->getValue("relay") != lastRelay())
+            {
+                s->setValue("relay", lastRelay());
+                s->saveIfNeeded();
+            }
             refresh();
         };
+        if (lastRelay().isEmpty())
+            lastRelay() = ownSettings()->getValue("relay");
         relayField.setText(lastRelay(), false);
+        inviteButton.setTooltip(rysum::tr("Kopiert eine Nachricht f\xc3\xbcr deine G\xc3\xa4ste: wo es das Programm gibt und die Einladung, die es von selbst "
+                                          "erkennt. Adresse und Passwort stehen darin: schick sie nur, wem du die T\xc3\xbcr \xc3\xb6" "ffnen willst."));
+        inviteButton.onClick = [this]
+        {
+            auto &c = proc.concert;
+            juce::SystemClipboard::copyTextToClipboard(rysum::ConcertLink::inviteMessage(rysum::ConcertLink::makeInvite(c.inviteAddress(), c.getPassword())));
+            copiedMs = juce::Time::getMillisecondCounterHiRes();
+            refresh();
+        };
+        addChildComponent(inviteButton);
         relayField.setTextToShowWhenEmpty(rysum::tr("Relay \xc3\xbc" "ber das Internet: server[:port]/raum (leer = Heimnetz)"), col::faint);
         relayField.setFont(Assets::get().monoFont(12.0f));
         relayField.setTooltip(rysum::tr("Ein Relay-Server (scripts/rysum_relay.py auf einem Server im Internet) verbindet Spieler und "
                                         "Zuh\xc3\xb6rer ohne offenen Port: hier server[:port]/raum eintragen, die Zuh\xc3\xb6rer geben "
-                                        "dasselbe als Adresse ein. Leer = direkt im Heimnetz."));
+                                        "dasselbe als Adresse ein. Ohne /raum: eine Adresse von au\xc3\x9f" "en, die zu diesem Computer f\xc3\xbchrt (ein Tunnel, "
+                                        "ein offener Port). Leer = direkt im Heimnetz."));
         pwField.setPasswordCharacter((juce::juce_wchar)0x2022);
         pwField.setText(lastPassword(), false);
         pwField.setTextToShowWhenEmpty(rysum::tr("Passwort (leer = keins)"), col::faint);
@@ -1086,8 +1107,8 @@ public:
         {
             g.setFont(A.monoFont(12.0f));
             g.setColour(col::ink);
-            if (proc.concert.viaRelay())
-                g.drawFittedText(rysum::tr("Zuh\xc3\xb6rer geben ein:  ") + proc.concert.relayAddress(), addrBox,
+            if (proc.concert.viaRelay() || relayField.getText().trim().isNotEmpty())
+                g.drawFittedText(rysum::tr("Zuh\xc3\xb6rer geben ein:  ") + proc.concert.inviteAddress(), addrBox,
                                  juce::Justification::centredLeft, 2);
             else
             {
@@ -1119,9 +1140,10 @@ public:
         auto row1 = r.removeFromTop(26);
         playButton.setBounds(row1.removeFromLeft(120));
         row1.removeFromLeft(10);
-        addrBox = row1;
+        inviteButton.setBounds(row1.removeFromLeft(230));
         r.removeFromTop(6);
-        relayField.setBounds(r.removeFromTop(24));
+        addrBox = r.removeFromTop(24);
+        relayField.setBounds(addrBox);
         r.removeFromTop(6);
         {
             auto row = r.removeFromTop(24);
@@ -1149,6 +1171,16 @@ public:
     }
 
 private:
+    /** this computer's own: the relay stays from one concert to the next (the listener app's file) */
+    static std::unique_ptr<juce::PropertiesFile> ownSettings()
+    {
+        juce::PropertiesFile::Options o;
+        o.applicationName = "Rysum Konzert Spieler";
+        o.filenameSuffix = ".settings";
+        o.folderName = "Rysum";
+        o.osxLibrarySubFolder = "Application Support";
+        return std::make_unique<juce::PropertiesFile>(o);
+    }
     static juce::String &lastHost()
     {
         static juce::String h;
@@ -1172,7 +1204,11 @@ private:
         playButton.setEnabled(role == rysum::ConcertLink::Role::off);
         listenButton.setEnabled(role == rysum::ConcertLink::Role::off);
         hostField.setEnabled(role == rysum::ConcertLink::Role::off);
+        relayField.setVisible(role != rysum::ConcertLink::Role::performer);
         relayField.setEnabled(role == rysum::ConcertLink::Role::off);
+        inviteButton.setVisible(role == rysum::ConcertLink::Role::performer);
+        inviteButton.setButtonText(juce::Time::getMillisecondCounterHiRes() - copiedMs < 2500.0 ? rysum::tr("Kopiert \xe2\x80\x93 jetzt verschicken")
+                                                                                             : rysum::tr("Einladung kopieren"));
         pwField.setEnabled(role == rysum::ConcertLink::Role::off);
         talkButton.setEnabled(role == rysum::ConcertLink::Role::performer);
         talkButton.setToggleState(proc.concert.isTalking(), juce::dontSendNotification);
@@ -1237,6 +1273,8 @@ private:
     juce::Rectangle<int> pullArea;
     RysumProcessor &proc;
     juce::TextButton playButton{"Spielen"}, listenButton{u8("Zuh\xc3\xb6ren bei")}, stopButton{"Beenden"};
+    juce::TextButton inviteButton;
+    double copiedMs = -1.0e9;
     juce::TextEditor hostField, relayField, pwField;
     juce::TextButton talkButton{"Sprechen"};
     FreeRow voiceRow{u8("Stimme des Spielers"), 0.0, 2.0, 1.0};

@@ -2,6 +2,15 @@
 #include "Concert.h"
 #include "PluginProcessor.h"
 #include <cstring>
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #ifndef WIN32_LEAN_AND_MEAN
+  #define WIN32_LEAN_AND_MEAN
+ #endif
+ #include <windows.h>
+#endif
 
 namespace rysum
 {
@@ -261,6 +270,83 @@ bool ConcertLink::parseAddress(const juce::String &text, juce::String &h, int &p
     return h.isNotEmpty() && !h.containsAnyOf(" /\\");
 }
 
+/** a helper program started during the concert must not inherit the line: it would keep the port (and the guests who
+    knock there) after the player has stopped */
+static void keepToOurselves(const juce::StreamingSocket &s)
+{
+#if JUCE_WINDOWS
+    SetHandleInformation((HANDLE)(juce::pointer_sized_int)s.getRawSocketHandle(), HANDLE_FLAG_INHERIT, 0);
+#else
+    juce::ignoreUnused(s);
+#endif
+}
+
+juce::String ConcertLink::makeInvite(const juce::String &address, const juce::String &pw)
+{
+    juce::String s = "rysum-konzert:" + address.removeCharacters(" ");
+    if (pw.isNotEmpty())
+        s << "#" << juce::Base64::toBase64(pw.toRawUTF8(), pw.getNumBytesAsUTF8()).replaceCharacters("+/", "-_").removeCharacters("=");
+    return s;
+}
+
+bool ConcertLink::findInvite(const juce::String &text, juce::String &address, juce::String &pw)
+{
+    const int at = text.lastIndexOfIgnoreCase("rysum-konzert:");
+    if (at < 0)
+        return false;
+    // (up to what cannot belong to it: a space, a line's end, a quotation mark, a bracket)
+    auto s = text.substring(at + 14, at + 14 + 700);
+    const int stop = s.indexOfAnyOf(" \t\r\n\"'<>()[]*");
+    if (stop >= 0)
+        s = s.substring(0, stop);
+    const auto a = s.upToFirstOccurrenceOf("#", false, false).trimCharactersAtEnd(".,;");
+    auto packed = s.contains("#") ? s.fromFirstOccurrenceOf("#", false, false).trimCharactersAtEnd(".,;").replaceCharacters("-_", "+/") : juce::String();
+    juce::StringArray ways;
+    ways.addTokens(a, ",", {});
+    ways.removeEmptyStrings();
+    if (ways.isEmpty() || ways.size() > 8)
+        return false;
+    for (const auto &w : ways)
+    {
+        juce::String h, room;
+        int p = 0;
+        if (!parseAddress(w, h, p, room))
+            return false;
+    }
+    juce::String word;
+    if (packed.isNotEmpty())
+    {
+        while (packed.length() % 4 != 0)
+            packed << "=";
+        juce::MemoryOutputStream o;
+        if (!juce::Base64::convertFromBase64(o, packed) || !juce::CharPointer_UTF8::isValidString((const char *)o.getData(), (int)o.getDataSize()))
+            return false;
+        word = o.toUTF8();
+    }
+    address = ways.joinIntoString(",");
+    pw = word;
+    return true;
+}
+
+juce::String ConcertLink::inviteMessage(const juce::String &invite)
+{
+    return juce::String::fromUTF8("Du bist zu einem Konzert auf der Rysumer Orgel eingeladen. Du gehst dabei durch den Saal und kannst die Pfeifen anfassen.\n1. \xe2\x80\x9eRysum Konzert\xe2\x80\x9c laden (Windows, etwa 70 MB): unter dem Link die Datei Rysum-Konzert-\xe2\x80\xa6-win64.zip, dann alles entpacken.\n2. Diese ganze Nachricht kopieren.\n3. \xe2\x80\x9eRysum Konzert.exe\xe2\x80\x9c starten und auf \xe2\x80\x9e" "Enter\xe2\x80\x9c (Eintreten) klicken, am besten mit Kopfh\xc3\xb6rern. Warnt Windows: \xe2\x80\x9eWeitere Informationen\xe2\x80\x9c, \xe2\x80\x9eTrotzdem ausf\xc3\xbchren\xe2\x80\x9c.\n\n")
+           + juce::String::fromUTF8("You are invited to a concert on the organ of Rysum. You walk through the hall and can touch the pipes.\n1. Get \"Rysum Konzert\" (Windows, about 70 MB): the file Rysum-Konzert-\xe2\x80\xa6-win64.zip behind the link, and unpack all of it.\n2. Copy this whole message.\n3. Start \"Rysum Konzert.exe\" and click \"Enter\", best with headphones. If Windows warns: \"More info\", \"Run anyway\".\n\n")
+           + kDownloadPage + "\n\n" + invite + "\n";
+}
+
+juce::String ConcertLink::inviteAddress() const
+{
+    if (relayMode.load())
+        return relayAddress();
+    if (publicAddress.isNotEmpty())
+        return publicAddress;
+    juce::StringArray a;
+    for (const auto &l : localAddresses())
+        a.add(port != kDefaultPort ? l + ":" + juce::String(port) : l);
+    return a.joinIntoString(",");
+}
+
 void ConcertLink::setPassword(const juce::String &pw)
 {
     const juce::ScopedLock sl(statusLock);
@@ -322,6 +408,7 @@ bool ConcertLink::startPerformer(int p, bool loopbackOnly)
         setStatus("Port " + juce::String(p) + " ist belegt");
         return false;
     }
+    keepToOurselves(*s);
     listenerSocket = std::move(s);
     port = p;
     relayMode = false;
@@ -386,19 +473,33 @@ void ConcertLink::beginPerformer()
     startTimerHz(50);
 }
 
-bool ConcertLink::startListener(const juce::String &h, int p)
+bool ConcertLink::startListener(const juce::String &h, int p, bool patient)
 {
     stop();
     {
         juce::String hh, room;
         int pp = p;
-        if (!parseAddress(h, hh, pp, room))
+        juce::StringArray ways;
+        ways.addTokens(h, ",", {});
+        ways.trim();
+        ways.removeEmptyStrings();
+        bool good = !ways.isEmpty();
+        hosts.clear();
+        hostAt = 0;
+        for (const auto &w : ways)
+        {
+            good = good && parseAddress(w, hh, pp, room);
+            hosts.emplace_back(hh, w.containsChar(':') ? pp : p); // (no port typed: the one asked for)
+        }
+        patientNow = patient;
+        ended = false;
+        if (!good || (room.isNotEmpty() && ways.size() > 1))
         {
             setStatus(juce::String::fromUTF8("Adresse: host, host:port oder server[:port]/raum"));
             return false;
         }
-        host = hh;
-        port = h.containsChar(':') ? pp : p; // (no port typed: the one asked for)
+        host = hosts.front().first;
+        port = hosts.front().second;
         listenRoom = room;
     }
     numParams = proc.getNumParams();
@@ -1004,6 +1105,7 @@ void ConcertLink::admit(std::unique_ptr<juce::StreamingSocket> s, double now)
         cl->nonce[i] = (uint8_t)(rnd.nextInt(256) ^ (int)((t >> (8 * (i % 8))) & 0xff));
     if (!sendAll(*s, frame('N', [&](juce::MemoryOutputStream &o) { o.write(cl->nonce.data(), cl->nonce.size()); })))
         return;
+    keepToOurselves(*s);
     cl->sock = std::move(s);
     cl->connectedMs = now;
     cl->id = nextClientId++;
@@ -1594,9 +1696,11 @@ void ConcertLink::runListener()
         }
         if (!lost || threadShouldExit())
             break;
-        setStatus(juce::String::fromUTF8("Verbindung weg \xe2\x80\x93 verbinde erneut \xe2\x80\xa6"));
+        if (everJoined)
+            setStatus(juce::String::fromUTF8("Verbindung weg \xe2\x80\x93 verbinde erneut \xe2\x80\xa6"));
         wait(1000);
     }
+    ended = !threadShouldExit();
 }
 
 bool ConcertLink::listenSession()
@@ -1612,10 +1716,26 @@ bool ConcertLink::listenSession()
     lastTarget = 0.0;
     overflow = false;
     sock = std::make_unique<juce::StreamingSocket>();
-    if (!sock->connect(host, port, 4000))
+    // (several ways to the player: the one that worked last first, each but the last tried only briefly)
+    bool there = false;
+    for (size_t i = 0; i < hosts.size() && !there && !threadShouldExit(); ++i)
     {
-        setStatus(juce::String::fromUTF8("Keine Verbindung zu ") + host + ":" + juce::String(port));
-        return everJoined || listenRoom.isNotEmpty(); // (once there was a concert, or a relay: keep trying)
+        host = hosts[hostAt].first;
+        port = hosts[hostAt].second;
+        there = sock->connect(host, port, hosts.size() > 1 ? 2000 : 4000);
+        if (!there)
+        {
+            hostAt = (hostAt + 1) % hosts.size();
+            sock = std::make_unique<juce::StreamingSocket>();
+        }
+    }
+    if (!there)
+    {
+        // (once there was a concert, a relay, or an invitation: keep trying)
+        const bool again = everJoined || listenRoom.isNotEmpty() || patientNow;
+        setStatus(juce::String::fromUTF8("Keine Verbindung zu ") + host + ":" + juce::String(port) +
+                  (again ? juce::String::fromUTF8(" \xe2\x80\x93 versuche weiter \xe2\x80\xa6") : juce::String()));
+        return again;
     }
     if (listenRoom.isNotEmpty())
     {

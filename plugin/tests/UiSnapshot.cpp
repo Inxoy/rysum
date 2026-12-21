@@ -8,6 +8,7 @@
 #include "PluginProcessor.h"
 #include "SpaceView.h"
 #include "WalkView.h"
+#include "ListenerView.h"
 #include "FieldView.h"
 #include "VerlaufView.h"
 #include "RoomModels.h"
@@ -9125,6 +9126,95 @@ private:
                         juce::String(A.concert.listenerCount()) + ") and hears a chord (rms " + juce::String(quiet, 4) + " -> " +
                         juce::String(heard, 4) + ")",
                     A.concert.viaRelay() && joinedVia && heard > 1e-3 && heard > quiet * 4.0);
+            }
+        }
+        // the guest's way in: the invitation as the player sends it, found in its message, the app's window with it
+        {
+            using rysum::ConcertLink;
+            juce::SharedResourcePointer<rysum::ui::Assets> assets;
+            juce::SharedResourcePointer<rysum::ui::LookAndFeel> lnf;
+            juce::String a, w, a2 = "-", w2;
+            const auto line = ConcertLink::makeInvite("relay.example.org:9000/abend", juce::String::fromUTF8("K\xc3\xb6nig #1/+?"));
+            const bool there = ConcertLink::findInvite(ConcertLink::inviteMessage(line), a, w);
+            const bool chat = ConcertLink::findInvite("> *" + line + "* (heute 20 Uhr)", a2, w2);
+            juce::String x, y;
+            const bool none = !ConcertLink::findInvite("rysum-konzert: morgen?", x, y) && !ConcertLink::findInvite("rysum-konzert:host/zu/viel", x, y) &&
+                              !ConcertLink::findInvite("rysum-konzert:host#%%%", x, y) && !ConcertLink::findInvite("https://example.org/", x, y);
+            say("concert: an invitation is found in its message (" + a + "), in a chat's quotation, and nowhere else",
+                there && a == "relay.example.org:9000/abend" && w == juce::String::fromUTF8("K\xc3\xb6nig #1/+?") && chat && a2 == a && w2 == w && none);
+
+            B->concert.stop();
+            A.concert.stop();
+            run(0.3);
+            A.concert.setPassword("orgel");
+            juce::PropertiesFile::Options po;
+            po.applicationName = "guest-test";
+            po.filenameSuffix = ".settings";
+            auto file = outDir.getChildFile("guest-test.settings");
+            file.deleteFile();
+            {
+                juce::PropertiesFile set(file, po);
+                rysum::ui::konzert::ListenerMain guest(*B, nullptr, set);
+                guest.setLookAndFeel(&lnf.get());
+                guest.setSize(1280, 760);
+                auto shoot = [&](const char *name)
+                {
+                    auto img = guest.createComponentSnapshot(guest.getLocalBounds(), true, 1.0f);
+                    auto f = outDir.getChildFile(name);
+                    f.deleteFile();
+                    juce::FileOutputStream os(f);
+                    juce::PNGImageFormat().writeImageToStream(img, os);
+                };
+                const bool lobbyFirst = guest.inLobby();
+                shoot("ui_gast_ohne.png");
+                auto until = [&](double most, auto done)
+                {
+                    double t = 0.0;
+                    for (; t < most && !done(); t += 0.1) { run(0.1); guest.refreshForTest(); }
+                    return t;
+                };
+                // a wrong password: back to the fields, with the reason
+                A.concert.startPerformer(8791, true);
+                guest.takeInvite(ConcertLink::makeInvite("127.0.0.1:8791", "falsch"));
+                guest.joinForTest();
+                until(6.0, [&] { return guest.troubleForTest().isNotEmpty(); });
+                const auto why = guest.troubleForTest();
+                shoot("ui_gast_falsch.png");
+                say("concert: the guest with a wrong password is back at the fields (" + why + ")",
+                    lobbyFirst && why.contains("Passwort") && guest.inLobby() && B->concert.role() == ConcertLink::Role::off);
+                // early, and with an address that leads nowhere first: it waits, and comes in once the player plays
+                A.concert.stop();
+                guest.takeInvite(ConcertLink::inviteMessage(ConcertLink::makeInvite("127.0.0.1:8799,127.0.0.1:8791", "orgel")));
+                shoot("ui_gast_einladung.png");
+                guest.joinForTest();
+                until(3.0, [&] { return false; });
+                const bool waits = guest.inLobby() && B->concert.role() == ConcertLink::Role::listener && !B->concert.gaveUp();
+                A.concert.startPerformer(8791, true);
+                A.concert.setGuestHands(2);
+                const double took = until(15.0, [&] { return !guest.inLobby(); });
+                until(1.0, [&] { return B->concert.allowedHands() == 2; });
+                say("concert: a guest who comes early waits, and enters " + juce::String(took, 1) + " s after the player starts, by the second address; may touch the pipes: " +
+                        juce::String(B->concert.allowedHands()),
+                    waits && B->concert.joined() && !guest.inLobby() && B->concert.allowedHands() == 2);
+                shoot("ui_gast_im_saal.png");
+                guest.joinForTest();
+                run(0.3);
+                guest.refreshForTest();
+                say("concert: the guest leaves and is before the door again", guest.inLobby() && B->concert.role() == ConcertLink::Role::off);
+                // in again, for what follows
+                guest.joinForTest();
+                until(10.0, [&] { return B->concert.joined(); });
+                guest.setLookAndFeel(nullptr);
+            }
+            {
+                auto panel = rysum::ui::makeConcertPanel(A);
+                panel->setLookAndFeel(&lnf.get());
+                auto img = panel->createComponentSnapshot(panel->getLocalBounds(), true, 1.5f);
+                panel->setLookAndFeel(nullptr);
+                auto f = outDir.getChildFile("ui_konzert_einladung.png");
+                f.deleteFile();
+                juce::FileOutputStream os(f);
+                juce::PNGImageFormat().writeImageToStream(img, os);
             }
         }
         // the player leaves: the listener falls silent and gets its own setup back

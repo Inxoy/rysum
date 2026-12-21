@@ -56,8 +56,29 @@ public:
         joins a connection of the player's to the listener's, so all else - the password too - is
         between the two of them */
     bool startPerformerRelay(const juce::String &relayAddress);
-    /** listen to a player: "host", "host:port", or a relay's "server[:port]/room" */
-    bool startListener(const juce::String &address, int port = kDefaultPort);
+    /** listen to a player: "host", "host:port", or a relay's "server[:port]/room"; several ways to the
+        same player separated by commas are tried in turn. patient: keep trying also before the player is there */
+    bool startListener(const juce::String &address, int port = kDefaultPort, bool patient = false);
+    /** the listener: it will not try again by itself (a wrong password, another version, nobody there) */
+    bool gaveUp() const noexcept
+    {
+        return roleNow.load() == Role::listener && ended.load();
+    }
+
+    // ---- invitations: one line, "rysum-konzert:address#password" (the password packed, not hidden: whoever has
+    //      the invitation may come in), which the listener app finds in whatever text it stands in
+    static juce::String makeInvite(const juce::String &address, const juce::String &password);
+    static bool findInvite(const juce::String &text, juce::String &address, juce::String &password);
+    /** the message to send: where to get the program, what to do, the invitation */
+    static juce::String inviteMessage(const juce::String &invite);
+    /** the player: how guests reach it - the relay's room, the public address given, or this computer's own */
+    juce::String inviteAddress() const;
+    /** the player: an address outside that leads to this computer's port (a tunnel, an opened router); empty = none */
+    void setPublicAddress(const juce::String &a)
+    {
+        publicAddress = a.trim();
+    }
+    static constexpr const char *kDownloadPage = "https://github.com/Inxoy/rysum/releases/latest";
     /** the concert's password (set before starting; empty = none). It never travels: the player sends
         every listener a random challenge, the listener answers with SHA-256(challenge, password) */
     void setPassword(const juce::String &pw);
@@ -295,6 +316,11 @@ private:
     void beginPerformer();           // message thread: what both ways of playing start with
     // the listener through a relay: the room (empty = straight to the player)
     juce::String listenRoom;
+    std::vector<std::pair<juce::String, int>> hosts; // the ways to the player, tried in turn
+    size_t hostAt = 0;
+    bool patientNow = false;
+    std::atomic<bool> ended{false};
+    juce::String publicAddress;
     // the voice: the player's input, mono, at about 16 kHz, 16-bit (player: audio -> network thread)
     std::atomic<bool> talking{false};
     struct VoiceChunk
@@ -330,7 +356,7 @@ private:
     juce::String myName{"Gast"};
     juce::MemoryBlock figuresFrame(const std::vector<Figure> &all);
     // the listeners' hands
-    std::atomic<int> guestHands{0}, allowedLevel{0};
+    std::atomic<int> guestHands{2}, allowedLevel{0};
     struct GuestAct
     {
         int client = 0, act = 0, stop = -1, key = -1;

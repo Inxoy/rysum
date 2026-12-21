@@ -45,7 +45,7 @@ public:
         return true;
     }
 
-    void initialise(const juce::String &) override
+    void initialise(const juce::String &commandLine) override
     {
         assets = std::make_unique<juce::SharedResourcePointer<Assets>>();
         lnf = std::make_unique<juce::SharedResourcePointer<LookAndFeel>>();
@@ -67,6 +67,9 @@ public:
         player.setProcessor(proc.get());
         devices.addAudioCallback(&player);
         window = std::make_unique<ListenerWindow>(getApplicationName(), new ListenerMain(*proc, &devices, *settings));
+        // (an invitation may also stand on the command line: a shortcut, a script)
+        if (auto *m = dynamic_cast<ListenerMain *>(window->getContentComponent()))
+            m->takeInvite(commandLine);
         window->setLookAndFeel(&lnf->get());
         const auto testDir = juce::SystemStats::getEnvironmentVariable("RYSUM_KONZERT_TEST", {});
         if (testDir.isNotEmpty())
@@ -85,7 +88,13 @@ public:
         auto joinAt = std::make_shared<double>(0.0);
         juce::Timer::callAfterDelay(2500, [this, port, joinAt]
                                     {
-                                        proc->concert.startListener("127.0.0.1", port);
+                                        // (RYSUM_KONZERT_INVITE: as a guest does, with an invitation)
+                                        const auto inv = juce::SystemStats::getEnvironmentVariable("RYSUM_KONZERT_INVITE", {});
+                                        auto *m = dynamic_cast<ListenerMain *>(window->getContentComponent());
+                                        if (inv.isNotEmpty() && m != nullptr && m->takeInvite(inv))
+                                            m->joinForTest();
+                                        else
+                                            proc->concert.startListener("127.0.0.1", port);
                                         *joinAt = juce::Time::getMillisecondCounterHiRes();
                                     });
         struct Poll : juce::Timer
