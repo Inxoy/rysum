@@ -3947,7 +3947,7 @@ organ itself, from wherever that listener stands and walks, with their own outpu
 \begin{figure}[!htb]
 \centering
 \includegraphics[width=0.72\linewidth]{screens/ui_konzert.jpg}
-\caption{The window \ui{Konzert}, here playing for one listener: \ui{Spielen} with the address listeners use, \ui{Zuhören bei} with the player's address,
+\caption{The window \ui{Konzert}, here playing for one listener: \ui{Spielen} with the address listeners use, \ui{Einladung kopieren}, \ui{Zuhören bei} with the player's address,
 the listener's delay, \ui{Beenden}, and what listeners may do with their hands.}
 \label{fig:konzert}
 \end{figure}
@@ -3976,7 +3976,7 @@ that input. The Tonnetz walker and \ui{Selbstspiel} stay off at listeners, since
 audience and imported room models other than the built-in ones are not mirrored.
 
 \paragraph{The listener's program.} Listeners need neither the organ's controls nor MIDI: \emph{Rysum Konzert} (\fn{ListenerApp.cpp}) is a program of its
-own that is only the 3D Saal and a line to join a player -- address, \ui{Zuhören}/\ui{Verlassen}, delay, output, volume and the audio device --, shipped as a
+own that is only the 3D Saal and an entrance to join a player, shipped as a
 zip with the samples next to it (CMake target \fn{RysumKonzertZip}, and the project's GitHub releases). The samples travel as one packed file,
 \fn{rysum-samples.rysum} (\fn{SampleArchive.*}, the tool \fn{RysumPack}): every file of the library, the audio as FLAC (copied as integers, so bit for
 bit: 142\,MB become 46\,MB), the whole scrambled with a keystream from a key in the program; mounted at start, its files appear under the folder's name in
@@ -4005,6 +4005,25 @@ room (\code{RYSUM-RELAY 1 HOST room}); a listener connects out and asks for it (
 player opens a fresh connection for it (\code{ATTACH room id}), and from then on the relay copies bytes both ways. So nobody needs an open port, and
 everything above -- the challenge, the state, the clocks -- runs unchanged between player and listener: the relay sees the traffic but not the
 password. The test starts the relay on the computer and plays a chord to a listener through it (joined after \SI{0.1}{s}).
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.62\linewidth]{screens/ui_konzert_gast.jpg}
+\caption{The entrance of \emph{Rysum Konzert} after the invitation was found in the clipboard: only the name is left to type.}
+\label{fig:konzertgast}
+\end{figure}
+
+\paragraph{Invitations (since 22~December).} Guests should walk among the pipes and touch them, which needs the program, so the effort of joining was
+moved into one message. \ui{Einladung kopieren} puts a text on the player's clipboard that names the download and three steps and ends with a line
+\code{rysum-konzert:address\#password}, the password in URL-safe Base64: packed, not encrypted, so the message is the key to the door. The address is the
+relay's room, an outside address the player typed (a tunnel or a forwarded port), or all addresses of the computer at home. When the listener's program
+comes to the front it looks for such a line in the clipboard, within whatever text surrounds it, checks every part, and fills in the fields
+(figure~\ref{fig:konzertgast}); the listener clicks \ui{Eintreten}. The addresses are tried in turn, \SI{2}{s} each, and an invited listener who is early keeps trying until the
+player starts. A refusal leads back to the entrance with its reason: a wrong password, another version (with a button to the download), or missing
+recordings, the usual result of starting a program from inside a zip. Listeners' hands may now do everything unless the player says otherwise; before,
+the default was nothing. The test sends the message through the parser (also quoted as in a chat, and four malformed ones), lets a guest in the program's own window fail
+with a wrong password, and lets another come \SI{3}{s} early with a dead first address: it enters \SI{0.2}{s} after the player starts. The built program
+was also run against a player in another process, joining from an invitation inside a longer text.
 
 % =====================================================================
 \section{Films of the instrument}
@@ -4407,7 +4426,7 @@ A stop's own effects & level spread (5--95\,\%) of the stop with its own tremula
 \ui{Summe} & bell \SI{+6}{dB} at \SI{1}{kHz}: \SI{+6.00}{dB}; low shelf \SI{-6}{dB}: \SI{-5.96}{dB} at \SI{30}{Hz}, \SI{0.03}{dB} at \SI{15}{kHz}; compressor \SI{-20}{dB}, 4:1: \SI{0}{dBFS} $\rightarrow$ \SI{-14.93}{dB} \\
 \ui{Verlauf} & own clock 1.00267 beats per second at 60 BPM, 2.00533 with a tempo lane at 120 BPM; A--B from beat 1 to 3; chance 50\,\%: 100 of 200 passes moved; an LFO swings $0.30\dots0.70$ around the curve's 0.50; a lane pulls a stop: RMS 0.0039 $\rightarrow$ 0.091; spreading front: near pipes 0.75 while far ones are still at 0.50, inwards the other way round; host clock stopped and playing; mouse: markers, A--B, a Euclidean fill of 5 hits in 8; all six pieces load \\
 3D view & AmbiX out: a held chord at \SI{12.7}{\degree}, with the head turned \SI{90}{\degree} to the left at \SI{-77.3}{\degree} (turned by \SI{-90.0}{\degree}); \ui{Alles zurücksetzen}: model, lanterns, pose and parameters as in a new instance \\
-\ui{Konzert} & the listener's controls equal the player's (0 differ) and the \ui{Verlauf} comes along; two notes \SI{100}{ms} apart are \SI{100.00}{ms} apart at the listener; the \ui{Verlauf} clock trails by 0.193 beats and the motion by 0.096 cycles (expected 0.2 and 0.1); a pipe thrown \SI{6.29}{m} flies within \SI{0.018}{m} of the player's; a listener's carried pipe follows its hand; a late listener hears the held chord; the listener's own setup comes back \\
+\ui{Konzert} & the listener's controls equal the player's (0 differ) and the \ui{Verlauf} comes along; two notes \SI{100}{ms} apart are \SI{100.00}{ms} apart at the listener; the \ui{Verlauf} clock trails by 0.193 beats and the motion by 0.096 cycles (expected 0.2 and 0.1); a pipe thrown \SI{6.29}{m} flies within \SI{0.018}{m} of the player's; a listener's carried pipe follows its hand; a late listener hears the held chord; an invited guest is let in from the copied message; the listener's own setup comes back \\
 \bottomrule
 \end{tabularx}
 \caption{Selected results of the checks of the parts added since 15 November (run of 18 November 2026; all of these passed).}

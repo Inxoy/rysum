@@ -740,6 +740,13 @@ renders the organ itself, from wherever they stand and walk in the 3D Saal, with
 (headphones, loudspeakers, AmbiX).
 
 - Open it from the patch list (the name at the top left) → *Konzert …*.
+- **In short:** the player clicks *Spielen*, then *Einladung kopieren*, and sends the copied message
+  to the guests. A guest gets *Rysum Konzert* from the link in it, copies the message, starts the
+  program and clicks *Eintreten* (*Enter*). No address or password to type.
+- **The invitation** says (in German and English) where the program is and what to do, and ends with
+  one line, `rysum-konzert:address#password`. The password in it is packed, not encrypted: whoever
+  has the message may come in, so send it only to those you want there. It holds the relay's room,
+  the outside address, or this computer's addresses at home, which the guest's program tries in turn.
 - **The player** clicks *Spielen*. The window shows the address listeners use (this computer in
   the home network, port 8790). The first time, Windows asks whether the program may use the
   network: allow it for private networks.
@@ -771,7 +778,7 @@ renders the organ itself, from wherever they stand and walk in the 3D Saal, with
   16-bit audio (about 1.5 Mbit/s per listener) on the player's clock, and every listener places and
   processes it themselves, in time with the notes. Lucier works at the listener on that input.
 - **The listeners' hands**: in the Konzert window the player chooses what listeners may do in the
-  3D Saal - nothing (the default), knock, push with the shockwave and clap, or everything: also
+  3D Saal - nothing, knock, push with the shockwave and clap, or everything (the default): also
   carry and throw pipes, call them home, whirl and sound pipes by holding them. What a listener
   does happens at the player (who stays in charge), so everyone sees and hears the same; a pipe in
   a listener's own hand follows that hand at once on their screen. Otherwise, while listening the
@@ -810,8 +817,10 @@ renders the organ itself, from wherever they stand and walk in the 3D Saal, with
   an open port or a router setting: both connect out to the relay, which joins a fresh connection of
   the player's to each listener's and passes the bytes on – the password check is still between the
   two of them. Room names: letters, digits, `-` and `_`, up to 32. If the relay or the player is not
-  there yet, listeners keep trying. Without a relay, a router port forward (TCP 8790 to the player's
-  computer) or a VPN such as Tailscale works too.
+  there yet, listeners keep trying. The relay is remembered for
+  the next concert. Without a relay, a tunnel or a router port forward (TCP 8790 to the player's
+  computer) works too: type its outside address, `host:port` without a `/room`, in the same field, and
+  it goes into the invitation. So does a VPN such as Tailscale, if the guests are in it.
 - Both sides must have the same version of the plugin (the protocol changed with the password and
   the voice: older listener apps are told so).
 
@@ -823,11 +832,21 @@ samples come with it: hand out the zip from the Releases page (or build the targ
 it holds the program and the packed `rysum-samples.rysum` next to it), unpack it anywhere and start the
 program.
 
-- At the top: the player's address (an IP at home, `server/room` through a relay), the password,
-  *Zuhören* / *Verlassen*, the delay (more = safer on an
-  uneven network), how one hears (*Binaural* for headphones by default, stereo, loudspeakers …),
+![The guest's entrance](PaperDoc/rysum_paper/screens/ui_konzert_gast.jpg)
+
+- It opens at the door: name, invitation, how one hears (*Binaural* for headphones by default, stereo,
+  loudspeakers …), volume, and *Eintreten*. When its window comes to the front it looks for an
+  invitation in the clipboard and fills it in; nothing else in the clipboard is used. Pasting the
+  whole message into the address field works too, and so does typing an address (an IP at home,
+  `server/room` through a relay) and the password.
+- With an invitation one may come early: it keeps trying until the player plays. If it does not work,
+  the door says why – a wrong password, another version (with a button to the latest one), or the
+  recordings missing because the program was started from inside the zip.
+- *Erst allein umsehen* opens the Saal without a concert.
+- In the concert, at the top: *Verlassen*, the delay (more = safer on an uneven network), the output,
   the player's voice (small slider), the volume and *Audio …* (output device, sample rate, buffer).
-- Below, the Saal: W A S D to walk, drag the mouse to look, space to jump, I for the immersive
+- Below, the Saal: W A S D to walk, drag the mouse to look, space to jump, C to clap; Q grabs and
+  carries a pipe, E pushes pipes away, R calls them back (if the player allows it); I for the immersive
   view, L for the light, H to leave the ears where one stands.
 - The address, delay, output and volume are remembered (in AppData, folder Rysum).
 - The player still uses the organ (standalone or plugin) and *Konzert … → Spielen*; player and

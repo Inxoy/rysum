@@ -69,11 +69,15 @@ $readmeKonzert = @"
 Rysum Konzert $Tag - listen to a Rysum player from anywhere
 ===========================================================
 
-Unpack this folder anywhere and start "Rysum Konzert.exe". Keep "rysum-samples.rysum" next to it.
+1. Unpack this whole folder anywhere (do not start the program from inside the zip) and keep
+   "rysum-samples.rysum" next to it.
+2. Copy the invitation the player sent you - the whole message.
+3. Start "Rysum Konzert.exe". It finds the invitation by itself: type your name, click "Enter".
 
-Type the address the player gives you (at home an IP such as 192.168.1.20, over the internet
-something like  server.org/room), the password if there is one, and click "Zuhoeren".
-Then walk: W A S D, drag the mouse to look, space to jump, I for the immersive view.
+Without an invitation: type the address the player gives you (at home an IP such as 192.168.1.20,
+over the internet something like  server.org/room) and the password if there is one.
+Then walk: W A S D, drag the mouse to look, space to jump, C to clap, I for the immersive view.
+Touch the pipes: Q grabs and carries one, E pushes them away, R calls them back (if the player allows it).
 Your computer renders the organ itself, from where you stand in the 3D Saal - use headphones
 (Binaural) or choose your loudspeakers at the top.
 
