@@ -628,6 +628,7 @@ File & Responsibility \\
 \fn{Transaural.h}      & crosstalk cancellation for two loudspeakers: filter design and real-time filter (\S\ref{sec:transaural}) \\
 \fn{Walk3D.*}, \fn{WalkView.*} & the Saal in 3D: OBJ import, materials, software renderer, page \ui{Begehen} (\S\ref{sec:walk}) \\
 \fn{WalkGpu.*}         & the same picture drawn by the graphics card (OpenGL 3.2 shader), with the processor as the way back (\S\ref{sec:walkgpu}) \\
+\fn{PhotoGpu.*}, \fn{PhotoShaders.inl} & \ui{Fotoreal}: the 3D Saal as a photograph (\S\ref{sec:photo}) \\
 \fn{Pano360.*}, \fn{PanoGpu.*} & the 360-degree recording: scenes, sound, drawing the frames (on the graphics card when it can), ffmpeg (\S\ref{sec:math-pano}) \\
 \fn{SpatialMeta.*}     & the 360-degree and spatial-audio boxes YouTube reads, written into the video (\S\ref{sec:math-pano}) \\
 \fn{WalkArrange.cpp}, \fn{WalkHands.cpp} & the player's hands in the 3D view: choosing and arranging pipes, layouts, undo, magnet, sweep; setting down, pinning, the bow, whirlwind, time, room size, lanterns, ears, the controls of the computer (\S\ref{sec:hands}) \\
@@ -784,6 +785,15 @@ block from up to 386\,\% to 60\,\%) and from 69--70\,\% to 48--49\,\% with the s
 the Saal with third-order reflections from 68--69\,\% to 48\,\%. With the graphics card drawing the 3D view, the depths used to aim at pipes and to hide
 glows behind walls are still computed on the message thread; above 1000 triangles the helper threads share this work (\SI{4.4}{ms} $\rightarrow$
 \SI{1.0}{ms} per frame with a model of 3600 triangles).
+
+\paragraph{Starting many reflections at once.} Each of the 48 reflected sounds has a delay line of $2^{16}$ samples (\SI{256}{KB}), which was cleared
+whenever a new sound took it over: a full chord wrote \SI{12}{MB} within one block, which alone takes about \SI{1.9}{ms} on a Ryzen~5 5500U where a block
+of 128 samples lasts \SI{2.7}{ms}. Now a slot remembers the clock $c_0$ from which its line is valid. Before the taps are read at the clock $c$, with the
+longest delay $d$ among them, only the samples from $c-d$ up to $c_0$ are cleared and $c_0$ moves back to $c-d$; once $c-c_0$ exceeds the line's
+length nothing old is left. For reflections up to \SI{108}{ms} this is \SI{0.17}{ms} for the same chord, and it runs on the helper threads. The one-pole
+shelf of a reflection must wait for its own last value, so two registers of four filters now run interleaved, with level and shelf gain in the same
+pass ($1.7\times$ as fast by itself). The arithmetic is unchanged and the output bit-identical in every \fn{RysumBench} Saal scenario that is reproducible;
+the reflections take about 12\,\% less time in the third-order Saal (19.6\,\% to 17.2\,\% of real time, three alternating pairs of runs).
 
 \paragraph{Plain pipes.} A pipe is computed per sample, with a long chain of optional stages (wear, glide, starving
 wind, chiff repeats, freeze, Doppler, \dots). On 4~December the common case got a path of its own: a pipe with none of
@@ -2857,6 +2867,29 @@ The card draws into a native child window laid over the view. JUCE marks it clic
 as the window under the pointer, and it took every click: no button worked and only the walking keys, which are read directly, did anything. That
 window is now disabled, which makes Windows pass its mouse input to the window below and never give it the keyboard (the fault could not be
 reproduced on the development machine).
+
+\paragraph{Fotoreal.}\label{sec:photo} The switch \ui{Fotoreal} (key \textbf{O}, parameter \fn{lookPhoto}) replaces the print by a quasi-photographic
+picture, drawn by a second renderer (\fn{PhotoGpu.*}, \fn{PhotoShaders.inl}) in the same OpenGL~3.2 context. It receives the frame's triangles as they stand
+in the room, recorded before culling as for the 360-degree film, with the outline of the Saal; the static part is sent again only when it changes.
+\begin{itemize}
+  \item \emph{Materials.} Eight layers of $1024^2$ (ashlar, plaster, panelling, velvet, slabs, boards, carpet, a fine grain) are computed once on the card from
+        noise: colour, height, normal, roughness and cavity. Shading is a GGX microfacet model with metal and non-metal; the tin's reflectance is $0.5$--$0.85$.
+  \item \emph{Windows.} Lancets exist only in the shader: a point of the wall is inside when it lies within the arch of two circles of radius $2h$ ($h$ half the
+        width). The view ray is continued \SI{0.5}{m} into the wall and meets leaded glass or, found by bisection, the splayed reveal.
+  \item \emph{Sun.} For every lit point a ray towards the sun is intersected with the outline of the Saal; it is lit if the ray leaves through a window,
+        the open ceiling or a dissolved part, softened with the distance to it. The pipes' shadows come from a shadow map of $1536^2$.
+  \item \emph{Bounced light.} A cube map of the room alone, $6\times128^2$, is drawn one face per frame and lit by its predecessor, so light bounces on from
+        frame to frame. Its coarse levels are the diffuse light, its finer ones what metal and polish mirror, looked up where the mirrored ray meets the room.
+        The sky's light through the windows is added as one area per wall, ambient occlusion in screen space, and the pipes' image in the floor by drawing them
+        mirrored at $z=0$.
+  \item \emph{Air and film.} Fourteen steps along each ray ask the same sun test and give the shafts of light; then bloom, an exposure following the mean
+        logarithmic brightness, the ACES curve, vignette, grain and depth of field.
+\end{itemize}
+The windows belong to the picture only; the acoustics do not know them. The picture steps through five resolutions (100 to 50\,\%) by the card's own timer
+until it takes less than about \SI{13}{ms}. On the built-in graphics of a Ryzen~5 5500U, $1280\times760$ with four samples per pixel takes 13--\SI{20}{ms} at full
+resolution. \fn{RysumUiSnapshot} with \code{RYSUM\_WALK\_PHOTO} draws twelve rooms and lights in a hidden context and checks exposure, contrast and OpenGL errors.
+Not covered: lamps cast no shadows, mirrors show the room softly and without the pipes, a loaded model has no windows, and the headset, the 360-degree
+recording and the films keep the print. If the card cannot compile the shaders, the print is drawn and a message says so.
 
 \paragraph{360-degree video.} \ui{360\textdegree{} Aufnahme} (next to \ui{Immersiv}) records what the view shows all around the eye,
 together with the sound field, as the material for a 360-degree video with spatial sound such as YouTube plays it: the viewer turns the head
