@@ -1058,6 +1058,320 @@ juce::String makePhilipsPavillon()
     // About 37.9 x 29.3 m, its three spikes 19.9, 17.7 and 13.1 m high.
     return juce::String::fromUTF8(RysumData::rysum_philips_pavillon_obj, RysumData::rysum_philips_pavillon_objSize);
 }
+
+/** a tapered round limb from a to b, closed at both ends */
+void limb(Obj &o, std::array<float, 3> a, std::array<float, 3> b, float ra, float rb, int sides = 14)
+{
+    float d[3]{b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    for (auto &q : d)
+        q /= len;
+    // two directions across it
+    float s[3]{d[1], -d[0], 0.0f};
+    const float sl = std::sqrt(s[0] * s[0] + s[1] * s[1]);
+    if (sl < 1.0e-3f)
+        s[0] = 1.0f, s[1] = 0.0f;
+    else
+        s[0] /= sl, s[1] /= sl;
+    const float t[3]{d[1] * s[2] - d[2] * s[1], d[2] * s[0] - d[0] * s[2], d[0] * s[1] - d[1] * s[0]};
+    // (rounded ends: the ring before the end is full, the end itself a third)
+    const float at[4]{0.0f, 0.06f, 0.94f, 1.0f}, r[4]{0.45f * ra, ra, rb, 0.45f * rb};
+    std::vector<int> ring[4];
+    for (int k = 0; k < 4; ++k)
+        for (int i = 0; i < sides; ++i)
+        {
+            const float w = 2.0f * kPi * (float)i / (float)sides, c = r[k] * std::cos(w), e = r[k] * std::sin(w);
+            ring[k].push_back(o.v(a[0] + d[0] * len * at[k] + c * s[0] + e * t[0],
+                                  a[1] + d[1] * len * at[k] + c * s[1] + e * t[1],
+                                  a[2] + d[2] * len * at[k] + c * s[2] + e * t[2]));
+        }
+    for (int k = 0; k < 3; ++k)
+        for (size_t i = 0; i < (size_t)sides; ++i)
+        {
+            const size_t j = (i + 1) % (size_t)sides;
+            o.quad(ring[k][i], ring[k][j], ring[k + 1][j], ring[k + 1][i]);
+        }
+    const int c0 = o.v(a[0], a[1], a[2]), c1 = o.v(b[0], b[1], b[2]);
+    for (size_t i = 0; i < (size_t)sides; ++i)
+    {
+        const size_t j = (i + 1) % (size_t)sides;
+        o.tri(c0, ring[0][j], ring[0][i]);
+        o.tri(c1, ring[3][i], ring[3][j]);
+    }
+}
+
+/** a standing figure in a long gown, after the antique, on its plinth: 'h' high, turned by 'turn', its front
+ *  towards -y. kind 0: the arms broken off, 1: one hand holding the gown at the waist */
+void statue(Obj &o, float cx, float cy, float h, float turn, int kind, bool mirrored)
+{
+    const float plinth = kind == 0 ? 0.75f : 0.55f, mx = mirrored ? -1.0f : 1.0f;
+    o.mat("marmor_sockel");
+    o.box(cx - 0.36f, cy - 0.36f, 0.0f, cx + 0.36f, cy + 0.36f, 0.10f);
+    o.box(cx - 0.29f, cy - 0.29f, 0.10f, cx + 0.29f, cy + 0.29f, plinth - 0.08f);
+    o.box(cx - 0.34f, cy - 0.34f, plinth - 0.08f, cx + 0.34f, cy + 0.34f, plinth);
+    o.mat("marmor");
+    const float ct = std::cos(turn), st = std::sin(turn);
+    auto at = [&](float x, float y, float z) -> std::array<float, 3>
+    { return {cx + h * mx * x * ct - h * y * st, cy + h * mx * x * st + h * y * ct, plinth + h * z}; };
+    // (corners counter-clockwise seen from outside, also mirrored)
+    auto skin = [&](int a, int b, int c, int d) { mirrored ? o.quad(b, a, d, c) : o.quad(a, b, c, d); };
+    // the body as rings: height, half width, half depth, where its middle is (the weight on one leg), folds
+    struct Ring
+    {
+        float z, rx, ry, ox, oy, fold;
+    };
+    static const Ring rings[]{{0.000f, 0.150f, 0.125f, 0.000f, 0.000f, 0.110f}, {0.030f, 0.146f, 0.122f, 0.000f, 0.000f, 0.105f},
+                              {0.150f, 0.124f, 0.108f, 0.006f, -0.004f, 0.090f}, {0.280f, 0.112f, 0.100f, 0.014f, -0.010f, 0.080f},
+                              {0.400f, 0.110f, 0.096f, 0.022f, -0.006f, 0.065f}, {0.500f, 0.108f, 0.092f, 0.026f, 0.000f, 0.050f},
+                              {0.560f, 0.096f, 0.082f, 0.020f, 0.000f, 0.035f}, {0.620f, 0.077f, 0.066f, 0.010f, 0.000f, 0.030f},
+                              {0.680f, 0.083f, 0.073f, 0.002f, -0.004f, 0.030f}, {0.730f, 0.092f, 0.080f, -0.004f, -0.006f, 0.025f},
+                              {0.775f, 0.100f, 0.068f, -0.006f, 0.000f, 0.018f}, {0.810f, 0.098f, 0.054f, -0.006f, 0.004f, 0.010f},
+                              {0.832f, 0.066f, 0.042f, -0.005f, 0.004f, 0.000f}, {0.846f, 0.036f, 0.034f, -0.003f, 0.003f, 0.000f},
+                              {0.870f, 0.030f, 0.032f, 0.000f, 0.000f, 0.000f}, {0.900f, 0.030f, 0.032f, 0.002f, -0.002f, 0.000f}};
+    constexpr int kCount = (int)(sizeof(rings) / sizeof(rings[0])), kUp = 40, kRound = 44;
+    std::vector<int> before, now;
+    for (int j = 0; j <= kUp; ++j)
+    {
+        const float z = 0.9f * (float)j / (float)kUp;
+        int k = 0;
+        while (k < kCount - 2 && rings[k + 1].z < z)
+            ++k;
+        const auto &a = rings[k], &b = rings[k + 1];
+        float f = juce::jlimit(0.0f, 1.0f, (z - a.z) / (b.z - a.z));
+        f = f * f * (3.0f - 2.0f * f) * 0.5f + f * 0.5f;
+        auto mix = [f](float p, float q) { return p + (q - p) * f; };
+        now.clear();
+        for (int i = 0; i < kRound; ++i)
+        {
+            const float w = 2.0f * kPi * (float)i / (float)kRound;
+            // the gown's folds fall from the hip to the floor, not all as deep; a thick roll of cloth runs
+            // slanting round the hips
+            const float slant = w + 0.55f * z;
+            const float folds = 0.6f * std::sin(11.0f * slant) + 0.4f * std::sin(6.0f * slant + 1.7f);
+            const float roll = (z - (0.53f + 0.055f * std::sin(w + 0.6f))) / 0.020f;
+            const float hem = (z - (0.33f + 0.10f * std::sin(w + 0.9f))) / 0.012f;
+            const float r = 1.0f + 1.5f * mix(a.fold, b.fold) * folds + 0.13f * std::exp(-roll * roll) + 0.045f * std::exp(-hem * hem) +
+                            (z < 0.53f ? 0.03f : 0.0f) * (1.0f + std::sin(5.0f * w - 9.0f * z));
+            // the bent knee pushes the cloth forward
+            const float knee = std::exp(-(z - 0.27f) * (z - 0.27f) / 0.006f) * juce::jmax(0.0f, -std::sin(w - 0.45f));
+            const auto q = at(mix(a.ox, b.ox) + mix(a.rx, b.rx) * r * std::cos(w),
+                              mix(a.oy, b.oy) + (mix(a.ry, b.ry) * r + 0.022f * knee) * std::sin(w), z);
+            now.push_back(o.v(q[0], q[1], q[2]));
+        }
+        if (!before.empty())
+            for (size_t i = 0; i < (size_t)kRound; ++i)
+            {
+                const size_t n = (i + 1) % (size_t)kRound;
+                skin(before[i], before[n], now[n], now[i]);
+            }
+        before = now;
+    }
+    // the head: an egg, a little turned and bent; the hair waved and tied behind
+    auto egg = [&](float x, float y, float z, float rx, float ry, float rz, bool hair, int up, int round)
+    {
+        std::vector<int> lo, hi;
+        for (int j = 0; j <= up; ++j)
+        {
+            const float p = kPi * ((float)j / (float)up - 0.5f);
+            hi.clear();
+            for (int i = 0; i < round; ++i)
+            {
+                const float w = 2.0f * kPi * (float)i / (float)round;
+                float dx = std::cos(p) * std::cos(w), dy = std::cos(p) * std::sin(w);
+                const float dz = std::sin(p);
+                float r = 1.0f;
+                if (hair)
+                    r += 0.035f * std::sin(26.0f * std::atan2(dz + 0.2f, std::abs(dx) + 0.05f) + 3.0f * dy);
+                else
+                {
+                    // the face (front = -y): the chin narrower, the eyes set in, the nose, the lips
+                    if (dz < 0.0f)
+                        dx *= 1.0f + 0.35f * dz;
+                    if (dy < 0.0f)
+                    {
+                        const float ax = std::abs(dx);
+                        auto bump = [&](float px, float pz, float sx, float sz)
+                        { return std::exp(-(ax - px) * (ax - px) / (sx * sx) - (dz - pz) * (dz - pz) / (sz * sz)); };
+                        r += -0.10f * bump(0.36f, 0.12f, 0.17f, 0.10f) + 0.22f * bump(0.0f, -0.12f, 0.13f, 0.15f) +
+                             0.10f * bump(0.0f, 0.10f, 0.09f, 0.18f) + 0.08f * bump(0.0f, -0.46f, 0.22f, 0.07f) +
+                             0.09f * bump(0.0f, -0.80f, 0.25f, 0.14f);
+                    }
+                }
+                const auto q = at(x + rx * r * dx, y + ry * r * dy, z + rz * dz * (hair ? r : 1.0f));
+                hi.push_back(o.v(q[0], q[1], q[2]));
+            }
+            if (!lo.empty())
+                for (size_t i = 0; i < (size_t)round; ++i)
+                {
+                    const size_t n = (i + 1) % (size_t)round;
+                    skin(lo[i], lo[n], hi[n], hi[i]);
+                }
+            lo = hi;
+        }
+    };
+    egg(0.003f, -0.006f, 0.936f, 0.040f, 0.050f, 0.062f, false, 20, 28);
+    egg(0.003f, 0.007f, 0.950f, 0.046f, 0.050f, 0.055f, true, 10, 28);
+    egg(0.003f, 0.062f, 0.935f, 0.024f, 0.024f, 0.024f, true, 6, 12);
+    // the arms
+    if (kind == 0)
+    {
+        limb(o, at(-0.070f, 0.004f, 0.797f), at(-0.112f, 0.000f, 0.690f), 0.035f * h, 0.027f * h);
+        limb(o, at(0.056f, 0.004f, 0.798f), at(0.106f, -0.006f, 0.738f), 0.035f * h, 0.030f * h);
+    }
+    else
+    {
+        limb(o, at(-0.070f, 0.004f, 0.797f), at(-0.122f, 0.012f, 0.640f), 0.035f * h, 0.025f * h);
+        limb(o, at(-0.121f, 0.014f, 0.648f), at(-0.030f, -0.088f, 0.625f), 0.025f * h, 0.018f * h);
+        limb(o, at(-0.040f, -0.082f, 0.626f), at(0.012f, -0.092f, 0.612f), 0.017f * h, 0.012f * h, 10);
+        limb(o, at(0.058f, 0.004f, 0.797f), at(0.116f, 0.010f, 0.630f), 0.035f * h, 0.025f * h);
+        limb(o, at(0.115f, 0.010f, 0.640f), at(0.142f, -0.030f, 0.490f), 0.025f * h, 0.018f * h);
+        limb(o, at(0.142f, -0.030f, 0.495f), at(0.136f, -0.044f, 0.445f), 0.018f * h, 0.012f * h, 10);
+    }
+}
+
+juce::String makeRoterRaum()
+{
+    // a waiting room of red velvet: curtains all round, a floor in zigzag, black armchairs, standard lamps, and
+    // statues - two beside the opening straight ahead, one at the end of the passage behind it
+    const float W = 11.0f, L = 13.0f, H = 5.2f, t = 0.5f;
+    const float px0 = 4.1f, px1 = 6.9f, L2 = 18.0f; // the passage
+    Obj o("Roter Raum");
+    // the floor: bands in zigzag, dark and light in turn
+    const float half = 0.55f, amp = 0.42f, band = 0.42f;
+    for (int tone = 0; tone < 2; ++tone)
+    {
+        o.mat(tone ? "lack_hell" : "lack_dunkel");
+        const int nx = (int)std::ceil((W + 2.0f * t) / half), ny = (int)std::ceil((L2 + 2.0f * t + amp) / band) + 1;
+        for (int j = -2; j < ny; ++j)
+        {
+            if (((j & 1) != 0) != (tone != 0))
+                continue;
+            for (int i = 0; i < nx; ++i)
+            {
+                const float xa = -t + half * (float)i, xb = juce::jmin(W + t, xa + half);
+                const float ya = -t + band * (float)j + ((i & 1) ? amp : 0.0f);
+                const float yb = -t + band * (float)j + ((i & 1) ? 0.0f : amp);
+                auto y = [&](float q) { return juce::jlimit(-t, L2 + t, q); };
+                if (y(ya) >= L2 + t && y(yb) >= L2 + t)
+                    continue;
+                if (y(ya + band) <= -t && y(yb + band) <= -t)
+                    continue;
+                if (juce::jmin(ya, yb) > L + 0.4f && (xb < px0 - 0.3f || xa > px1 + 0.3f))
+                    continue; // (behind the back wall: only the passage has a floor)
+                o.quad(o.v(xa, y(ya), 0.0f), o.v(xb, y(yb), 0.0f), o.v(xb, y(yb + band), 0.0f), o.v(xa, y(ya + band), 0.0f));
+            }
+        }
+    }
+    // what is behind the curtains, and the ceiling
+    o.mat("samt_schwarz");
+    o.box(-t, -t, 0.0f, 0.0f, L + t, H);
+    o.box(W, -t, 0.0f, W + t, L + t, H);
+    o.box(0.0f, -t, 0.0f, W, 0.0f, H);
+    o.box(0.0f, L, 0.0f, px0, L + t, H);
+    o.box(px1, L, 0.0f, W, L + t, H);
+    o.box(px0 - t, L + t, 0.0f, px0, L2 + t, H);
+    o.box(px1, L + t, 0.0f, px1 + t, L2 + t, H);
+    o.box(px0, L2, 0.0f, px1, L2 + t, H);
+    o.box(-t, -t, H, W + t, L + t, H + 0.3f);
+    o.box(px0 - t, L + t, H, px1 + t, L2 + t, H + 0.3f);
+    // the curtains: real folds, deeper towards the floor, 'in' metres before the wall (to the left of a -> b)
+    o.mat("samt_rot");
+    auto curtain = [&](float ax, float ay, float bx, float by, float in)
+    {
+        const float len = std::hypot(bx - ax, by - ay), dx = (bx - ax) / len, dy = (by - ay) / len;
+        const int folds = juce::jmax(2, juce::roundToInt(len / 0.40f)), steps = folds * 8;
+        constexpr int kRows = 3;
+        const float zs[kRows]{0.015f, 0.5f * H, H};
+        std::vector<int> lo, hi;
+        for (int k = 0; k < kRows; ++k)
+        {
+            hi.clear();
+            const float deep = 0.135f - 0.055f * (float)k / (float)(kRows - 1);
+            for (int i = 0; i <= steps; ++i)
+            {
+                const float s = len * (float)i / (float)steps, w = 2.0f * kPi * (float)i / 8.0f;
+                const float own = 0.78f + 0.22f * std::sin(1.7f * s + 0.9f * ax + 0.5f * ay);
+                const float off = in + deep * own * std::sin(w) + 0.02f * std::sin(2.3f * s + 0.8f * (float)k);
+                const float along = juce::jlimit(0.0f, len, s + 0.035f * std::sin(2.0f * w));
+                hi.push_back(o.v(ax + dx * along - dy * off, ay + dy * along + dx * off, zs[k]));
+            }
+            if (!lo.empty())
+                for (size_t i = 0; i + 1 < hi.size(); ++i)
+                    o.quad(lo[i + 1], lo[i], hi[i], hi[i + 1]);
+            lo = hi;
+        }
+    };
+    curtain(0.0f, 0.0f, W, 0.0f, 0.22f);
+    curtain(W, 0.0f, W, L, 0.22f);
+    curtain(W, L, px1 - 0.24f, L, 0.22f);
+    curtain(px1, L - 0.2f, px1, L2, 0.18f);
+    curtain(px1, L2, px0, L2, 0.18f);
+    curtain(px0, L2, px0, L - 0.2f, 0.18f);
+    curtain(px0 + 0.24f, L, 0.0f, L, 0.22f);
+    curtain(0.0f, L, 0.0f, 0.0f, 0.22f);
+    // the statues
+    statue(o, 5.5f, 16.4f, 1.95f, 0.10f, 0, false);
+    statue(o, 2.75f, 11.8f, 1.75f, 0.32f, 1, false);
+    statue(o, 8.25f, 11.8f, 1.75f, -0.32f, 1, true);
+    // armchairs, turned towards the middle
+    auto chair = [&](float cx, float cy, float turn)
+    {
+        const float c = std::cos(turn), s = std::sin(turn);
+        auto part = [&](float x0, float y0, float z0, float x1, float y1, float z1, float lean = 0.0f)
+        {
+            // (its edges taken off: a smaller lid and a smaller base)
+            const float e = 0.035f;
+            auto put = [&](float ex, float zl, float zh, float exh)
+            {
+                float p[8][3];
+                const float xs[4]{x0, x1, x1, x0}, ys[4]{y0, y0, y1, y1}, sx[4]{1, -1, -1, 1}, sy[4]{1, 1, -1, -1};
+                for (int k = 0; k < 8; ++k)
+                {
+                    const float in = k < 4 ? ex : exh, z = k < 4 ? zl : zh;
+                    const float x = xs[k % 4] + sx[k % 4] * in, y = ys[k % 4] + sy[k % 4] * in + lean * (z - z0);
+                    p[k][0] = cx + x * c - y * s;
+                    p[k][1] = cy + x * s + y * c;
+                    p[k][2] = z;
+                }
+                o.hexa(p);
+            };
+            put(e, z0, z0 + e, 0.0f);
+            put(0.0f, z0 + e, z1 - e, 0.0f);
+            put(0.0f, z1 - e, z1, e);
+        };
+        o.mat("leder");
+        part(-0.44f, -0.42f, 0.08f, 0.44f, 0.42f, 0.30f);           // (front = -y)
+        part(-0.29f, -0.44f, 0.30f, 0.29f, 0.24f, 0.47f);           // the cushion
+        part(-0.44f, -0.42f, 0.30f, -0.29f, 0.36f, 0.64f);          // the arms
+        part(0.29f, -0.42f, 0.30f, 0.44f, 0.36f, 0.64f);
+        part(-0.44f, 0.24f, 0.30f, 0.44f, 0.42f, 0.92f, 0.12f);     // the back
+        o.mat("leder");
+        for (float x : {-0.36f, 0.36f})
+            for (float y : {-0.34f, 0.34f})
+                o.prism(cx + x * c - y * s, cy + x * s + y * c, 0.025f, 0.0f, 0.09f, 8);
+    };
+    chair(2.5f, 8.2f, 0.75f);
+    chair(8.5f, 8.2f, -0.75f);
+    chair(8.9f, 6.3f, -1.35f);
+    // a small round table beside one of them
+    o.mat("leder");
+    o.prism(2.0f, 6.9f, 0.16f, 0.0f, 0.03f, 20);
+    o.prism(2.0f, 6.9f, 0.025f, 0.03f, 0.50f, 10);
+    o.prism(2.0f, 6.9f, 0.27f, 0.50f, 0.53f, 28);
+    // the standard lamps: a slender foot, a bowl of light
+    for (const auto &q : {std::array<float, 2>{0.95f, 10.4f}, {10.05f, 10.4f}, {0.95f, 1.1f}, {10.05f, 1.1f}, {6.35f, 14.3f}})
+    {
+        o.mat("leder");
+        o.prism(q[0], q[1], 0.15f, 0.0f, 0.03f, 20);
+        o.prism(q[0], q[1], 0.014f, 0.03f, 1.72f, 8);
+        o.mat("schirm");
+        o.ring(q[0], q[1], 0.05f, 1.70f, 0.16f, 1.78f, 24);
+        o.ring(q[0], q[1], 0.16f, 1.78f, 0.21f, 1.90f, 24);
+        o.disc(q[0], q[1], 0.05f, 1.70f, 24);
+        o.disc(q[0], q[1], 0.205f, 1.885f, 24);
+    }
+    return o.text();
+}
 } // namespace
 
 const std::vector<BuiltInRoom> &builtInRooms()
@@ -1076,7 +1390,10 @@ const std::vector<BuiltInRoom> &builtInRooms()
         // the pavilion's shells were lined with asbestos: it swallowed most of the sound (a
         // reverberation time of about 0.7 s, as reconstructed; the floor bare concrete)
         {"rysum_philips_pavillon.obj", "Philips-Pavillon", "38 x 29 x 20 m: Schalen von Xenakis, Expo 58, trocken", 0.6f,
-         0.52f, makePhilipsPavillon, 0.55f, 0.17f, 0.6f, 0.5f}};
+         0.52f, makePhilipsPavillon, 0.55f, 0.17f, 0.6f, 0.5f},
+        // heavy velvet before the walls, a hard floor: short and dark
+        {kRedRoomFile, "Roter Raum", "11 x 18 x 5 m: Samtvorh\xc3\xa4nge, Zickzackboden, drei Statuen", 0.5f, 0.263f,
+         makeRoterRaum, 0.45f, 0.12f, 0.75f, 0.5f}};
     return rooms;
 }
 
@@ -1260,6 +1577,15 @@ juce::String builtInRoomMaterials()
            "newmtl glas_blau\nKd 0.16 0.24 0.55\n"
            "newmtl glas_rot\nKd 0.58 0.14 0.12\n"
            "newmtl glas_gold\nKd 0.80 0.62 0.22\n"
+           // (the red room: names starting with samt, marmor, lack, leder, schirm are drawn as what they are)
+           "newmtl samt_rot\nKd 0.55 0.03 0.04\n"
+           "newmtl marmor\nKd 0.90 0.88 0.84\n"
+           "newmtl marmor_sockel\nKd 0.62 0.60 0.57\n"
+           "newmtl lack_hell\nKd 0.86 0.80 0.68\n"
+           "newmtl lack_dunkel\nKd 0.05 0.03 0.03\n"
+           "newmtl leder\nKd 0.06 0.06 0.06\n"
+           "newmtl schirm\nKd 1.00 0.93 0.78\n"
+           "newmtl samt_schwarz\nKd 0.05 0.05 0.05\n"
            // a shell (the Philips Pavilion): the 3D view draws it as a wall however it lies
            "newmtl schale\nKd 0.80 0.78 0.74\n";
 }

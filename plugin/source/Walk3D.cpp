@@ -38,6 +38,56 @@ std::map<juce::String, juce::Colour> readMtl (const juce::File& f)
     }
     return out;
 }
+
+/** a mesh whose materials have a look: normals smoothed over edges flatter than 50 degrees, and where its lamps are */
+void smoothMesh (RoomMesh& m)
+{
+    struct Face { V3 n; float area; };
+    std::vector<Face> faces;
+    faces.reserve (m.tris.size());
+    std::map<std::array<int, 3>, std::vector<int>> at;            // a corner (to 0.1 mm) -> the faces that meet there
+    auto key = [] (V3 p) { return std::array<int, 3> { juce::roundToInt (p.x * 1.0e4f), juce::roundToInt (p.y * 1.0e4f), juce::roundToInt (p.z * 1.0e4f) }; };
+    for (size_t i = 0; i < m.tris.size(); ++i)
+    {
+        const auto& t = m.tris[i];
+        const V3 c = cross (t.b - t.a, t.c - t.a);
+        const float len = std::sqrt (dot (c, c));
+        faces.push_back ({ len > 1.0e-12f ? c * (1.0f / len) : V3 { 0, 0, 1 }, len });
+        for (const auto* v : { &t.a, &t.b, &t.c }) at[key (*v)].push_back ((int) i);
+        m.lacquered = m.lacquered || t.look == MeshLook::lacquer;
+    }
+    m.normals.reserve (m.tris.size() * 3);
+    for (size_t i = 0; i < m.tris.size(); ++i)
+        for (const auto* v : { &m.tris[i].a, &m.tris[i].b, &m.tris[i].c })
+        {
+            V3 n = faces[i].n * faces[i].area, to { 0, 0, 0 };
+            for (int k : at[key (*v)])
+            {
+                const auto& q = m.tris[(size_t) k];
+                if (q.look == m.tris[i].look) to = to + normalised ((q.a + q.b + q.c) * (1.0f / 3.0f) - *v);
+                if (k == (int) i || m.tris[(size_t) k].look != m.tris[i].look) continue;
+                const float d = dot (faces[(size_t) k].n, faces[i].n);
+                if (std::abs (d) > 0.64f) n = n + faces[(size_t) k].n * (d > 0.0f ? faces[(size_t) k].area : -faces[(size_t) k].area);
+            }
+            n = dot (n, n) > 1.0e-20f ? normalised (n) : faces[i].n;
+            m.normals.push_back (n);
+            m.hollow.push_back (dot (to, n) / (float) at[key (*v)].size());
+        }
+    std::vector<std::pair<V3, int>> groups;                       // (what lies within half a metre is one lamp)
+    for (const auto& t : m.tris)
+    {
+        if (t.look != MeshLook::shade) continue;
+        const V3 c = (t.a + t.b + t.c) * (1.0f / 3.0f);
+        bool in = false;
+        for (auto& g : groups)
+        {
+            const V3 q = c - g.first * (1.0f / (float) g.second);
+            if (dot (q, q) < 0.25f) { g.first = g.first + c; ++g.second; in = true; break; }
+        }
+        if (! in) groups.push_back ({ c, 1 });
+    }
+    for (const auto& g : groups) m.lampsAt.push_back (g.first * (1.0f / (float) g.second));
+}
 } // namespace
 
 std::shared_ptr<RoomMesh> loadObjRoom (const juce::File& file, bool zUp, float scale, juce::String& error)
@@ -65,7 +115,8 @@ std::shared_ptr<RoomMesh> loadObjRoom (const juce::File& file, bool zUp, float s
     std::map<juce::String, juce::Colour> mtl;
     const juce::Colour stone (0xffbdb6a8);
     juce::Colour colour = stone;
-    bool wallOnly = false;
+    bool wallOnly = false, anyLook = false;
+    MeshLook look = MeshLook::none;
     std::vector<int> face;
     scale = juce::jlimit (1.0e-4f, 1.0e4f, scale);
 
@@ -101,7 +152,7 @@ std::shared_ptr<RoomMesh> loadObjRoom (const juce::File& file, bool zUp, float s
             for (size_t k = 2; k < face.size(); ++k)
             {
                 if ((int) mesh->tris.size() >= kMaxTris) { ++mesh->dropped; continue; }
-                mesh->tris.push_back ({ verts[(size_t) face[0]], verts[(size_t) face[k - 1]], verts[(size_t) face[k]], colour, wallOnly });
+                mesh->tris.push_back ({ verts[(size_t) face[0]], verts[(size_t) face[k - 1]], verts[(size_t) face[k]], colour, wallOnly, look });
             }
         }
         else if (lineEnd - q > 7 && std::strncmp (q, "mtllib", 6) == 0)
@@ -116,6 +167,10 @@ std::shared_ptr<RoomMesh> loadObjRoom (const juce::File& file, bool zUp, float s
             const auto it = mtl.find (name);
             colour = it != mtl.end() ? it->second : stone;
             wallOnly = name.startsWithIgnoreCase ("schale"); // (a shell: a wall however it lies, also where it is nearly level)
+            look = MeshLook::none;
+            for (auto [word, l] : { std::pair<const char*, MeshLook> { "samt", MeshLook::velvet }, { "marmor", MeshLook::marble }, { "lack", MeshLook::lacquer },
+                                    { "leder", MeshLook::leather }, { "schirm", MeshLook::shade } })
+                if (name.startsWithIgnoreCase (word)) { look = l; anyLook = true; }
         }
         p = lineEnd + 1;
     }
@@ -132,6 +187,7 @@ std::shared_ptr<RoomMesh> loadObjRoom (const juce::File& file, bool zUp, float s
         }
     for (auto& t : mesh->tris) { t.a = t.a - lo; t.b = t.b - lo; t.c = t.c - lo; }
     mesh->size = hi - lo;
+    if (anyLook) smoothMesh (*mesh);
     if (mesh->dropped > 0)
         mesh->message = juce::String (mesh->dropped) + juce::String::fromUTF8 (" Dreiecke weggelassen (h\xc3\xb6" "chstens ") + juce::String (kMaxTris) + ")";
     return mesh;

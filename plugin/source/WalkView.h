@@ -240,6 +240,7 @@ public:
 
 private:
     enum Slot { kSlotWall = 0, kSlotFloor, kSlotCeiling, kSlotModel, kSlotMetal, kSlotDark, kSlotWood, kSlotGlass, kSlotWall0 = 8,
+                kSlotVelvet = kSlotWall0 + 12, kSlotMarble, kSlotLeather, kSlotShade,      // (a model's surfaces that say what they are: MeshLook)
                 kSlotPaint0 = 24 };      // (kSlotPaint0 + m: the brush's material m, m < kNumSurfMaterials)   // (kSlotWall0 + i: wall i, each with its own material; glass: the Vox humana)
     /** the Vox humana: a glass pipe as long as the note it sings, wrapped in rings - its harmonics */
     void addVoxPipe (V3 bottom, float len, float rad, float faceAngle, float glowAmt, const float* rings);

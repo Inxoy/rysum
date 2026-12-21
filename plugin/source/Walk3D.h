@@ -21,7 +21,9 @@ inline V3 cross (V3 a, V3 b) noexcept { return { a.y * b.z - a.z * b.y, a.z * b.
 inline V3 normalised (V3 a) noexcept { const float l = std::sqrt (dot (a, a)); return l > 1.0e-12f ? a * (1.0f / l) : V3 { 0, 0, 1 }; }
 
 /** one triangle with its own colour (a loaded model) */
-struct Tri { V3 a, b, c; juce::Colour colour; bool wall = false; }; // wall: a shell (material "schale..."), drawn as a wall however it lies
+/** what a model's surface is, if its material's name says so ("samt...", "marmor...", "lack...", "leder...", "schirm...") */
+enum class MeshLook : uint8_t { none = 0, velvet, marble, lacquer, leather, shade };
+struct Tri { V3 a, b, c; juce::Colour colour; bool wall = false; MeshLook look = MeshLook::none; }; // wall: a shell (material "schale..."), drawn as a wall however it lies
 
 /** a loaded room model (an OBJ file), already in room coordinates: its floor at z = 0, its corner at x = y = 0 */
 struct RoomMesh
@@ -30,6 +32,10 @@ struct RoomMesh
     V3 size;                          // bounding box (m)
     juce::String name, message;       // file name; what happened while loading (too big, ...)
     int dropped = 0;                  // triangles left out (over the limit)
+    std::vector<V3> normals;          // smoothed, three per triangle: only if a material has a look (else empty)
+    std::vector<float> hollow;        // beside them: how far a corner lies in a fold (> 0; < 0 on a ridge), seen from where the faces run counter-clockwise
+    std::vector<V3> lampsAt;          // the middles of its lamp shades: a room with its own light (no sun)
+    bool lacquered = false;           // its floor is lacquered
 };
 
 /** OBJ import: v, f (v, v/vt, v//vn, v/vt/vn, negative indices, n-gons), mtllib / usemtl (Kd colours).

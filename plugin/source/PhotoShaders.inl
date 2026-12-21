@@ -219,6 +219,7 @@ void main()
         }
         if (h < m.w) discard;
     }
+    if (uMirror > 0.5 && P.z < 0.004) discard;                  // (the floor is not in its own way)
     vec3 eye = uMirror > 0.5 ? vec3 (uEye.xy, -uEye.z) : uEye;
     vec3 V = eye - P;
     float dist = length (V);
@@ -303,6 +304,37 @@ void main()
         alb = vec3 (0.0);
         rough = clamp (rough / (0.6 + 0.4 * uGloss[slot]), 0.07, 0.9);
     }
+    else if (kind == 12)
+    {
+        // velvet in real folds: dark where one looks into the pile, light along its edges
+        float nap = vnoise (P.xy * 130.0 + P.z * 61.0), worn = vnoise (vec2 (P.x + P.y, P.z * 0.4) * 2.3);
+        alb = (vMat.y < 0.4 ? vec3 (0.010, 0.008, 0.008) : vec3 (0.36, 0.008, 0.012)) * (0.75 + 0.3 * nap + 0.25 * worn);
+        alb *= 0.6 + 1.5 * pow (1.0 - max (0.0, dot (N, V)), 2.0);
+        cav = clamp (0.72 - 2.4 * vUV.x, 0.10, 1.0);              // (u: how deep in a fold)
+        F0 = vec3 (0.02); rough = 0.95;
+    }
+    else if (kind == 13)
+    {
+        float w = vnoise (P.xy * 3.1 + P.z * 2.3) + 0.5 * vnoise (P.yz * 7.7 + P.x * 3.0);
+        float vein = 1.0 - smoothstep (0.0, 0.055, abs (fract (w * 1.5 + P.z * 0.5) - 0.5));
+        cav = clamp (0.88 - 3.4 * vUV.x, 0.16, 1.0);
+        alb = vec3 (0.30, 0.29, 0.27) * clamp (tone, 0.3, 1.0) * (1.0 - 0.16 * vein * vnoise (P.xz * 5.0)) * (0.92 + 0.1 * vnoise (P.xz * 23.0 + P.y * 11.0));
+        rough = 0.34 + 0.12 * vnoise (P.xz * 9.0 + P.y);
+    }
+    else if (kind == 14)
+    {
+        // a floor in two tones under one coat of lacquer
+        alb = vMat.y < 0.6 ? vec3 (0.016, 0.009, 0.008) : vec3 (0.66, 0.58, 0.45) * (0.9 + 0.12 * vnoise (P.xy * 5.0));
+        rough = 0.10 + 0.10 * vnoise (P.xy * 1.7) + 0.05 * vnoise (P.xy * 14.0);
+        F0 = vec3 (0.05);
+    }
+    else if (kind == 15)
+    {
+        alb = vec3 (0.016, 0.014, 0.013);
+        rough = 0.36 + 0.14 * vnoise (P.xy * 60.0 + P.z * 41.0);
+        if (px < 0.004) N = normalize (N + 0.10 * (vec3 (vnoise (P.xy * 170.0 + P.z * 90.0), vnoise (P.yz * 170.0 + P.x * 90.0), vnoise (P.zx * 170.0 + P.y * 90.0)) - 0.5));
+    }
+    else if (kind == 16) { alb = vec3 (0.8, 0.75, 0.65); emit = vec3 (1.0, 0.80, 0.52) * mix (3.6, 0.25, uAir.w); }
     else if (kind == 11) { alb = vec3 (0.012); rough = 0.95; cav = 0.35; }
     else if (kind == 6) { metal = true; alb = vec3 (0.0); F0 = vec3 (0.92, 0.93, 0.92); rough = fract (vUV.x / 1.2) < 0.02 ? 0.5 : 0.02; }
     else if (kind == 4) { alb = vec3 (0.05, 0.06, 0.055); rough = 0.05; }
@@ -460,7 +492,7 @@ R"(    // ---- the windows: cut into the wall, half a metre deep
     vec3 c = alb * diff * occ + spec * (isReveal ? 0.0 : 1.0) + emit;
     if (isGlass) c = emit + env * envBrdf (vec3 (0.04), 0.05, nv) * (uProbing > 0.5 ? 0.0 : 0.6);
     // a sounding pipe glows, as metal does that is lit from within: strongest at its mouth
-    if (vMat.z > 0.0)
+    if (vMat.z > 0.0 && kind != 16)
     {
         float at = kind == 10 ? 0.35 + 1.6 * exp (-pow ((vUV.y - 0.2) * 7.0, 2.0)) : 0.7;
         c += vec3 (1.0, 0.66, 0.34) * (vMat.z * at * mix (0.9, 0.35, uAir.w));

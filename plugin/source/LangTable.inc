@@ -839,6 +839,8 @@
 {"40 x 90 x 32 m: gotisch, Kreuzrippengew\xc3\xb6lbe, Chorumgang, drei Rosenfenster, Orgel", "40 x 90 x 32 m: Gothic, rib vaults, ambulatory, three rose windows, organ"},
 {"Philips-Pavillon", "Philips Pavilion"},
 {"38 x 29 x 20 m: Schalen von Xenakis, Expo 58, trocken", "38 x 29 x 20 m: Xenakis's shells, Expo 58, dry"},
+{"Roter Raum", "Red room"},
+{"11 x 18 x 5 m: Samtvorh\xc3\xa4nge, Zickzackboden, drei Statuen", "11 x 18 x 5 m: velvet curtains, zigzag floor, three statues"},
 {" m\xc2\xb3 \xc2\xb7 Nachhall ", " m\xc2\xb3 \xc2\xb7 reverb "},
 {" s hoch \xc2\xb7 Hallradius ", " s high \xc2\xb7 critical distance "},
 {" Kl\xc3\xa4nge mit eigenen Reflexionen", " sounds with their own reflections"},

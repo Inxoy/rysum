@@ -104,6 +104,8 @@ struct PhotoGpu::Impl
     GLsizei count[2] {};
     GLuint albedo = 0, relief = 0, shadowTex = 0, probe[2] {}, probeDepth = 0;
     GLuint fboShadow = 0, fboProbe = 0, fboTmp = 0, fboMs = 0, fboOne = 0, fboFloor = 0;
+    GLsync fence[2] {};
+    int fenceAt = 0;
     GLuint msCol = 0, msDepth = 0, col = 0, depth = 0, floorTex = 0, floorDepth = 0, airTex[2] {}, bloom[kBloom] {}, lum = 0, ldr = 0;
     int W = 0, H = 0, outW = 0, outH = 0, samples = 4;
     float shadowM[16] {};
@@ -279,6 +281,7 @@ void PhotoGpu::release()
     auto& I = *im;
     if (glDeleteProgram != nullptr)
     {
+        for (auto& f : I.fence) if (f != nullptr) { glDeleteSync (f); f = nullptr; }
         dropTargets();
         for (auto* p : { &I.scene, &I.shadow, &I.sky, &I.bake, &I.air, &I.smooth, &I.down, &I.up, &I.film, &I.lens })
             if (p->id != 0) glDeleteProgram (p->id);
@@ -506,6 +509,14 @@ void PhotoGpu::render (const PhotoFrame& f, int w, int h)
 {
     if (! ok || w < 8 || h < 8) return;
     auto& I = *im;
+    // never more than two pictures ahead of the card: a long queue of heavy pictures can hold it up for so long
+    // that Windows restarts it, and every picture after that is black
+    if (auto& old = I.fence[I.fenceAt]; old != nullptr)
+    {
+        glClientWaitSync (old, GL_SYNC_FLUSH_COMMANDS_BIT, 500000000);          // (half a second at most)
+        glDeleteSync (old);
+        old = nullptr;
+    }
     GLint screen = 0, vp[4] {};
     glGetIntegerv (GL_FRAMEBUFFER_BINDING, &screen);
     glGetIntegerv (GL_VIEWPORT, vp);
@@ -555,7 +566,8 @@ void PhotoGpu::render (const PhotoFrame& f, int w, int h)
     glEnable (GL_DEPTH_TEST); glDepthMask (GL_TRUE); glDepthFunc (GL_LESS);
     // the mirror image in the floor: the pipes alone (the room comes from the probe), upside down under it
     const int floorKind = (int) (f.mats[4] + 0.5f);
-    const bool mirror = ! f.mesh && I.count[1] > 0 && f.eye.z > 0.05f && (floorKind == Material::slabs || floorKind == Material::boards || floorKind == Material::mirror || floorKind == Material::glass);
+    const bool lacquer = floorKind == PhotoFrame::lacquer;          // (a lacquered floor mirrors the whole room)
+    const bool mirror = lacquer ? f.eye.z > 0.05f : ! f.mesh && I.count[1] > 0 && f.eye.z > 0.05f && (floorKind == Material::slabs || floorKind == Material::boards || floorKind == Material::mirror || floorKind == Material::glass);
     if (mirror)
     {
         glBindFramebuffer (GL_FRAMEBUFFER, I.fboFloor);
@@ -564,8 +576,7 @@ void PhotoGpu::render (const PhotoFrame& f, int w, int h)
         glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         s.f ("uMirror", 1.0f); s.f ("uFloorOn", 0.0f);
         s.f2 ("uView", (float) (I.W / 2), (float) (I.H / 2));
-        glBindVertexArray (I.vao[1]);
-        glDrawArrays (GL_TRIANGLES, 0, I.count[1]);
+        for (int b = 1; b >= (lacquer ? 0 : 1); --b) { glBindVertexArray (I.vao[b]); glDrawArrays (GL_TRIANGLES, 0, I.count[b]); }
         bindTex (uFloorT, GL_TEXTURE_2D, I.floorTex);
         glGenerateMipmap (GL_TEXTURE_2D);
     }
@@ -688,5 +699,7 @@ void PhotoGpu::render (const PhotoFrame& f, int w, int h)
     glDepthMask (GL_TRUE);
     glViewport (vp[0], vp[1], vp[2], vp[3]);
     time (false);
+    I.fence[I.fenceAt] = glFenceSync (GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    I.fenceAt = 1 - I.fenceAt;
 }
 } // namespace rysum

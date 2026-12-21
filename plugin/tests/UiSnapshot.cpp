@@ -1291,6 +1291,24 @@ public:
                     wv.loadModelForTest(objFile);
                     pose(0.0f, 0.0f, 0.0f, 0.0f); run(5, {}); photo("model");
                 }
+                if (wanted("red"))
+                {
+                    // the red room: its materials reach the renderer, its lamps are found, no daylight comes in
+                    int red = -1;
+                    for (int i = 0; i < (int)rysum::builtInRooms().size(); ++i)
+                        if (juce::String(rysum::builtInRooms()[(size_t)i].file) == rysum::kRedRoomFile) red = i;
+                    wv.loadBuiltInRoomForTest(red);
+                    run(5, {});
+                    const auto m = proc->getWalkMesh();
+                    say("red room: " + juce::String(m != nullptr ? (int)m->tris.size() : 0) + " triangles, " +
+                            juce::String(m != nullptr ? (int)m->lampsAt.size() : 0) + " lamps",
+                        m != nullptr && m->lampsAt.size() == 5 && m->lacquered && m->normals.size() == 3 * m->tris.size());
+                    pose(0.0f, 0.0f, 0.0f, 2.0f); run(5, {}); photo("red_room");
+                    pose(0.0f, 6.0f, 0.0f, 0.0f); run(5, {}); photo("red_statue");
+                    pose(-1.2f, 4.6f, 28.0f, 2.0f); run(5, {}); photo("red_gown");
+                    pose(3.2f, -3.2f, 38.0f, -3.0f); run(5, {}); photo("red_corner");
+                    wv.setDarkForTest(true); pose(0.0f, 0.0f, 0.0f, 2.0f); run(5, {}); photo("red_dark"); wv.setDarkForTest(false);
+                }
                 setReal("lookPhoto", 0.0f);
                 say("switched off: nothing is gathered for the card", !wv.photoFrameForTest().on);
             }
@@ -2227,7 +2245,7 @@ public:
                         juce::String(m ? m->size.y : 0.0f, 1) + " x " + juce::String(m ? m->size.z : 0.0f, 1) +
                         " m, Saal " + juce::String(r.W(), 1) + " x " + juce::String(r.L(), 1) + " x " +
                         juce::String(r.H(), 1) + ", walked " + juce::String(moved, 2) + " m",
-                    m != nullptr && n > 100 && n < 20000 && std::abs(r.W() - m->size.x) < 0.2f &&
+                    m != nullptr && n > 100 && n < 30000 && std::abs(r.W() - m->size.x) < 0.2f &&
                         std::abs(r.L() - juce::jmin(100.0f, m->size.y)) < 0.2f && moved > 0.3f);
                 wv.setPoseForTest(0, 0, 0);
                 run(4, {});

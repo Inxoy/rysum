@@ -1277,11 +1277,21 @@ court with a well), *Treppenturm* (9 × 9 × 23 m, five flights of twenty steps 
 between aisles, a transept, a choir and an apse with an ambulatory; clustered piers, pointed
 arcades, a triforium and paired clerestory lancets, rib vaults 31 m high, three rose windows,
 the organ on a west gallery, pews, a pulpit, choir stalls and the altar up three steps; the menu
-gives the Saal its stone lining) and *Philips-Pavillon* (below). Choosing one writes it as an ordinary
+gives the Saal its stone lining), *Philips-Pavillon* and *Roter Raum* (both below). Choosing one writes it as an ordinary
 OBJ (with `rysum_modelle.mtl`) into
 `Documents/Rysum/Modelle`, loads it z up in metres, gives the Saal its size and puts the listener
 at a free place in it. They are closed (except the court), their walls have a thickness, and
 their steps are 18–20 cm, so everything meant to be climbed can be.
+*Roter Raum*: a waiting room as in a certain dream (11 × 13 × 5.2 m with a passage of 5 m straight ahead): red
+velvet in real folds all round, a lacquered floor in dark and light zigzag, black leather armchairs, five
+standard lamps, and three marble statues in long gowns, two beside the opening and one without arms at the
+end of the passage. Everything is made in code, nothing is copied from the series. The print shows it in
+greys, so choosing it from the menu switches *Fotoreal* on (**O** switches back); there it has no daylight,
+only its lamps, which glimmer with the light off (**L**), and the floor mirrors the whole room. Its lining is
+velvet: walls 0.45, floor and ceiling 0.12, highs 0.75.
+Its materials work in models of one's own too: a material whose name starts with `samt` (velvet; dark if its
+Kd is), `marmor`, `lack` (a lacquered floor), `leder` or `schirm` (a lamp shade: it becomes a lamp, and the
+room then has no sun) is drawn as that in *Fotoreal*, with smoothed edges in both pictures.
 *Philips-Pavillon*: the pavilion Le Corbusier and Iannis Xenakis built for Philips at the Expo 58
 in Brussels (pulled down in January 1959), where Varèse's *Poème électronique* sounded from some
 350 loudspeakers in its walls. The model is a 3D reconstruction of the shells found online

@@ -14,6 +14,7 @@ struct PhotoFrame
 {
     static constexpr int kFloats = 11;           // position (3), normal (3), u, v, slot, tone, emission
     static constexpr int kMaxWalls = 12;
+    enum Kind { velvet = 12, marble, lacquer, leather, shade };      // (after Material::Kind: surfaces only the photograph knows)
 
     bool on = false;
     // the room or the model: shared, and only made anew when it changes (the card keeps its copy of it)

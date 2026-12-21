@@ -288,7 +288,8 @@ outside the circle = below the horizon). Select a stop on the right, then
 ![The 3D Saal (Begehen)](PaperDoc/rysum_paper/screens/ui_begehen.jpg)
 
 **Built-in rooms** of the 3D Saal (*Raummodell laden …*): *Kapelle*, *Hallenkirche*, *Krypta*,
-*Rotunde*, *Kreuzgang*, *Treppenturm* and the *Philips-Pavillon* – the pavilion of Le Corbusier and
+*Rotunde*, *Kreuzgang*, *Treppenturm*, the *Roter Raum* (red velvet curtains, a zigzag floor, three statues;
+it switches *Fotoreal* on, key **O**) and the *Philips-Pavillon* – the pavilion of Le Corbusier and
 Iannis Xenakis at the Expo 58 in Brussels, where Varèse's *Poème électronique* was played. Its
 model is a reconstruction of the shells found online (author and licence unknown), cleaned for
 Rysum: about 38 × 29 m, three spikes of 19.9, 17.7 and 13.1 m (published: 20 m high). Choosing it
@@ -783,7 +784,7 @@ renders the organ itself, from wherever they stand and walk in the 3D Saal, with
 - While someone listens, saving (the standalone on quit, a host's project) keeps their own setup,
   not the player's piece.
 - Not mirrored yet (the Tonnetz-Wanderer and *Selbstspiel* stay off at listeners): the
-  Tonnetz-Wanderer, *Selbstspiel*, *Publikum* and loaded room models other than the seven built-in
+  Tonnetz-Wanderer, *Selbstspiel*, *Publikum* and loaded room models other than the built-in
   ones. MIDI Tuning SysEx is not forwarded (Scala files are).
 - **Password**: type one into *Passwort* before *Spielen*; listeners type the same. It never
   travels itself: the player sends every listener a random challenge and the listener answers with

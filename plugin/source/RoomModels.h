@@ -26,6 +26,9 @@ struct BuiltInRoom
     float absWalls = -1.0f, absFloor = -1.0f, highDamp = -1.0f, scatter = -1.0f;
 };
 
+/** the red room (chosen from the menu it switches "Fotoreal" on: in the print it is grey) */
+inline constexpr const char *kRedRoomFile = "rysum_roter_raum.obj";
+
 /** all of them, in the order of the menu */
 const std::vector<BuiltInRoom> &builtInRooms();
 

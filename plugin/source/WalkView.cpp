@@ -247,7 +247,12 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
         {
             if (safe == nullptr || r == 0) return;
             if (r == 100) safe->chooseModel();
-            else safe->loadBuiltInRoom (r - 1);
+            else
+            {
+                safe->loadBuiltInRoom (r - 1);
+                // (a red room is red only as a photograph)
+                if (juce::String (builtInRooms()[(size_t) (r - 1)].file) == kRedRoomFile && ! safe->photoOn()) safe->setPhoto (true);
+            }
         });
     };
     load.setTooltip (rysum::tr("Ein 3D-Modell (OBJ, mit MTL-Farben) als Raum: zu sehen, zu begehen (seine W\xc3\xa4nde halten dich auf) und \xe2\x80\x93 mit \xe2\x80\x9eModell h\xc3\xb6rbar\xe2\x80\x9c \xe2\x80\x93 zu h\xc3\xb6ren. Der Quader des Saals liegt darunter."));
@@ -3243,6 +3248,15 @@ void WalkView::buildPhoto (PhotoFrame& f, const std::vector<Raster::Call>& calls
         f.mats[4 * i] = (float) m.kind; f.mats[4 * i + 1] = m.tone; f.mats[4 * i + 2] = m.rough; f.mats[4 * i + 3] = m.gone;
         f.gloss[i] = m.gloss;
     }
+    if (mesh != nullptr && ! mesh->normals.empty())
+    {
+        // (a model's surfaces that say what they are: kinds of the photograph's own)
+        f.mats[4 * (size_t) kSlotVelvet] = (float) PhotoFrame::velvet;
+        f.mats[4 * (size_t) kSlotMarble] = (float) PhotoFrame::marble;
+        f.mats[4 * (size_t) kSlotLeather] = (float) PhotoFrame::leather;
+        f.mats[4 * (size_t) kSlotShade] = (float) PhotoFrame::shade;
+        if (mesh->lacquered) f.mats[4 * (size_t) kSlotFloor] = (float) PhotoFrame::lacquer;
+    }
     // the eye, as the renderer's camera stands
     const float ya = juce::degreesToRadians (fieldCam.yaw), pa = juce::degreesToRadians (juce::jlimit (-89.0f, 89.0f, fieldCam.pitch));
     f.fwd = { -std::sin (ya) * std::cos (pa), std::cos (ya) * std::cos (pa), std::sin (pa) };
@@ -3324,6 +3338,13 @@ void WalkView::buildPhoto (PhotoFrame& f, const std::vector<Raster::Call>& calls
     auto lamp = [&] (V3 at, float power, float reach, float cr, float cg, float cb)
     { f.lamps.insert (f.lamps.end(), { at.x, at.y, at.z, power, 1.0f / juce::jmax (0.01f, reach * reach), cr, cg, cb }); };
     for (const auto& l : lamps) lamp (l.at, l.power, l.reach, l.r, l.g, l.b);
+    if (mesh != nullptr && ! mesh->lampsAt.empty())
+    {
+        // a room with lamps of its own: no sun, no sky; with the light off they only glimmer
+        for (int i = 0; i < 3; ++i) f.sunCol[i] = f.skyCol[i] = 0.0f;
+        for (const auto& at : mesh->lampsAt)
+            if (f.lamps.size() < 20 * 8) lamp ({ at.x, at.y, at.z + 0.35f }, dark ? 0.15f : 2.2f, 7.0f, 1.0f, 0.80f, 0.58f);
+    }
     if (! daylight && ! dark)
         for (int i = 0; i < 4; ++i)
             lamp ({ W * (i & 1 ? 0.72f : 0.28f), L * (i & 2 ? 0.72f : 0.28f), 0.86f * H }, 5.0f, 0.75f * juce::jmax (W, L, H), 1.0f, 0.82f, 0.6f);
@@ -3594,6 +3615,15 @@ void WalkView::buildScene (float phys)
     scene.homeP = homeP;
     scene.eye = eye;
     const auto& mesh = scene.mesh;
+    if (mesh != nullptr && ! mesh->normals.empty())
+    {
+        auto put = [&] (int slot, float tone, float gloss, float rough) { Material m; m.kind = Material::plain; m.tone = tone; m.gloss = gloss; m.rough = rough; rast.setMaterial (slot, m); };
+        put (kSlotVelvet, 1.0f, 0.12f, 0.0f);
+        put (kSlotMarble, 0.95f, 0.35f, 0.05f);
+        put (kSlotLeather, 0.6f, 0.6f, 0.0f);
+        put (kSlotShade, 1.0f, 0.0f, 0.0f);
+        if (mesh->lacquered) put (kSlotFloor, 0.85f, 0.6f, 0.0f);
+    }
     if (mesh != nullptr)
     {
         // a model in greys (its colours' brightness): level faces low down get the floor's material, level faces
@@ -3608,6 +3638,12 @@ void WalkView::buildScene (float phys)
                 const V3 n = normalised (cross (t.b - t.a, t.c - t.a));
                 const float zc = (t.a.z + t.b.z + t.c.z) / 3.0f;
                 // (a face of a material named "schale..." is a shell: a wall however it lies)
+                if (t.look != MeshLook::none)
+                {
+                    static constexpr int slots[] { 0, kSlotVelvet, kSlotMarble, kSlotFloor, kSlotLeather, kSlotShade };
+                    meshSlots[i] = (uint8_t) slots[(size_t) t.look];
+                    continue;
+                }
                 meshSlots[i] = (uint8_t) (t.wall || std::abs (n.z) < 0.8f ? kSlotModel : (zc < 0.5f * mesh->size.z ? kSlotFloor : kSlotCeiling));
             }
         }
@@ -3616,7 +3652,14 @@ void WalkView::buildScene (float phys)
             const auto& t = mesh->tris[i];
             const auto c = t.colour;
             const float lum = 0.3f + 0.9f * (0.3f * c.getFloatRed() + 0.59f * c.getFloatGreen() + 0.11f * c.getFloatBlue());
-            rast.flatTriangle (t.a, t.b, t.c, meshSlots[i], lum);
+            if (t.look == MeshLook::none) rast.flatTriangle (t.a, t.b, t.c, meshSlots[i], lum);
+            else
+            {
+                const auto* n = mesh->normals.data() + 3 * i;
+                const auto* h = mesh->hollow.data() + 3 * i;     // (the photograph darkens the folds by it)
+                rast.triangle ({ t.a, n[0], h[0], 0.0f }, { t.b, n[1], h[1], 0.0f }, { t.c, n[2], h[2], 0.0f }, meshSlots[i], lum,
+                               t.look == MeshLook::shade ? 1.0f : 0.0f);
+            }
         }
         // the Saal's shoebox underneath: its floor and its ceiling, far beyond the model - a model without a floor
         // or a roof, or open to one side, never shows a black void (a hair below / above the model's own, so the
