@@ -1050,11 +1050,10 @@ juce::String makeKathedrale()
 
 juce::String makePhilipsPavillon()
 {
-    // The Philips Pavilion (Le Corbusier / Iannis Xenakis, Expo 58, Brussels; pulled down in 1959): a
-    // model found online (author and licence not known), cleaned for Rysum by
-    // plugin/tools/pavilion/clean_pavilion.py - millimetres to metres, the foundations below the
-    // ground and the small joint spheres taken out, the shell (a thin solid: two sheets 1.4 cm apart)
-    // simplified from 64,000 to 16,000 triangles, a floor under it, the lowest corner at 0 / 0 / 0.
+    // The Philips Pavilion (Le Corbusier / Iannis Xenakis, Expo 58, Brussels; pulled down in 1959): the
+    // model of Rysum's author, built anew on even grids by plugin/tools/pavilion/build_pavilion.py: nine
+    // ruled surfaces between fourteen straight ribs, two sheets 10 cm apart, a floor under it, the lowest
+    // corner at 0 / 0 / 0.
     // About 37.9 x 29.3 m, its three spikes 19.9, 17.7 and 13.1 m high.
     return juce::String::fromUTF8(RysumData::rysum_philips_pavillon_obj, RysumData::rysum_philips_pavillon_objSize);
 }
@@ -1587,7 +1586,8 @@ juce::String builtInRoomMaterials()
            "newmtl schirm\nKd 1.00 0.93 0.78\n"
            "newmtl samt_schwarz\nKd 0.05 0.05 0.05\n"
            // a shell (the Philips Pavilion): the 3D view draws it as a wall however it lies
-           "newmtl schale\nKd 0.80 0.78 0.74\n";
+           "newmtl schale\nKd 0.80 0.78 0.74\n"
+           "newmtl schale_rippe\nKd 0.50 0.48 0.45\n";
 }
 
 int builtInRoomIndex(const juce::String &fileName)

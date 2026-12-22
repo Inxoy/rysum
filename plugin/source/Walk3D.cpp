@@ -55,6 +55,7 @@ void smoothMesh (RoomMesh& m)
         faces.push_back ({ len > 1.0e-12f ? c * (1.0f / len) : V3 { 0, 0, 1 }, len });
         for (const auto* v : { &t.a, &t.b, &t.c }) at[key (*v)].push_back ((int) i);
         m.lacquered = m.lacquered || t.look == MeshLook::lacquer;
+        m.shells = m.shells || t.look == MeshLook::shell;
     }
     m.normals.reserve (m.tris.size() * 3);
     for (size_t i = 0; i < m.tris.size(); ++i)
@@ -115,7 +116,9 @@ std::shared_ptr<RoomMesh> loadObjRoom (const juce::File& file, bool zUp, float s
     std::map<juce::String, juce::Colour> mtl;
     const juce::Colour stone (0xffbdb6a8);
     juce::Colour colour = stone;
-    bool wallOnly = false, anyLook = false;
+    bool anyLook = false;
+    std::vector<std::array<float, 2>> texAt;    // (vt)
+    std::vector<int> faceUv;
     MeshLook look = MeshLook::none;
     std::vector<int> face;
     scale = juce::jlimit (1.0e-4f, 1.0e4f, scale);
@@ -133,9 +136,16 @@ std::shared_ptr<RoomMesh> loadObjRoom (const juce::File& file, bool zUp, float s
             const float z = readF (e);
             verts.push_back (zUp ? V3 { x * scale, y * scale, z * scale } : V3 { x * scale, -z * scale, y * scale });
         }
+        else if (q + 2 < lineEnd && q[0] == 'v' && q[1] == 't' && (q[2] == ' ' || q[2] == '\t'))
+        {
+            const char* e = q + 3;
+            const float u = readF (e);
+            texAt.push_back ({ u, readF (e) });
+        }
         else if (q + 1 < lineEnd && q[0] == 'f' && (q[1] == ' ' || q[1] == '\t'))
         {
             face.clear();
+            faceUv.clear();
             const char* r = q + 2;
             while (true)
             {
@@ -146,13 +156,26 @@ std::shared_ptr<RoomMesh> loadObjRoom (const juce::File& file, bool zUp, float s
                 if (e == r) break;
                 const long n = (long) verts.size();
                 const long i = idx > 0 ? idx - 1 : n + idx;          // negative = counted from the end
-                if (i >= 0 && i < n) face.push_back ((int) i);
-                r = skipWord (e, lineEnd);                           // the /vt/vn part
+                long uvAt = -1;                                      // the /vt part (of a shell)
+                if (look == MeshLook::shell && *e == '/' && e + 1 < lineEnd && e[1] != '/')
+                {
+                    char* e2 = nullptr;
+                    const long t = std::strtol (e + 1, &e2, 10);
+                    if (e2 != e + 1) { uvAt = t > 0 ? t - 1 : (long) texAt.size() + t; e = e2; }
+                    if (uvAt >= (long) texAt.size()) uvAt = -1;
+                }
+                if (i >= 0 && i < n) { face.push_back ((int) i); faceUv.push_back ((int) uvAt); }
+                r = skipWord (e, lineEnd);
             }
             for (size_t k = 2; k < face.size(); ++k)
             {
                 if ((int) mesh->tris.size() >= kMaxTris) { ++mesh->dropped; continue; }
-                mesh->tris.push_back ({ verts[(size_t) face[0]], verts[(size_t) face[k - 1]], verts[(size_t) face[k]], colour, wallOnly, look });
+                mesh->tris.push_back ({ verts[(size_t) face[0]], verts[(size_t) face[k - 1]], verts[(size_t) face[k]], colour, look });
+                const int c[3] { faceUv[0], faceUv[k - 1], faceUv[k] };
+                if (c[0] < 0 || c[1] < 0 || c[2] < 0) continue;
+                auto& t = mesh->tris.back();
+                t.hasUv = true;
+                for (size_t j = 0; j < 3; ++j) { t.uv[2 * j] = texAt[(size_t) c[j]][0]; t.uv[2 * j + 1] = texAt[(size_t) c[j]][1]; }
             }
         }
         else if (lineEnd - q > 7 && std::strncmp (q, "mtllib", 6) == 0)
@@ -166,10 +189,9 @@ std::shared_ptr<RoomMesh> loadObjRoom (const juce::File& file, bool zUp, float s
             const auto name = juce::String (juce::CharPointer_UTF8 (q + 6), juce::CharPointer_UTF8 (lineEnd)).trim();
             const auto it = mtl.find (name);
             colour = it != mtl.end() ? it->second : stone;
-            wallOnly = name.startsWithIgnoreCase ("schale"); // (a shell: a wall however it lies, also where it is nearly level)
             look = MeshLook::none;
             for (auto [word, l] : { std::pair<const char*, MeshLook> { "samt", MeshLook::velvet }, { "marmor", MeshLook::marble }, { "lack", MeshLook::lacquer },
-                                    { "leder", MeshLook::leather }, { "schirm", MeshLook::shade } })
+                                    { "leder", MeshLook::leather }, { "schirm", MeshLook::shade }, { "schale", MeshLook::shell } })
                 if (name.startsWithIgnoreCase (word)) { look = l; anyLook = true; }
         }
         p = lineEnd + 1;
