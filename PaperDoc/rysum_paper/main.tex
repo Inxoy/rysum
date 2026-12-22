@@ -91,7 +91,7 @@
 \subtitle{A spatial sample instrument of a fifteenth-century meantone organ\\[0.4em]
   \normalsize Technical documentation of the plug-in (VST3 / Standalone)}
 \author{\textsc{Christoffer Schöne}}
-\date{5 December 2026}
+\date{22 December 2026}
 
 \begin{document}
 \maketitle
@@ -629,6 +629,7 @@ File & Responsibility \\
 \fn{Walk3D.*}, \fn{WalkView.*} & the Saal in 3D: OBJ import, materials, software renderer, page \ui{Begehen} (\S\ref{sec:walk}) \\
 \fn{WalkGpu.*}         & the same picture drawn by the graphics card (OpenGL 3.2 shader), with the processor as the way back (\S\ref{sec:walkgpu}) \\
 \fn{PhotoGpu.*}, \fn{PhotoShaders.inl} & \ui{Fotoreal}: the 3D Saal as a photograph (\S\ref{sec:photo}) \\
+\fn{LightGpu.*}        & rays and trails over the 3D view's picture, on the graphics card \\
 \fn{Pano360.*}, \fn{PanoGpu.*} & the 360-degree recording: scenes, sound, drawing the frames (on the graphics card when it can), ffmpeg (\S\ref{sec:math-pano}) \\
 \fn{SpatialMeta.*}     & the 360-degree and spatial-audio boxes YouTube reads, written into the video (\S\ref{sec:math-pano}) \\
 \fn{WalkArrange.cpp}, \fn{WalkHands.cpp} & the player's hands in the 3D view: choosing and arranging pipes, layouts, undo, magnet, sweep; setting down, pinning, the bow, whirlwind, time, room size, lanterns, ears, the controls of the computer (\S\ref{sec:hands}) \\
@@ -881,9 +882,11 @@ only gain entries at the end, because projects and patches store indices. Patche
 with the extension \fn{.rysum} in \fn{Documents/Rysum/Patches}. A patch contains everything that makes
 the sound -- stops, all sliders, pipe layouts and positions, muted pipes, modulation routings, drawn
 paths, Scala files and the path of a loaded impulse response -- but not the output format, the headphone
-settings or the samples folder, which belong to the session. A factory set (version~24, 217 patches,
+settings or the samples folder, which belong to the session. A factory set (version~25, 82 patches in nine themes,
 Appendix~\ref{app:patches}) is written on first start; deleted factory patches stay deleted until a
-newer set is shipped. The room model of the 3D view belongs to the project, not to patches, with one exception: a patch saved
+newer set is shipped. Another 149 patches of earlier sets, most of which showed one effect each, were retired on
+22~December 2026: they lie in the folder \fn{Archiv} beside the others and are still played from the menu's last
+entry. An update moves a retired patch there only if the file still holds what the factory wrote; one that was edited stays. The room model of the 3D view belongs to the project, not to patches, with one exception: a patch saved
 while one of the nine built-in rooms is loaded remembers that room and whether the light is off, and loading it loads the room
 again, fits the Saal to it and puts the listener at its listening place (\S\ref{sec:models}). The lanes of the \ui{Verlauf} also belong to the project,
 not to patches, so that loading a patch in the middle of a piece keeps the piece going; a piece can be kept as a file of its own
@@ -2789,7 +2792,7 @@ engine publishes per pipe next to the mask of sounding pipes; the glows in the 3
 all use it, so a starved stop glows dimly), lighting
 what faces it and fading with distance (there are no shadows); a knock flashes as a spark. A full chord is brighter than one pipe, but not without end.
 In the test the mean brightness of the picture is 0.319 with the light on, 0.134 in the dark with a chord and 0.054 dark and silent.
-\paragraph{Atmosphäre.} A panel of 24 parameters (\fn{look*}, appended to the layout, all off by default, left out of the dice) sets the look
+\paragraph{Atmosphäre.} A panel of 24 parameters (\fn{look*}, appended to the layout, all off by default but the shadows, left out of the dice) sets the look
 of the Saal; as parameters they can be modulated, held in scenes and drawn in the Verlauf. The view reads them as modulated.
 Most act inside the renderer and are the same formulas in \fn{Raster} and in the fragment shader (the GPU test gained a step with all of them on,
 including the depth of field: mean difference 0.059 of 255):
@@ -2805,9 +2808,16 @@ the late tail times the reverb's level, decaying 60\,dB in RT60, $E \leftarrow E
 steady input reads as its own level (\fn{tailLevelNow}); the fog's density follows it (in the test \SI{-8}{dB} with a chord, \SI{-120}{dB} ten
 seconds after). \emph{Geometry} serves everywhere, the 360-degree picture included: the pipes' shadows (their axis cast along the light onto
 the floor), and a door of Saal~1 as an opening in its wall (where the engine hears the door) with a swinging leaf and the other Saal behind it.
-Laid \emph{over} the picture as bands of light and small glows: rays (from the wall on the sun's side, or down from the brightest pipes in the
-dark), dust (260 motes drifting on a slow current, stirred by the Kalkant's treads, loud onsets and knocks, lit by the rays and the pipes) and
-the trails of pipes flying as bodies (32 points each). The \emph{depth of field} gathers 16 taps on a disc as wide as a pixel's circle of
+Laid \emph{over} the picture as light added to it: rays (through the wall on the sun's side, or down from the brightest pipes in the
+dark; below), dust (260 motes drifting on a slow current, stirred by the Kalkant's treads, loud onsets and knocks, lit by the rays and the pipes) and
+the trails of pipes flying as bodies. A \emph{ray} is a volume, not a picture of one: a cylinder whose density falls as $e^{-r^2/\sigma^2}$ from its
+axis. Along a view ray $r^2$ is quadratic in the path $t$, so the light gathered up to the surface seen there is a Gaussian integral,
+$e^{-r_\mathrm{min}^2/\sigma^2}\tfrac12[\operatorname{erf}(k(t_1-t_c))-\operatorname{erf}(k(t_0-t_c))]/\sin\vartheta$ with $k=\sin\vartheta/\sigma$ and $t_c$ the
+nearest point ($\operatorname{erf}x\approx\tanh1.2x$): it ends softly where a pipe or the floor stands in it, and the surface it falls on is brightened by
+the same profile. A \emph{trail} keeps 64 points of a pipe's path with the brightness it had there, and is drawn as one ribbon through them
+(Catmull--Rom, as finely as its length in the picture asks), starting at the pipe itself, narrowing and cooling from white to the stop's colour; a pipe
+that stands still leaves none. Both test the picture's depths per pixel and are the same on the card (\fn{LightGpu.*}) and the processor. The switch
+\ui{Sonne} puts the light on, the daylight at full and the rays into the room at once. The \emph{depth of field} gathers 16 taps on a disc as wide as a pixel's circle of
 confusion ($0.06\,a\,f\,|1/d - 1/d_f|$, at most 1.2\,\% of the width), focused on the pipe under the cross or the middle of the view;
 on the card the scene is drawn into a picture of its own first.
 Shadows fall on the floor and the walls, from the sun and from the four strongest lamps: each pipe's axis is cast from the light (along it, for
@@ -2894,7 +2904,8 @@ in the room, recorded before culling as for the 360-degree film, with the outlin
         frame to frame. Its coarse levels are the diffuse light, its finer ones what metal and polish mirror, looked up where the mirrored ray meets the room.
         The sky's light through the windows is added as one area per wall, ambient occlusion in screen space, and the pipes' image in the floor by drawing them
         mirrored at $z=0$.
-  \item \emph{Air and film.} Fourteen steps along each ray ask the same sun test and give the shafts of light; then bloom, an exposure following the mean
+  \item \emph{Air and film.} Twenty-four steps along each ray, at half the size, ask the same sun test and give the shafts of light; they are smoothed twice and enlarged only from
+        points as far away as the pixel, so a pipe keeps its edge in the haze; then bloom, an exposure following the mean
         logarithmic brightness, the ACES curve, vignette, grain and depth of field.
 \end{itemize}
 The windows belong to the picture only; the acoustics do not know them. The picture steps through five resolutions (100 to 50\,\%) by the card's own timer
@@ -3968,7 +3979,7 @@ A broken or stalled link releases the notes and rejoins, and nothing left over f
 while they move, instead of the listener's own physics; knocks, claps, bowed pipes and the lengths of \ui{Wachsen \& Brechen} come along and are heard from
 the listener's place. Everyone in the Saal is a figure the others see, turned the way they look and with their name (red dots on the map): listeners send
 where they stand and look ten times a second and the player passes this on to all. The player chooses what listeners may do with their hands --
-nothing (the default), knock, push and clap, or also carry, throw, call home, whirl and sound pipes. A listener's act goes to the player, whose physics
+nothing, knock, push and clap, or (the default) also carry, throw, call home, whirl and sound pipes. A listener's act goes to the player, whose physics
 stays in charge, and its result reaches everyone; a pipe in the listener's own hand follows that hand at once on their own screen. While the player's audio
 input is on, it travels as 16-bit audio on the player's clock (about \SI{1.5}{Mbit/s} per listener), and every listener places and processes it
 themselves, in time with the notes; a small adaptive resampler absorbs other sample rates and clock drift, and the Lucier mode may run at the listener on
@@ -4146,7 +4157,7 @@ program draws all of it with JUCE, into the film itself or, for an edit, onto a 
 over the cut film.
 
 \subsection{Glitch, live}
-\label{sec:glitch}
+\label{sec:glitchlive}
 The broken pictures of the edits also exist as controls of the 3D views. Seven stages run over the finished picture
 in a fixed order: blocks of few colours; a pixel sort, in which runs of cells between two brightnesses are ordered
 from dark to bright along each column; a datamosh, in which chosen blocks keep the last frame and drag it along the
@@ -4302,7 +4313,7 @@ others differ a little (the diffuse-tail energies, the wall reflection's delay a
 much (the speed of the decoders, measured on a different machine).
 
 \begin{table}[!htb]
-\centering\small
+\centering\footnotesize
 \begin{tabularx}{\linewidth}{@{}lX@{}}
 \toprule
 Subsystem & Result \\
@@ -4364,7 +4375,7 @@ substitutes, and the tuning code was reworked between the two runs (the calibrat
 code as it stands passes these checks with the real samples, not which of these changes cured them.
 
 \begin{table}[!htb]
-\centering\small
+\centering\footnotesize
 \begin{tabularx}{\linewidth}{@{}lX@{}}
 \toprule
 Part & Result (run of 15 November 2026) \\
@@ -4742,6 +4753,36 @@ is not known in detail, so these three are made up after the descriptions (\fn{R
 together. Like the other sets they are levelled to about \SI{-20}{dB} RMS in the omnidirectional channel.}
 \label{tab:patches8}
 \end{table}
+
+\begin{table}[ht]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}r>{\raggedright\arraybackslash}p{0.36\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+218 & Roter Raum – Die Lampe summt & the red room as a photograph; a slow tremulant, every chord returns after a second from the other side \\
+219 & Kathedrale am Morgen & foundations in the cathedral model; the mod wheel raises the sun from seven to eleven o'clock \\
+220 & Atemorgel – Der Finger ist der Wind (MPE) & calculated pipes on unsteady wind; pressure is their wind, from a breath to the full tone \\
+221 & Zwei Orgeln – Aufnahme gegen Modell & the recorded Praestant and calculated flutes beat against each other and turn with the beats \\
+222 & Raumglitch – Der Raum stolpert & every key struck turns, silences or crushes parts of the sound field \\
+223 & Raumglitch im Takt – Zertanzt & an arpeggio in sixteenths, the room turned by $90^\circ$ on the same clock \\
+224 & Nachtfalter & small pipes flock through the dark with trails, wooden bells with them; the mod wheel hurries them \\
+225 & Kometen & Trompete and Mixtur cross a dark hall with long trails, Doppler and ringing walls \\
+226 & Drei Uhren – Polyrhythmus & eighths, triplets and sixteenths of one chord, a stop each, from three sides \\
+227 & Klangschalen über dem Orgelpunkt & singing bowls that ring for twenty seconds over a pedal that tunes itself pure \\
+228 & Vom Solo zum Sturm & the mod wheel goes from one flute over the plenum to an organ that flies apart (four scenes) \\
+229 & Flüsterchor am Ohr & breathy voices and soft pipes drift past close to the head, warm and dry \\
+230 & Abend in der Ruine & no roof, fog that follows the reverb; the mod wheel sinks the sun \\
+231 & Tutti in der Kathedrale & every stop in the largest room; the mod wheel closes reeds and mixture \\
+\bottomrule
+\end{tabularx}
+\caption{Factory patches of set 25 (218--231).}
+\label{tab:patches9}
+\end{table}
+
+\paragraph{What the menu shows.} The patch menu is sorted by theme: the user's own patches first, then \ui{Neu} (218--231), \ui{Klassisch} (1, 2, 8, 9, 11,
+52, 210), \ui{Zum Spielen} (64, 68, 118, 129, 130, 133, 177, 188, 208, 213), \ui{Raum und Bewegung} (3, 10, 27, 34, 54, 83, 87, 139, 176, 178, 182,
+189), \ui{Wolken und Stillstand} (14, 97, 200, 209, 212, 215, 217), \ui{Stimmung und Schwebung} (134, 137, 157, 186, 187, 211, 216), \ui{Verfall und Wind}
+(13, 28, 47, 117, 125, 126, 148, 205, 214), \ui{Lucier und Eingang} (59, 72, 74, 76, 80) and \ui{Der 3D Saal} (160, 161, 162, 164, 173, 175, 190, 191,
+192, 195, 198); every other patch of the tables above is in the \ui{Archiv}. The arrows beside the name step through them in this order.
 
 \section{Building and installing}
 \begin{small}

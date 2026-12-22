@@ -298,6 +298,11 @@ reconstruction says (0.7 s, simulated; traced here 0.70 s). Patch 198 *Poème é
 three stops' pipes along three loudspeaker routes on its shells. Details, sources and assumptions:
 [plugin/README.md](plugin/README.md).
 
+**Sun, rays and trails.** *Sonne* (beside *Fotoreal*) switches the sun on in one click: the light, full daylight and
+rays through the hall; a second click takes them away. Where it stands and how wide the rays are is set in *Atmosphäre*
+(*Uhrzeit*, *Strahlbreite*). In the dark the rays come down from the sounding pipes instead, and *Leuchtspuren* lets
+flying pipes draw a trail. A room with lamps of its own (*Roter Raum*) has no windows and so no sun.
+
 **Saal** – a simulated room instead of the impulse response, made to be played. *Saal an*
 switches it on (the IR on the Raum page pauses meanwhile and comes back when it is off).
 - How it works:
@@ -714,20 +719,25 @@ stops, all sliders, pipe layouts and positions, muted pipes, modulation routings
 loaded impulse response (by file path). It does **not** change the output format
 (stereo / AmbiX order belongs to the track) or the samples folder.
 
-The 3D view's room model belongs to the project, with one exception: when one of the seven
+The 3D view's room model belongs to the project, with one exception: when one of the nine
 built-in rooms is loaded, a saved patch remembers that room and whether the light is off.
 Loading such a patch loads the room again, fits the Saal to it and puts you at its listening
 place. Patches without a room leave the model and the light as they are.
 
-Patches 160–175 are made for the 3D Saal. Their pipes are bodies in the room (Flug, Fall,
+The patch list is sorted by theme: your own patches first (*Eigene*), then *Neu*, *Klassisch*, *Zum Spielen*,
+*Raum und Bewegung*, *Wolken und Stillstand*, *Stimmung und Schwebung*, *Verfall und Wind*, *Lucier und Eingang*
+and *Der 3D Saal*. There are 82 factory patches; the other 149 of earlier versions, mostly one effect each, are in
+*Archiv* at the end of the list (the folder `Patches\Archiv`) and still play. An update moves a patch there only
+if you have not changed it.
+
+Patches 160–175 are made for the 3D Saal (some are in the *Archiv*). Their pipes are bodies in the room (Flug, Fall,
 Schwarm, Strömung, Schweben) that knock, play themselves, flee, orbit or whisper. Twelve of
 them bring a built-in room, five of those with the light off. Each one is played with the
 hands: the mod wheel drives the motion (speed, force, scenes, where you stand), velocity
 and pressure shape the pipes, and the pitch wheel bends ±2 semitones.
 
 Patches are plain files in `Documents\Rysum\Patches\*.rysum` – copy, rename, back up or
-share them. On first start six example patches are written there (Init, Plenum, Welle durch
-die Pfeifen, Atmende Wolke, Verfall, Gläserne Sprünge); deleted ones are not re-created.
+share them. On first start the factory patches are written there; deleted ones are not re-created.
 The project in Reaper still remembers everything on its own, patches are extra.
 
 ### Konzert – playing for listeners on other computers
