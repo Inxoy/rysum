@@ -708,7 +708,7 @@ void main()
     float dl = length (d), far = min (p.z * dl, 40.0);
     d /= dl;
     vec3 air = vec3 (0.0);
-    const int N = 14;
+    const int N = 24;
     float mu = max (0.0, dot (d, uSun)), phase = 0.35 + 1.4 * pow (mu, 6.0);
     float dt = far / float (N);
     for (int i = 0; i < N; ++i)
@@ -732,18 +732,20 @@ static const char* const kSmoothFragment = R"(#version 150
 in vec2 vQ;
 uniform sampler2D uImg, uDepth;
 uniform vec2 uSize;
+uniform float uStep;        // the second time over: twice as far apart
 out vec4 colour;
 float viewZ (vec2 uv) { float d = textureLod (uDepth, uv, 0.0).r; return 0.06 / max (1.0e-5, 1.0 - d); }
 void main()
 {
-    vec2 uv = vQ * 0.5 + 0.5, e = 1.0 / uSize;
+    vec2 uv = vQ * 0.5 + 0.5, e = uStep / uSize;
     float z = viewZ (uv), ws = 0.0;
     vec4 s = vec4 (0.0);
-    for (int y = -2; y < 2; ++y)
-        for (int x = -2; x < 2; ++x)
+    for (int y = -2; y <= 2; ++y)
+        for (int x = -2; x <= 2; ++x)
         {
-            vec2 q = uv + (vec2 (float (x), float (y)) + 0.5) * e;
-            float w = exp (-abs (viewZ (q) - z) * 14.0 / z) + 1.0e-3;
+            // (whole pixels: between two of them would lie a bit of pipe and a bit of wall)
+            vec2 q = uv + vec2 (float (x), float (y)) * e;
+            float w = (exp (-abs (viewZ (q) - z) * 18.0 / z) + 1.0e-4) * (abs (x) == 2 ? 0.5 : 1.0) * (abs (y) == 2 ? 0.5 : 1.0);
             s += w * textureLod (uImg, q, 0.0); ws += w;
         }
     colour = s / ws;
@@ -805,8 +807,23 @@ void main()
 {
     vec2 uv = vQ * 0.5 + 0.5;
     vec3 c = textureLod (uImg, uv, 0.0).rgb;
-    vec4 air = textureLod (uAirT, uv, 0.0);
     float z = 0.06 / max (1.0e-5, 1.0 - textureLod (uDepth, uv, 0.0).r);
+    // the air is worked out at half the size: of its four nearest points those count that lie as far away as this pixel
+    vec4 air = vec4 (0.0);
+    {
+        ivec2 n = textureSize (uAirT, 0);
+        vec2 q = uv * vec2 (n) - 0.5, b = floor (q), t = q - b;
+        float ws = 0.0;
+        for (int i = 0; i < 4; ++i)
+        {
+            vec2 o = vec2 (float (i & 1), float (i >> 1));
+            ivec2 k = clamp (ivec2 (b + o), ivec2 (0), n - 1);
+            float zi = 0.06 / max (1.0e-5, 1.0 - textureLod (uDepth, (vec2 (k) + 0.5) / vec2 (n), 0.0).r);
+            float w = (mix (1.0 - t.x, t.x, o.x) * mix (1.0 - t.y, t.y, o.y) + 1.0e-3) * (exp (-abs (zi - z) * 18.0 / z) + 1.0e-4);
+            air += w * texelFetch (uAirT, k, 0); ws += w;
+        }
+        air /= ws;
+    }
     float dist = min (z * length (vec3 (vQ / uProj, 1.0)), 60.0);
     float bright = dot (c, vec3 (0.3333));
     c *= mix (air.a, 1.0, smoothstep (2.0, 8.0, bright));       // (light itself lies in no shadow)

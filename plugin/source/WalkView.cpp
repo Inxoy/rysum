@@ -129,7 +129,7 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
 {
     setWantsKeyboardFocus (true);
     setMouseCursor (juce::MouseCursor::CrosshairCursor);
-    for (juce::Button* b : std::initializer_list<juce::Button*> { &back, &load, &clear, &fit, &zUp, &home, &hear, &immerse, &actShock, &actGrab, &actFreeze, &actHome, &actClap, &actMat, &actJump, &actLight, &actAudience, &actPano, &controlsButton, &actLook, &toField, &toPhoto })
+    for (juce::Button* b : std::initializer_list<juce::Button*> { &back, &load, &clear, &fit, &zUp, &home, &hear, &immerse, &actShock, &actGrab, &actFreeze, &actHome, &actClap, &actMat, &actJump, &actLight, &actAudience, &actPano, &controlsButton, &actLook, &toField, &toPhoto, &toSun })
     {
         b->setWantsKeyboardFocus (false);
         addAndMakeVisible (b);
@@ -147,6 +147,9 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
     toPhoto.setTooltip (rysum::tr ("Fotoreal (O): der Saal wie fotografiert \xe2\x80\x93 Stein, Holz und Zinn, Sonne durch die Fenster, weiche Schatten, "
                                    "Spiegelungen im Boden und in den Pfeifen. Tageszeit, Lichtstrahlen, Nebel, Spuren und Sch\xc3\xa4rfentiefe der Atmosph\xc3\xa4re gelten auch hier. "
                                    "Braucht die Grafikkarte (G)."));
+    toSun.setTooltip (rysum::tr ("Sonne: Licht an, die Sonne steht am Himmel und ihre Strahlen fallen in den Saal \xe2\x80\x93 in jeder Ansicht. "
+                                 "Woher sie kommt und wie breit die Strahlen sind, sagen Uhrzeit und Strahlbreite in der Atmosph\xc3\xa4re."));
+    toSun.onClick = [this] { setSun (! sunShines()); grabKeyboardFocus(); };
     toPhoto.setClickingTogglesState (true);
     toPhoto.onClick = [this] { setPhoto (toPhoto.getToggleState()); grabKeyboardFocus(); };
     fieldOutside.setWantsKeyboardFocus (false);
@@ -361,6 +364,12 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
             row->setTooltip (rysum::tr (rows[i].tip));
             row->setWantsKeyboardFocus (false);
             addChildComponent (*row);
+            if (i == 1)       // (taking the time of day in the hand: with the daylight at 0 it would do nothing)
+                row->onGrab = [this]
+                {
+                    auto* day = proc.apvts.getParameter ("lookDay");
+                    if (day != nullptr && ! isSpectator() && day->getValue() <= 0.001f) day->setValueNotifyingHost (1.0f);
+                };
             lookRows[(size_t) i] = std::move (row);
         }
         actLook.setClickingTogglesState (true);
@@ -495,6 +504,7 @@ void WalkView::resized()
     actVr.setBounds (getWidth() - 206, getHeight() - 186 - 90, 80, 24);
     actSick.setBounds (getWidth() - 206 + 86, getHeight() - 186 - 90, 104, 24);
     toPhoto.setBounds (getWidth() - 206, getHeight() - 186 - (juce::JUCEApplicationBase::isStandaloneApp() && vr::available() ? 120 : 90), 104, 24);
+    toSun.setBounds (toPhoto.getRight() + 6, toPhoto.getY(), 82, 24);
     {
         // the hands: a row above the hints at the bottom
         auto h = getLocalBounds().reduced (18, 0).withTrimmedBottom (26).removeFromBottom (22);
@@ -984,7 +994,7 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
         g.fogTone = R.fogToneNow(); g.fogInv = R.fogInvNow();
         g.grain = grain; g.frameNo = frame;
         g.glitch = glitchNow;             // (the same in both eyes; the headset's limits are in it already)
-        g.glows.clear(); g.lines.clear(); g.veils.clear(); g.compareWith = {};
+        g.glows.clear(); g.lines.clear(); g.air.clear(); g.compareWith = {};
         for (const auto& gw : scene.glows)
         {
             float sx, sy, d;
@@ -1661,8 +1671,51 @@ void WalkView::setPhoto (bool on)
     syncPhoto();
 }
 
+bool WalkView::sunShines() const
+{
+    if (proc.walkDark || (proc.getWalkMesh() != nullptr && ! proc.getWalkMesh()->lampsAt.empty())) return false;
+    const auto l = readLook();
+    return l.day > 0.01f && l.rays > 0.01f && l.hour > 5.5f && l.hour < 20.5f;
+}
+
+void WalkView::setSun (bool on)
+{
+    auto set = [this] (const char* id, float real)
+    {
+        if (auto* prm = proc.apvts.getParameter (id))
+        {
+            prm->beginChangeGesture();
+            prm->setValueNotifyingHost (prm->convertTo0to1 (real));
+            prm->endChangeGesture();
+        }
+    };
+    auto now = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
+    if (on)
+    {
+        if (const auto m = proc.getWalkMesh(); m != nullptr && ! m->lampsAt.empty())
+        {
+            say (rysum::tr ("Dieser Raum hat keine Fenster: hier scheint keine Sonne."), 4000.0);
+            return;
+        }
+        if (proc.walkDark) setDark (false);
+        set ("lookDay", 1.0f);
+        if (now ("lookRays") < 0.3f) set ("lookRays", 0.8f);
+        // (at night, or straight from above as at first: a morning sun that falls across the Saal)
+        if (const float h = now ("lookHour"); h < 6.0f || h > 20.0f || std::abs (h - 12.0f) < 0.05f) set ("lookHour", 8.5f);
+        say (rysum::tr ("Die Sonne scheint (Uhrzeit: Atmosph\xc3\xa4re)"));
+    }
+    else
+    {
+        set ("lookDay", 0.0f);
+        set ("lookRays", 0.0f);
+        say (rysum::tr ("Ohne Sonne"));
+    }
+    toSun.setToggleState (sunShines(), juce::dontSendNotification);
+}
+
 void WalkView::syncPhoto()
 {
+    if (const bool sun = sunShines(); sun != toSun.getToggleState()) toSun.setToggleState (sun, juce::dontSendNotification);
     const bool on = photoOn();
     if (on != photoShown)
     {
@@ -2972,7 +3025,8 @@ void WalkView::updateAir (const RoomParams& r, const EngineParams& params, std::
     if (lk.rays > 0.0f)
     {
         const V3 Ls = rast.lightDirNow();
-        const bool sun = lk.day > 0.0f && Ls.z > 0.05f && ! proc.walkDark;
+        // (a model with lamps of its own has no windows)
+        const bool sun = Ls.z > 0.05f && ! proc.walkDark && ! (scene.mesh != nullptr && ! scene.mesh->lampsAt.empty());
         if (sun)
         {
             // the wall on the sun's side: the light comes in high up on it and falls through the room
@@ -2982,10 +3036,11 @@ void WalkView::updateAir (const RoomParams& r, const EngineParams& params, std::
             for (int i = 0; i < 4; ++i) if (dot (ns[i], hz) < best) { best = dot (ns[i], hz); wi = i; }
             float tint[3] { 1, 1, 1 }; V3 dd;
             dayLight (lk.hour, dd, tint);
+            for (auto& t : tint) t = 1.0f + (t - 1.0f) * lk.day;
             const juce::Colour c = juce::Colour::fromFloatRGBA (juce::jlimit (0.0f, 1.0f, 0.95f * tint[0] / juce::jmax (0.3f, tint[1])),
                                                                 0.93f, juce::jlimit (0.0f, 1.0f, 0.88f * tint[2] / juce::jmax (0.3f, tint[1])), 1.0f);
-            const float strength = lk.rays * juce::jlimit (0.2f, 1.0f, (tint[0] + tint[1] + tint[2]) / 3.0f) * juce::jmin (1.0f, lk.day * 1.5f);
-            constexpr int n = 4;
+            const float strength = lk.rays * juce::jlimit (0.2f, 1.0f, (tint[0] + tint[1] + tint[2]) / 3.0f);
+            constexpr int n = 7;
             for (int i = 0; i < n; ++i)
             {
                 const float f = ((float) i + 0.5f + 0.3f * (std::sin ((float) i * 2.3f))) / (float) n;
@@ -2997,12 +3052,10 @@ void WalkView::updateAir (const RoomParams& r, const EngineParams& params, std::
                     case 2:  a = { f * W, L - 0.05f, 0.82f * H }; break;
                     default: a = { 0.05f, f * L, 0.82f * H }; break;
                 }
-                // down along the light until the floor or a wall
+                // through the wall into the room, and on past whatever it meets: the picture's depths end it
                 const V3 d = Ls * -1.0f;
-                float t = a.z / juce::jmax (0.05f, -d.z);
-                if (d.x > 1.0e-4f) t = juce::jmin (t, (W - a.x) / d.x); else if (d.x < -1.0e-4f) t = juce::jmin (t, -a.x / d.x);
-                if (d.y > 1.0e-4f) t = juce::jmin (t, (L - a.y) / d.y); else if (d.y < -1.0e-4f) t = juce::jmin (t, -a.y / d.y);
-                beams.push_back ({ a, a + d * juce::jmax (0.5f, t), lk.rayWidth, strength, c });
+                const float own = 0.5f + 0.5f * std::sin (4.1f * (float) i + 0.7f);
+                beams.push_back ({ a - d * 3.0f, a + d * (2.0f * (W + L + H)), lk.rayWidth * (0.8f + 0.7f * own), strength * (1.3f + 0.6f * own), c, true, i + 1 });
             }
         }
         else
@@ -3011,13 +3064,40 @@ void WalkView::updateAir (const RoomParams& r, const EngineParams& params, std::
             std::vector<const Glow*> lit;
             for (const auto& gw : glows) if (gw.stop >= 0 && gw.amount > 0.1f) lit.push_back (&gw);
             std::sort (lit.begin(), lit.end(), [] (const Glow* a, const Glow* b) { return a->amount > b->amount; });
-            for (size_t i = 0; i < lit.size() && i < 6; ++i)
+            // (which pipes are the brightest changes: a ray comes and goes within a third of a second)
+            for (auto& e : beamEase) e.second -= dt * 3.0f;
+            for (size_t i = 0; i < lit.size() && i < 8; ++i)
             {
-                const auto c = stopLightColour (lit[i]->stop).interpolatedWith (juce::Colours::white, 1.0f - lk.pipeHue);
-                beams.push_back ({ lit[i]->at, { lit[i]->at.x, lit[i]->at.y, 0.0f }, lk.rayWidth * 0.6f, lk.rays * lit[i]->amount, c });
+                const auto& gw = *lit[i];
+                int key = 0;
+                float best = 1.0e9f;
+                for (int k = 0; k < kNumKeys; ++k)
+                {
+                    const V3 e = shown[(size_t) gw.stop][(size_t) k].c - gw.at;
+                    if (shown[(size_t) gw.stop][(size_t) k].on && dot (e, e) < best) { best = dot (e, e); key = k; }
+                }
+                auto& e = beamEase[gw.stop * kNumKeys + key];
+                e = juce::jlimit (0.0f, 1.0f, juce::jmax (0.0f, e) + dt * 6.0f);
             }
+            for (const auto* gw : lit)
+            {
+                int key = 0;
+                float best = 1.0e9f;
+                for (int k = 0; k < kNumKeys; ++k)
+                {
+                    const V3 e = shown[(size_t) gw->stop][(size_t) k].c - gw->at;
+                    if (shown[(size_t) gw->stop][(size_t) k].on && dot (e, e) < best) { best = dot (e, e); key = k; }
+                }
+                const int id = gw->stop * kNumKeys + key;
+                const auto it = beamEase.find (id);
+                if (it == beamEase.end() || it->second <= 0.0f || beams.size() >= (size_t) LightFrame::kMaxBeams) continue;
+                const auto c = stopLightColour (gw->stop).interpolatedWith (juce::Colours::white, 1.0f - lk.pipeHue);
+                beams.push_back ({ gw->at, { gw->at.x, gw->at.y, 0.0f }, lk.rayWidth * 0.6f, lk.rays * gw->amount * it->second, c, false, id + 1 });
+            }
+            for (auto it = beamEase.begin(); it != beamEase.end();) it = it->second <= 0.0f ? beamEase.erase (it) : std::next (it);
         }
     }
+    else beamEase.clear();
     // ---- the dust
     knocksNow.erase (knocksNow.begin(), knocksNow.end() - (ptrdiff_t) juce::jmin ((size_t) 16, knocksNow.size()));
     if (lk.dust > 0.0f)
@@ -3084,7 +3164,7 @@ void WalkView::updateAir (const RoomParams& r, const EngineParams& params, std::
     if (lk.trails > 0.0f)
     {
         if (trails.size() != (size_t) (kNumStops * kNumKeys)) trails.assign ((size_t) (kNumStops * kNumKeys), {});
-        const double every = juce::jmax (0.02, (double) lk.trailLen / 32.0);
+        const double every = juce::jmax (0.016, (double) lk.trailLen / (double) (Trail::kN - 3));
         for (int s = 0; s < kNumStops; ++s)
             for (int k = 0; k < kNumKeys; ++k)
             {
@@ -3094,82 +3174,131 @@ void WalkView::updateAir (const RoomParams& r, const EngineParams& params, std::
                 if (tr.n > 0 && lookClock - tr.last < every) continue;
                 tr.p[(size_t) tr.head] = { b.x, b.y, b.z };
                 tr.t[(size_t) tr.head] = lookClock;
-                tr.head = (tr.head + 1) % 32;
-                tr.n = juce::jmin (32, tr.n + 1);
+                tr.g[(size_t) tr.head] = juce::jmin (1.0f, glow[(size_t) s][(size_t) k]);
+                tr.head = (tr.head + 1) % Trail::kN;
+                tr.n = juce::jmin (Trail::kN, tr.n + 1);
                 tr.last = lookClock;
             }
     }
     else trails.clear();
 }
 
-/** the rays and trails as bands of light in the view's pixels (after the depths are known: hidden ones are left out) */
-void WalkView::buildVeils (float isc)
+/** the light in the air for this frame's camera: the rays, and every trail as one ribbon that hangs on its pipe */
+void WalkView::buildLight (LightFrame& f)
 {
-    veils.clear();
+    f.clear();
     const auto& lk = lookNow;
-    const float focalPx = rast.focalPerWidth() * (float) rast.width() * isc;
-    auto toScreen = [&] (V3 p, juce::Point<float>& s, float& d)
-    {
-        float sx, sy;
-        if (! rast.project (p, sx, sy, d)) return false;
-        s = { sx * isc, sy * isc };
-        return true;
-    };
-    // a band from a to b, so wide (m) at each end, coloured ca .. cb
-    auto band = [&] (V3 a, V3 b, float wa, float wb, juce::Colour ca, juce::Colour cb)
-    {
-        // (pulled in front of the eye where it reaches behind it)
-        const float da0 = rast.viewDepth (a), db0 = rast.viewDepth (b);
-        if (da0 < 0.1f && db0 < 0.1f) return;
-        if (da0 < 0.1f) a = a + (b - a) * ((0.1f - da0) / (db0 - da0));
-        if (db0 < 0.1f) b = b + (a - b) * ((0.1f - db0) / (da0 - db0));
-        juce::Point<float> sa, sb; float da, db;
-        if (! toScreen (a, sa, da) || ! toScreen (b, sb, db)) return;
-        const auto dir = sb - sa;
-        const float len = dir.getDistanceFromOrigin();
-        juce::Point<float> nrm = len > 1.0e-3f ? juce::Point<float> (-dir.y / len, dir.x / len) : juce::Point<float> (1.0f, 0.0f);
-        const float pa = juce::jlimit (0.6f, 400.0f, 0.5f * wa / da * focalPx), pb = juce::jlimit (0.6f, 400.0f, 0.5f * wb / db * focalPx);
-        veils.push_back ({ sa - nrm * pa, sa + nrm * pa, sb - nrm * pb, sb + nrm * pb, ca, cb });
-    };
+    rast.viewTan (f.tanX, f.tanY);
+    f.clock = (float) std::fmod (lookClock, 3600.0);
     // (the photograph's rays are real ones, through its windows; in the dark the pipes' light stays as drawn)
     const bool ownRays = gpuFrame.photo.on && ! gpuFrame.photo.dark;
     for (const auto& bm : beams)
     {
-        if (ownRays) break;
-        // a core and a wider, fainter halo
-        const float s = juce::jlimit (0.0f, 1.0f, bm.strength);
-        band (bm.a, bm.b, bm.width, bm.width * 1.25f, bm.colour.withAlpha (0.16f * s), bm.colour.withAlpha (0.05f * s));
-        band (bm.a, bm.b, bm.width * 2.2f, bm.width * 2.6f, bm.colour.withAlpha (0.06f * s), bm.colour.withAlpha (0.015f * s));
+        if (ownRays || f.beams.size() >= 12u * (size_t) LightFrame::kMaxBeams) break;
+        const V3 a = rast.inView (bm.a), way = rast.dirInView (bm.b - bm.a);
+        const float len = std::sqrt (dot (way, way)), s = juce::jlimit (0.0f, 2.0f, bm.strength);
+        if (len < 0.05f) continue;
+        const V3 u = way * (1.0f / len);
+        f.beams.insert (f.beams.end(), { a.x, a.y, a.z, len, u.x, u.y, u.z, juce::jmax (0.05f, 0.42f * bm.width),
+                                         bm.colour.getFloatRed() * s, bm.colour.getFloatGreen() * s, bm.colour.getFloatBlue() * s,
+                                         (float) (bm.sun ? bm.no : -(bm.no % 50) - 1) });
     }
-    if (lk.trails > 0.0f && ! trails.empty())
+    if (lk.trails <= 0.0f || trails.empty()) return;
+    struct P { V3 v; float age, shine; };                 // (as the eye sees it)
+    struct Q { float x, y, iz, half, a, hot; };           // (in the picture: -1 .. 1 across its width, y in the same measure)
+    std::vector<P> pts;
+    std::vector<Q> line;
+    const double len = juce::jmax (0.05, (double) lk.trailLen);
+    const float wide = (float) juce::jmax (1, getWidth()), px = 2.0f / wide, aspect = f.tanX / f.tanY;
+    for (int s = 0; s < kNumStops; ++s)
     {
-        const double len = juce::jmax (0.05, (double) lk.trailLen);
-        for (int s = 0; s < kNumStops; ++s)
+        const auto cool = stopLightColour (s).interpolatedWith (juce::Colours::white, 0.12f + 0.88f * (1.0f - lk.pipeHue));
+        const auto hotC = cool.interpolatedWith (juce::Colours::white, 0.65f);
+        auto flush = [&]
         {
-            const auto c = stopLightColour (s).interpolatedWith (juce::Colours::white, 0.55f + 0.45f * (1.0f - lk.pipeHue));
-            for (int k = 0; k < kNumKeys; ++k)
+            // one ribbon: every point once, with one edge to either side, so nothing overlaps and nothing gapes
+            if (line.size() >= 2)
             {
-                const auto& tr = trails[(size_t) (s * kNumKeys + k)];
-                if (tr.n < 2) continue;
-                const float glowNow = juce::jmin (1.0f, glow[(size_t) s][(size_t) k]);
-                const float rad = juce::jmax (0.02f, shown[(size_t) s][(size_t) k].rad);
-                for (int i = 1; i < tr.n; ++i)
+                float last[2][8] {};
+                for (size_t i = 0; i < line.size(); ++i)
                 {
-                    const int i0 = (tr.head - i + 64) % 32, i1 = (tr.head - i - 1 + 64) % 32;      // (newest first)
-                    const float age0 = (float) ((lookClock - tr.t[(size_t) i0]) / len), age1 = (float) ((lookClock - tr.t[(size_t) i1]) / len);
-                    if (age1 >= 1.0f) break;
-                    const V3 p0 = tr.p[(size_t) i0], p1 = tr.p[(size_t) i1];
-                    if (dot (p1 - p0, p1 - p0) > 9.0f) continue;          // (a jump, not a path)
-                    // (hidden behind a wall: left out)
-                    float sx, sy, d;
-                    const V3 mid = (p0 + p1) * 0.5f;
-                    if (! rast.project (mid, sx, sy, d)) continue;
-                    const float zd = rast.depthAt ((int) sx, (int) sy);
-                    if (zd > 0.0f && zd < d * 0.95f - 0.4f) continue;
-                    const float a0 = lk.trails * (1.0f - age0) * (0.25f + 0.75f * glowNow), a1 = lk.trails * (1.0f - age1) * (0.25f + 0.75f * glowNow);
-                    band (p0, p1, 2.0f * rad, 2.0f * rad, c.withAlpha (0.55f * a0), c.withAlpha (0.55f * a1));
+                    const auto& q = line[i];
+                    const auto& a = line[i > 0 ? i - 1 : 0];
+                    const auto& b = line[juce::jmin (line.size() - 1, i + 1)];
+                    float dx = a.x - b.x, dy = a.y - b.y;
+                    const float l = std::sqrt (dx * dx + dy * dy);
+                    if (l > 1.0e-7f) { dx /= l; dy /= l; } else { dx = 1.0f; dy = 0.0f; }
+                    const auto c = cool.interpolatedWith (hotC, q.hot);
+                    float now[2][8];
+                    for (int e = 0; e < 2; ++e)
+                    {
+                        const float side = e == 0 ? -1.0f : 1.0f;
+                        const float v[8] { q.x - side * dy * q.half, (q.y + side * dx * q.half) * aspect, q.iz, side,
+                                           c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue(), q.a };
+                        std::copy (v, v + 8, now[e]);
+                    }
+                    if (i > 0)
+                        for (const auto* v : { last[0], last[1], now[1], last[0], now[1], now[0] })
+                            f.strip.insert (f.strip.end(), v, v + 8);
+                    std::memcpy (last, now, sizeof (now));
                 }
             }
+            line.clear();
+        };
+        for (int k = 0; k < kNumKeys; ++k)
+        {
+            const auto& tr = trails[(size_t) (s * kNumKeys + k)];
+            if (tr.n < 2) continue;
+            Vec3f b;
+            if (! proc.engine.bodyAt (s, k, b)) continue;
+            // the pipe itself, then where it was, newest first
+            pts.clear();
+            pts.push_back ({ rast.inView ({ b.x, b.y, b.z }), 0.0f, juce::jmin (1.0f, glow[(size_t) s][(size_t) k]) });
+            for (int i = 1; i <= tr.n; ++i)
+            {
+                const auto at = (size_t) ((tr.head - i + 2 * Trail::kN) % Trail::kN);
+                const float age = (float) ((lookClock - tr.t[at]) / len);
+                pts.push_back ({ rast.inView (tr.p[at]), age, tr.g[at] });
+                if (age >= 1.0f) break;
+            }
+            const float rad = juce::jmax (0.02f, shown[(size_t) s][(size_t) k].rad);
+            line.clear();
+            auto put = [&] (V3 v, float age, float shine, float speed)
+            {
+                if (v.z < 0.12f) { flush(); return; }
+                const float fade = juce::jlimit (0.0f, 1.0f, 1.0f - age);
+                Q q { v.x / (v.z * f.tanX), v.y / (v.z * f.tanX), 1.0f / v.z, 0.0f, 0.0f, fade * fade * fade };
+                // (as wide as the pipe at first, thin at its end, never thinner than the screen can show)
+                const float real = 2.4f * rad * (0.25f + 0.75f * fade) / (v.z * f.tanX), least = 2.2f * px;
+                q.half = juce::jmin (0.25f, juce::jmax (real, least));
+                q.a = lk.trails * std::pow (fade, 1.4f) * (0.30f + 0.70f * shine) * juce::jmin (1.0f, speed / 0.25f)
+                      * juce::jmin (1.0f, 0.35f + 0.65f * real / least) * juce::jlimit (0.0f, 1.0f, (v.z - 0.3f) / 3.0f);
+                if (! line.empty() && line.size() > 1 && std::abs (line.back().x - q.x) + std::abs (line.back().y - q.y) < 1.5f * px && age < 1.0f) return;
+                line.push_back (q);
+            };
+            for (size_t i = 0; i + 1 < pts.size(); ++i)
+            {
+                const auto &p1 = pts[i], &p2 = pts[i + 1];
+                const V3 step = p2.v - p1.v;
+                const float dist = std::sqrt (dot (step, step));
+                if (dist > 3.0f) { flush(); continue; }          // (a jump, not a path)
+                // a curve through the points; as many pieces as its length in the picture asks for
+                auto far = [] (V3 a, V3 c) { const V3 e = a - c; return dot (e, e) > 9.0f; };
+                const V3 p0 = i > 0 && ! far (pts[i - 1].v, p1.v) ? pts[i - 1].v : p1.v - step;
+                const V3 p3 = i + 2 < pts.size() && ! far (pts[i + 2].v, p2.v) ? pts[i + 2].v : p2.v + step;
+                const float dt = juce::jmax (0.004f, (p2.age - p1.age) * (float) len), speed = dist / dt;
+                const float pixels = dist / juce::jmax (0.12f, juce::jmin (p1.v.z, p2.v.z)) / f.tanX * 0.5f * wide;
+                const int n = juce::jlimit (1, 10, (int) std::ceil (pixels / 12.0f));
+                if (line.empty()) put (p1.v, p1.age, p1.shine, speed);
+                for (int j = 1; j <= n; ++j)
+                {
+                    const float t = (float) j / (float) n, t2 = t * t, t3 = t2 * t;
+                    const V3 v = (p1.v * 2.0f + (p2.v - p0) * t + (p0 * 2.0f - p1.v * 5.0f + p2.v * 4.0f - p3) * t2 + (p1.v * 3.0f - p0 - p2.v * 3.0f + p3) * t3) * 0.5f;
+                    put (v, p1.age + (p2.age - p1.age) * t, p1.shine + (p2.shine - p1.shine) * t, speed);
+                }
+                if (p2.age >= 1.0f) break;
+            }
+            flush();
         }
     }
 }
@@ -3944,7 +4073,7 @@ void WalkView::buildScene (float phys)
     if (fieldNow)
     {
         rast.finishDepth();
-        veils.clear();
+        airNow.clear();
     }
     else if (card)
     {
@@ -4011,28 +4140,19 @@ void WalkView::buildScene (float phys)
                 gpuFrame.addGlow (sx / rw * 2.0f - 1.0f, 1.0f - sy / rh * 2.0f, 2.0f * rad / (float) area.getWidth(), 2.0f * rad / (float) area.getHeight(),
                                   juce::jlimit (0.0f, 1.0f, gw.amount) * (photoNow ? (gw.px > 0.0f ? 0.5f : 0.22f) : 1.0f));      // (the photograph has its own bloom)
             }
-        buildVeils ((float) area.getWidth() / rw);
-        gpuFrame.veils.clear();
+        gpuFrame.air.clear();
         if (! compareNow)
         {
-            const float aw = (float) area.getWidth(), ah = (float) area.getHeight();
-            auto put = [&] (juce::Point<float> p, juce::Colour c)
-            {
-                gpuFrame.veils.insert (gpuFrame.veils.end(), { p.x / aw * 2.0f - 1.0f, 1.0f - p.y / ah * 2.0f,
-                                                               c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue(), c.getFloatAlpha() });
-            };
-            for (const auto& v : veils)
-            {
-                put (v.a0, v.ca); put (v.a1, v.ca); put (v.b1, v.cb);
-                put (v.a0, v.ca); put (v.b1, v.cb); put (v.b0, v.cb);
-            }
+            buildLight (gpuFrame.air);
+            if (! gpuFrame.air.empty()) rast.depthsFor (gpuFrame.air);
         }
         gpu->submit (gpuFrame);
     }
     else
     {
         rast.finish();
-        buildVeils ((float) area.getWidth() / (float) rast.width());
+        buildLight (airNow);
+        if (! photoNow) rast.addLight (airNow);
     }
     if (vrNow)
     {
@@ -4082,19 +4202,6 @@ void WalkView::drawOver (juce::Graphics& g)
     }
     const float isc = (float) area.getWidth() / (float) rast.width();
 
-    // bands of light: the rays and the trails (added to the light)
-    if (! gpuOn() && ! fieldOn() && ! veils.empty())
-    {
-        for (const auto& v : veils)
-        {
-            juce::Path p;
-            p.startNewSubPath (v.a0); p.lineTo (v.a1); p.lineTo (v.b1); p.lineTo (v.b0); p.closeSubPath();
-            const auto ma = (v.a0 + v.a1) * 0.5f, mb = (v.b0 + v.b1) * 0.5f;
-            if (v.ca == v.cb || ma.getDistanceFrom (mb) < 2.0f) g.setColour (v.ca);
-            else g.setGradientFill (juce::ColourGradient (v.ca, ma, v.cb, mb, false));
-            g.fillPath (p);
-        }
-    }
     // the sounding pipes shine (where they are not hidden behind a wall)
     for (const auto& gw : glows)
     {

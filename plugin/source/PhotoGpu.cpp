@@ -619,9 +619,13 @@ void PhotoGpu::render (const PhotoFrame& f, int w, int h)
         fullscreen();
         glUseProgram (I.smooth.id);
         I.smooth.f2 ("uSize", (float) (I.W / 2), (float) (I.H / 2));
-        bindTex (uImgT, GL_TEXTURE_2D, I.airTex[0]);
-        into (I.airTex[1], I.W / 2, I.H / 2);
-        fullscreen();
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            I.smooth.f ("uStep", (float) (pass + 1));
+            bindTex (uImgT, GL_TEXTURE_2D, I.airTex[pass]);
+            into (I.airTex[1 - pass], I.W / 2, I.H / 2);
+            fullscreen();
+        }
     }
     {
         // the bloom: ever smaller, then back up, each step laid over the one before
@@ -675,7 +679,7 @@ void PhotoGpu::render (const PhotoFrame& f, int w, int h)
     I.film.f2 ("uSize", (float) w, (float) h);
     I.film.f4 ("uFocus", f.focusInv, f.focus, juce::jmax (1.0f, maxR), f.unsharp);
     bindTex (uImgT, GL_TEXTURE_2D, I.col);
-    bindTex (uAirTT, GL_TEXTURE_2D, I.airTex[1]);
+    bindTex (uAirTT, GL_TEXTURE_2D, I.airTex[0]);
     bindTex (uBloomT, GL_TEXTURE_2D, I.bloom[0]);
     if (lens) into (I.ldr, w, h);
     else { glBindFramebuffer (GL_FRAMEBUFFER, (GLuint) screen); glViewport (vp[0], vp[1], w, h); }

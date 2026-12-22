@@ -970,4 +970,142 @@ void Raster::finish()
     for (int y = 0; y < h; ++y)
         std::memcpy (bd.getLinePointer (y), pix.data() + (size_t) y * (size_t) w, (size_t) w * 4);
 }
+
+namespace
+{
+inline float ramp (float a, float b, float x) noexcept
+{
+    const float t = juce::jlimit (0.0f, 1.0f, (x - a) / (b - a));
+    return t * t * (3.0f - 2.0f * t);
+}
+/** what the rays do at one pixel (LightGpu's shader is the same): the light in the air, and how much of it falls on
+    what is there */
+void beamLight (const LightFrame& f, float nx, float ny, float iz, float* air, float* on)
+{
+    const V3 d { nx * f.tanX, ny * f.tanY, 1.0f };
+    const float z = iz > 0.0f ? 1.0f / iz : 80.0f, dl = std::sqrt (dot (d, d));
+    for (size_t i = 0; i + 12 <= f.beams.size(); i += 12)
+    {
+        const float* b = f.beams.data() + i;
+        const V3 a { b[0], b[1], b[2] }, u { b[4], b[5], b[6] };
+        const float len = b[3], wide = b[7];
+        const float du = dot (d, u), au = dot (a, u);
+        const V3 dp = d - u * du, ap = a - u * au;
+        const float q = dot (dp, dp) + 1.0e-6f, tc = dot (dp, ap) / q;
+        const V3 m = dp * tc - ap;
+        const float m2 = dot (m, m);
+        if (m2 > 11.0f * wide * wide) continue;          // (nowhere near this pixel)
+        if (iz > 0.0f)
+        {
+            const V3 w = d * z - a;
+            const float s = dot (w, u);
+            const V3 r = w - u * s;
+            const float sg = wide * (0.75f + 0.5f * juce::jlimit (0.0f, 1.0f, s / len)), e = dot (r, r) / (sg * sg);
+            if (e < 7.0f)
+            {
+                const float k = 1.4f * ramp (0.0f, 0.6f, s) * (1.0f - ramp (len, len + 0.6f, s)) * std::exp (-e);
+                for (int c = 0; c < 3; ++c) on[c] += b[8 + c] * k;
+            }
+        }
+        const float s0 = juce::jlimit (0.0f, z, tc) * du - au, sg = wide * (0.75f + 0.5f * juce::jlimit (0.0f, 1.0f, s0 / len));
+        const float near2 = m2 / (sg * sg);
+        if (near2 > 7.0f) continue;
+        float t0 = 0.0f, t1 = z;
+        if (std::abs (du) > 1.0e-4f)
+        {
+            const float e0 = au / du, e1 = (au + len) / du;
+            t0 = juce::jmax (t0, juce::jmin (e0, e1)); t1 = juce::jmin (t1, juce::jmax (e0, e1));
+        }
+        else if (-au < 0.0f || -au > len) continue;
+        if (t1 <= t0) continue;
+        const float rq = std::sqrt (q), k = rq / sg;
+        const float part = 0.5f * (std::tanh (1.2f * k * (t1 - tc)) - std::tanh (1.2f * k * (t0 - tc)));
+        float amount = std::exp (-near2) * part * dl / rq;
+        amount = amount / (1.0f + 0.45f * amount);
+        const float n = std::abs (b[11]);
+        if (b[11] < 0.0f) amount *= ramp (0.0f, 0.7f, s0) * (1.0f - 0.75f * juce::jlimit (0.0f, 1.0f, s0 / len));
+        const float side = dot (normalised (cross (d, u)), a) / -sg;
+        amount *= 0.84f + 0.10f * std::sin (side * 5.0f + n * 2.4f + 0.11f * f.clock) + 0.06f * std::sin (side * 11.0f - n * 1.7f - 0.07f * f.clock);
+        const float back = juce::jmax (0.0f, -du / dl);
+        amount *= 0.8f + 0.7f * back * back * back * back;
+        for (int c = 0; c < 3; ++c) air[c] += b[8 + c] * amount;
+    }
+}
+} // namespace
+
+void Raster::addLight (const LightFrame& f)
+{
+    if (f.empty()) return;
+    constexpr int kRows = 32;
+    const auto add = [] (uint32_t p, float r, float g, float b, float mr, float mg, float mb)
+    {
+        const auto one = [] (uint32_t v, float a, float m) { return (uint32_t) juce::jlimit (0.0f, 255.0f, (float) v * (1.0f + juce::jmin (1.0f, m)) + 255.0f * a + 0.5f); };
+        return 0xff000000u | (one ((p >> 16) & 255u, r, mr) << 16) | (one ((p >> 8) & 255u, g, mg) << 8) | one (p & 255u, b, mb);
+    };
+    const std::function<void (int)> rows = [&] (int band)
+    {
+        const int y0 = band * kRows, y1 = juce::jmin (h, y0 + kRows);
+        if (! f.beams.empty())
+            for (int y = y0; y < y1; y += 2)
+                for (int x = 0; x < w; x += 2)
+                {
+                    // (two by two pixels at once, each corner of a pipe its own)
+                    float air[3] {}, on[3] {};
+                    const float ny = 1.0f - 2.0f * ((float) y + 1.0f) / (float) h, nx = 2.0f * ((float) x + 1.0f) / (float) w - 1.0f;
+                    const float iz = zbuf[(size_t) y * (size_t) w + (size_t) x];
+                    beamLight (f, nx, ny, iz, air, on);
+                    if (air[0] + air[1] + air[2] + on[0] + on[1] + on[2] <= 0.002f) continue;
+                    for (auto& a : air) a = 1.0f - std::exp (-0.42f * a);
+                    for (int j = y; j < juce::jmin (y1, y + 2); ++j)
+                        for (int i = x; i < juce::jmin (w, x + 2); ++i)
+                        {
+                            const size_t at = (size_t) j * (size_t) w + (size_t) i;
+                            float a2[3] { air[0], air[1], air[2] }, o2[3] { on[0], on[1], on[2] };
+                            const float iz2 = zbuf[at];
+                            if (std::abs (iz2 - iz) > 0.02f * juce::jmax (iz, iz2))
+                            {
+                                for (int c = 0; c < 3; ++c) a2[c] = o2[c] = 0.0f;
+                                beamLight (f, nx, ny, iz2, a2, o2);
+                                for (auto& a : a2) a = 1.0f - std::exp (-0.42f * a);
+                            }
+                            pix[at] = add (pix[at], a2[0], a2[1], a2[2], o2[0], o2[1], o2[2]);
+                        }
+                }
+        for (size_t t = 0; t + 24 <= f.strip.size(); t += 24)
+        {
+            const float* v = f.strip.data() + t;
+            float sx[3], sy[3];
+            for (int k = 0; k < 3; ++k) { sx[k] = (v[8 * k] + 1.0f) * 0.5f * (float) w; sy[k] = (1.0f - v[8 * k + 1]) * 0.5f * (float) h; }
+            const int ya = juce::jmax (y0, (int) std::ceil (juce::jmax (-1.0e6f, juce::jmin (sy[0], sy[1], sy[2])) - 0.5f));
+            const int yb = juce::jmin (y1 - 1, (int) std::floor (juce::jmin (1.0e6f, juce::jmax (sy[0], sy[1], sy[2])) - 0.5f));
+            if (ya > yb) continue;
+            const float area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
+            if (std::abs (area) < 1.0e-6f) continue;
+            const int xa = juce::jmax (0, (int) std::ceil (juce::jmax (-1.0e6f, juce::jmin (sx[0], sx[1], sx[2])) - 0.5f));
+            const int xb = juce::jmin (w - 1, (int) std::floor (juce::jmin (1.0e6f, juce::jmax (sx[0], sx[1], sx[2])) - 0.5f));
+            for (int y = ya; y <= yb; ++y)
+                for (int x = xa; x <= xb; ++x)
+                {
+                    const float px = (float) x + 0.5f, py = (float) y + 0.5f;
+                    const float w1 = ((px - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (py - sy[0])) / area;
+                    const float w2 = ((sx[1] - sx[0]) * (py - sy[0]) - (px - sx[0]) * (sy[1] - sy[0])) / area;
+                    const float w0 = 1.0f - w1 - w2;
+                    // (a pixel on the common edge of two triangles belongs to one of them)
+                    if (w0 < 0.0f || w1 < 0.0f || w2 <= 0.0f) continue;
+                    const auto mix = [&] (int c) { return w0 * v[c] + w1 * v[8 + c] + w2 * v[16 + c]; };
+                    const size_t at = (size_t) y * (size_t) w + (size_t) x;
+                    const float iz = zbuf[at], d = 1.0f / juce::jmax (1.0e-4f, mix (2));
+                    const float seen = iz > 0.0f ? ramp (-0.12f, 0.10f, 1.0f / iz - d) : 1.0f;
+                    if (seen <= 0.0f) continue;
+                    const float e2 = mix (3) * mix (3), e = juce::jmax (0.0f, 1.0f - e2);
+                    const float a = mix (7) * seen * (0.30f * e * e + 0.70f * std::exp (-14.0f * e2) * e);
+                    pix[at] = add (pix[at], mix (4) * a, mix (5) * a, mix (6) * a, 0.0f, 0.0f, 0.0f);
+                }
+        }
+    };
+    runParallel ((h + kRows - 1) / kRows, rows);
+    juce::Image::BitmapData bd (img, juce::Image::BitmapData::writeOnly);
+    for (int y = 0; y < h; ++y)
+        std::memcpy (bd.getLinePointer (y), pix.data() + (size_t) y * (size_t) w, (size_t) w * 4);
+}
 } // namespace rysum

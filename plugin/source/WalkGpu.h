@@ -5,6 +5,7 @@
 #include "VrXr.h"
 #include "GlitchGpu.h"
 #include "PhotoGpu.h"
+#include "LightGpu.h"
 #include <juce_opengl/juce_opengl.h>
 #include <thread>
 
@@ -35,8 +36,8 @@ struct GpuFrame
     // over the picture: the glow of the sounding pipes (per vertex x, y, u, v, strength: six vertices a glow),
     // and lines (the outline of the room behind a model; per vertex x, y)
     std::vector<float> glows, lines;
-    // soft bands of light (rays, trails): triangles, per vertex x, y, r, g, b, a
-    std::vector<float> veils;
+    // the light in the air (rays, trails)
+    LightFrame air;
     // "Glitch" (Glitch.h): over the finished picture, glows and bands of light included
     glitch::Frame glitch;
     // "Fotoreal": this frame as a photograph instead of the print (the triangles above are then only needed until
@@ -166,6 +167,7 @@ private:
     std::atomic<bool> ready { false }, failed { false };
     FieldGpu field;
     PhotoGpu photo;
+    LightGpu light;
     bool photoMade = false;
     std::atomic<bool> photoOk { false }, photoBad { false };
     std::atomic<float> photoTime { 0.0f }, photoRes { 1.0f };

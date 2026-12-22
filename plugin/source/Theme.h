@@ -737,7 +737,10 @@ public:
             state, paramId, slider);
         param = state.getParameter(paramId);
         slider.onValueChange = [this] { repaint(); };
+        slider.onDragStart = [this] { if (onGrab) onGrab(); };
     }
+    /** someone takes the slider in the hand */
+    std::function<void()> onGrab;
 
     juce::Font titleFont() const
     {

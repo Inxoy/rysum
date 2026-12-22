@@ -58,6 +58,22 @@ struct Material
 };
 
 /** the look of a frame beyond the light ("Stimmung", the 3D Saal's page): what the renderer itself does with it */
+/** the light in the air, drawn over a finished picture (Raster::addLight, or LightGpu on the graphics card) */
+struct LightFrame
+{
+    static constexpr int kMaxBeams = 12;
+    // the rays, 12 numbers each, as the eye sees the room (right, up, ahead): where from (3), how long; which way (3), how
+    // wide; the colour (3), its own number (negative: it starts softly and fades on its way, a pipe's; else the sun's)
+    std::vector<float> beams;
+    // the trails: triangles, per vertex x, y (-1 .. 1, y up), 1 / depth, across (-1 .. 1), r, g, b, a
+    std::vector<float> strip;
+    std::vector<float> depth;                // 1 / depth of the picture, w x h, from the top (only for the graphics card)
+    int w = 0, h = 0;
+    float tanX = 1.0f, tanY = 1.0f, clock = 0.0f;       // (half the view's width and height at one metre)
+    bool empty() const noexcept { return beams.empty() && strip.empty(); }
+    void clear() { beams.clear(); strip.clear(); depth.clear(); w = h = 0; }
+};
+
 struct Look
 {
     float tint[3] { 1.0f, 1.0f, 1.0f };    // the light's colour and strength (time of day): the final picture times this
@@ -160,6 +176,15 @@ public:
     static constexpr float kDofMaxR = 0.012f;
     /** rasterises and shades everything, writes the image */
     void finish();
+    /** the rays and trails added to the finished picture (as LightGpu does) */
+    void addLight (const LightFrame&);
+    /** 1 / depth of every pixel, for LightGpu */
+    void depthsFor (LightFrame& f) const { f.depth = zbuf; f.w = w; f.h = h; }
+    /** half the view's width and height at one metre */
+    void viewTan (float& x, float& y) const noexcept { x = 0.5f * (float) w / focal; y = 0.5f * (float) h / focal; }
+    /** a room point (or a direction) as the eye sees it: right, up, ahead */
+    V3 inView (V3 p) const noexcept { return dirInView (p - eye); }
+    V3 dirInView (V3 d) const noexcept { return { dot (d, right), dot (d, up), dot (d, fwd) }; }
     /** only the depths (for depthAt): when the graphics card draws the picture */
     void finishDepth();
     /** the frame's triangles for the graphics card - per vertex 12 numbers: x, y (-1 .. 1, y up), 1 / depth,

@@ -441,22 +441,27 @@ private:
     bool overlayBusy() const noexcept { return ! proc.walkLanterns.empty() || anyPinned() || whirlFx > 0.0 || earsAway || helpHeld || magnet != 0 || boxing || selectedCount() > 0; }
     // a frame in two parts: the picture (the room and the pipes as triangles), and what is drawn over it
     struct Glow { V3 at; float amount, size; int stop = -1; float px = 0.0f; };   // (stop: a sounding pipe's - its colour of light; px > 0: a mote of dust, so small)
-    // over the picture, in the view's pixels: soft bands of light (rays, trails) - a quad from the edge a0-a1 (colour ca)
-    // to the edge b0-b1 (colour cb)
-    struct Veil { juce::Point<float> a0, a1, b0, b1; juce::Colour ca, cb; };
-    std::vector<Veil> veils;
-    struct Beam { V3 a, b; float width, strength; juce::Colour colour; };
+    // a ray of light from a to b (the sun's: longer than the room at both ends; it ends where something stands in it)
+    struct Beam { V3 a, b; float width, strength; juce::Colour colour; bool sun; int no; };
     std::vector<Beam> beams;
+    std::map<int, float> beamEase;             // (a pipe's own ray comes and goes softly)
+    LightFrame airNow;
     struct Mote { V3 p, v; float seed; };
     std::vector<Mote> motes;
     int treadSeen = 0;
     float meterPrev = 0.0f;
-    struct Trail { std::array<V3, 32> p {}; std::array<double, 32> t {}; int n = 0, head = 0; double last = -1.0; };
+    // where a flying pipe was, when, and how bright it shone there
+    struct Trail
+    {
+        static constexpr int kN = 64;
+        std::array<V3, kN> p {}; std::array<double, kN> t {}; std::array<float, kN> g {};
+        int n = 0, head = 0; double last = -1.0;
+    };
     std::vector<Trail> trails;
     std::vector<V3> knocksNow;                 // (this frame's knocks: they stir the dust)
-    /** the rays, the dust and the trails of this frame (after the lamps; the veils after the depths are known) */
+    /** the rays, the dust and the trails of this frame (after the lamps) */
     void updateAir (const RoomParams& r, const EngineParams& params, std::vector<Glow>& glows);
-    void buildVeils (float compScale);
+    void buildLight (LightFrame&);
     // ---- "Stimmung": the look of the Saal (the look* parameters, as the modulation and the Verlauf set them)
     struct LookNow
     {
@@ -522,6 +527,10 @@ private:
     size_t photoMeshCount = 0;
     void syncPhoto();
     void setPhoto (bool on);
+    /** "Sonne": the light on, the sun up and its rays in the room, all at once; off: the usual light */
+    void setSun (bool on);
+    bool sunShines() const;
+    juce::TextButton toSun { "Sonne" };
     /** what the photograph needs of this frame, from the first 'count' of 'calls' (up to 'fixedCount' the room) */
     void buildPhoto (PhotoFrame& out, const std::vector<Raster::Call>& calls, size_t fixedCount, size_t count, bool dark, int doorWall);
     struct { V3 eye; float yaw = 0.0f, pitch = 0.0f; } fieldCam;    // (the camera of the last scene, sway and shake included)
@@ -560,6 +569,9 @@ public:
     V3 eyeForTest() const { return eyeNow(); }
     /** tests: the frame as "Fotoreal" gives it to the graphics card (drawn there in a hidden context) */
     const PhotoFrame& photoFrameForTest() { photoTest = true; buildScene (1.0f); photoTest = false; return gpuFrame.photo; }
+    const LightFrame& lightFrameForTest() { rast.depthsFor (airNow); return airNow; }
+    void setSunForTest (bool on) { setSun (on); }
+    bool sunShinesForTest() const { return sunShines(); }
     size_t panoTrianglesForTest() const noexcept { return panoTestJob.calls.size(); }
     /** the scene panoramaForTest last drew (to draw it again, e.g. on the graphics card) */
     const PanoJob& panoJobForTest() const noexcept { return panoTestJob; }

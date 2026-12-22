@@ -124,6 +124,21 @@ static void auditLayout(juce::Component *c, const juce::String &where, std::set<
 }
 
 
+/** RYSUM_ONLY_PATCHES=i/n: only the patches, and of them every n-th from the i-th on (n runs side by side) */
+static juce::String patchPart()
+{
+    const char *e = std::getenv("RYSUM_ONLY_PATCHES");
+    return e != nullptr ? juce::String(e) : juce::String();
+}
+static bool inPatchPart(const juce::File &f)
+{
+    const auto p = patchPart();
+    if (p.isEmpty())
+        return true;
+    const int n = juce::jmax(1, p.fromFirstOccurrenceOf("/", false, false).getIntValue());
+    return RysumProcessor::getPatchFiles().indexOf(f) % n == p.getIntValue() % n;
+}
+
 class SnapshotApp : public juce::JUCEApplication, private juce::Timer
 {
 public:
@@ -934,6 +949,24 @@ public:
                 setReal("lookHour", 9.0f);
                 run(10, {});
                 const auto sunOnly = snap();
+                {
+                    // "Sonne": one click, from the dark and with every control as at first
+                    setReal("lookDay", 0.0f);
+                    setReal("lookHour", 12.0f);
+                    wv.setDarkForTest(true);
+                    const bool before = wv.sunShinesForTest();
+                    wv.setSunForTest(true);
+                    run(5, {});
+                    const auto sunny = snap();
+                    shot("walk_look_sun.png");
+                    const double pcs = changed(sunny, sunOnly);
+                    const bool on = wv.sunShinesForTest() && !proc->walkDark;
+                    wv.setSunForTest(false);
+                    say("Sonne: one click from the dark, rays in the room, " + juce::String(pcs, 1) + " % of the picture changes; and off again",
+                        !before && on && pcs > 3.0 + noise && !wv.sunShinesForTest());
+                    setReal("lookDay", 1.0f);
+                    setReal("lookHour", 9.0f);
+                }
                 setReal("lookRays", 1.0f);
                 setReal("lookDust", 1.0f);
                 run(20, {});
@@ -1165,6 +1198,9 @@ public:
         std::cout << "photo: " << (const char *)glGetString(GL_RENDERER) << std::endl;
         {
             PhotoGpu gpu;
+            LightGpu light;
+            const bool lightMade = light.create();
+            say("the light in the air: its shaders are made", lightMade);
             const double t0 = juce::Time::getMillisecondCounterHiRes();
             const bool made = gpu.create(why);
             say("shaders and textures made in " + juce::String(juce::Time::getMillisecondCounterHiRes() - t0, 0) + " ms " + why, made);
@@ -1184,6 +1220,7 @@ public:
                 glBindFramebuffer(GL_FRAMEBUFFER, fbo);
                 glViewport(0, 0, w, h);
                 PhotoFrame f = wv.photoFrameForTest();
+                const LightFrame air = wv.lightFrameForTest();
                 // (the probe, a face a picture, and the exposure need some pictures to settle)
                 for (int i = 0; i < 70; ++i)
                 {
@@ -1200,6 +1237,15 @@ public:
                     glFinish();
                 }
                 const double msEach = (juce::Time::getMillisecondCounterHiRes() - t1) / 12.0;
+                if (!air.empty())
+                {
+                    // (rays of the pipes, trails: laid over it, as in the window)
+                    const double t2 = juce::Time::getMillisecondCounterHiRes();
+                    light.draw(air);
+                    glFinish();
+                    std::cout << "photo: " << name << ": " << air.beams.size() / 12 << " rays, " << air.strip.size() / 24 << " triangles of trails, "
+                              << juce::Time::getMillisecondCounterHiRes() - t2 << " ms" << std::endl;
+                }
                 std::vector<uint8_t> px((size_t)(w * h * 4));
                 glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
                 const auto err = glGetError();
@@ -1250,6 +1296,28 @@ public:
                     setReal("lookDay", 1.0f); setReal("lookHour", 18.8f); setReal("lookRays", 0.8f);
                     pose(-3.0f, 2.0f, -70.0f, 4.0f); run(5, {}); photo("evening");
                     setReal("lookDay", 0.0f); setReal("lookHour", 12.0f); setReal("lookRays", 0.0f);
+                }
+                if (wanted("sun"))
+                {
+                    // the button, with the light off and nothing set
+                    proc->walkDark = true;
+                    wv.setSunForTest(true);
+                    pose(0.0f, 0.0f, 0.0f, 0.0f); run(5, {}); photo("sun");
+                    wv.setSunForTest(false);
+                }
+                if (wanted("trails"))
+                {
+                    setReal(RysumProcessor::motionParamId(0), 8.0f); setReal("rate0", 0.6f);
+                    setReal("lookTrails", 1.0f); setReal("lookTrailLen", 3.0f);
+                    pose(0.0f, -4.0f, 0.0f, 0.0f);
+                    run(60, {48, 55, 60, 64, 67});
+                    for (int i = 0; i < 160; ++i) { run(3, {}); wv.photoFrameForTest(); }
+                    photo("trails");
+                    proc->walkDark = true; setReal("lookRays", 0.8f);
+                    for (int i = 0; i < 20; ++i) { run(3, {}); wv.photoFrameForTest(); }
+                    photo("trails_dark");
+                    proc->walkDark = false; setReal("lookRays", 0.0f);
+                    setReal("lookTrails", 0.0f); setReal(RysumProcessor::motionParamId(0), 0.0f);
                 }
                 if (wanted("dark"))
                 {
@@ -1314,6 +1382,7 @@ public:
                 say("switched off: nothing is gathered for the card", !wv.photoFrameForTest().on);
             }
             gpu.release();
+            light.release();
             glDeleteFramebuffers(1, &fbo);
             glDeleteTextures(1, &tex);
             say("everything released, OpenGL " + juce::String((int)glGetError()), true);
@@ -3562,7 +3631,7 @@ public:
                                  (rnd.nextFloat() * 2 - 1) *
                                      std::exp(-5.0f * static_cast<float>(i) / 48000.0f));
             irFile = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                         .getChildFile("Testkirche_ambix.wav");
+                         .getChildFile("Testkirche_ambix" + patchPart().replaceCharacter('/', '_') + ".wav");
             irFile.deleteFile();
             juce::WavAudioFormat wav;
             std::unique_ptr<juce::OutputStream> os(irFile.createOutputStream());
@@ -3831,6 +3900,7 @@ public:
         }
 
         // patches
+        if (patchPart().isEmpty())
         {
             auto files = RysumProcessor::getPatchFiles();
             std::cout << "factory patches: " << files.size()
@@ -3894,7 +3964,7 @@ public:
             for (auto &f : quick ? juce::Array<juce::File>() : RysumProcessor::getPatchFiles())
             {
                 const int num = f.getFileNameWithoutExtension().getIntValue();
-                if (num < fromNum)
+                if (num < fromNum || !inPatchPart(f))
                     continue;
                 proc->loadPatch(f);
                 juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
@@ -4064,8 +4134,8 @@ public:
                 {
                     const auto had = proc->walkModelFile.getFileName();
                     const bool dark = proc->walkDark;
-                    proc->savePatch("Test Raum");
-                    const auto tf = RysumProcessor::getPatchFolder().getChildFile("Test Raum.rysum");
+                    proc->savePatch("Test Raum" + patchPart().replaceCharacter('/', '_'));
+                    const auto tf = RysumProcessor::getPatchFolder().getChildFile("Test Raum" + patchPart().replaceCharacter('/', '_') + ".rysum");
                     bool kept = false;
                     if (auto xml = juce::XmlDocument::parse(tf))
                         if (auto *ex = xml->getChildByName("EXTRA"))
@@ -4084,7 +4154,7 @@ public:
             for (auto &f : quick ? juce::Array<juce::File>() : RysumProcessor::getPatchFiles())
             {
                 const int num = f.getFileNameWithoutExtension().getIntValue();
-                if ((num < 118 || num > 133) && num < 176)
+                if (((num < 118 || num > 133) && num < 176) || !inPatchPart(f))
                     continue;
                 auto play = [&](int vel, int wheel, int bend, double &level, double &bright,
                                 juce::AudioBuffer<float> *keep)
@@ -4167,6 +4237,12 @@ public:
                           << " dB, brightness " << juce::String(bw - b1, 1) << " dB, change "
                           << juce::String(wheelDiff, 1) << " dB; pitch wheel down: change "
                           << juce::String(bendDiff, 1) << " dB" << std::endl;
+            }
+            if (patchPart().isNotEmpty())
+            {
+                std::cout << "patches: part " << patchPart() << " played" << std::endl;
+                quit();
+                return;
             }
             // back to a plain state for the rest of the test
             proc->setRoute(0, -1, -1);
