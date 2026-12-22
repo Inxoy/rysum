@@ -94,8 +94,9 @@ public:
     /** SHA-256 of some bytes, as hex (the password's answer; tests) */
     static juce::String sha256Hex(const void *data, size_t n);
 
-    /** the player: talk to the listeners - the audio input goes to them as a voice of its own (also
-        with the input "Eingang" off, not into the room, not heard here) */
+    /** talk: the audio input goes to the others as a voice of its own (also with the input "Eingang" off, not
+        into the room, not heard here) - the player's to every listener, a listener's to the player, who passes
+        it on to the other listeners */
     void setTalking(bool on) noexcept
     {
         talking = on;
@@ -104,7 +105,7 @@ public:
     {
         return talking.load();
     }
-    /** the listener: how loud the player's voice is (linear, 0..2) */
+    /** how loud the others' voices are here (linear, 0..2) */
     void setVoiceGain(float g) noexcept
     {
         voiceGain = juce::jlimit(0.0f, 2.0f, g);
@@ -118,6 +119,31 @@ public:
     {
         return juce::Time::getMillisecondCounterHiRes() - voiceHeardMs.load() < 1000.0;
     }
+    /** the listener: the microphone's sound is going out now (it is on, allowed, and not silent) */
+    bool voiceGoesOut() const noexcept
+    {
+        return juce::Time::getMillisecondCounterHiRes() - voiceSentMs.load() < 500.0;
+    }
+    /** the listener: the player lets it talk */
+    bool mayTalk() const noexcept
+    {
+        return talkAllowed.load();
+    }
+    /** the player: whether listeners may talk at all, and one listener's voice off (for everyone; for as long as
+        it stays connected) */
+    void setGuestsMayTalk(bool on) noexcept
+    {
+        guestsMayTalk = on;
+    }
+    bool getGuestsMayTalk() const noexcept
+    {
+        return guestsMayTalk.load();
+    }
+    void setMuted(int id, bool on);
+    bool isMuted(int id) const;
+    /** the listeners who are talking now, by id and by name (not oneself, not the player) */
+    std::vector<int> talkingIds() const;
+    juce::StringArray talkingNames() const;
     /** back to playing alone (a listener gets their own setup back) */
     void stop();
     Role role() const noexcept
@@ -204,6 +230,8 @@ public:
     void captureVoice(const float *l, const float *r, int n, double blockTime, double sr) noexcept;
     /** the listener: the player's voice for this block, mono (false = none) */
     bool playVoiceInto(float *out, int n, double blockTime, double sr) noexcept;
+    /** both: the listeners' voices for this block, mono, summed (false = none) */
+    bool playGuestVoicesInto(float *out, int n, double sr) noexcept;
     /** both: the audio clock (seconds of audio processed), set at the start of every block */
     void setAudioTime(double t) noexcept
     {
@@ -230,6 +258,12 @@ public:
     {
         loudAt = -1.0;
         voicePeak = 0.0f;
+        guestPeak = 0.0f;
+    }
+    /** the loudest of the listeners' voices so far, as they are played here */
+    float testGuestPeak() const noexcept
+    {
+        return guestPeak.load();
     }
     /** the listener: the loudest of the player's voice so far */
     float testVoicePeak() const noexcept
@@ -298,6 +332,7 @@ private:
         int id = 0;
         Figure fig;          // where this listener stands (from its pose frames)
         bool hasFig = false;
+        double voiceLeft = 0.0, voiceMs = 0.0; // how much voice it may still send now (s), and since when
     };
     std::vector<std::unique_ptr<Client>> clients; // network thread
     void admit(std::unique_ptr<juce::StreamingSocket> s, double now); // network thread: a new listener
@@ -348,6 +383,32 @@ private:
     double vFrac = 0.0, vErr = 0.0;
     int vStartAt = 0;
     std::atomic<float> voiceGain{1.0f}, voicePeak{0.0f};
+    // the listeners' voices: from each its own ring (network thread -> audio thread), played as it comes, about
+    // 80 ms late (a talk between people should not wait for the music's delay)
+    static constexpr int kTalkers = 8, kTalkRing = 1 << 15, kTalkChunk = 320;
+    struct Talker
+    {
+        std::atomic<int> id{0}; // 0 = nobody
+        std::atomic<double> heardMs{-1.0e9};
+        std::atomic<int> sr{16000};
+        juce::AbstractFifo fifo{kTalkRing};
+        std::vector<float> data = std::vector<float>((size_t)kTalkRing);
+        // audio thread from here
+        uint32_t sessionSeen = 0;
+        bool running = false;
+        float a = 0, b = 0, gain = 0;
+        double frac = 0.0, err = 0.0;
+    };
+    std::array<Talker, kTalkers> talkers;
+    std::atomic<uint32_t> talkSession{0};
+    std::atomic<bool> guestsMayTalk{true}, talkAllowed{false};
+    std::atomic<double> voiceSentMs{-1.0e9};
+    std::atomic<float> guestPeak{0.0f};
+    std::set<int> mutedIds;             // the player (figLock)
+    std::deque<VoiceChunk> talkBefore;  // the listener, network thread: the moment before one starts to speak
+    double talkOpenUntil = 0.0;         // the listener, network thread
+    void hearTalker(int id, int sr, const float *x, int n); // network thread
+    bool sendMyVoice();                                     // the listener, network thread (false = the line is gone)
     int nextClientId = 1;
     double lastFiguresMs = 0.0, lastPoseMs = 0.0; // network thread
     mutable juce::CriticalSection figLock;

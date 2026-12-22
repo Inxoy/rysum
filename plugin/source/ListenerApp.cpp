@@ -61,7 +61,7 @@ public:
         }
         if (auto *m = proc->apvts.getParameter("master"); m != nullptr && settings->containsKey("master"))
             m->setValueNotifyingHost((float)settings->getDoubleValue("master"));
-        // the sound card: outputs only (no input, no MIDI - nobody plays here)
+        // the sound card: outputs only (no MIDI - nobody plays here; the microphone opens with its button)
         auto devState = settings->getXmlValue("audio");
         devices.initialise(0, 2, devState.get(), true);
         player.setProcessor(proc.get());
@@ -136,6 +136,9 @@ public:
         if (proc != nullptr)
         {
             proc->concert.stop();
+            // (the next start opens no microphone)
+            if (auto *m = window != nullptr ? dynamic_cast<ListenerMain *>(window->getContentComponent()) : nullptr)
+                m->closeMic();
             if (auto *o = proc->apvts.getParameter("output"))
                 settings->setValue("output", o->getValue());
             if (auto *m = proc->apvts.getParameter("master"))

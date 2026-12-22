@@ -336,6 +336,8 @@ option(RYSUM_BUILD_KONZERT "Build the listener app 'Rysum Konzert'" ON)
 if(RYSUM_BUILD_KONZERT)
     juce_add_gui_app(RysumKonzert PRODUCT_NAME "${RYSUM_PRODUCT} Konzert" COMPANY_NAME "Rysum"
         BUNDLE_ID "${RYSUM_BUNDLE}.konzert"
+        MICROPHONE_PERMISSION_ENABLED TRUE
+        MICROPHONE_PERMISSION_TEXT "Your voice for the player and the other listeners, while the microphone button is on."
         ICON_BIG resources/rysum_icon.png)
     target_sources(RysumKonzert PRIVATE source/ListenerApp.cpp ${RYSUM_PLUGIN_SOURCES})
     target_include_directories(RysumKonzert PRIVATE source)

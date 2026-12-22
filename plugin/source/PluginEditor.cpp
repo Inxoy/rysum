@@ -1048,13 +1048,12 @@ public:
         pwField.onTextChange = [this] { lastPassword() = pwField.getText(); };
         talkButton.setClickingTogglesState(true);
         talkButton.setToggleState(link.isTalking(), juce::dontSendNotification);
-        talkButton.setTooltip(rysum::tr("Sprechen: dein Audio-Eingang (Mikrofon) geht als Stimme an die Zuh\xc3\xb6rer \xe2\x80\x93 auch "
-                                        "ohne \xe2\x80\x9e" "Eingang\xe2\x80\x9c, nicht in den Raum, nicht bei dir zu h\xc3\xb6ren."));
+        talkButton.setTooltip(rysum::tr("Sprechen: dein Audio-Eingang (Mikrofon) geht als Stimme an die anderen \xe2\x80\x93 auch ohne \xe2\x80\x9e" "Eingang\xe2\x80\x9c, nicht in den Raum, nicht bei dir zu h\xc3\xb6ren. Nimm Kopfh\xc3\xb6rer, sonst h\xc3\xb6ren die anderen sich selbst."));
         talkButton.onClick = [this] { proc.concert.setTalking(talkButton.getToggleState()); };
         voiceRow.format = [](double v) { return juce::String(juce::roundToInt(v * 100.0)) + " %"; };
         voiceRow.slider.setValue(link.getVoiceGain(), juce::dontSendNotification);
         voiceRow.onChange = [this](double v) { proc.concert.setVoiceGain((float)v); };
-        voiceRow.slider.setTooltip(rysum::tr("Wie laut du die Stimme des Spielers h\xc3\xb6rst"));
+        voiceRow.slider.setTooltip(rysum::tr("Wie laut du die Stimmen der anderen h\xc3\xb6rst (Spieler und Zuh\xc3\xb6rer)"));
         for (juce::Component *c : {(juce::Component *)&relayField, (juce::Component *)&pwField,
                                    (juce::Component *)&talkButton, (juce::Component *)&voiceRow})
             addAndMakeVisible(c);
@@ -1093,7 +1092,13 @@ public:
         handsBox.setTooltip(rysum::tr("Was die Zuh\xc3\xb6rer im 3D-Saal mit den Pfeifen tun d\xc3\xbc" "rfen. Was sie tun, geschieht bei dir "
                                "und alle sehen und h\xc3\xb6ren es."));
         addAndMakeVisible(handsBox);
-        setSize(460, 450);
+        mayTalk.setClickingTogglesState(true);
+        mayTalk.setToggleState(link.getGuestsMayTalk(), juce::dontSendNotification);
+        mayTalk.setButtonText(rysum::tr("Zuh\xc3\xb6rer d\xc3\xbcrfen sprechen"));
+        mayTalk.setTooltip(rysum::tr("Aus: die Mikrofone aller Zuh\xc3\xb6rer sind stumm, f\xc3\xbcr alle."));
+        mayTalk.onClick = [this] { proc.concert.setGuestsMayTalk(mayTalk.getToggleState()); };
+        addAndMakeVisible(mayTalk);
+        setSize(460, 536);
         refresh();
         startTimerHz(4);
     }
@@ -1134,6 +1139,12 @@ public:
                            ? rysum::tr("Pfeifen reagieren auch auf: (noch niemand im Saal)")
                            : rysum::tr("Pfeifen reagieren auch auf (wie auf dich, \xe2\x80\x9eSpieler bewegt Pfeifen\xe2\x80\x9c):"),
                        pullArea.withHeight(16), juce::Justification::centredLeft, true);
+            if (!muteButtons.empty())
+            {
+                const auto who = proc.concert.talkingNames();
+                g.drawText(rysum::tr("Stumm stellen:") + (who.isEmpty() ? juce::String() : "   (" + who.joinIntoString(", ") + rysum::tr(" spricht") + ")"),
+                           muteArea.withHeight(16), juce::Justification::centredLeft, true);
+            }
         }
         g.setFont(A.monoFont(9.5f));
         g.setColour(col::faint);
@@ -1174,7 +1185,11 @@ public:
         r.removeFromTop(4);
         voiceRow.setBounds(r.removeFromTop(32).withWidth(330));
         r.removeFromTop(4);
+        mayTalk.setBounds(r.removeFromTop(24).withWidth(200));
+        r.removeFromTop(6);
         pullArea = r.removeFromTop(48);
+        r.removeFromTop(4);
+        muteArea = r.removeFromTop(48);
         layoutPulls();
     }
 
@@ -1218,9 +1233,9 @@ private:
         inviteButton.setButtonText(juce::Time::getMillisecondCounterHiRes() - copiedMs < 2500.0 ? rysum::tr("Kopiert \xe2\x80\x93 jetzt verschicken")
                                                                                              : rysum::tr("Einladung kopieren"));
         pwField.setEnabled(role == rysum::ConcertLink::Role::off);
-        talkButton.setEnabled(role == rysum::ConcertLink::Role::performer);
+        talkButton.setEnabled(role != rysum::ConcertLink::Role::off);
         talkButton.setToggleState(proc.concert.isTalking(), juce::dontSendNotification);
-        voiceRow.setEnabled(role != rysum::ConcertLink::Role::performer);
+        mayTalk.setEnabled(role != rysum::ConcertLink::Role::listener);
         stopButton.setEnabled(role != rysum::ConcertLink::Role::off);
         delayRow.setEnabled(role != rysum::ConcertLink::Role::performer);
         refreshPulls();
@@ -1245,6 +1260,7 @@ private:
         if (ids != pullIds)
         {
             pullButtons.clear();
+            muteButtons.clear();
             pullIds = ids;
             for (size_t i = 0; i < ids.size(); ++i)
             {
@@ -1257,26 +1273,41 @@ private:
                 b->onClick = [this, id, btn = b.get()] { proc.concert.setPulls(id, btn->getToggleState()); };
                 addAndMakeVisible(*b);
                 pullButtons.push_back(std::move(b));
+                auto m = std::make_unique<juce::TextButton>(names[i]);
+                m->setClickingTogglesState(true);
+                m->setTooltip(rysum::tr("Stumm: niemand h\xc3\xb6rt dieses Mikrofon mehr, bis du es wieder anstellst oder er neu verbindet."));
+                m->onClick = [this, id, btn = m.get()] { proc.concert.setMuted(id, btn->getToggleState()); };
+                addAndMakeVisible(*m);
+                muteButtons.push_back(std::move(m));
             }
             layoutPulls();
             repaint();
         }
         for (size_t i = 0; i < pullButtons.size(); ++i)
+        {
             pullButtons[i]->setToggleState(proc.concert.pulls(pullIds[i]), juce::dontSendNotification);
+            muteButtons[i]->setToggleState(proc.concert.isMuted(pullIds[i]), juce::dontSendNotification);
+        }
     }
     void layoutPulls()
     {
-        auto row = pullArea.withTrimmedTop(20).withHeight(24);
-        for (auto &b : pullButtons)
+        for (auto *list : {&pullButtons, &muteButtons})
         {
-            const int w = juce::jlimit(60, 120, juce::roundToInt(juce::GlyphArrangement::getStringWidth(
-                                                     Assets::get().sansFont(13.0f), b->getButtonText())) + 22);
-            b->setVisible(row.getWidth() >= w);
-            b->setBounds(row.removeFromLeft(w));
-            row.removeFromLeft(6);
+            // (many listeners: narrower, so that every one of them can be reached)
+            auto row = (list == &pullButtons ? pullArea : muteArea).withTrimmedTop(20).withHeight(24);
+            const int most = list->empty() ? 120 : juce::jmin(120, row.getWidth() / (int)list->size() - 6);
+            for (auto &b : *list)
+            {
+                const int w = juce::jmin(most, juce::jmax(60, juce::roundToInt(juce::GlyphArrangement::getStringWidth(
+                                                                  Assets::get().sansFont(13.0f), b->getButtonText())) + 22));
+                b->setBounds(row.removeFromLeft(w));
+                row.removeFromLeft(6);
+            }
         }
     }
-    std::vector<std::unique_ptr<juce::TextButton>> pullButtons;
+    std::vector<std::unique_ptr<juce::TextButton>> pullButtons, muteButtons;
+    juce::TextButton mayTalk;
+    juce::Rectangle<int> muteArea;
     std::vector<int> pullIds;
     juce::Rectangle<int> pullArea;
     RysumProcessor &proc;
@@ -1285,7 +1316,7 @@ private:
     double copiedMs = -1.0e9;
     juce::TextEditor hostField, relayField, pwField;
     juce::TextButton talkButton{"Sprechen"};
-    FreeRow voiceRow{u8("Stimme des Spielers"), 0.0, 2.0, 1.0};
+    FreeRow voiceRow{u8("Stimmen der anderen"), 0.0, 2.0, 1.0};
     juce::ComboBox handsBox;
     FreeRow delayRow{u8("Verz\xc3\xb6gerung (Zuh\xc3\xb6rer)"), 60.0, 1000.0, 250.0};
     juce::Rectangle<int> addrBox;

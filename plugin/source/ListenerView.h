@@ -73,13 +73,17 @@ public:
         voice.setRange(0.0, 2.0);
         voice.setValue(settings.getDoubleValue("voice", 1.0), juce::dontSendNotification);
         proc.concert.setVoiceGain((float)voice.getValue());
-        voice.setTooltip(rysum::tr("Wie laut du die Stimme des Spielers h\xc3\xb6rst"));
+        voice.setTooltip(rysum::tr("Wie laut du die Stimmen der anderen h\xc3\xb6rst (Spieler und Zuh\xc3\xb6rer)"));
         voice.setWantsKeyboardFocus(false);
         voice.onValueChange = [this]
         {
             proc.concert.setVoiceGain((float)voice.getValue());
             settings.setValue("voice", voice.getValue());
         };
+        mic.setClickingTogglesState(true);
+        mic.setTooltip(rysum::tr("Mikrofon: der Spieler und alle Zuh\xc3\xb6rer h\xc3\xb6ren dich. Bei jedem Start aus. Nimm Kopfh\xc3\xb6rer, sonst h\xc3\xb6ren die anderen sich selbst."));
+        mic.setWantsKeyboardFocus(false);
+        mic.onClick = [this] { setMic(mic.getToggleState()); };
         address.setFont(Assets::get().monoFont(13.0f));
         address.onReturnKey = [this] { join.triggerClick(); };
         join.setTooltip(rysum::tr("Beim Spieler zuh\xc3\xb6ren (die Adresse steht in seinem Konzert-Fenster)"));
@@ -95,6 +99,7 @@ public:
                 settings.setValue("host", address.getText().trim());
                 proc.concert.setPassword(password.getText());
                 proc.concert.startListener(address.getText().trim(), ConcertLink::kDefaultPort, invited);
+                proc.concert.setTalking(mic.getToggleState());
             }
             else
                 trouble = rysum::tr("Es fehlt noch die Einladung (oder die Adresse des Spielers).");
@@ -137,6 +142,8 @@ public:
         join.setWantsKeyboardFocus(false);
         if (devices == nullptr)
             bar.erase(std::find(bar.begin(), bar.end(), &audio));
+        if (proc.getTotalNumInputChannels() == 0 && devices == nullptr)
+            bar.erase(std::find(bar.begin(), bar.end(), &mic)); // (the plugin for a venue has no inputs)
         for (auto *c : bar)
             addAndMakeVisible(c);
         alone.setTooltip(rysum::tr("Den Saal ohne Konzert ansehen"));
@@ -226,7 +233,13 @@ public:
             }
             output.setBounds(row);
             c.removeFromTop(8);
-            volume.setBounds(c.removeFromTop(24).withTrimmedLeft(kLabel));
+            row = c.removeFromTop(24).withTrimmedLeft(kLabel);
+            if (mic.isVisible())
+            {
+                mic.setBounds(row.removeFromRight(130));
+                row.removeFromRight(8);
+            }
+            volume.setBounds(row);
             c.removeFromTop(16);
             keysArea = c.removeFromTop(66);
             c.removeFromTop(8);
@@ -244,6 +257,11 @@ public:
         top.removeFromRight(6);
         voice.setBounds(top.removeFromRight(60).reduced(0, 4));
         top.removeFromRight(6);
+        if (mic.isVisible())
+        {
+            mic.setBounds(top.removeFromRight(116));
+            top.removeFromRight(6);
+        }
         output.setBounds(top.removeFromRight(150));
         top.removeFromRight(10);
         delay.setBounds(top.removeFromRight(170));
@@ -273,6 +291,26 @@ public:
     bool isInvited() const noexcept { return invited; }
     void joinForTest() { join.onClick(); }
     void refreshForTest() { refresh(); }
+    void micForTest(bool on) { mic.setToggleState(on, juce::dontSendNotification); setMic(on); }
+
+    /** the microphone off and its device closed (leaving, quitting: the app never starts with it open) */
+    void closeMic()
+    {
+        mic.setToggleState(false, juce::dontSendNotification);
+        proc.concert.setTalking(false);
+        auto *type = devices != nullptr ? devices->getCurrentDeviceTypeObject() : nullptr;
+        if (type == nullptr)
+            return;
+        auto setup = devices->getAudioDeviceSetup();
+        if (setup.inputDeviceName.isEmpty() || (!type->hasSeparateInputsAndOutputs() && setup.inputChannels.isZero()))
+            return;
+        settings.setValue("mic", setup.inputDeviceName);
+        if (type->hasSeparateInputsAndOutputs())
+            setup.inputDeviceName = {};
+        setup.useDefaultInputChannels = false;
+        setup.inputChannels.clear();
+        devices->setAudioDeviceSetup(setup, true);
+    }
 
 private:
     static constexpr int kBar = 46, kLabel = 120;
@@ -284,11 +322,12 @@ private:
     juce::TextEditor address, nameField, password;
     juce::TextButton join{rysum::tr("Zuh\xc3\xb6ren")}, audio{rysum::tr("Audio \xe2\x80\xa6")};
     juce::Slider volume, voice;
+    juce::TextButton mic;
     juce::ComboBox delay;
     juce::ComboBox output;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> outputAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> volumeAtt;
-    std::vector<juce::Component *> bar{&nameField, &address, &password, &join, &delay, &output, &voice, &volume, &audio};
+    std::vector<juce::Component *> bar{&nameField, &address, &password, &join, &delay, &output, &mic, &voice, &volume, &audio};
     juce::Rectangle<int> statusArea;
     juce::String statusNow;
     bool immersive = false;
@@ -309,6 +348,50 @@ private:
         trouble = {};
         refresh();
         repaint();
+    }
+
+    void setMic(bool on)
+    {
+        trouble = {};
+        if (on && !openMic())
+        {
+            on = false;
+            mic.setToggleState(false, juce::dontSendNotification);
+        }
+        proc.concert.setTalking(on);
+        refresh();
+        repaint();
+    }
+
+    /** the app opens the sound card for listening only; the microphone comes with the first click on its button */
+    bool openMic()
+    {
+        if (devices == nullptr)
+            return true; // (the host's input)
+        const auto before = devices->getAudioDeviceSetup();
+        if (auto *d = devices->getCurrentAudioDevice(); d != nullptr && !d->getActiveInputChannels().isZero())
+            return true;
+        auto *type = devices->getCurrentDeviceTypeObject();
+        if (type == nullptr)
+            return false;
+        type->scanForDevices();
+        const auto names = type->getDeviceNames(true);
+        auto setup = before;
+        const auto last = settings.getValue("mic");
+        setup.inputDeviceName = names.contains(last) ? last : names[juce::jmax(0, type->getDefaultDeviceIndex(true))];
+        if (!type->hasSeparateInputsAndOutputs())
+            setup.inputDeviceName = setup.outputDeviceName; // (ASIO: one device for both)
+        setup.useDefaultInputChannels = false;
+        setup.inputChannels.clear();
+        setup.inputChannels.setBit(0);
+        juce::String why = setup.inputDeviceName.isEmpty() ? rysum::tr("kein Ger\xc3\xa4t") : devices->setAudioDeviceSetup(setup, true);
+        auto *d = devices->getCurrentAudioDevice();
+        if (why.isEmpty() && d != nullptr && !d->getActiveInputChannels().isZero())
+            return true;
+        if (setup.inputDeviceName.isNotEmpty())
+            devices->setAudioDeviceSetup(before, true); // (listening goes on as it was)
+        trouble = rysum::tr("Das Mikrofon l\xc3\xa4sst sich nicht \xc3\xb6" "ffnen: ") + (why.isEmpty() ? juce::String("?") : why);
+        return false;
     }
 
     void timerCallback() override
@@ -370,7 +453,12 @@ private:
         if (listening && proc.concert.joined())
             entered = true;
         if (!listening)
+        {
+            if (entered)
+                closeMic();
             entered = false;
+        }
+        mic.setButtonText(mic.getToggleState() ? rysum::tr("Mikrofon an") : rysum::tr("Mikrofon aus"));
         const bool lobbyNow = !entered && !lookAround && !immersive;
         if (lobbyNow != lobby)
         {
@@ -406,11 +494,21 @@ private:
         else if (listening)
         {
             s = rysum::trText(proc.concert.status());
+            const auto who = proc.concert.talkingNames();
             const int hands = proc.concert.allowedHands();
-            if (hands > 0)
+            // (the line is short: who speaks, and whether one is heard oneself, goes before what the hands may do)
+            if (hands > 0 && who.isEmpty() && !mic.getToggleState() && !proc.concert.voiceHeard())
                 s << (hands == 1 ? rysum::tr("  \xc2\xb7  du darfst anklopfen") : rysum::tr("  \xc2\xb7  du darfst die Pfeifen bewegen (Q, E, R)"));
             if (proc.concert.voiceHeard())
                 s << rysum::tr("  \xc2\xb7  der Spieler spricht");
+            if (!who.isEmpty())
+                s << u("  \xc2\xb7  ") << who.joinIntoString(", ") << rysum::tr(" spricht");
+            if (mic.getToggleState())
+                s << (!proc.concert.mayTalk() ? rysum::tr("  \xc2\xb7  der Spieler hat dein Mikrofon stumm gestellt")
+                      : proc.concert.voiceGoesOut() ? rysum::tr("  \xc2\xb7  man h\xc3\xb6rt dich")
+                                                    : rysum::tr("  \xc2\xb7  dein Mikrofon ist still"));
+            if (trouble.isNotEmpty())
+                s = trouble;
         }
         else
             s = lobby ? juce::String() : rysum::tr("Allein im Saal: WASD, Maus ziehen, Leertaste, I immersiv");
@@ -425,7 +523,7 @@ private:
     {
         if (devices == nullptr)
             return;
-        auto sel = std::make_unique<juce::AudioDeviceSelectorComponent>(*devices, 0, 0, 2, 64, false, false, true, false);
+        auto sel = std::make_unique<juce::AudioDeviceSelectorComponent>(*devices, 0, 2, 2, 64, false, false, true, false);
         sel->setSize(520, 380);
         juce::DialogWindow::LaunchOptions o;
         o.content.setOwned(sel.release());

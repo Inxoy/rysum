@@ -3916,6 +3916,7 @@ void WalkView::buildScene (float phys)
         const float k = figSmoothMs > 0.0 ? 1.0f - std::exp (-(float) (nowMs - figSmoothMs) / 90.0f) : 1.0f;
         figSmoothMs = nowMs;
         std::map<int, std::array<float, 4>> next;
+        const auto talkingNow = proc.concert.talkingIds();
         for (const auto& f : proc.concert.figures())
         {
             std::array<float, 4> s { f.x, f.y, f.z, f.yaw };
@@ -3934,7 +3935,8 @@ void WalkView::buildScene (float phys)
             const V3 feet { homeP.x + s[0], homeP.y + s[1], juce::jmax (0.0f, s[2]) };
             const float h = juce::jlimit (1.2f, 2.0f, homeP.z + 0.12f);
             addFigure (feet, h, s[3], f.id == 0);
-            scene.figureLabels.push_back ({ { feet.x, feet.y, feet.z + h + 0.18f }, f.name });
+            scene.figureLabels.push_back ({ { feet.x, feet.y, feet.z + h + 0.18f }, f.name,
+                                              f.id == 0 ? proc.concert.voiceHeard() : std::find (talkingNow.begin(), talkingNow.end(), f.id) != talkingNow.end() });
         }
         figSmooth = std::move (next);
         if (filmFigOn)
@@ -4368,7 +4370,7 @@ void WalkView::drawOver (juce::Graphics& g)
             const juce::Rectangle<float> box (sx * isc - 80.0f, sy * isc - 18.0f, 160.0f, 16.0f);
             g.setColour (col::bg.withAlpha (0.55f));
             g.fillRoundedRectangle (box.withSizeKeepingCentre ((float) juce::GlyphArrangement::getStringWidth (A.monoFont (12.0f), fl.name) + 12.0f, 16.0f), 3.0f);
-            g.setColour (col::ink);
+            g.setColour (fl.talking ? col::rubric.brighter (0.5f) : col::ink);      // (who speaks: in red)
             g.drawText (fl.name, box, juce::Justification::centred, false);
         }
     }

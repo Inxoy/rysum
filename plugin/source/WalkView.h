@@ -484,7 +484,7 @@ private:
         V3 homeP, eye;
         std::shared_ptr<const RoomMesh> mesh;
         std::vector<Glow> glows;
-        struct FigureLabel { V3 head; juce::String name; };
+        struct FigureLabel { V3 head; juce::String name; bool talking = false; };
         std::vector<FigureLabel> figureLabels;   // Konzert: the others in the Saal
     } scene;
     void buildScene (float physicalScale);

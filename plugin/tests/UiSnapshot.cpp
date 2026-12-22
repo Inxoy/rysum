@@ -8706,6 +8706,140 @@ private:
         setApplicationReturnValue(passed ? 0 : 1);
     }
 
+    /** the listeners' voices, through the relay: B talks, the player and a second listener (C: only its link, driven
+        block by block) hear it, B does not hear itself; both at once; muted, not allowed, silent, off */
+    template <typename Run, typename Say>
+    void guestsTalk(RysumProcessor &A, RysumProcessor &B, std::atomic<float> &micB, std::function<void()> &everyBlock, Run &&run, Say &&say)
+    {
+        constexpr int bs = 256;
+        constexpr double sr = 48000.0;
+        auto C = std::make_unique<RysumProcessor>();
+        C->concert.setPassword("orgel");
+        C->concert.setName("Carl");
+        double tC = 0.0;
+        long long kC = 0;
+        float micC = 0.0f;
+        std::vector<float> in((size_t)bs), out((size_t)bs), heardC;
+        everyBlock = [&]
+        {
+            C->concert.setAudioTime(tC);
+            for (int i = 0; i < bs; ++i)
+                in[(size_t)i] = micC * (float)std::sin(2.0 * juce::MathConstants<double>::pi * 500.0 * (double)(kC * bs + i) / sr);
+            C->concert.captureVoice(in.data(), nullptr, bs, tC, sr);
+            juce::MidiBuffer m;
+            C->concert.playInto(m, tC, bs, sr);
+            if (!C->concert.playGuestVoicesInto(out.data(), bs, sr))
+                std::fill(out.begin(), out.end(), 0.0f);
+            heardC.insert(heardC.end(), out.begin(), out.end());
+            tC += bs / sr;
+            ++kC;
+        };
+        auto reset = [&]
+        {
+            for (auto *l : {&A.concert, &B.concert, &C->concert})
+                l->testResetLoud();
+            heardC.clear();
+        };
+        auto peaks = [&]
+        {
+            return "player " + juce::String(A.concert.testGuestPeak(), 3) + ", B " + juce::String(B.concert.testGuestPeak(), 3) + ", C " +
+                   juce::String(C->concert.testGuestPeak(), 3);
+        };
+        C->concert.startListener("127.0.0.1:8797/probe");
+        for (int i = 0; i < 60 && !C->concert.joined(); ++i)
+            run(0.1);
+        run(0.6);
+        // the microphone is off: nothing
+        reset();
+        micB = 0.4f;
+        run(0.6);
+        say("voices: a second listener joins (" + juce::String(A.concert.listenerCount()) + "); with the microphone off nobody hears anything (" + peaks() + ")",
+            C->concert.joined() && A.concert.listenerCount() == 2 && B.concert.mayTalk() && A.concert.testGuestPeak() == 0.0f && C->concert.testGuestPeak() == 0.0f);
+        // B talks
+        B.concert.setTalking(true);
+        run(0.8);
+        reset();
+        run(1.5);
+        // (how clean it arrives: pieces of 40 ms against the tone that fits them best)
+        double worst = 0.0;
+        for (size_t at = 0; at + 1920 <= heardC.size(); at += 1920)
+        {
+            double best = 1.0;
+            for (double f = 297.0; f <= 303.0; f += 0.5)
+            {
+                double ss = 0, cc = 0, sc = 0, xs = 0, xc = 0, xx = 1e-12;
+                for (size_t i = 0; i < 1920; ++i)
+                {
+                    const double w = 2.0 * juce::MathConstants<double>::pi * f * (double)i / sr, a = std::sin(w), b = std::cos(w), x = heardC[at + i];
+                    ss += a * a; cc += b * b; sc += a * b; xs += x * a; xc += x * b; xx += x * x;
+                }
+                const double det = ss * cc - sc * sc, p = (xs * cc - xc * sc) / det, q = (xc * ss - xs * sc) / det;
+                best = juce::jmin(best, 1.0 - (p * xs + q * xc) / xx);
+            }
+            worst = juce::jmax(worst, best);
+        }
+        const auto namesA = A.concert.talkingNames(), namesC = C->concert.talkingNames();
+        say("voices: one listener talks - the player and the other listener hear it, not itself (" + peaks() + "; shown: " + namesA.joinIntoString(",") + " / " +
+                namesC.joinIntoString(",") + "), clean to " + juce::String(10.0 * std::log10(worst + 1e-12), 1) + " dB",
+            A.concert.testGuestPeak() > 0.3f && A.concert.testGuestPeak() < 0.5f && C->concert.testGuestPeak() > 0.3f && C->concert.testGuestPeak() < 0.5f &&
+                B.concert.testGuestPeak() == 0.0f && namesA.size() == 1 && namesC == namesA && B.concert.voiceGoesOut() && worst < 0.01);
+        {
+            juce::SharedResourcePointer<rysum::ui::Assets> assets;
+            juce::SharedResourcePointer<rysum::ui::LookAndFeel> lnf;
+            auto panel = rysum::ui::makeConcertPanel(A);
+            panel->setLookAndFeel(&lnf.get());
+            auto img = panel->createComponentSnapshot(panel->getLocalBounds(), true, 1.5f);
+            panel->setLookAndFeel(nullptr);
+            auto f = outDir.getChildFile("ui_konzert_stimmen.png");
+            f.deleteFile();
+            juce::FileOutputStream os(f);
+            juce::PNGImageFormat().writeImageToStream(img, os);
+        }
+        // both at once
+        C->concert.setTalking(true);
+        micC = 0.3f;
+        run(0.5);
+        reset();
+        run(0.8);
+        say("voices: two talk at once (" + peaks() + ", at the player " + juce::String((int)A.concert.talkingIds().size()) + ")",
+            A.concert.talkingIds().size() == 2 && B.concert.testGuestPeak() > 0.2f && B.concert.testGuestPeak() < 0.4f && C->concert.testGuestPeak() > 0.3f);
+        // B muted by the player: C still heard
+        int idB = 0;
+        for (const auto &f : A.concert.figures())
+            if (f.name != "Carl")
+                idB = f.id;
+        A.concert.setMuted(idB, true);
+        run(0.8);
+        reset();
+        run(0.6);
+        const bool mutedOnly = C->concert.testGuestPeak() == 0.0f && B.concert.testGuestPeak() > 0.2f && !B.concert.mayTalk() && C->concert.mayTalk();
+        const auto pm = peaks();
+        A.concert.setMuted(idB, false);
+        A.concert.setGuestsMayTalk(false);
+        run(0.8);
+        reset();
+        run(0.6);
+        const bool allOff = A.concert.testGuestPeak() == 0.0f && B.concert.testGuestPeak() == 0.0f && C->concert.testGuestPeak() == 0.0f && !C->concert.mayTalk();
+        A.concert.setGuestsMayTalk(true);
+        run(0.8);
+        say("voices: one muted by the player (" + pm + "), all muted, and back again (" + peaks() + ")",
+            mutedOnly && allOff && A.concert.testGuestPeak() > 0.3f && C->concert.testGuestPeak() > 0.3f);
+        // silence is not sent; a microphone that is switched off neither
+        micB = 0.0f;
+        run(1.2);
+        const bool quietNotSent = B.concert.isTalking() && !B.concert.voiceGoesOut();
+        C->concert.setTalking(false);
+        run(0.7);
+        reset();
+        run(0.4);
+        say("voices: a silent microphone sends nothing, nor one that is off (" + peaks() + ")",
+            quietNotSent && A.concert.testGuestPeak() == 0.0f && B.concert.testGuestPeak() == 0.0f && A.concert.talkingIds().empty());
+        B.concert.setTalking(false);
+        everyBlock = {};
+        C->concert.stop();
+        run(0.3);
+    }
+
     /** RYSUM_ONLY_CONCERT: a player and a listener in this process, over 127.0.0.1, in real time,
         with up to 80 ms of uneven arrival at the listener */
     void testConcert()
@@ -8757,6 +8891,10 @@ private:
                 {
                     juce::MidiBuffer none;
                     buf.clear();
+                    if (const float m = mic.load(); m > 0.0f)
+                        for (int c = 0; c < juce::jmin(2, proc.getTotalNumInputChannels()); ++c)
+                            for (int i = 0; i < buf.getNumSamples(); ++i)
+                                buf.setSample(c, i, m * (float)std::sin(2.0 * juce::MathConstants<double>::pi * 300.0 * (double)(k * buf.getNumSamples() + i) / 48000.0));
                     proc.processBlock(buf, none);
                     {
                         const juce::SpinLock::ScopedLockType sl(lock);
@@ -8771,9 +8909,11 @@ private:
             juce::AudioBuffer<float> &buf;
             juce::SpinLock &lock;
             std::vector<double> &rms;
+            std::atomic<float> mic{0.0f}; // a tone of 300 Hz into the listener's microphone
         } listenerAudio(*B, bb, rmsLock, rmsB);
         listenerAudio.startThread(juce::Thread::Priority::highest);
         std::function<void(long long)> feedA; // (the player's audio input, block by block)
+        std::function<void()> alsoEveryBlock;
         auto run = [&](double seconds, const std::function<void(long long, juce::MidiBuffer &)> &playA = {})
         {
             const long long n = (long long)std::ceil(seconds * sr / bs);
@@ -8786,6 +8926,8 @@ private:
                 if (feedA)
                     feedA(k);
                 A.processBlock(ba, ma);
+                if (alsoEveryBlock)
+                    alsoEveryBlock();
                 const double due = wallStart + (double)(blocks + 1) * bs / sr * 1000.0;
                 while (juce::Time::getMillisecondCounterHiRes() < due)
                     juce::MessageManager::getInstance()->runDispatchLoopUntil(1);
@@ -8981,7 +9123,7 @@ private:
         // a stop pulled, a note 2 ms later: it sounds at the listener
         {
             setN(A, RysumProcessor::stopParamId(0), 0.0f);
-            run(0.5);
+            run(3.0); // (the room of the last notes has died away)
             const auto before = rmsLast(0.2);
             setN(A, RysumProcessor::stopParamId(2), 1.0f);
             run(0.5,
@@ -9391,6 +9533,7 @@ private:
                         juce::String(A.concert.listenerCount()) + ") and hears a chord (rms " + juce::String(quiet, 4) + " -> " +
                         juce::String(heard, 4) + ")",
                     A.concert.viaRelay() && joinedVia && heard > 1e-3 && heard > quiet * 4.0);
+                guestsTalk(A, *B, listenerAudio.mic, alsoEveryBlock, [&](double t) { run(t); }, say);
             }
         }
         // the guest's way in: the invitation as the player sends it, found in its message, the app's window with it
@@ -9461,7 +9604,12 @@ private:
                 say("concert: a guest who comes early waits, and enters " + juce::String(took, 1) + " s after the player starts, by the second address; may touch the pipes: " +
                         juce::String(B->concert.allowedHands()),
                     waits && B->concert.joined() && !guest.inLobby() && B->concert.allowedHands() == 2);
+                guest.micForTest(true);
+                listenerAudio.mic = 0.4f;
+                until(1.0, [&] { return false; });
                 shoot("ui_gast_im_saal.png");
+                guest.micForTest(false);
+                listenerAudio.mic = 0.0f;
                 guest.joinForTest();
                 run(0.3);
                 guest.refreshForTest();

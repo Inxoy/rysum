@@ -16,8 +16,9 @@ namespace rysum
 {
 namespace
 {
-constexpr int kProtocol = 4; // 2: the pipes as bodies, the sounds of the hands; 3: the password, the voice;
-                              // 4: claps from everyone, heard from where they were
+constexpr int kProtocol = 5; // 2: the pipes as bodies, the sounds of the hands; 3: the password, the voice;
+                              // 4: claps from everyone, heard from where they were;
+                              // 5: the listeners' voices
 constexpr int kMaxListeners = 32;
 constexpr int kMaxStateBytes = 16 * 1024 * 1024;
 constexpr int kMaxFrameBytes = 4096;
@@ -76,6 +77,38 @@ bool readFrame(juce::StreamingSocket &s, char &type, juce::MemoryBlock &payload,
     if (type != 'J' && len > kMaxFrameBytes)
         return false; // only the state is allowed to be long
     payload = juce::MemoryBlock(static_cast<const char *>(b.getData()) + 1, (size_t)len - 1);
+    return true;
+}
+
+/** a listener's voice travels in 8 bits a sample, finer where it is quiet (mu-law): half the way for the player,
+    who sends it on to everyone */
+uint8_t muLaw(float x) noexcept
+{
+    const float y = std::log1p(255.0f * juce::jmin(1.0f, std::abs(x))) / std::log(256.0f);
+    return (uint8_t)juce::jlimit(0, 255, 128 + juce::roundToInt(x < 0.0f ? -127.0f * y : 127.0f * y));
+}
+float fromMuLaw(uint8_t c) noexcept
+{
+    const float y = (float)((int)c - 128) / 127.0f;
+    const float x = (std::exp(std::abs(y) * std::log(256.0f)) - 1.0f) / 255.0f;
+    return y < 0.0f ? -x : x;
+}
+void writeVoice(juce::MemoryOutputStream &o, int sr, const float *x, int n)
+{
+    o.writeInt(sr);
+    o.writeShort((short)n);
+    for (int i = 0; i < n; ++i)
+        o.writeByte((char)muLaw(x[i]));
+}
+/** false = not a voice */
+bool readVoice(juce::MemoryInputStream &in, int &sr, std::array<float, 512> &x, int &n)
+{
+    sr = in.readInt();
+    n = (int)(uint16_t)in.readShort();
+    if (sr < 6000 || sr > 26000 || n < 1 || n > (int)x.size() || in.getNumBytesRemaining() < n)
+        return false;
+    for (int i = 0; i < n; ++i)
+        x[(size_t)i] = fromMuLaw((uint8_t)in.readByte());
     return true;
 }
 
@@ -443,6 +476,7 @@ void ConcertLink::beginPerformer()
     numParams = proc.getNumParams();
     failedAt.clear();
     refuseUntil = 0.0;
+    ++talkSession;
     voiceOutFifo.reset();
     vCur.n = 0;
     vCnt = 0;
@@ -539,6 +573,8 @@ bool ConcertLink::startListener(const juce::String &h, int p, bool patient)
             actsOut.push_back(g);
     };
     fifo.reset();
+    voiceOutFifo.reset();
+    ++talkSession;
     roleNow = Role::listener;
     setStatus(juce::String::fromUTF8("Verbinde mit ") + host + juce::String::fromUTF8(" \xe2\x80\xa6"));
     startThread();
@@ -568,6 +604,7 @@ void ConcertLink::stop()
     relayMode = false;
     relayUp = false;
     talking = false;
+    talkAllowed = false;
     clients.clear();
     numListeners = 0;
     pullIds.clear();
@@ -576,7 +613,10 @@ void ConcertLink::stop()
     {
         const juce::ScopedLock sl(figLock);
         figs.clear();
+        mutedIds.clear();
     }
+    for (auto &t : talkers)
+        t.heardMs = -1.0e9;
     if (was == Role::listener)
     {
         // the notes stop; the listener's own setup comes back
@@ -891,59 +931,63 @@ void ConcertLink::runPerformer()
         {
             if (c->sock == nullptr)
                 continue;
-            const int ready = c->sock->waitUntilReady(true, 0);
-            if (ready < 0)
+            // (several things at once from one who talks, walks and carries: a few of them a round)
+            for (int round = 0; round < 8 && c->sock != nullptr; ++round)
             {
-                c->sock.reset();
-                continue;
-            }
-            if (ready == 0)
-            {
-                if (!c->helloOk && now - c->connectedMs > 4000.0)
-                    c->sock.reset(); // no hello
-                continue;
-            }
-            char type = 0;
-            juce::MemoryBlock pl;
-            if (!readFrame(*c->sock, type, pl, 512)) // (a listener says little)
-            {
-                c->sock.reset();
-                continue;
-            }
-            if (!c->helloOk && type == 'H')
-            {
-                juce::MemoryInputStream in(pl, false);
-                const int version = in.readInt(), params = in.readInt();
-                std::array<uint8_t, 32> answer{};
-                const bool hasAnswer = in.getNumBytesRemaining() >= 32 && in.read(answer.data(), 32) == 32;
-                const auto pw = getPassword();
-                // the password: the answer to this listener's own challenge (none set: anyone may listen)
-                const bool passOk = pw.isEmpty() || (hasAnswer && answer == passwordAnswer(c->nonce, pw));
-                if (version == kProtocol && params == numParams && passOk)
+                const int ready = c->sock->waitUntilReady(true, 0);
+                if (ready < 0)
                 {
-                    c->helloOk = true;
-                    ++joinsWanted; // (the message thread makes the join package)
-                }
-                else
-                {
-                    const bool wrongPw = version == kProtocol && params == numParams;
-                    sendAll(*c->sock, frame('X', [&](juce::MemoryOutputStream &o) { o.writeString(wrongPw ? "password" : "version"); }));
                     c->sock.reset();
-                    if (wrongPw)
+                    continue;
+                }
+                if (ready == 0)
+                {
+                    if (!c->helloOk && now - c->connectedMs > 4000.0)
+                        c->sock.reset(); // no hello
+                    break;
+                }
+                char type = 0;
+                juce::MemoryBlock pl;
+                if (!readFrame(*c->sock, type, pl, 512)) // (a listener says little)
+                {
+                    c->sock.reset();
+                    continue;
+                }
+                if (!c->helloOk && type == 'H')
+                {
+                    juce::MemoryInputStream in(pl, false);
+                    const int version = in.readInt(), params = in.readInt();
+                    std::array<uint8_t, 32> answer{};
+                    const bool hasAnswer = in.getNumBytesRemaining() >= 32 && in.read(answer.data(), 32) == 32;
+                    const auto pw = getPassword();
+                    // the password: the answer to this listener's own challenge (none set: anyone may listen)
+                    const bool passOk = pw.isEmpty() || (hasAnswer && answer == passwordAnswer(c->nonce, pw));
+                    if (version == kProtocol && params == numParams && passOk)
                     {
-                        // (guessing: ten wrong ones within a minute shut the door for half a minute)
-                        failedAt.push_back(now);
-                        while (!failedAt.empty() && now - failedAt.front() > 60000.0)
-                            failedAt.pop_front();
-                        if (failedAt.size() >= 10)
-                            refuseUntil = now + 30000.0;
+                        c->helloOk = true;
+                        ++joinsWanted; // (the message thread makes the join package)
+                    }
+                    else
+                    {
+                        const bool wrongPw = version == kProtocol && params == numParams;
+                        sendAll(*c->sock, frame('X', [&](juce::MemoryOutputStream &o) { o.writeString(wrongPw ? "password" : "version"); }));
+                        c->sock.reset();
+                        if (wrongPw)
+                        {
+                            // (guessing: ten wrong ones within a minute shut the door for half a minute)
+                            failedAt.push_back(now);
+                            while (!failedAt.empty() && now - failedAt.front() > 60000.0)
+                                failedAt.pop_front();
+                            if (failedAt.size() >= 10)
+                                refuseUntil = now + 30000.0;
+                        }
                     }
                 }
-            }
-            else if (c->helloOk)
-            {
-                juce::MemoryInputStream in(pl, false);
-                readClientFrame(*c, type, in);
+                else if (c->helloOk)
+                {
+                    juce::MemoryInputStream in(pl, false);
+                    readClientFrame(*c, type, in);
+                }
             }
         }
         // what was played and changed
@@ -1251,6 +1295,7 @@ juce::MemoryBlock ConcertLink::figuresFrame(const std::vector<Figure> &all)
                          o.writeFloat(f.z);
                          o.writeFloat(f.yaw);
                          o.writeString(f.name);
+                         o.writeBool(guestsMayTalk.load() && !isMuted(f.id));
                      }
                      o.writeInt(guestHands.load()); // (what the listeners' hands may do)
                  });
@@ -1294,6 +1339,30 @@ void ConcertLink::readClientFrame(Client &c, char type, juce::MemoryInputStream 
         gh.stop = s;
         handOwner[(size_t)slot] = c.id;
     }
+    else if (type == 'U')
+    {
+        // a listener talks: heard here, and passed on to the other listeners (no more than a voice's worth of it)
+        int sr = 0, n = 0;
+        std::array<float, 512> x{};
+        if (!c.joined || !guestsMayTalk.load() || isMuted(c.id) || !readVoice(in, sr, x, n))
+            return;
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        c.voiceLeft = juce::jmin(1.0, c.voiceLeft + (now - c.voiceMs) * 0.0011);
+        c.voiceMs = now;
+        if (c.voiceLeft < n / (double)sr)
+            return;
+        c.voiceLeft -= n / (double)sr;
+        hearTalker(c.id, sr, x.data(), n);
+        const auto f = frame('G', [&](juce::MemoryOutputStream &o)
+                             {
+                                 o.writeDouble(0.0);
+                                 o.writeInt(c.id);
+                                 writeVoice(o, sr, x.data(), n);
+                             });
+        for (auto &other : clients)
+            if (other.get() != &c && other->sock != nullptr && other->joined && !sendAll(*other->sock, f))
+                other->sock.reset();
+    }
     else if (type == 'E')
     {
         GuestAct a;
@@ -1309,6 +1378,189 @@ void ConcertLink::readClientFrame(Client &c, char type, juce::MemoryInputStream 
         if (guestActsIn.size() < 256)
             guestActsIn.push_back(a);
     }
+}
+
+void ConcertLink::setMuted(int id, bool on)
+{
+    const juce::ScopedLock sl(figLock);
+    if (on)
+        mutedIds.insert(id);
+    else
+        mutedIds.erase(id);
+}
+
+bool ConcertLink::isMuted(int id) const
+{
+    const juce::ScopedLock sl(figLock);
+    return mutedIds.count(id) > 0;
+}
+
+std::vector<int> ConcertLink::talkingIds() const
+{
+    std::vector<int> ids;
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    if (roleNow.load() != Role::off)
+        for (const auto &t : talkers)
+            if (now - t.heardMs.load() < 500.0)
+                ids.push_back(t.id.load());
+    return ids;
+}
+
+juce::StringArray ConcertLink::talkingNames() const
+{
+    juce::StringArray names;
+    const auto ids = talkingIds();
+    if (!ids.empty())
+        for (const auto &f : figures())
+            if (f.id > 0 && std::find(ids.begin(), ids.end(), f.id) != ids.end())
+                names.add(f.name);
+    return names;
+}
+
+void ConcertLink::hearTalker(int id, int sr, const float *x, int n)
+{
+    // a ring of its own for everyone who talks; one who has been silent for 3 s gives it away
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    Talker *t = nullptr;
+    for (auto &q : talkers)
+        if (q.id.load() == id)
+            t = &q;
+    if (t == nullptr)
+        for (auto &q : talkers)
+            if (now - q.heardMs.load() > 3000.0)
+            {
+                t = &q;
+                break;
+            }
+    if (t == nullptr)
+        return; // (eight talk at once already)
+    int s1, n1, s2, n2;
+    t->fifo.prepareToWrite(n, s1, n1, s2, n2);
+    if (n1 + n2 < n)
+        return;
+    for (int i = 0; i < n; ++i)
+        t->data[(size_t)(i < n1 ? s1 + i : s2 + i - n1)] = x[i];
+    t->id = id;
+    t->sr = sr;
+    t->heardMs = now;
+    t->fifo.finishedWrite(n);
+}
+
+bool ConcertLink::sendMyVoice()
+{
+    // the listener's microphone, to the player: only while there is something to hear (above about -48 dB, and
+    // half a second after it), with the 60 ms before it, so that no word loses its beginning
+    int s1, n1, s2, n2;
+    voiceOutFifo.prepareToRead(voiceOutFifo.getNumReady(), s1, n1, s2, n2);
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    bool ok = true;
+    auto send = [&](const VoiceChunk &v)
+    {
+        std::array<float, 512> x{};
+        for (int i = 0; i < v.n; ++i)
+            x[(size_t)i] = v.s[(size_t)i] * (1.0f / 32767.0f);
+        ok = ok && sendAll(*sock, frame('U', [&](juce::MemoryOutputStream &o) { writeVoice(o, v.sr, x.data(), v.n); }));
+        voiceSentMs = now;
+    };
+    for (int i = 0; i < n1 + n2; ++i)
+    {
+        const auto &v = voiceOut[(size_t)(i < n1 ? s1 + i : s2 + i - n1)];
+        int peak = 0;
+        for (int j = 0; j < v.n; ++j)
+            peak = juce::jmax(peak, std::abs((int)v.s[(size_t)j]));
+        if (peak > 130)
+            talkOpenUntil = now + 500.0;
+        if (!talking.load() || !talkAllowed.load())
+            talkBefore.clear();
+        else if (now < talkOpenUntil)
+        {
+            for (const auto &b : talkBefore)
+                send(b);
+            talkBefore.clear();
+            send(v);
+        }
+        else
+        {
+            talkBefore.push_back(v);
+            if (talkBefore.size() > 3)
+                talkBefore.pop_front();
+        }
+    }
+    voiceOutFifo.finishedRead(n1 + n2);
+    return ok;
+}
+
+bool ConcertLink::playGuestVoicesInto(float *out, int n, double sr) noexcept
+{
+    if (roleNow.load() == Role::off || out == nullptr || sr <= 0.0)
+        return false;
+    const auto ses = talkSession.load();
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    bool any = false;
+    float peak = guestPeak.load();
+    for (auto &t : talkers)
+    {
+        if (t.sessionSeen != ses)
+        {
+            t.sessionSeen = ses;
+            t.fifo.finishedRead(t.fifo.getNumReady());
+            t.running = false;
+        }
+        const int avail = t.fifo.getNumReady();
+        if (!t.running && avail == 0)
+            continue;
+        const double rsr = (double)t.sr.load();
+        auto pop = [&](float &x)
+        {
+            int s1, n1, s2, n2;
+            t.fifo.prepareToRead(1, s1, n1, s2, n2);
+            if (n1 + n2 < 1)
+                return false;
+            x = t.data[(size_t)(n1 > 0 ? s1 : s2)];
+            t.fifo.finishedRead(1);
+            return true;
+        };
+        if (!t.running)
+        {
+            // (80 ms in hand first - or what there is, when no more comes)
+            if (avail < 2 || (avail < (int)(0.08 * rsr) && now - t.heardMs.load() < 120.0))
+                continue;
+            pop(t.a);
+            pop(t.b);
+            t.frac = t.err = 0.0;
+            t.gain = 0.0f;
+            t.running = true;
+        }
+        else if (avail > (int)(0.4 * rsr))
+        {
+            t.fifo.finishedRead(avail - (int)(0.08 * rsr)); // (a line that had stalled: back to now)
+            t.gain = 0.0f;
+            t.err = 0.0;
+        }
+        // (sound cards drift: read a little faster or slower, to keep about 70 ms in hand)
+        t.err += (avail / rsr - 0.07 - t.err) * juce::jmin(1.0, n / sr / 1.0);
+        const double rate = rsr / sr * (1.0 + juce::jlimit(-0.005, 0.005, t.err * 0.1));
+        if (!any)
+            juce::FloatVectorOperations::clear(out, n);
+        any = true;
+        const float up = (float)(1.0 / (0.004 * sr));
+        for (int i = 0; i < n && t.running; ++i)
+        {
+            t.gain = juce::jmin(1.0f, t.gain + up);
+            const float x = t.gain * (t.a + (float)t.frac * (t.b - t.a));
+            out[i] += x;
+            peak = juce::jmax(peak, std::abs(x));
+            t.frac += rate;
+            while (t.frac >= 1.0 && t.running)
+            {
+                t.frac -= 1.0;
+                t.a = t.b;
+                t.running = pop(t.b);
+            }
+        }
+    }
+    guestPeak = peak;
+    return any;
 }
 
 void ConcertLink::releaseGuestHand(int clientId)
@@ -1501,6 +1753,8 @@ void ConcertLink::receiveFrame(char type, juce::MemoryInputStream &in)
             f.yaw = in.readFloat();
             f.name = in.readString().substring(0, 32);
             f.seenMs = now;
+            if (const bool may = in.readBool(); f.id == myId)
+                talkAllowed = may;
             if (f.id != myId && std::isfinite(f.x + f.y + f.z + f.yaw))
                 all.push_back(f);
         }
@@ -1558,6 +1812,16 @@ void ConcertLink::receiveFrame(char type, juce::MemoryInputStream &in)
         voiceDueEnd = at + n / (double)rsr;
         voiceInFifo.finishedWrite(n);
         voiceHeardMs = juce::Time::getMillisecondCounterHiRes();
+        return;
+    }
+    if (type == 'G')
+    {
+        // another listener's voice (the player passes it on)
+        const int id = in.readInt();
+        int sr = 0, n = 0;
+        std::array<float, 512> x{};
+        if (id > 0 && id != myId && isJoined.load() && readVoice(in, sr, x, n))
+            hearTalker(id, sr, x.data(), n);
         return;
     }
     if (type == 'J')
@@ -1778,6 +2042,8 @@ bool ConcertLink::listenSession()
     myId = -1;
     lastGrabSent = -2;
     allowedLevel = 0;
+    talkAllowed = false;
+    talkBefore.clear();
     ++audioSession; // (what is left of the last connection's input is not played)
     ++voiceSession;
     while (!threadShouldExit())
@@ -1801,6 +2067,8 @@ bool ConcertLink::listenSession()
                     break;
             }
         }
+        if (isJoined.load() && !sendMyVoice())
+            break;
         if (isJoined.load())
         {
             // what this listener's hands do: to the player (who decides what may happen)
@@ -2011,8 +2279,10 @@ void ConcertLink::captureAudio(const float *l, const float *r, int n, double blo
 
 void ConcertLink::captureVoice(const float *l, const float *r, int n, double blockTime, double sr) noexcept
 {
-    // the player's voice: the input, mono, low-passed (about 6 kHz) and taken down to about 16 kHz
-    if (roleNow.load() != Role::performer || !talking.load() || l == nullptr || n <= 0 || sr <= 0.0)
+    // the voice: the input, mono, low-passed (about 6 kHz) and taken down to about 16 kHz
+    const auto role = roleNow.load();
+    const bool guest = role == Role::listener && isJoined.load();
+    if ((role != Role::performer && !guest) || !talking.load() || l == nullptr || n <= 0 || sr <= 0.0)
     {
         vCur.n = 0;
         vCnt = 0;
@@ -2039,7 +2309,7 @@ void ConcertLink::captureVoice(const float *l, const float *r, int n, double blo
         vCur.s[(size_t)vCur.n++] = (int16_t)juce::roundToInt(juce::jlimit(-1.0f, 1.0f, vAcc / (float)D) * 32767.0f);
         vAcc = 0.0f;
         vCnt = 0;
-        if (vCur.n == (int)vCur.s.size())
+        if (vCur.n == (guest ? kTalkChunk : (int)vCur.s.size()))
         {
             int s1, n1, s2, n2;
             voiceOutFifo.prepareToWrite(1, s1, n1, s2, n2);
@@ -2052,7 +2322,8 @@ void ConcertLink::captureVoice(const float *l, const float *r, int n, double blo
         }
     }
     // (what this block made goes now: a voice should not wait for half a chunk)
-    if (vCur.n > 0)
+    // (a listener's goes in even pieces of 20 ms: it is not tied to the music)
+    if (vCur.n > 0 && !guest)
     {
         int s1, n1, s2, n2;
         voiceOutFifo.prepareToWrite(1, s1, n1, s2, n2);
