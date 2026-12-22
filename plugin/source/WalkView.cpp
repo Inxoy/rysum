@@ -1332,10 +1332,12 @@ bool WalkView::keyPressed (const juce::KeyPress& k)
         const auto mods = k.getModifiers();
         const bool ctrlKey = mods.isCtrlDown() || mods.isCommandDown();
         const int kc = k.getKeyCode();
+        if (! (ctrlKey && (kc == 'Z' || kc == 'z' || kc == 'Y' || kc == 'y'))) proc.undoHand();      // (a key is the hand too: lanterns, layouts, the light)
         for (int i = 0; i < 8; ++i)
             if (kc == juce::KeyPress::F1Key + i) { if (ctrlKey) storeLayout (i); else recallLayout (i); return true; }
         if (kc == juce::KeyPress::F9Key) { toggleTake(); return true; }       // (a take: the performance for a film)
-        if (ctrlKey && (kc == 'Z' || kc == 'z')) { undo(); return true; }
+        if (ctrlKey && (kc == 'Z' || kc == 'z')) { if (undoStack.empty()) return false; undo(); return true; }      // (the pipes moved by hand first, then the window's undo)
+        if (ctrlKey && (kc == 'Y' || kc == 'y')) return false;
         if (kc == juce::KeyPress::tabKey) return true;      // (held: see the timer)
         if (! ctrlKey && ! mods.isAltDown() && kc >= '1' && kc <= '5') { formation (kc - '0'); return true; }
         if (kc == 'K' || kc == 'k')
@@ -3751,6 +3753,15 @@ void WalkView::buildScene (float phys)
         put (kSlotMarble, 0.95f, 0.35f, 0.05f);
         put (kSlotLeather, 0.6f, 0.6f, 0.0f);
         put (kSlotShade, 1.0f, 0.0f, 0.0f);
+        // a shell is of the walls' material, but nothing hangs on it or is nailed to it: a lining that swallows is sprayed on
+        Material shell = rast.materials()[(size_t) kSlotModel];
+        if (shell.kind == Material::curtain || shell.kind == Material::wood) { shell.kind = Material::plaster; shell.rough = juce::jmax (shell.rough, 0.25f); }
+        rast.setMaterial (kSlotShell, shell);
+        if (Material fl = rast.materials()[(size_t) kSlotFloor]; mesh->shells && fl.kind == Material::boards)
+        {
+            fl.kind = Material::plaster; fl.tone *= 0.8f; fl.gloss = 0.15f;                  // (bare concrete)
+            rast.setMaterial (kSlotFloor, fl);
+        }
         if (mesh->lacquered) put (kSlotFloor, 0.85f, 0.6f, 0.0f);
     }
     if (mesh != nullptr)
@@ -3766,14 +3777,13 @@ void WalkView::buildScene (float phys)
                 const auto& t = mesh->tris[i];
                 const V3 n = normalised (cross (t.b - t.a, t.c - t.a));
                 const float zc = (t.a.z + t.b.z + t.c.z) / 3.0f;
-                // (a face of a material named "schale..." is a shell: a wall however it lies)
                 if (t.look != MeshLook::none)
                 {
-                    static constexpr int slots[] { 0, kSlotVelvet, kSlotMarble, kSlotFloor, kSlotLeather, kSlotShade };
+                    static constexpr int slots[] { 0, kSlotVelvet, kSlotMarble, kSlotFloor, kSlotLeather, kSlotShade, kSlotShell };
                     meshSlots[i] = (uint8_t) slots[(size_t) t.look];
                     continue;
                 }
-                meshSlots[i] = (uint8_t) (t.wall || std::abs (n.z) < 0.8f ? kSlotModel : (zc < 0.5f * mesh->size.z ? kSlotFloor : kSlotCeiling));
+                meshSlots[i] = (uint8_t) (std::abs (n.z) < 0.8f ? kSlotModel : (zc < 0.5f * mesh->size.z ? kSlotFloor : kSlotCeiling));
             }
         }
         for (size_t i = 0; i < mesh->tris.size(); ++i)
@@ -3782,6 +3792,15 @@ void WalkView::buildScene (float phys)
             const auto c = t.colour;
             const float lum = 0.3f + 0.9f * (0.3f * c.getFloatRed() + 0.59f * c.getFloatGreen() + 0.11f * c.getFloatBlue());
             if (t.look == MeshLook::none) rast.flatTriangle (t.a, t.b, t.c, meshSlots[i], lum);
+            else if (t.look == MeshLook::shell)
+            {
+                // (round, and its pattern runs along it: the file's own coordinates - or none, from the world)
+                const auto* n = mesh->normals.data() + 3 * i;
+                const V3 f = cross (t.b - t.a, t.c - t.a);
+                const bool alongY = std::abs (f.x) >= std::abs (f.y);
+                auto vt = [&] (V3 p, int k) { return t.hasUv ? Raster::Vert { p, n[k], t.uv[2 * k], t.uv[2 * k + 1] } : Raster::Vert { p, n[k], alongY ? p.y : p.x, p.z }; };
+                rast.triangle (vt (t.a, 0), vt (t.b, 1), vt (t.c, 2), meshSlots[i], lum);
+            }
             else
             {
                 const auto* n = mesh->normals.data() + 3 * i;

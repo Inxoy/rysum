@@ -63,13 +63,13 @@ RysumContent::RysumContent(RysumProcessor &p)
     diceButton.setTooltip(
         rysum::tr("W\xc3\xbcrfeln: zuf\xc3\xa4llige Einstellungen \xe2\x80\x93 sanft "
                                "oder wild, nur in den gew\xc3\xa4hlten Bereichen. "
-                               "Ein Schritt zur\xc3\xbc"
-                               "ck ist m\xc3\xb6glich."));
+                               "Zur\xc3\xbc"
+                               "ck: Strg+Z."));
     diceButton.onClick = [this] { showDiceMenu(); };
     addAndMakeVisible(diceButton);
     diceAllButton.setTooltip(rysum::tr("Alles w\xc3\xbcrfeln: jeder Bereich auf einmal, wild (auch die Anordnung der "
                                        "Pfeifen, die Arpeggios und das Tempo). Nie: Lautst\xc3\xa4rke, Ausgabe, Stimmung, "
-                                       "MIDI, Freeze, VR. Zur\xc3\xbc" "ck: im Men\xc3\xbc von Zufall."));
+                                       "MIDI, Freeze, VR. Zur\xc3\xbc" "ck: Strg+Z."));
     diceAllButton.onClick = [this]
     {
         proc.dice(true, true);
@@ -94,6 +94,11 @@ RysumContent::RysumContent(RysumProcessor &p)
     patchName.setTooltip(
         rysum::tr("Patches: Klang, Register, Raum, Modulation und Hall (ohne Ausgabeformat)"));
     patchName.onClick = [this] { showPatchMenu(); };
+    undoButton.onClick = [this] { undoStep(true); };
+    redoButton.onClick = [this] { undoStep(false); };
+    addAndMakeVisible(undoButton);
+    addAndMakeVisible(redoButton);
+    updateUndoButtons();
     patchPrev.onClick = [this] { stepPatch(-1); };
     patchNext.onClick = [this] { stepPatch(1); };
     patchSave.onClick = [this] { askSavePatch(); };
@@ -203,12 +208,24 @@ RysumContent::RysumContent(RysumProcessor &p)
             {&keysButton, "tastatur"}, {&latchButton, "halten"}, {&fullButton, "vollbild"},
             {&langButton, "sprache"},
             {&outputChoice, "ausgabe"}, {&patchPrev, "patch-zurueck"}, {&patchNext, "patch-vor"},
-            {&patchName, "patch"},     {&patchSave, "patch-speichern"}, {&learnOverlay, "midi-tasten"}};
+            {&patchName, "patch"},     {&patchSave, "patch-speichern"}, {&learnOverlay, "midi-tasten"},
+            {&undoButton, "rueckgaengig"}, {&redoButton, "wiederholen"}, {&browser, "patches"}};
         for (auto &n : named)
             n.first->setComponentID(n.second);
         for (int i = 0; i < kNumTabs; ++i)
             tabs[(size_t)i].setComponentID("seite-" + juce::String(i));
     }
+    browser.onSave = [this] { askSavePatch(); };
+    browser.onReset = [this] { askResetEverything(); };
+    browser.onConcert = [this] { showConcertPanel(); };
+    browser.onClose = [this]
+    {
+        if (walk.isShowing())
+            walk.grabKeyboardFocus();
+        else if (isShowing())
+            grabKeyboardFocus();
+    };
+    addChildComponent(browser);
     learnOverlay.onClose = [this] { stopButtonLearn(); };
     addChildComponent(learnOverlay);
     {
@@ -563,6 +580,8 @@ void RysumContent::immersiveChanged(bool on, juce::Component &view)
 
 void RysumContent::showView(int v)
 {
+    if (browser.isVisible())
+        browser.setVisible(false);
     if (v == 12)
     {
         // (the Klangfeld was a page of its own for a while: now it is the 3D Saal's switch)
@@ -616,17 +635,20 @@ void RysumContent::resized()
     speakers.setBounds(body);
     walk.setBounds(immersive ? getLocalBounds() : body);
     learnOverlay.setBounds(getLocalBounds());
+    browser.setBounds(getLocalBounds().withTrimmedTop(kHeader));
     outInfoButton.setBounds(kOutX + kOutW + 2, 8, kFullX - 5 - (kOutX + kOutW + 2), kHeader - 16);
-    logoButton.setBounds(24, 6, 116, 44);
-    // (tightened for the seventh page, Verlauf)
-    patchPrev.setBounds(152, 14, 22, 28);
-    patchName.setBounds(176, 14, 78, 28);
-    patchNext.setBounds(256, 14, 22, 28);
-    patchSave.setBounds(281, 14, 62, 28);
-    diceButton.setBounds(347, 14, 54, 28);
-    diceAllButton.setBounds(404, 14, 44, 28);
-    keysButton.setBounds(452, 14, 70, 28);
-    latchButton.setBounds(525, 14, 52, 28);
+    logoButton.setBounds(24, 6, 108, 44);
+    // (tightened for the seventh page, Verlauf, and for undo)
+    undoButton.setBounds(136, 14, 21, 28);
+    redoButton.setBounds(158, 14, 21, 28);
+    patchPrev.setBounds(184, 14, 19, 28);
+    patchName.setBounds(204, 14, 84, 28);
+    patchNext.setBounds(289, 14, 19, 28);
+    patchSave.setBounds(310, 14, 60, 28);
+    diceButton.setBounds(374, 14, 46, 28);
+    diceAllButton.setBounds(422, 14, 40, 28);
+    keysButton.setBounds(466, 14, 62, 28);
+    latchButton.setBounds(530, 14, 48, 28);
     const int tw[]{88, 52, 48, 54, 68, 92, 70};
     // Spieltisch, Klang, Effekte, Modulation, Verlauf, Saal, Raum
     const int tabOrder[]{0, 3, 4, 5, 6, 2, 1};
@@ -710,6 +732,16 @@ bool RysumContent::keyPressed(const juce::KeyPress &k)
             stopButtonLearn();
         else
             startButtonLearn();
+        return true;
+    }
+    if (k.getModifiers().isCommandDown() && !k.getModifiers().isAltDown() && (k.getKeyCode() == 'Z' || k.getKeyCode() == 'Y'))
+    {
+        undoStep(k.getKeyCode() == 'Z' && !k.getModifiers().isShiftDown());
+        return true;
+    }
+    if (k.getModifiers().isCommandDown() && k.getKeyCode() == 'F')
+    {
+        browser.open();
         return true;
     }
     // F9: "Reparatur" - every decay of the sound off at once (and a staged crash over)
@@ -876,7 +908,10 @@ void RysumContent::tickBody()
     updatePlayButtons();
     // (the card's picture of the 3D view is a window of its own: while something of this window lies over
     //  the view - the overlay for assigning MIDI buttons - the processor draws)
-    walk.setGpuBlocked(learnOverlay.isVisible());
+    walk.setGpuBlocked(learnOverlay.isVisible() || browser.isVisible());
+    updateUndoButtons();
+    if (browser.isVisible())
+        browser.refresh();
     // MIDI buttons mapped to buttons on screen
     {
         int slot = 0;
@@ -931,67 +966,29 @@ void RysumContent::tickBody()
 
 void RysumContent::showPatchMenu()
 {
-    // by theme: one list of all of them was longer than the screen
-    juce::Array<juce::File> files;
-    juce::PopupMenu m;
-    m.addSectionHeader("Patches");
-    for (const auto &g : RysumProcessor::getPatchGroups())
-    {
-        juce::PopupMenu sub;
-        bool here = false;
-        for (const auto &f : g.files)
-        {
-            const auto name = f.getFileNameWithoutExtension();
-            files.add(f);
-            sub.addItem(files.size(), name, true, name == proc.getPatchName());
-            here = here || name == proc.getPatchName();
-        }
-        m.addSubMenu(rysum::tr(g.title) + " (" + juce::String(g.files.size()) + ")", sub, true, nullptr, here);
-    }
-    if (files.isEmpty())
-        m.addItem(-1, rysum::tr("(noch keine)"), false);
-    m.addSeparator();
-    m.addItem(10000, rysum::tr("Speichern unter ..."));
-    m.addItem(10001, rysum::tr("Patch-Ordner \xc3\xb6"
-                        "ffnen"));
-    m.addSeparator();
-    m.addItem(10002, rysum::tr("Alles zur\xc3\xbc"
-                        "cksetzen \xe2\x80\xa6"));
-    m.addSeparator();
-    m.addItem(10003, proc.concert.role() == rysum::ConcertLink::Role::off
-                         ? rysum::tr("Konzert \xe2\x80\xa6")
-                         : rysum::tr("Konzert \xe2\x80\x93 ") + proc.concert.status());
-    juce::Component::SafePointer<RysumContent> safe(this);
-    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&patchName),
-                    [safe, files](int r)
-                    {
-                        if (safe == nullptr || r == 0)
-                            return;
-                        if (r == 10003)
-                        {
-                            safe->showConcertPanel();
-                            return;
-                        }
-                        if (r == 10000)
-                        {
-                            safe->askSavePatch();
-                            return;
-                        }
-                        if (r == 10001)
-                        {
-                            auto folder = RysumProcessor::getPatchFolder();
-                            folder.createDirectory();
-                            folder.startAsProcess();
-                            return;
-                        }
-                        if (r == 10002)
-                        {
-                            safe->askResetEverything();
-                            return;
-                        }
-                        if (r >= 1 && r <= files.size())
-                            safe->proc.loadPatch(files[r - 1]);
-                    });
+    if (browser.isVisible())
+        browser.close();
+    else
+        browser.open();
+}
+
+void RysumContent::undoStep(bool back)
+{
+    if (back ? proc.undoOnce() : proc.redoOnce())
+        repaint();
+    updateUndoButtons();
+}
+
+void RysumContent::updateUndoButtons()
+{
+    if (shownUndoVersion == proc.undoVersion)
+        return;
+    shownUndoVersion = proc.undoVersion;
+    const auto u = proc.undoLabel(), r = proc.redoLabel();
+    undoButton.setEnabled(u.isNotEmpty());
+    redoButton.setEnabled(r.isNotEmpty());
+    undoButton.setTooltip(rysum::tr("R\xc3\xbc" "ckg\xc3\xa4ngig (Strg+Z)") + (u.isEmpty() ? juce::String() : ": " + u));
+    redoButton.setTooltip(rysum::tr("Wiederholen (Strg+Y)") + (r.isEmpty() ? juce::String() : ": " + r));
 }
 
 namespace rysum::ui

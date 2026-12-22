@@ -216,6 +216,7 @@ set(RYSUM_PLUGIN_SOURCES
     source/SpatialMeta.cpp
     source/Audience.cpp
     source/ProcessorScenes.cpp
+    source/ProcessorUndo.cpp
     source/ProcessorHex.cpp
     source/HexLink.cpp
     source/ProcessorAutomation.cpp
@@ -231,6 +232,7 @@ set(RYSUM_PLUGIN_SOURCES
     source/SaalView.cpp
     source/MidiMapView.cpp
     source/OrganView.cpp
+    source/PatchBrowser.cpp
     source/SpeakerView.cpp
     source/Walk3D.cpp
     source/RoomModels.cpp

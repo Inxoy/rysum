@@ -7,6 +7,7 @@
 #include "HoerschuleView.h"
 #include "ModView.h"
 #include "OrganView.h"
+#include "PatchBrowser.h"
 #include "PluginProcessor.h"
 #include "SaalView.h"
 #include "SpaceView.h"
@@ -245,6 +246,12 @@ public:
     /** "Konzert": play for listeners elsewhere, or listen to a player */
     void showConcertPanel();
     void stepPatch(int delta);
+    void undoStep(bool back);
+    /** (the snapshot tool) the patch browser */
+    rysum::ui::PatchBrowser &patchBrowser()
+    {
+        return browser;
+    }
     void askSavePatch();
     /** set by the editor: switches the full-screen view on / off */
     std::function<void()> onToggleFullscreen;
@@ -278,7 +285,11 @@ private:
     rysum::ui::VerlaufView verlauf{proc}; // view 9: automation over time
     rysum::ui::HoerschuleView hoer{proc};  // view 10: learning to hear the directions (from the Klang page)
     rysum::ui::HexView hexv{proc};         // view 11: the tuning on a hexagonal keyboard (from the Klang page)
+    rysum::ui::PatchBrowser browser{proc};
     rysum::ui::ButtonLearnOverlay learnOverlay{proc, *this};
+    juce::TextButton undoButton{juce::String::fromUTF8("\xe2\x86\xb6")}, redoButton{juce::String::fromUTF8("\xe2\x86\xb7")};
+    int shownUndoVersion = -1;
+    void updateUndoButtons();
     bool immersive = false;     // the 3D view fills the whole window
     bool immersiveFull = false; // ... and went to the full screen for it
     void immersiveChanged(bool on, juce::Component &view);

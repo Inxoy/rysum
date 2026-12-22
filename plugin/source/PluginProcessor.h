@@ -47,6 +47,7 @@ class TakeRecorder;
 class TakePlayer;
 }
 
+class SnapshotApp;
 class RysumProcessor : public juce::AudioProcessor,
                        private juce::Timer,
                        private juce::AsyncUpdater,
@@ -560,6 +561,24 @@ public:
         return diceUndo.isValid();
     }
     void undoDice();
+
+    // undo / redo of everything the hand changes (message thread)
+    bool undoOnce();
+    bool redoOnce();
+    /** what the next step back / forward would change (empty: there is none) */
+    juce::String undoLabel() const
+    {
+        return undoSteps.empty() ? juce::String() : undoSteps.back().what;
+    }
+    juce::String redoLabel() const
+    {
+        return redoSteps.empty() ? juce::String() : redoSteps.back().what;
+    }
+    int undoVersion = 0;
+    /** 40 times a second: a move that has come to rest becomes a step */
+    void undoTick();
+    /** a key or something else that edits without the mouse: what changes now is the hand's */
+    void undoHand();
     float getLucierGeneration() const
     {
         return lucEffective;
@@ -1464,11 +1483,20 @@ private:
     struct GestureWatch : juce::AudioProcessorParameter::Listener
     {
         explicit GestureWatch(RysumProcessor &p) : proc(p) {}
-        void parameterValueChanged(int, float) override {}
+        void parameterValueChanged(int i, float) override
+        {
+            if (i >= 0 && i < (int)proc.hostToList.size())
+                proc.undoTouch(proc.hostToList[(size_t)i], false);
+        }
         void parameterGestureChanged(int i, bool starting) override
         {
             if (i >= 0 && i < (int)proc.hostToList.size() && proc.hostToList[(size_t)i] >= 0)
+            {
                 proc.autoTouched[(size_t)proc.hostToList[(size_t)i]] = starting ? 1 : 0;
+                proc.undoTouch(proc.hostToList[(size_t)i], true);
+                if (juce::MessageManager::existsAndIsCurrentThread())
+                    proc.undoGestures = juce::jmax(0, proc.undoGestures + (starting ? 1 : -1));
+            }
         }
         RysumProcessor &proc;
     } gestureWatch{*this};
@@ -1482,6 +1510,7 @@ private:
             proc.autoTick();
             proc.followTuningLayouts();
             proc.syncLayouts();
+            proc.undoTick();
         }
         RysumProcessor &proc;
     } morphTimer{*this};
@@ -1489,6 +1518,33 @@ private:
     std::array<bool, kNumDiceGroups> diceGroups{true, true, false, true, true,
                                                 true, true, false, false};
     juce::ValueTree diceUndo;
+    // undo (message thread; ProcessorUndo.cpp)
+    struct UndoStep
+    {
+        struct P
+        {
+            int index;
+            float before, after;
+        };
+        std::vector<P> params;
+        juce::ValueTree before, after; // everything beside the parameters (invalid: it did not change)
+        juce::String what;
+    };
+    std::vector<UndoStep> undoSteps, redoSteps;
+    std::vector<char> undoTouched;
+    std::vector<float> undoValues; // as after the last step
+    juce::ValueTree undoRest;
+    std::atomic<bool> undoReset{true};
+    bool undoWhole = false, undoDirty = false, undoing = false;
+    int undoGestures = 0, undoMoves = 0;
+    juce::uint32 undoLastMs = 0, undoHandMs = 0;
+    juce::ValueTree undoExtra();
+    void undoRebase();
+    void undoTouch(int list, bool gesture);
+    void undoCommit();
+    void undoApply(const UndoStep &, bool back);
+    juce::ValueTree walkState() const;
+    void applyWalkState(const juce::ValueTree &wk, bool withPose);
     juce::Random diceRng;
     int diceGroupOf(const juce::String &id) const;
     // Lucier mode: responses built on their own thread
@@ -1716,6 +1772,7 @@ private:
                        *degDropouts = nullptr, *degMode = nullptr;
 
     friend class rysum::ConcertLink;
+    friend class ::SnapshotApp; // (the tests)
     double concertAudioTime = 0.0; // audio thread: seconds of audio processed (the concert's clock)
 
 public:

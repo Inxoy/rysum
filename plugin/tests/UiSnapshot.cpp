@@ -381,6 +381,154 @@ public:
         proc->autoPublish();
     }
 
+    /** RYSUM_ONLY_UNDO: undo / redo and the patch browser */
+    void undoAndBrowserChecks()
+    {
+        using namespace rysum;
+        auto say = [](const juce::String &what, bool ok) { std::cout << (ok ? "ok   " : "FAIL ") << what << std::endl; };
+        auto spin = [](int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil(ms); };
+        auto val = [&](const char *id) { return proc->apvts.getParameter(id)->getValue(); };
+        auto knob = [&](const char *id, float v)
+        {
+            auto *q = proc->apvts.getParameter(id);
+            q->beginChangeGesture();
+            q->setValueNotifyingHost(v);
+            q->endChangeGesture();
+        };
+        spin(1500);
+        proc->undoReset = true;
+        spin(200);
+        say("undo: nothing to undo at first", proc->undoLabel().isEmpty() && !proc->undoOnce());
+        const float v0 = val("vol1"), s0 = val("stop1");
+        knob("vol1", 0.2f); knob("vol1", 0.3f); knob("vol1", 0.4f);
+        spin(600);
+        const auto label = proc->undoLabel();
+        knob("stop1", s0 > 0.5f ? 0.0f : 1.0f);
+        spin(600);
+        proc->undoOnce();
+        const bool one = std::abs(val("stop1") - s0) < 1e-5f && std::abs(val("vol1") - 0.4f) < 1e-2f;
+        proc->undoOnce();
+        say("undo: one step a move (" + label + "), two steps back", one && std::abs(val("vol1") - v0) < 1e-5f && proc->undoLabel().isEmpty());
+        proc->redoOnce(); proc->redoOnce();
+        say("redo: both again", std::abs(val("vol1") - 0.4f) < 1e-2f && std::abs(val("stop1") - s0) > 0.5f && proc->redoLabel().isEmpty());
+        // what the host moves is no step, and undo leaves it alone
+        const auto version = proc->undoVersion;
+        proc->undoHandMs = 0;
+        proc->apvts.getParameter("vol2")->setValueNotifyingHost(0.33f);
+        spin(600);
+        const bool still = proc->undoVersion == version;
+        knob("vol3", 0.1f);
+        proc->undoOnce();
+        say("undo: the host's automation makes no step and stays", still && std::abs(val("vol2") - 0.33f) < 1e-2f);
+        // whole patches, dice, routes, pipes, a room, lanterns
+        auto whole = [&]
+        {
+            juce::StringArray l;
+            for (auto *q : proc->prmList) l.add(juce::String(q->getValue(), 4));
+            return l.joinIntoString(" ") + proc->undoExtra().toXmlString();
+        };
+        auto roundTrip = [&](const juce::String &what, std::function<void()> act)
+        {
+            spin(500);
+            const auto a = whole();
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            act();
+            spin(600);
+            const auto b = whole();
+            const int steps = (int)proc->undoSteps.size();
+            const double t1 = juce::Time::getMillisecondCounterHiRes();
+            const bool did = proc->undoOnce();
+            const double ms = juce::Time::getMillisecondCounterHiRes() - t1;
+            const auto back = whole();
+            proc->redoOnce();
+            const auto again = whole();
+            juce::ignoreUnused(t0, steps);
+            if (back != a || again != b)
+            {
+                outDir.getChildFile("undo_a.txt").replaceWithText(back != a ? a : b);
+                outDir.getChildFile("undo_b.txt").replaceWithText(back != a ? back : again);
+            }
+            say("undo: " + what + " (changed " + juce::String((int)(a != b)) + ", back " + juce::String((int)(back == a)) + ", again " + juce::String((int)(again == b)) + ", " +
+                    juce::String(ms, 0) + " ms)", did && a != b && back == a && again == b);
+        };
+        auto patch = [&](const char *start)
+        {
+            for (const auto &f : RysumProcessor::getPatchFiles())
+                if (f.getFileName().startsWith(start)) return f;
+            return juce::File();
+        };
+        roundTrip("a patch", [&] { proc->loadPatch(patch("83 ")); });
+        roundTrip("a patch that brings a room", [&] { proc->loadPatch(patch("198 ")); });
+        roundTrip("a patch with scenes", [&] { proc->loadPatch(patch("68 ")); });
+        roundTrip("the scenes' control", [&] { knob("sceneMorph", 1.0f); });
+        roundTrip("the dice", [&] { proc->dice(true, true); });
+        roundTrip("a route", [&] { proc->undoHand(); proc->setRoute(3, 1, 2); });
+        roundTrip("pipes muted and moved", [&] { proc->undoHand(); proc->engine.muted[1][5] = true; proc->engine.baseAz[1][7] = 33.0f; });
+        roundTrip("a lantern", [&] { proc->undoHand(); proc->walkLanterns.push_back({1.0f, 2.0f, 1.5f}); });
+        {
+            // the 3D Saal's own keys: K hangs a lantern, and with no pipe moved by hand Ctrl+Z is the window's
+            rysum::ui::WalkView wv(*proc);
+            wv.setSize(800, 500);
+            const juce::KeyPress k('k', juce::ModifierKeys::noModifiers, 'k');
+            roundTrip("the key K in the 3D Saal", [&] { wv.keyPressed(k); });
+            say("undo: Ctrl+Z in the 3D Saal goes on to the window", !wv.keyPressed(juce::KeyPress('z', juce::ModifierKeys::ctrlModifier, 0)));
+        }
+        roundTrip("a floor's material", [&] { proc->undoHand(); proc->setSurfaceMaterial(0, kSurfFloor, 2); });
+        {
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            for (int i = 0; i < 20; ++i) { proc->undoHand(); proc->undoCommit(); }
+            const double ms = (juce::Time::getMillisecondCounterHiRes() - t0) / 20.0;
+            say("undo: a click costs " + juce::String(ms, 1) + " ms", ms < 25.0);
+        }
+        // the browser
+        auto *c = dynamic_cast<RysumContent *>(editor->getChildComponent(0));
+        auto &b = c->patchBrowser();
+        const auto favFile = RysumProcessor::getPatchFolder().getParentDirectory().getChildFile("Favoriten.txt");
+        const bool hadFav = favFile.existsAsFile();
+        const auto keep = favFile.loadFileAsString();
+        auto shot = [&](const char *name)
+        {
+            c->tick();
+            const auto img = editor->createComponentSnapshot(editor->getLocalBounds());
+            auto f = outDir.getChildFile(name);
+            f.deleteFile();
+            juce::FileOutputStream os(f);
+            juce::PNGImageFormat().writeImageToStream(img, os);
+        };
+        c->showPatchMenu();
+        const auto allNames = b.shownForTest();
+        int texts = 0;
+        for (const auto &g : RysumProcessor::getPatchGroups())
+            for (const auto &f : g.files) texts += RysumProcessor::isFactoryPatch(f.getFileNameWithoutExtension()) ? 1 : 0;
+        say("browser: " + juce::String(allNames.size()) + " patches (" + juce::String(texts) + " of the factory), the archive apart", allNames.size() >= texts && texts == 82);
+        b.searchForTest("modrad sonne");
+        const auto found = b.shownForTest();
+        say("browser: \"modrad sonne\" finds " + found.joinIntoString(" | "), found.size() >= 3 && found.size() < 8);
+        b.searchForTest("zzzz");
+        const bool none = b.shownForTest().isEmpty();
+        b.searchForTest("");
+        say("browser: nonsense finds nothing, an empty search everything again", none && b.shownForTest() == allNames);
+        b.searchForTest("Kometen");
+        b.clickForTest(0);
+        say("browser: a click loads " + proc->getPatchName(), proc->getPatchName().startsWith("225 "));
+        const bool was = rysum::ui::PatchBrowser::isFavourite(proc->getPatchName());
+        b.starForTest(0);
+        const bool now = rysum::ui::PatchBrowser::isFavourite(proc->getPatchName());
+        b.themeForTest(1);
+        say("browser: the star keeps it, the favourites show it", was != now && b.shownForTest().contains(proc->getPatchName()) == now);
+        shot("browser_favourites.png");
+        b.themeForTest(0);
+        const auto lang = rysum::language();
+        shot("browser_all.png");
+        b.themeForTest(3);
+        shot("browser_theme.png");
+        c->showPatchMenu();
+        say("browser: closed again", !b.isVisible());
+        juce::ignoreUnused(lang);
+        if (hadFav) favFile.replaceWithText(keep, false, false, "\n"); else favFile.deleteFile();
+        shot("header.png");
+    }
+
     /** RYSUM_ONLY_WALK: only the 3D view ("Begehen"), in several rooms and from several places
         (RYSUM_WALK_OBJ = a model to load as well) */
     void walkShots()
@@ -1377,6 +1525,35 @@ public:
                     pose(-1.2f, 4.6f, 28.0f, 2.0f); run(5, {}); photo("red_gown");
                     pose(3.2f, -3.2f, 38.0f, -3.0f); run(5, {}); photo("red_corner");
                     wv.setDarkForTest(true); pose(0.0f, 0.0f, 0.0f, 2.0f); run(5, {}); photo("red_dark"); wv.setDarkForTest(false);
+                }
+                if (wanted("pavillon"))
+                {
+                    // the pavilion: round shells with coordinates of their own, seen from the listening place and from a doorway
+                    wv.loadBuiltInRoomForTest(rysum::builtInRoomIndex("rysum_philips_pavillon.obj"));
+                    run(5, {});
+                    const auto m = proc->getWalkMesh();
+                    int shells = 0, withUv = 0;
+                    if (m != nullptr)
+                        for (const auto &t : m->tris) { shells += t.look == rysum::MeshLook::shell; withUv += t.hasUv; }
+                    say("pavilion: " + juce::String(m != nullptr ? (int)m->tris.size() : 0) + " triangles, " + juce::String(shells) + " of the shells and ribs, " +
+                            juce::String(withUv) + " with coordinates",
+                        shells > 5000 && withUv == shells && m->normals.size() == 3 * m->tris.size());
+                    pose(0.0f, 0.0f, 0.0f, 30.0f); run(5, {}); photo("pavillon_up");
+                    pose(0.0f, 0.0f, 90.0f, 12.0f); run(5, {}); photo("pavillon_left");
+                    pose(0.0f, 0.0f, 200.0f, 12.0f); run(5, {}); photo("pavillon_back");
+                    pose(4.0f, -2.0f, 60.0f, 20.0f); run(5, {}); photo("pavillon_spike");
+                    setReal("lookPhoto", 0.0f);
+                    auto shotPlain = [&](const char *name)
+                    {
+                        const auto img = wv.createComponentSnapshot(wv.getLocalBounds(), true, 1.0f);
+                        auto file = outDir.getChildFile(name);
+                        file.deleteFile();
+                        juce::FileOutputStream os(file);
+                        juce::PNGImageFormat().writeImageToStream(img, os);
+                    };
+                    pose(0.0f, 0.0f, 0.0f, 30.0f); run(5, {}); shotPlain("photo_pavillon_print_up.png");
+                    pose(0.0f, 0.0f, 90.0f, 12.0f); run(5, {}); shotPlain("photo_pavillon_print_left.png");
+                    setReal("lookPhoto", 1.0f);
                 }
                 setReal("lookPhoto", 0.0f);
                 say("switched off: nothing is gathered for the card", !wv.photoFrameForTest().on);
@@ -3595,6 +3772,18 @@ public:
         {
             stopTimer();
             perNoteChecks();
+            quit();
+            return;
+        }
+        if (std::getenv("RYSUM_ONLY_UNDO") != nullptr)
+        {
+            stopTimer();
+            proc->setRateAndBufferSizeDetails(48000.0, 512);
+            proc->prepareToPlay(48000.0, 512);
+            editor.reset(dynamic_cast<RysumEditor *>(proc->createEditor()));
+            editor->setSize(1280, 720);
+            undoAndBrowserChecks();
+            editor.reset();
             quit();
             return;
         }

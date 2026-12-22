@@ -73,6 +73,9 @@ void RysumProcessor::applySceneMorph()
     // only a moving control blends (between two moves the sound can be edited freely and stored)
     if (std::abs(x - morphApplied) < 1.0e-4f && sceneVersionApplied == sceneVersion)
         return;
+    // (moved by hand: what follows it belongs to the same step of undo)
+    if (const int idx = getParamIndex("sceneMorph"); idx >= 0 && idx < (int)undoTouched.size() && undoTouched[(size_t)idx] != 0)
+        undoHand();
     morphApplied = x;
     sceneVersionApplied = sceneVersion;
 

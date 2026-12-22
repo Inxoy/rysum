@@ -6037,6 +6037,51 @@ void RysumProcessor::setPipePosition(int stop, int key, Pos p)
 // ---------------------------------------------------------------------------
 // state
 // ---------------------------------------------------------------------------
+juce::ValueTree RysumProcessor::walkState() const
+{
+    juce::ValueTree wk("WALK");
+    wk.setProperty("model", walkModelFile.getFullPathName(), nullptr);
+    wk.setProperty("zUp", walkZUp, nullptr);
+    wk.setProperty("scale", walkScale, nullptr);
+    wk.setProperty("hear", walkHear, nullptr);
+    wk.setProperty("dark", walkDark, nullptr);
+    wk.setProperty("x", walkPose[0].load(), nullptr);
+    wk.setProperty("y", walkPose[1].load(), nullptr);
+    wk.setProperty("yaw", walkPose[2].load(), nullptr);
+    wk.setProperty("pitch", walkPose[3].load(), nullptr);
+    {
+        juce::String lt;
+        for (const auto &l : walkLanterns)
+            lt << juce::String(l.x, 3) << ' ' << juce::String(l.y, 3) << ' ' << juce::String(l.z, 3) << ' ';
+        wk.setProperty("lanterns", lt.trimEnd(), nullptr);
+    }
+    for (int slot = 0; slot < (int)walkLayouts.size(); ++slot)
+    {
+        const auto &lay = walkLayouts[(size_t)slot];
+        if (lay.empty())
+            continue;
+        juce::ValueTree lt("LAYOUT");
+        lt.setProperty("slot", slot, nullptr);
+        for (int s = 0; s < rysum::kNumStops; ++s)
+        {
+            if (lay.has[(size_t)s] == 0)
+                continue;
+            // "key x y z key x y z ..."
+            juce::String text;
+            for (int k = 0; k < rysum::kNumKeys; ++k)
+                if (((lay.has[(size_t)s] >> k) & 1u) != 0u)
+                {
+                    const auto &p = lay.at[(size_t)s][(size_t)k];
+                    text << k << ' ' << juce::String(p.x, 3) << ' ' << juce::String(p.y, 3) << ' '
+                         << juce::String(p.z, 3) << ' ';
+                }
+            lt.setProperty("s" + juce::String(s), text.trimEnd(), nullptr);
+        }
+        wk.appendChild(lt, nullptr);
+    }
+    return wk;
+}
+
 juce::ValueTree RysumProcessor::makeState(bool forPatch)
 {
     auto state = apvts.copyState();
@@ -6065,47 +6110,7 @@ juce::ValueTree RysumProcessor::makeState(bool forPatch)
     {
         // the 3D view: the loaded room model and where one stands in it (the project's, not a
         // patch's)
-        juce::ValueTree wk("WALK");
-        wk.setProperty("model", walkModelFile.getFullPathName(), nullptr);
-        wk.setProperty("zUp", walkZUp, nullptr);
-        wk.setProperty("scale", walkScale, nullptr);
-        wk.setProperty("hear", walkHear, nullptr);
-        wk.setProperty("dark", walkDark, nullptr);
-        wk.setProperty("x", walkPose[0].load(), nullptr);
-        wk.setProperty("y", walkPose[1].load(), nullptr);
-        wk.setProperty("yaw", walkPose[2].load(), nullptr);
-        wk.setProperty("pitch", walkPose[3].load(), nullptr);
-        {
-            juce::String lt;
-            for (const auto &l : walkLanterns)
-                lt << juce::String(l.x, 3) << ' ' << juce::String(l.y, 3) << ' ' << juce::String(l.z, 3) << ' ';
-            wk.setProperty("lanterns", lt.trimEnd(), nullptr);
-        }
-        for (int slot = 0; slot < (int)walkLayouts.size(); ++slot)
-        {
-            const auto &lay = walkLayouts[(size_t)slot];
-            if (lay.empty())
-                continue;
-            juce::ValueTree lt("LAYOUT");
-            lt.setProperty("slot", slot, nullptr);
-            for (int s = 0; s < rysum::kNumStops; ++s)
-            {
-                if (lay.has[(size_t)s] == 0)
-                    continue;
-                // "key x y z key x y z ..."
-                juce::String text;
-                for (int k = 0; k < rysum::kNumKeys; ++k)
-                    if (((lay.has[(size_t)s] >> k) & 1u) != 0u)
-                    {
-                        const auto &p = lay.at[(size_t)s][(size_t)k];
-                        text << k << ' ' << juce::String(p.x, 3) << ' ' << juce::String(p.y, 3) << ' '
-                             << juce::String(p.z, 3) << ' ';
-                    }
-                lt.setProperty("s" + juce::String(s), text.trimEnd(), nullptr);
-            }
-            wk.appendChild(lt, nullptr);
-        }
-        extra.appendChild(wk, nullptr);
+        extra.appendChild(walkState(), nullptr);
         extra.appendChild(rysum::autoToTree(autoSet), nullptr);
         extra.setProperty("pieceName", pieceName, nullptr);
         extra.setProperty("pieceFile", pieceFile.getFullPathName(), nullptr);
@@ -6274,10 +6279,74 @@ void RysumProcessor::setStateInformation(const void *data, int sizeInBytes)
     applyState(juce::ValueTree::fromXml(*xml), false);
 }
 
+void RysumProcessor::applyWalkState(const juce::ValueTree &wk, bool withPose)
+{
+    const bool zUp = (bool)wk.getProperty("zUp", false);
+    const float scale = (float)wk.getProperty("scale", 1.0f);
+    for (int i = 0; i < 4 && withPose; ++i)
+        walkPose[(size_t)i] =
+            (float)wk.getProperty(juce::StringArray{"x", "y", "yaw", "pitch"}[i], 0.0f);
+    const juce::File mf(wk["model"].toString());
+    const bool same = mf == walkModelFile && zUp == walkZUp &&
+                      std::abs(scale - walkScale) < 1.0e-6f && getWalkMesh() != nullptr;
+    walkZUp = zUp;
+    walkScale = scale;
+    walkHear = (bool)wk.getProperty("hear", true);
+    walkDark = (bool)wk.getProperty("dark", false);
+    walkLanterns.clear();
+    {
+        const auto parts = juce::StringArray::fromTokens(wk["lanterns"].toString(), " ", "");
+        for (int i = 0; i + 2 < parts.size() && walkLanterns.size() < 16; i += 3)
+            walkLanterns.push_back({parts[i].getFloatValue(), parts[i + 1].getFloatValue(), parts[i + 2].getFloatValue()});
+    }
+    walkLayouts = {};
+    for (const auto &lt : wk)
+    {
+        if (!lt.hasType("LAYOUT"))
+            continue;
+        const int slot = (int)lt.getProperty("slot", -1);
+        if (slot < 0 || slot >= (int)walkLayouts.size())
+            continue;
+        auto &lay = walkLayouts[(size_t)slot];
+        for (int s = 0; s < rysum::kNumStops; ++s)
+        {
+            const auto parts = juce::StringArray::fromTokens(lt["s" + juce::String(s)].toString(), " ", "");
+            for (int i = 0; i + 3 < parts.size(); i += 4)
+            {
+                const int k = parts[i].getIntValue();
+                if (k < 0 || k >= rysum::kNumKeys)
+                    continue;
+                lay.has[(size_t)s] |= (uint64_t)1 << k;
+                lay.at[(size_t)s][(size_t)k] = {parts[i + 1].getFloatValue(), parts[i + 2].getFloatValue(),
+                                                 parts[i + 3].getFloatValue()};
+            }
+        }
+    }
+    if (same)
+        setWalkHear(walkHear);
+    if (mf == juce::File())
+        clearWalkModel();
+    else if (!same)
+    {
+        if (!mf.existsAsFile() || loadWalkModel(mf, zUp, scale).isNotEmpty())
+        {
+            // gone (another computer) or unreadable: nothing shown, the name kept so
+            // saving does not lose it
+            clearWalkModel();
+            walkModelFile = mf;
+        }
+    }
+}
+
 void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
 {
     if (!state.hasType(apvts.state.getType()))
         return;
+    // undo: a patch is a step (all of it), a project begins anew
+    if (!forPatch)
+        undoReset = true;
+    else if (!undoing)
+        undoWhole = undoDirty = true;
     auto extra = state.getChildWithName("EXTRA");
     const bool loadTuning = !forPatch || loadPresetTuning.load();
     spaceGlitchMask.store(extra.hasProperty("spcGlMask")
@@ -6501,65 +6570,8 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
         }
         if (!forPatch)
         {
-            const auto wk = extra.getChildWithName("WALK");
-            if (wk.isValid())
-            {
-                const bool zUp = (bool)wk.getProperty("zUp", false);
-                const float scale = (float)wk.getProperty("scale", 1.0f);
-                for (int i = 0; i < 4; ++i)
-                    walkPose[(size_t)i] =
-                        (float)wk.getProperty(juce::StringArray{"x", "y", "yaw", "pitch"}[i], 0.0f);
-                const juce::File mf(wk["model"].toString());
-                const bool same = mf == walkModelFile && zUp == walkZUp &&
-                                  std::abs(scale - walkScale) < 1.0e-6f && getWalkMesh() != nullptr;
-                walkZUp = zUp;
-                walkScale = scale;
-                walkHear = (bool)wk.getProperty("hear", true);
-                walkDark = (bool)wk.getProperty("dark", false);
-                walkLanterns.clear();
-                {
-                    const auto parts = juce::StringArray::fromTokens(wk["lanterns"].toString(), " ", "");
-                    for (int i = 0; i + 2 < parts.size() && walkLanterns.size() < 16; i += 3)
-                        walkLanterns.push_back({parts[i].getFloatValue(), parts[i + 1].getFloatValue(), parts[i + 2].getFloatValue()});
-                }
-                walkLayouts = {};
-                for (const auto &lt : wk)
-                {
-                    if (!lt.hasType("LAYOUT"))
-                        continue;
-                    const int slot = (int)lt.getProperty("slot", -1);
-                    if (slot < 0 || slot >= (int)walkLayouts.size())
-                        continue;
-                    auto &lay = walkLayouts[(size_t)slot];
-                    for (int s = 0; s < rysum::kNumStops; ++s)
-                    {
-                        const auto parts = juce::StringArray::fromTokens(lt["s" + juce::String(s)].toString(), " ", "");
-                        for (int i = 0; i + 3 < parts.size(); i += 4)
-                        {
-                            const int k = parts[i].getIntValue();
-                            if (k < 0 || k >= rysum::kNumKeys)
-                                continue;
-                            lay.has[(size_t)s] |= (uint64_t)1 << k;
-                            lay.at[(size_t)s][(size_t)k] = {parts[i + 1].getFloatValue(), parts[i + 2].getFloatValue(),
-                                                             parts[i + 3].getFloatValue()};
-                        }
-                    }
-                }
-                if (same)
-                    setWalkHear(walkHear);
-                if (mf == juce::File())
-                    clearWalkModel();
-                else if (!same)
-                {
-                    if (!mf.existsAsFile() || loadWalkModel(mf, zUp, scale).isNotEmpty())
-                    {
-                        // gone (another computer) or unreadable: nothing shown, the name kept so
-                        // saving does not lose it
-                        clearWalkModel();
-                        walkModelFile = mf;
-                    }
-                }
-            }
+            if (const auto wk = extra.getChildWithName("WALK"); wk.isValid())
+                applyWalkState(wk, true);
         }
         const juce::File irf(extra["irFile"].toString());
         if (!forPatch && extra.hasProperty("irFile"))
