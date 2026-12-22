@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "FactoryPatches.h"
 #include "PluginEditor.h"
 #include "RoomModels.h"
 #include "RysumBinaryData.h"
@@ -7291,13 +7292,73 @@ void RysumProcessor::applyPatchRoom(const juce::ValueTree &s3)
     ++walkSerial;
 }
 
+juce::File RysumProcessor::getPatchArchive() { return getPatchFolder().getChildFile("Archiv"); }
+
+bool RysumProcessor::isFactoryPatch(const juce::String &name)
+{
+    for (const auto &g : rysum::factoryGroups())
+        for (const char *n : g.names)
+            if (name == juce::String::fromUTF8(n))
+                return true;
+    return false;
+}
+
+std::vector<RysumProcessor::PatchGroup> RysumProcessor::getPatchGroups()
+{
+    std::vector<PatchGroup> groups;
+    PatchGroup own{"Eigene", {}}, old{"Archiv", {}};
+    for (const auto &f : getPatchFiles())
+        if (!isFactoryPatch(f.getFileNameWithoutExtension()))
+            own.files.add(f);
+    groups.push_back(own);
+    for (const auto &g : rysum::factoryGroups())
+    {
+        PatchGroup pg{g.title, {}};
+        for (const char *n : g.names)
+            if (const auto f = getPatchFolder().getChildFile(juce::String::fromUTF8(n) + ".rysum"); f.existsAsFile())
+                pg.files.add(f);
+        groups.push_back(pg);
+    }
+    old.files = getPatchArchive().findChildFiles(juce::File::findFiles, false, "*.rysum");
+    std::sort(old.files.begin(), old.files.end(),
+              [](const juce::File &a, const juce::File &b)
+              { return a.getFileNameWithoutExtension().compareNatural(b.getFileNameWithoutExtension()) < 0; });
+    groups.push_back(old);
+    groups.erase(std::remove_if(groups.begin(), groups.end(), [](const PatchGroup &g) { return g.files.isEmpty(); }), groups.end());
+    return groups;
+}
+
+/** is this file still what the factory wrote? (values it does not have came later and do not count) */
+static bool sameFactoryPatch(const juce::File &file, const juce::XmlElement &factory)
+{
+    const auto xml = juce::XmlDocument::parse(file);
+    if (xml == nullptr)
+        return false;
+    std::map<juce::String, double> want;
+    for (auto *e : factory.getChildWithTagNameIterator("PARAM"))
+        want[e->getStringAttribute("id")] = e->getDoubleAttribute("value");
+    for (auto *e : xml->getChildWithTagNameIterator("PARAM"))
+        if (const auto it = want.find(e->getStringAttribute("id")); it != want.end() && e->hasAttribute("value"))
+            if (std::abs(it->second - e->getDoubleAttribute("value")) > 2.0e-3 * juce::jmax(1.0, std::abs(it->second)))
+                return false;
+    const auto *a = xml->getChildByName("EXTRA"), *b = factory.getChildByName("EXTRA");
+    if (a == nullptr || b == nullptr || a->getNumChildElements() != b->getNumChildElements())
+        return false;
+    const auto *ma = a->getChildByName("MOD"), *mb = b->getChildByName("MOD");
+    if (ma != nullptr && mb != nullptr)
+        for (int i = 0; i < ma->getNumAttributes(); ++i)
+            if (ma->getAttributeName(i).startsWith("tgt") && ma->getAttributeValue(i) != mb->getStringAttribute(ma->getAttributeName(i)))
+                return false;
+    return true;
+}
+
 void RysumProcessor::writeFactoryPatches()
 {
     auto folder = getPatchFolder();
     // written once per factory-set version, so deleted patches stay deleted until a new set comes
     // each patch belongs to a set; only sets newer than the last one written are added
     // (deleted patches stay deleted, edited ones are not overwritten)
-    constexpr int kFactoryVersion = 24;
+    constexpr int kFactoryVersion = 25; // (25: the retired ones go to the folder "Archiv")
     const auto marker = folder.getChildFile(".factory_written");
     const int written = marker.existsAsFile() ? marker.loadFileAsString().trim().getIntValue() : 0;
     if (written >= kFactoryVersion)
@@ -7329,7 +7390,11 @@ void RysumProcessor::writeFactoryPatches()
         {u8("148 Kalkant \xe2\x80\x93 Der Atem geht aus"), 18, {{"lvBellows", 0.8}, {"lvBellowsSize", 3.0}}},
         // v22: the Philips Pavilion is the cleaned model of the real shells (no longer a tent made in
         // code): its pipes on the new routes, its lining for the new room
-        {u8("198 Po\xc3\xa8me \xc3\xa9lectronique \xe2\x80\x93 drei Klangwege im Pavillon"), 22, {{"simAbs", 0.65}, {"simAbsFloor", 0.14}}}};
+        {u8("198 Po\xc3\xa8me \xc3\xa9lectronique \xe2\x80\x93 drei Klangwege im Pavillon"), 22, {{"simAbs", 0.65}, {"simAbsFloor", 0.14}}},
+        // v25: these three went over full scale with a seven-note chord
+        {u8("83 Vier R\xc3\xa4ume"), 25, {{"master", -16.0}}},
+        {"52 Kathedrale", 25, {{"master", -12.0}}},
+        {u8("87 Saal \xe2\x80\x93 Rotunde (Fl\xc3\xbcstergalerie)"), 25, {{"master", -15.0}}}};
     auto revisedSinceWritten = [&](const juce::String &name)
     {
         for (const auto &rv : revisions)
@@ -7374,7 +7439,12 @@ void RysumProcessor::writeFactoryPatches()
         for (auto &rt : routesIn)
             if (targetFromId(rt.tgt) < 0)
                 factoryWarnings.add(name + ": unknown target " + rt.tgt);
-        if (currentSet <= written && !revisedSinceWritten(name))
+        // a retired patch (not in FactoryPatches.h) goes to the archive: from here it is moved if it is still as it
+        // was written (an edited one stays), and a new installation finds it there at once
+        const bool kept = isFactoryPatch(name);
+        const auto here = folder.getChildFile(name + ".rysum");
+        const bool retire = !kept && written < 25 && here.existsAsFile();
+        if (currentSet <= written && !retire && !revisedSinceWritten(name))
             return;
         juce::ValueTree state(apvts.state.getType());
         for (auto *prm : prmList)
@@ -7471,8 +7541,19 @@ void RysumProcessor::writeFactoryPatches()
             extra.appendChild(scs, nullptr);
         }
         state.appendChild(extra, nullptr);
-        if (auto xml = state.createXml())
-            xml->writeTo(folder.getChildFile(name + ".rysum"));
+        auto xml = state.createXml();
+        if (xml == nullptr)
+            return;
+        const auto archive = getPatchArchive();
+        if (!kept)
+            archive.createDirectory();
+        if (retire)
+        {
+            if (sameFactoryPatch(here, *xml))
+                here.moveFileTo(archive.getChildFile(name + ".rysum"));
+            return;
+        }
+        xml->writeTo((kept ? folder : archive).getChildFile(name + ".rysum"));
     };
     auto make = [&](const juce::String &name, Values values, std::vector<Route> routesIn)
     { makeFull(name, std::move(values), std::move(routesIn), {}, false); };
@@ -8093,7 +8174,7 @@ void RysumProcessor::writeFactoryPatches()
           {"master", -20.0f}},
          {});
     make("52 Kathedrale",
-         {{"stop7", 1},
+         {{"master", -19.5f}, {"stop7", 1},
           {"stop0", 1},
           {"stop1", 1},
           {"stop6", 1},
@@ -8569,7 +8650,7 @@ void RysumProcessor::writeFactoryPatches()
           {"stop3", 1},
           {"stop6", 1},
           {"simOn", 1},
-          {"master", -16.0f},
+          {"master", -22.5f},
           {"simRoom7", 2},
           {"simRoom1", 0},
           {"simRoom3", 3},
@@ -8643,7 +8724,7 @@ void RysumProcessor::writeFactoryPatches()
           {"simLy", 0.5f},
           {"motion3", 1},
           {"rate3", 0.05f},
-          {"master", -15.0f}},
+          {"master", -22.0f}},
          {});
     make(u8("88 Saal \xe2\x80\x93 Kreuzkirche"),
          {{"stop7", 1},
@@ -11205,6 +11286,125 @@ void RysumProcessor::writeFactoryPatches()
               {"fxDexTime", 0.75f},
               {"fxDexTurn", 150.0f}},
              {{srcVelocity, pipe(tgtLevel), 0.35f}, {srcModWheel, "noteArpGate", span("noteArpGate", 0.3f, 0.9f)}});
+    }
+
+    currentSet = 25;
+    {
+        // ---- set 25: what came since set 24 - the red room and the cathedral as photographs, the pipe model, the
+        // Raumglitch, the three arpeggiators, the trails - each played with the hands, each with one idea
+        const float bend2 = 1.0f / 6.0f;
+        auto span = [&](const char *id, float from, float to)
+        {
+            auto *prm = apvts.getParameter(id);
+            return prm == nullptr ? 0.0f : prm->convertTo0to1(to) - prm->convertTo0to1(from);
+        };
+        const Route level{srcVelocity, pipe(tgtLevel), 0.3f}, bright{srcPressure, pipe(tgtBright), 0.35f},
+            bend{srcPitchWheel, pipe(tgtPitch), bend2};
+        // the red room: a slow tremulant under the lamps, every chord comes back a second later from the other side
+        makeFull(u8("218 Roter Raum \xe2\x80\x93 Die Lampe summt (Fotoreal)"),
+                 {{"master", -21.5f}, {"stop0", 0}, {"stop1", 1}, {"stop7", 1}, {"vol7", -8.0f}, {"simOn", 1},
+                  {"voxOn", 1}, {"voxVol", -10.0f}, {"voxX", -0.4f}, {"voxY", 0.5f},
+                  {"tremOn", 1}, {"tremRate", 3.1f}, {"tremDepth", 0.35f}, {"detune", 6.0f},
+                  {"fxDexMix", 0.3f}, {"fxDexTime", 1.1f}, {"fxDexTurn", 180.0f}, {"lookPhoto", 1}},
+                 {{srcModWheel, "tremDepth", span("tremDepth", 0.35f, 0.9f)}, level, bright, bend}, {}, false, {},
+                 "rysum_roter_raum.obj", 0);
+        // the cathedral at sunrise: foundations in the long nave, the mod wheel brings the sun up
+        makeFull(u8("219 Kathedrale am Morgen (Fotoreal, Modrad hebt die Sonne)"),
+                 {{"master", -16.0f}, {"stop1", 1}, {"stop7", 1}, {"vol7", -4.0f}, {"simOn", 1},
+                  {"fxChestLevel", 0.15f}, {"lvSympLevel", -28.0f}, {"lookPhoto", 1}, {"lookDay", 1.0f},
+                  {"lookHour", 7.0f}, {"lookRays", 0.9f}, {"lookDust", 0.5f}},
+                 {{srcModWheel, "lookHour", span("lookHour", 7.0f, 11.0f)}, level, bright, bend,
+                  {srcVelocity, pipe(tgtAttack), 0.4f}}, {}, false, {}, "rysum_kathedrale.obj", 0);
+        // modelled flutes with a shaky wind: the finger's pressure is the wind, from a breath to an overblown tone
+        make(u8("220 Atemorgel \xe2\x80\x93 Der Finger ist der Wind (MPE)"),
+             {{"master", -13.0f}, {"stop0", 0}, {"stop1", 1}, {"stop2", 1}, {"vol2", -10.0f}, {"simOn", 1},
+              {"engine", 3}, {"windModel", 1}, {"swind1", 0.62f}, {"swind2", 0.55f}, {"pipeHauch1", 0.7f},
+              {"pipeHauch2", 0.5f}, {"pipePuff1", 0.4f}, {"fxChestLevel", 0.2f}},
+             {{srcPressure, pipe(tgtWind), 0.4f}, {srcPressure, pipe(tgtLevel), 0.25f}, {srcModWheel, pipe(tgtWobble), 0.6f},
+              {srcSlide, pipe(tgtHiGain), 0.3f}, level, bend});
+        // the recorded Praestant and the calculated Gedackt answer each other: they beat, and turn as they beat
+        make(u8("221 Zwei Orgeln \xe2\x80\x93 Aufnahme gegen Modell"),
+             {{"master", -22.5f}, {"stop1", 1}, {"stop2", 1}, {"vol2", -6.0f}, {"simOn", 1}, {"pipeSrc0", 0},
+              {"pipeSrc1", 2}, {"pipeSrc2", 2}, {"detune", 4.0f}, {"motion0", (int)Motion::Beat},
+              {"motion1", (int)Motion::Beat}, {"rate1", -0.05f}, {"layCentre0", 60.0f}, {"layCentre1", -60.0f}},
+             {{srcModWheel, "detune", span("detune", 4.0f, 25.0f)}, level, bright, bend});
+        // every key struck throws parts of the room round or out; the mod wheel makes it stumble longer
+        make(u8("222 Raumglitch \xe2\x80\x93 Der Raum stolpert"),
+             {{"master", -21.5f}, {"stop1", 1}, {"stop2", 1}, {"simOn", 1}, {"spcGlTrigger", 2}, {"spcGlCount", 3},
+              {"spcGlErase", 0.35f}, {"spcGlRotate", 0.8f}, {"spcGlDegrade", 0.3f}, {"spcGlAngle", 120.0f},
+              {"spcGlLenMin", 60.0f}, {"spcGlLenMax", 320.0f}, {"fxEchoLevel", 0.35f}, {"fxEchoTime", 0.3f}},
+             {{srcModWheel, "spcGlRotate", 0.2f}, {srcModWheel, "spcGlDegrade", 0.6f}, level, bright, bend});
+        // held keys run in sixteenths while the room is turned by a quarter on every step
+        make(u8("223 Raumglitch im Takt \xe2\x80\x93 Zertanzt"),
+             {{"master", -4.0f}, {"stop0", 0}, {"stop2", 1}, {"stop5", 1}, {"vol5", -8.0f}, {"simOn", 1},
+              {"noteArp", 3}, {"noteArpRate", 4}, {"noteArpOct", 1}, {"noteArpGate", 0.45f}, {"spcGlTrigger", 1},
+              {"spcGlDiv", 4}, {"spcGlCount", 4}, {"spcGlRotate", 1.0f}, {"spcGlAngle", 90.0f}, {"spcGlLenMin", 40.0f},
+              {"spcGlLenMax", 110.0f}, {"clickRes", 0.4f}, {"clickResDecay", 0.5f}},
+             {{srcModWheel, "noteArpGate", span("noteArpGate", 0.45f, 1.0f)}, {srcVelocity, pipe(tgtBright), 0.4f}, level, bend});
+        // small pipes flock through the dark like moths, each with its trail; small wooden bells where they are struck
+        makeFull(u8("224 Nachtfalter (Leuchtspuren)"),
+                 {{"master", -24.0f}, {"stop0", 0}, {"stop1", 1}, {"stop2", 1}, {"stop3", 1}, {"simOn", 1},
+                  {"motion2", (int)Motion::Swarm}, {"rate2", 0.16f}, {"depth2", 90.0f},
+                  {"motion3", (int)Motion::Swarm}, {"rate3", 0.2f}, {"depth3", 110.0f}, {"glkOn", 1}, {"glkMat", 2},
+                  {"glkOct", 3}, {"glkVol", -16.0f}, {"glkPlace", 3}, {"lookPipeLight", 1.0f}, {"lookPipeHue", 0.7f},
+                  {"lookTrails", 0.8f}, {"lookTrailLen", 2.5f}, {"lookDust", 0.4f}},
+                 {{srcModWheel, "rate2", span("rate2", 0.16f, 0.6f)}, {srcModWheel, "rate3", span("rate3", 0.2f, 0.7f)},
+                  level, bright, bend}, {}, false, {}, nullptr, 1);
+        // Trompete and Mixtur cross the dark hall like comets, the Doppler bends them as they pass, every wall rings
+        makeFull(u8("225 Kometen (Leuchtspuren, Modrad)"),
+                 {{"master", -17.5f}, {"stop0", 0}, {"stop5", 1}, {"stop6", 1}, {"vol5", -6.0f}, {"simOn", 1},
+                  {"simW", 24.0f}, {"simL", 44.0f}, {"simH", 16.0f}, {"doppler", 2.0f},
+                  {"motion5", (int)Motion::Flight}, {"rate5", 0.45f}, {"motion6", (int)Motion::Flight}, {"rate6", 0.3f},
+                  {"lvImpLevel", -14.0f}, {"lookPipeLight", 1.0f}, {"lookPipeHue", 0.9f}, {"lookTrails", 1.0f},
+                  {"lookTrailLen", 4.0f}, {"lookRipple", 0.6f}},
+                 {{srcModWheel, "rate5", span("rate5", 0.45f, 1.6f)}, {srcModWheel, "rate6", span("rate6", 0.3f, 1.2f)},
+                  level, bright, bend}, {}, false, {}, nullptr, 1);
+        // three stops, three clocks: eighths, triplets and sixteenths of the same chord, each on its own side
+        make(u8("226 Drei Uhren \xe2\x80\x93 Polyrhythmus"),
+             {{"master", -19.0f}, {"stop0", 1}, {"stop2", 1}, {"stop3", 1}, {"vol3", -6.0f}, {"simOn", 1},
+              {"stopLane0", 1}, {"stopLane2", 2}, {"stopLane3", 3}, {"lane1Arp", 1}, {"lane1Rate", 3}, {"lane1Gate", 0.8f},
+              {"lane2Arp", 2}, {"lane2Rate", 7}, {"lane2Gate", 0.5f}, {"lane3Arp", 5}, {"lane3Rate", 4}, {"lane3Oct", 1},
+              {"lane3Gate", 0.3f}, {"layCentre2", 90.0f}, {"layCentre3", -90.0f}, {"layWidth2", 60.0f}, {"layWidth3", 60.0f}, {"cloudPitch0", 12.0f}, {"cloudSize0", 180.0f}, {"cloudRoom2", 0.6f}, {"cloudRoom3", 0.6f}},
+             {{srcModWheel, "lane3Gate", span("lane3Gate", 0.3f, 1.0f)}, {srcModWheel, pipe(tgtCloudMix), 0.35f}, {srcModWheel, pipe(tgtLevel), -0.1f}, level, bright, bend});
+        // singing bowls over a deep pedal that tunes itself pure: play slowly, the bowls ring for twenty seconds
+        make(u8("227 Klangschalen \xc3\xbc" "ber dem Orgelpunkt"),
+             {{"master", -16.0f}, {"stop0", 0}, {"stop1", 1}, {"stop7", 1}, {"vol7", -6.0f}, {"vol1", -6.0f}, {"simOn", 1},
+              {"glkOn", 1}, {"glkMat", 4}, {"glkOct", 1}, {"glkVol", -8.0f}, {"glkDecay", 20.0f}, {"glkHard", 0.25f},
+              {"glkShimmer", 0.5f}, {"glkSpread", 0.6f}, {"glkRelease", 0.0f}, {"lvPure", 0.8f}, {"lvPureTime", 3.0f}},
+             {{srcModWheel, "glkShimmer", span("glkShimmer", 0.5f, 1.0f)}, {srcModWheel, "glkVol", span("glkVol", -8.0f, 4.0f)}, level, {srcVelocity, pipe(tgtAttack), -0.4f}, bend});
+        // the mod wheel is the whole piece: one flute, the principals join, the plenum, and then it flies apart
+        makeFull(u8("228 Vom Solo zum Sturm (Modrad)"),
+                 {{"master", -24.0f}, {"stop0", 1}, {"stop1", 1}, {"stop2", 1}, {"stop3", 1}, {"stop5", 1}, {"simOn", 1},
+                  {"vol0", -40.0f}, {"vol2", -48.0f}, {"vol3", -48.0f}, {"vol5", -48.0f}, {"vol1", 0.0f}},
+                 {{srcModWheel, "sceneMorph", 1.0f}, level, bright, bend},
+                 {{},
+                  {{"vol0", 0.0f}, {"vol2", -10.0f}},
+                  {{"vol0", 0.0f}, {"vol2", 0.0f}, {"vol3", -3.0f}, {"vol5", -4.0f}, {"tremDepth", 0.0f}},
+                  {{"vol0", 0.0f}, {"vol2", 0.0f}, {"vol3", 0.0f}, {"vol5", -2.0f}, {"wind", 0.8f}, {"fxPartSpread", 140.0f},
+                   {"fxPartTurn", 0.6f}, {"fxExpoMix", 0.35f}, {"cloudMix3", 0.6f}, {"cloudMix5", 0.6f}, {"cloudRoom3", 0.7f},
+                   {"cloudRoom5", 0.7f}}},
+                 false);
+        // a choir of whispers close to the head: voices and soft pipes drift past, near ones warm and dry
+        make(u8("229 Fl\xc3\xbcsterchor am Ohr"),
+             {{"master", -16.0f}, {"stop0", 0}, {"stop1", 1}, {"vol1", -6.0f}, {"simOn", 1}, {"voxOn", 1}, {"voxVol", -4.0f},
+              {"voxNoise", 0.8f}, {"voxDist", 1.6f}, {"voxMotion", 3}, {"voxRate", 0.12f}, {"layDist1", 1.4f},
+              {"motion1", (int)Motion::Drift}, {"rate1", 0.08f}, {"depth1", 140.0f}, {"pipeHauch1", 0.8f}, {"pipeAtt1", -0.8f},
+              {"nearBass", 0.6f}, {"nearDry", 0.6f}, {"depthEmph", 0.5f}, {"lvWhisper", 0.5f}},
+             {{srcModWheel, "voxNoise", span("voxNoise", 0.8f, 0.1f)}, level, bright, bend});
+        // a ruin at sundown: nothing over the head, long light, fog that grows with the reverb; the mod wheel sinks the sun
+        makeFull(u8("230 Abend in der Ruine (Fotoreal, Modrad senkt die Sonne)"),
+                 {{"master", -12.0f}, {"stop1", 1}, {"stop4", 1}, {"vol4", -8.0f}, {"simOn", 1}, {"simOpen", 2},
+                  {"lookPhoto", 1}, {"lookDay", 1.0f}, {"lookHour", 18.0f}, {"lookRays", 0.8f}, {"lookFog", 0.4f},
+                  {"lookFogFollow", 0.6f}, {"lookWear", 1.0f}, {"lvBellows", 0.3f}, {"lvBellowsSize", 5.0f},
+                  {"fxChestLevel", 0.3f}, {"fxEchoLevel", 0.3f}, {"fxEchoTime", 0.65f}, {"fxEchoDamp", 0.6f}},
+                 {{srcModWheel, "lookHour", span("lookHour", 18.0f, 20.5f)}, level, bright, bend}, {}, false, {}, nullptr, 0);
+        // everything the organ has, in its largest room; velocity gives the weight, the mod wheel shuts the reeds and mixture
+        makeFull(u8("231 Tutti in der Kathedrale"),
+                 {{"master", -20.0f}, {"stop0", 1}, {"stop1", 1}, {"stop2", 1}, {"stop3", 1}, {"stop4", 1}, {"stop5", 1},
+                  {"stop6", 1}, {"stop7", 1}, {"simOn", 1}, {"vol5", -3.0f}, {"vol6", -2.0f}, {"wind", 0.15f},
+                  {"temperament", 2}, {"fxGhostLevel", -18.0f}, {"lookDay", 1.0f}, {"lookHour", 10.0f}, {"lookRays", 0.6f}},
+                 {{srcModWheel, "vol5", span("vol5", -3.0f, -40.0f)}, {srcModWheel, "vol6", span("vol6", -2.0f, -40.0f)},
+                  {srcVelocity, pipe(tgtLevel), 0.2f}, bend}, {}, false, {}, "rysum_kathedrale.obj", 0);
     }
 
     marker.replaceWithText(juce::String(kFactoryVersion));

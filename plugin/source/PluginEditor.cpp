@@ -931,12 +931,23 @@ void RysumContent::tickBody()
 
 void RysumContent::showPatchMenu()
 {
-    const auto files = RysumProcessor::getPatchFiles();
+    // by theme: one list of all of them was longer than the screen
+    juce::Array<juce::File> files;
     juce::PopupMenu m;
     m.addSectionHeader("Patches");
-    for (int i = 0; i < files.size(); ++i)
-        m.addItem(1 + i, files[i].getFileNameWithoutExtension(), true,
-                  files[i].getFileNameWithoutExtension() == proc.getPatchName());
+    for (const auto &g : RysumProcessor::getPatchGroups())
+    {
+        juce::PopupMenu sub;
+        bool here = false;
+        for (const auto &f : g.files)
+        {
+            const auto name = f.getFileNameWithoutExtension();
+            files.add(f);
+            sub.addItem(files.size(), name, true, name == proc.getPatchName());
+            here = here || name == proc.getPatchName();
+        }
+        m.addSubMenu(rysum::tr(g.title) + " (" + juce::String(g.files.size()) + ")", sub, true, nullptr, here);
+    }
     if (files.isEmpty())
         m.addItem(-1, rysum::tr("(noch keine)"), false);
     m.addSeparator();
@@ -1321,7 +1332,13 @@ void RysumContent::askResetEverything()
 
 void RysumContent::stepPatch(int delta)
 {
-    const auto files = RysumProcessor::getPatchFiles();
+    // (in the order of the menu; the archive only from within it)
+    juce::Array<juce::File> files;
+    const auto archive = RysumProcessor::getPatchArchive();
+    const bool inArchive = archive.getChildFile(proc.getPatchName() + ".rysum").existsAsFile();
+    for (const auto &g : RysumProcessor::getPatchGroups())
+        if (inArchive || !g.files.getFirst().isAChildOf(archive))
+            files.addArray(g.files);
     if (files.isEmpty())
         return;
     int cur = -1;

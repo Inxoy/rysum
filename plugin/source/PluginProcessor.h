@@ -445,6 +445,16 @@ public:
     // ---- patches (message thread)
     static juce::File getPatchFolder();
     static juce::Array<juce::File> getPatchFiles();
+    /** the retired factory patches: a folder beside the others */
+    static juce::File getPatchArchive();
+    static bool isFactoryPatch(const juce::String &name);
+    /** the patches as the menu shows them: the user's own, the factory's by theme, the archive (titles in German) */
+    struct PatchGroup
+    {
+        const char *title;
+        juce::Array<juce::File> files;
+    };
+    static std::vector<PatchGroup> getPatchGroups();
     static juce::String cleanPatchName(const juce::String &);
     bool savePatch(const juce::String &name);
     bool loadPatch(const juce::File &f);
