@@ -633,7 +633,7 @@ File & Responsibility \\
 \fn{Pano360.*}, \fn{PanoGpu.*} & the 360-degree recording: scenes, sound, drawing the frames (on the graphics card when it can), ffmpeg (\S\ref{sec:math-pano}) \\
 \fn{SpatialMeta.*}     & the 360-degree and spatial-audio boxes YouTube reads, written into the video (\S\ref{sec:math-pano}) \\
 \fn{WalkArrange.cpp}, \fn{WalkHands.cpp} & the player's hands in the 3D view: choosing and arranging pipes, layouts, undo, magnet, sweep; setting down, pinning, the bow, whirlwind, time, room size, lanterns, ears, the controls of the computer (\S\ref{sec:hands}) \\
-\fn{RoomModels.*}      & the nine built-in rooms: seven churches and a red room generated as OBJ, the Philips Pavilion a cleaned model shipped as a resource (\S\ref{sec:models}) \\
+\fn{RoomModels.*}      & the nine built-in rooms: seven churches and a red room generated as OBJ, the Philips Pavilion shipped as a resource (\S\ref{sec:models}) \\
 \fn{TimeDistance.h}    & \ui{Zeit als Entfernung}: a memory of up to \SI{20}{s} read further back the further forward one stands (\S\ref{sec:illusions}) \\
 \fn{Audience.*}, \fn{QrCode.h} & \ui{Publikum}: the phone page on the local network, its HTTP server and the QR code (\S\ref{sec:audience}) \\
 \fn{AudioWorkers.h}    & helper threads for the early reflections of the Saal (\S\ref{sec:perf}) \\
@@ -652,6 +652,8 @@ File & Responsibility \\
 \fn{vox/*.h}, \fn{VoxStop.h} & the \ui{Vox humana}: C++ port of NeuralRysum v2 (pitch estimator, voice tracker, organ synth, timbre encoder, AVX2 kernels) and its glue to the engine (\S\ref{sec:vox}) \\
 \fn{PluginProcessor.*} & parameters, state, patches, MIDI learn, sample loading, background builds \\
 \fn{ProcessorScenes.cpp} & scenes (snapshots, morphing) and the dice (random settings) \\
+\fn{ProcessorUndo.cpp} & undo and redo of what the hand changes (\S\ref{sec:undo}) \\
+\fn{PatchBrowser.*}, \fn{PatchTexts.h} & the patch browser and a line about every factory patch (\S\ref{sec:undo}) \\
 \fn{StagedCrash.h}     & \ui{Absturz}: the staged crash on the output (\S\ref{sec:crash}) \\
 \fn{PluginEditor.*}, \fn{*View.*}, \fn{Theme.h} & user interface \\
 \fn{Tests/}            & offline render test, UI snapshot tool, benchmark (\fn{Bench.cpp}), dataset sampler (\fn{Dataset.cpp}, \S\ref{sec:dataset}), the \ui{Vox humana} against its PyTorch reference (\fn{VoxTest.cpp}) and through the whole plug-in (\fn{VoxRender.cpp}) \\
@@ -892,7 +894,7 @@ again, fits the Saal to it and puts the listener at its listening place (\S\ref{
 not to patches, so that loading a patch in the middle of a piece keeps the piece going; a piece can be kept as a file of its own
 (\fn{Documents/Rysum/Stücke/*.rysumstueck}, \S\ref{sec:verlauf}). Parameters that were added later (the \ui{Summe}, the effects per stop, the
 \ui{Vox humana}) were appended at the end, so older projects keep their indices and open with these switched off. \ui{Alles zurücksetzen \dots} in
-the patch menu returns, after a confirmation, to the state of a new instance: every parameter, the room, the 3D model and where one stands in it,
+the patch browser returns, after a confirmation, to the state of a new instance: every parameter, the room, the 3D model and where one stands in it,
 the lanterns, the layouts and the patch name; in the 3D view nothing stays chosen, pinned or paused and every pipe flies home. Only the samples
 folder is kept.
 
@@ -2702,12 +2704,12 @@ Room & Size (m) & What is in it \\
 \ui{Kreuzgang}    & $25\times25\times9$  & a covered walk around an open court with a well \\
 \ui{Treppenturm}  & $9\times9\times23$   & five flights of twenty steps up to a landing \SI{20}{m} above the floor \\
 \ui{Kathedrale}   & $40\times90\times32$ & Gothic, cruciform: nave, aisles, transept, choir, apse with ambulatory; rib vaults, three roses, the organ on a west gallery \\
-\ui{Philips-Pavillon} & $38\times29\times20$ & a cleaned model of its concrete shells, three spikes; dry (below) \\
+\ui{Philips-Pavillon} & $38\times29\times20$ & its concrete shells between straight ribs, three spikes; dry (below) \\
 \ui{Roter Raum}   & $11\times18\times5$ & velvet curtains, a zigzag floor, armchairs, lamps, three statues; dry (below) \\
 \bottomrule
 \end{tabularx}
 \end{center}
-The six smaller churches have between 724 and 1466 triangles, the cathedral 18{,}053, the pavilion 17{,}837, the red room about 26{,}600.
+The six smaller churches have between 724 and 1466 triangles, the cathedral 18{,}053, the pavilion 20{,}012, the red room about 26{,}600.
 
 \paragraph{The cathedral.} Added on 8 December 2026, it is made in code like the churches but from a few shapes of Gothic
 building. A pointed arch of half-span $w$ rising $R \ge w$ is two circular arcs whose centres lie on the springing line at
@@ -2741,17 +2743,20 @@ whole room, not the pipes alone. The print shows the room in greys, so choosing 
 Expo~58 in Brussels, where Var\`ese's \emph{Po\`eme \'electronique} was played over some 350 loudspeakers set into its walls
 \cite{zouhar2005varese,tuberlinvep}; it was pulled down in January 1959. Its shells were thin prestressed concrete (\SI{5}{cm}) shaped as
 hyperbolic paraboloids and conoids over a floor plan shaped like a stomach; the interior was coated with asbestos, ``a dark and sound
-absorbing cavern'' \cite{tuberlinvep,cirmavep}. Its model is a 3D reconstruction of the shells found online (an ArchiCAD export; author and
-licence not known), cleaned for Rysum by \fn{plugin/tools/pavilion/clean\_pavilion.py}, which reproduces the shipped file byte for byte
-from the download: millimetres to metres, the foundations below the ground and 34{,}000 triangles of small joint spheres taken out, the
-shell -- a thin solid, two sheets \SI{1.4}{cm} apart -- simplified from 64{,}000 to 16{,}000 triangles by quadric edge collapse
-\cite{garland1997qem} and thickened to about \SI{10}{cm}, because sheets that close flicker through each other in the picture; the edge tubes
-are kept, a floor lies under all of it. The model is \SI{37.9}{m} $\times$ \SI{29.3}{m}; its three spikes are 19.9, 17.7 and \SI{13.1}{m}
-high, against a published \SI{20}{m} \cite{summumpavilion} -- the only check of the reconstruction against a published figure. A flood fill
-at ear height from the listening place finds about \SI{660}{m^2} of floor and \SI{4500}{m^3} under the shell; it reaches the outside
-through the doorways. The shell's material is \texttt{schale}: the 3D view draws faces of a material of that name as walls however they lie,
-since a nearly level stretch of a curved shell would otherwise take the floor's or the ceiling's look, in a sawtooth along the slope where
-the two meet. Choosing the pavilion from the menu also sets the Saal's lining: walls 0.55, floor and ceiling 0.17 (the bare floor and the
+absorbing cavern'' \cite{tuberlinvep,cirmavep}. The model is by Rysum's author, made in ArchiCAD. As exported it has 94{,}000 triangles of very uneven size in
+seven double sheets \SI{1.4}{cm} apart; reducing them (as Rysum did until 21 December 2026) left bumps and creases. So
+\fn{plugin/tools/pavilion/build\_pavilion.py} builds the pavilion anew along its own structure: fourteen straight ribs, whose axes are measured from
+the model's tubes, and nine surfaces between them. With an edge $L(u)$ on one side and a rib $H(u)$ on the other, each is the ruled surface
+\[ S(u,v) = (1-v)\,L(u) + v\,H(u), \]
+where $L$ is a rib for three of them and a curve on the ground, read from the model, for six. These surfaces alone lie within \SI{0.10}{m} of the model
+everywhere. The points of an even grid are then moved along the normals onto the model's surface; the grid ends up a median of \SI{1.4}{cm} from it, the
+thickness of its double sheet. Two sheets \SI{10}{cm} apart are made of every grid (sheets that close would flicker through each other), the ribs are round, balls
+join them. Every surface is laid flat by a least squares conformal map, which gives it coordinates in metres with little stretch. The model is \SI{37.9}{m} $\times$ \SI{29.3}{m}; its three
+spikes are 19.9, 17.7 and \SI{13.1}{m} high, against a published \SI{20}{m} \cite{summumpavilion}. From
+the listening place one reaches about \SI{500}{m^2} of floor with the shell at least \SI{1.6}{m} above it, with \SI{4150}{m^3} of air over that floor
+(counted in cells of \SI{10}{cm}; the reduced model of before gives the same within \SI{0.2}{\percent}). The shell's material is \texttt{schale}: both renderers draw a material of that name with normals smoothed over edges flatter than
+\SI{50}{\degree} and with the file's own coordinates (\code{vt}), so that a pattern runs along the curve; before, it was projected along the nearest axis and jumped in a sawtooth where
+that axis changed. Nothing hangs on a shell: where the Saal's walls would be curtains or panelling, it is drawn as sprayed plaster. Choosing the pavilion from the menu also sets the Saal's lining: walls 0.55, floor and ceiling 0.17 (the bare floor and the
 lined, nearly level stretches of the shell together), high damping 0.6 and scattering 0.5. The Saal's own values are kept: choosing another
 room, a file of one's own or \ui{Modell entfernen} gives them back (unless they were changed meanwhile; only within a session -- after a
 project is reopened the lining stays), and a patch that keeps the pavilion keeps its own Saal settings.
@@ -3963,7 +3968,7 @@ the listener's delay, \ui{Beenden}, and what listeners may do with their hands.}
 \label{fig:konzert}
 \end{figure}
 
-\paragraph{What is sent.} The player's standalone (\ui{Konzert \dots} in the patch menu, \ui{Spielen}) accepts listeners on TCP port 8790 and sends
+\paragraph{What is sent.} The player's standalone (\ui{Konzert \dots} in the patch browser, \ui{Spielen}) accepts listeners on TCP port 8790 and sends
 them, in framed messages, what makes the piece: the whole state when a listener joins and whenever something changes that is not a parameter (a
 patch, a layout, a drawn path, a \ui{Verlauf} edit); every parameter change; the MIDI it plays, after \ui{Halten} and the controller assignments, so the
 computer keyboard and the on-screen keys count too; and twenty times a second the clocks that move things -- the motion phases of the stops, the LFOs and
@@ -4201,8 +4206,8 @@ pop-up menus and dialogs use the same look. The window can be enlarged up to twi
 screen (\code{F11}). Every value can be typed in its displayed unit (\enquote{300 ms}, \enquote{1.5 s},
 \enquote{440} on \ui{Stimmton} for $a'$ in Hz), a double-click resets to the default.
 
-The top bar holds the patch browser, \ui{Tastatur}, \ui{Halten}, the dice \ui{Zufall}, the page tabs (since 15 November seven: the six of before and
-\ui{Verlauf}, \S\ref{sec:verlauf}), the output format and the full-screen button. The patch menu also opens \ui{Konzert \dots} (\S\ref{sec:konzert}) and
+The top bar holds undo and redo, the patches (\S\ref{sec:undo}), \ui{Tastatur}, \ui{Halten}, the dice \ui{Zufall}, the page tabs (since 15 November seven: the six of before and
+\ui{Verlauf}, \S\ref{sec:verlauf}), the output format and the full-screen button. The patch browser also opens \ui{Konzert \dots} (\S\ref{sec:konzert}) and
 \ui{Alles zurücksetzen \dots}; the \ui{Effekte} page has a further tab \ui{Summe} (\S\ref{sec:summe}), the tab \ui{Pfeife} of the \ui{Raum} page also holds
 the effects of a single stop (\S\ref{sec:stopfx}), and the \ui{Vox humana} sits on the \ui{Spieltisch} beside the stops and has a row of its own on the
 \ui{Raum} page (\S\ref{sec:vox}). Clicking the name \ui{Rysum} in the top left opens a page about the organ itself: its history, its stops, where their pipes come from, and photographs. Scenes sit on the \ui{Spieltisch} page under \ui{Ausgang}, the Lucier controls in the middle column of \ui{Saal}, and the audio input in the last row of \ui{Raum}. A further page, \ui{Lautsprecher}, for the loudspeaker layout (\S\ref{sec:allrad}), opens from the channel display next to the output menu,
@@ -4215,6 +4220,20 @@ assigns any button to MIDI (\S\ref{sec:control}). The interface is redrawn 60 ti
 interface thread falls behind, the renderer -- Direct2D or software -- and the pixel scale) and appends it once a second to
 \fn{Documents/Rysum/paint-stats.txt}; \textbf{Ctrl+Shift+R} switches the renderer for comparison. The pages no longer repaint every row every frame, only
 when something in them changed. Figures~\ref{fig:ui1}--\ref{fig:ui3} show the six main pages of version 12 (the \ui{Verlauf} is in Figure~\ref{fig:verlauf}); Figures~\ref{fig:uisaal}--\ref{fig:uiorgel} show the \ui{Saal} page with the Lucier controls, the audio input and the organ page.
+
+\paragraph{Undo, and the patch browser.}\label{sec:undo} The two arrows in the top bar (\code{Ctrl+Z}, \code{Ctrl+Y}) take back and repeat what was
+changed by hand, up to 80 steps; their tooltips name the step. A step is one move: it is closed \SI{350}{ms} after the last touch, with no button
+held. It holds the parameters that were touched, with their values before and after, and, only if it changed, a copy of everything beside the
+parameters: pipes, routes, drawn plans and materials, scenes, tuning files, the 3D model with its layouts and lanterns, the patch's name. A patch or a
+roll of the dice is one step like any other. Changes count as made by hand when they come as a parameter gesture (faders, MIDI knobs) or within
+\SI{0.7}{s} of a click or a turn of the wheel; the host's automation and LFOs make no step, and undo leaves what they moved alone. Projects start with an empty list,
+and it is not saved. The \ui{Verlauf} page and pipes moved by hand in the 3D Saal keep their own \code{Ctrl+Z}; in the 3D Saal the general undo follows
+when nothing of the hands is left to take back.
+
+A click on the patch's name (or \code{Ctrl+F}) opens the browser over the page: themes on the left with \ui{Favoriten} and the \ui{Archiv}, the
+patches in the middle, on the right a sentence about the chosen one, its stops, the controllers its routes listen to and the room it brings (read from the
+file). A click loads, so one can go on playing while looking; the search wants every word typed, in names, themes and descriptions of both languages, and looks through
+the archive too. A star marks a favourite (\fn{Documents/Rysum/Favoriten.txt}, one name a line).
 
 \begin{figure}[p]
 \centering
@@ -4382,6 +4401,7 @@ Part & Result (run of 15 November 2026) \\
 \midrule
 Walking & after \SI{0.1}{s} \SI{0.06}{m} (at once it would be 0.16), after \SI{1}{s} \SI{1.42}{m}, coasting \SI{0.24}{m}; a jump \SI{0.81}{m} high, landing after \SI{0.72}{s}; walked \SI{3.2}{m}, the engine's listener \SI{3.1999}{m} \\
 Materials & the cross finds the right wall; $T_{30}$ all stone \SI{12.99}{s}, one wall a curtain \SI{3.23}{s} (Eyring \SI{3.25}{s}), all walls curtains \SI{1.30}{s} \\
+Undo, browser & (22 December 2026) a fader, a patch, a patch with a room, one with scenes, the scenes' control, the dice, a route, muted and moved pipes, a lantern and a floor's material: each one step, back and again exactly; host automation makes none. The browser finds, loads and keeps favourites \\
 Room models & each of the six built-in rooms loads (724--1466 triangles), the Saal takes its size and one can walk in it; the first flight of the stair tower is climbed to \SI{4.20}{m}; in the crypt no pipe enters a column or wall in \SI{6.4}{s} of flight and fall (six started inside one and passed out); walking into a pillar stops at \SI{2.70}{m} (the pillar begins at 3.0); a pipe behind it is \SI{6.3}{dB} quieter and low-passed at \SI{1275}{Hz}; $T_{30}$ through the model \SI{2.49}{s}, the bare Saal \SI{2.80}{s} \\
 Philips Pavilion & (run of 1 December 2026) the cleaned model: 17{,}837 triangles, $37.9\times29.3\times\SI{19.9}{m}$, its spikes at 19.9, 17.6 and \SI{13.1}{m}; 18 of 2000 rays from the listening place get out (doorways, seams); inside \SI{658}{m^2}, \SI{4546}{m^3}; traced $T_{30}$ \SI{0.70}{s} (highs \SI{0.37}{s}), the shoebox alone \SI{1.6}{s}; in the plug-in the menu sets the lining, no pipe of the first stop is behind the shell, the engine's reverb is the traced one, and the next room gets the Saal's own absorption back; patch 198 puts all 123 pipes on their routes (five in a doorway), none behind the shell \\
 Light & mean brightness 0.319 with light, 0.134 dark with a chord, 0.054 dark and silent; a lantern 0.121 $\rightarrow$ 0.164 \\
@@ -4778,7 +4798,7 @@ together. Like the other sets they are levelled to about \SI{-20}{dB} RMS in the
 \label{tab:patches9}
 \end{table}
 
-\paragraph{What the menu shows.} The patch menu is sorted by theme: the user's own patches first, then \ui{Neu} (218--231), \ui{Klassisch} (1, 2, 8, 9, 11,
+\paragraph{What the browser shows.} The patch browser is sorted by theme: the user's own patches first, then \ui{Neu} (218--231), \ui{Klassisch} (1, 2, 8, 9, 11,
 52, 210), \ui{Zum Spielen} (64, 68, 118, 129, 130, 133, 177, 188, 208, 213), \ui{Raum und Bewegung} (3, 10, 27, 34, 54, 83, 87, 139, 176, 178, 182,
 189), \ui{Wolken und Stillstand} (14, 97, 200, 209, 212, 215, 217), \ui{Stimmung und Schwebung} (134, 137, 157, 186, 187, 211, 216), \ui{Verfall und Wind}
 (13, 28, 47, 117, 125, 126, 148, 205, 214), \ui{Lucier und Eingang} (59, 72, 74, 76, 80) and \ui{Der 3D Saal} (160, 161, 162, 164, 173, 175, 190, 191,

@@ -320,13 +320,12 @@ with *Lautsprecher* this plays a speaker array directly. (Build without it: conf
   −12 and +6 dB, stop wind at least 30 %, slow movement, effects either off or moderate.
   Below in the menu: which areas are diced (Register, Raum, Saal, Klang, Traktur und Verfall,
   Effekte, Modulation, Lucier – Saal and Lucier are off at first). Never touched: master volume,
-  output, tuning, MIDI, Freeze, the pipe layouts. *Zurück zum Klang davor* undoes the last dice.
+  output, tuning, MIDI, Freeze, the pipe layouts. Ctrl+Z takes it back.
 - *Alles* (next to *Zufall*): dices everything at once, wildly – every area whatever the menu
   says, and also the arrangement of every stop's pipes (*Anordnung* with width, centre, height,
   spread, distance), the three arpeggiators (which stops they play, step, rhythm, tempo) and the
   global tempo. Still playable (at least one stop pulled, as with *Wild*). Never touched: master
-  volume, output, tuning, MIDI, Freeze, the scenes, the VR effects. Undo: *Zurück zum Klang davor*
-  in the *Zufall* menu.
+  volume, output, tuning, MIDI, Freeze, the scenes, the VR effects. Ctrl+Z takes it back.
 - **The organ itself**: click the *Rysum* in the top left. A page about the organ in Rysum –
   its history, the stops and where their pipes come from, photos. Click *Rysum* again to go back.
 
@@ -1294,19 +1293,15 @@ Kd is), `marmor`, `lack` (a lacquered floor), `leder` or `schirm` (a lamp shade:
 room then has no sun) is drawn as that in *Fotoreal*, with smoothed edges in both pictures.
 *Philips-Pavillon*: the pavilion Le Corbusier and Iannis Xenakis built for Philips at the Expo 58
 in Brussels (pulled down in January 1959), where Varèse's *Poème électronique* sounded from some
-350 loudspeakers in its walls. The model is a 3D reconstruction of the shells found online
-(*Philips Pavilon12.obj*, an ArchiCAD export; author and licence not known), cleaned by
-`plugin/tools/pavilion/clean_pavilion.py` (pure Python; it reproduces the shipped file byte for
-byte from the download): millimetres to metres, the foundations below the ground and 34,000
-triangles of small joint spheres taken out, the shell – a thin solid, two sheets 1.4 cm apart –
-simplified from 64,000 to 16,000 triangles (quadric edge collapse, `qem.py`) and thickened to
-about 10 cm (so close, the two sheets flickered through each other), the edge tubes kept, a floor
-under all of it, the lowest corner at 0 / 0 / 0. It is about 37.9 × 29.3 m; its three spikes are
-19.9, 17.7 and 13.1 m high; the inside has about 660 m² of floor and 4,500 m³ (a flood fill at ear
-height from the listening place; it reaches the outside through the doorways). The shell's
-material is `schale`: the 3D view draws faces of a material named so as walls however they lie
-(otherwise a nearly level stretch of a curved shell would get the floor's or the ceiling's look,
-in a sawtooth along the slope where they meet). 17,837 triangles in all.
+350 loudspeakers in its walls. The model is by Rysum's author (*Philips Pavilon12.obj*, an ArchiCAD export).
+`plugin/tools/pavilion/build_pavilion.py` (Python with numpy and scipy) builds the shipped file from it: the axes of the
+14 straight ribs are measured, nine ruled surfaces are laid between them on even grids and moved onto the model's surface
+(median distance 1.4 cm, the thickness of its double sheet), two sheets 10 cm apart, round ribs, a floor under all of
+it, the lowest corner at 0 / 0 / 0. It is about 37.9 × 29.3 m; its three spikes are
+19.9, 17.7 and 13.1 m high; from the listening place one reaches about 500 m² of floor
+with the shell at least 1.6 m above it, 4,150 m³ of air over it (counted in cells of 10 cm). The shell's
+material is `schale`: faces of a material named so (in models of one's own too) are drawn smooth, with the file's own
+surface coordinates (`vt`, in metres) if it has any, and never with curtains or panelling. 20,012 triangles in all.
 Choosing it from the menu also sets the Saal's lining: walls 0.55, floor/ceiling 0.17 (the bare
 floor and the lined, nearly level stretches of the shell together), high damping 0.6, scattering
 0.5. The Saal's own values are kept: choosing another room, a file of one's own or *Modell
@@ -1328,9 +1323,8 @@ known in detail, so these are made up after the descriptions.
     walls, "a dark and sound absorbing cavern" (TU Berlin, *Virtual Electronic Poem – The Audio
     Reconstruction*; CIRMA Turin, *Virtual Electronic Poem: The Pavilion*); 350 loudspeakers in
     20 amplifier groups and the sound routes (Zouhar, Lorenz, Musil, Zmölnig, Höldrich, *Hearing
-    Varèse's Poème électronique inside a virtual Philips Pavilion*, ICAD 2005). The model itself
-    is an unattributed reconstruction; its only check against a published figure is its height
-    (19.9 m against 20 m).
+    Varèse's Poème électronique inside a virtual Philips Pavilion*, ICAD 2005). The model's height
+    is 19.9 m against the published 20 m.
   - Acoustics: the TU Berlin EASE model, with asbestos absorption on the walls, gives 0.7 s
     (simulated, no frequencies or occupancy stated); Graz calls the original "very dry", Turin a
     sound-absorbing cavern (Wikipedia's "cavernous acoustic" points the other way). The lining

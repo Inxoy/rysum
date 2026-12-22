@@ -291,8 +291,7 @@ outside the circle = below the horizon). Select a stop on the right, then
 *Rotunde*, *Kreuzgang*, *Treppenturm*, the *Roter Raum* (red velvet curtains, a zigzag floor, three statues;
 it switches *Fotoreal* on, key **O**) and the *Philips-Pavillon* – the pavilion of Le Corbusier and
 Iannis Xenakis at the Expo 58 in Brussels, where Varèse's *Poème électronique* was played. Its
-model is a reconstruction of the shells found online (author and licence unknown), cleaned for
-Rysum: about 38 × 29 m, three spikes of 19.9, 17.7 and 13.1 m (published: 20 m high). Choosing it
+model is by Rysum's author, rebuilt for Rysum on smooth, even grids: about 38 × 29 m, three spikes of 19.9, 17.7 and 13.1 m (published: 20 m high). Choosing it
 also lines the Saal with what lined the shells (asbestos), so it is about as dry as the published
 reconstruction says (0.7 s, simulated; traced here 0.70 s). Patch 198 *Poème électronique* hangs
 three stops' pipes along three loudspeaker routes on its shells. Details, sources and assumptions:
@@ -724,7 +723,15 @@ built-in rooms is loaded, a saved patch remembers that room and whether the ligh
 Loading such a patch loads the room again, fits the Saal to it and puts you at its listening
 place. Patches without a room leave the model and the light as they are.
 
-The patch list is sorted by theme: your own patches first (*Eigene*), then *Neu*, *Klassisch*, *Zum Spielen*,
+**Undo.** The two arrows at the top left (Ctrl+Z, Ctrl+Y) take back and repeat what you changed by hand, up to 80 steps:
+faders, switches, routes, pipes, rooms, a whole patch or a roll of the dice. The tooltip says what comes next. Automation
+of the host makes no step. On the *Verlauf* page and for pipes moved by hand in the 3D Saal, Ctrl+Z works there first.
+
+**The patch browser.** A click on the patch's name (or Ctrl+F) opens it: themes on the left, a search field, and for
+every factory patch a sentence about what it does, its stops and what it reacts to (mod wheel, pressure …). A click loads
+it and you can play at once; a click on the star keeps it under *Favoriten*.
+
+The patches are sorted by theme: your own patches first (*Eigene*), then *Neu*, *Klassisch*, *Zum Spielen*,
 *Raum und Bewegung*, *Wolken und Stillstand*, *Stimmung und Schwebung*, *Verfall und Wind*, *Lucier und Eingang*
 and *Der 3D Saal*. There are 82 factory patches; the other 149 of earlier versions, mostly one effect each, are in
 *Archiv* at the end of the list (the folder `Patches\Archiv`) and still play. An update moves a patch there only
