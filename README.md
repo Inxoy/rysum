@@ -818,8 +818,20 @@ renders the organ itself, from wherever they stand and walk in the 3D Saal, with
   goes to the listeners as a voice of its own – mono, about 16 kHz, ~250 kbit/s per listener – also
   with *Eingang* off. It is not put into the room and not heard at the player (no feedback); the
   listener hears it on top of the organ (both ears, W in AmbiX, every loudspeaker), in time with the
-  playing, as loud as *Stimme des Spielers* says (the listener app: the small slider next to the
+  playing, as loud as *Stimmen der anderen* says (the listener app: the small slider next to the
   volume). The listener's status line says "der Spieler spricht".
+- **Listeners can talk too**: *Mikrofon* in *Rysum Konzert* (at the door and in the bar at the top), or
+  *Sprechen* when you listen with the whole plugin. The player hears them and passes their voices on to all
+  other listeners, also through the relay; whoever speaks has their name in red over their figure and in the
+  status line. Up to eight at once. The microphone is off at every start, and nothing is sent while it is
+  silent; the status line says whether one is heard. All voices sit on top of the organ, not in the room,
+  about a tenth of a second late plus the network's way.
+  The player can mute a single listener (*Stumm stellen*) or all of them (*Zuhörer dürfen sprechen* off).
+  **Everyone who talks should wear headphones**: there is no echo cancelling, and a microphone beside
+  loudspeakers sends the organ and the others back to them. Each voice costs the player about 140 kbit/s of
+  upload per other listener while it speaks. With the plugin in a host, the voices are in its output, so
+  also in a recording of it (*Stimmen der anderen* at 0 keeps them out). The VST3 *Rysum Konzert* for venues
+  has no input and only hears.
 - **Over the internet: the relay.** `scripts/rysum_relay.py` is a small relay server (Python 3.8+,
   nothing to install). Run it on a computer the internet can reach – a small rented server (VPS) is
   enough – and open its port (TCP 8790) in that server's firewall:
@@ -839,7 +851,7 @@ renders the organ itself, from wherever they stand and walk in the 3D Saal, with
   computer) works too: type its outside address, `host:port` without a `/room`, in the same field, and
   it goes into the invitation. So does a VPN such as Tailscale, if the guests are in it.
 - Both sides must have the same version of the plugin (the protocol changed with the password and
-  the voice: older listener apps are told so).
+  the voices: older listener apps are told so).
 
 #### Rysum Konzert – the app for listeners
 
@@ -861,7 +873,7 @@ program.
   recordings missing because the program was started from inside the zip.
 - *Erst allein umsehen* opens the Saal without a concert.
 - In the concert, at the top: *Verlassen*, the delay (more = safer on an uneven network), the output,
-  the player's voice (small slider), the volume and *Audio …* (output device, sample rate, buffer).
+  the microphone, the others' voices (small slider), the volume and *Audio …* (devices, sample rate, buffer).
 - Below, the Saal: W A S D to walk, drag the mouse to look, space to jump, C to clap; Q grabs and
   carries a pipe, E pushes pipes away, R calls them back (if the player allows it); I for the immersive
   view, L for the light, H to leave the ears where one stands.

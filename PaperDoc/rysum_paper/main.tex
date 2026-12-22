@@ -4022,6 +4022,19 @@ player opens a fresh connection for it (\code{ATTACH room id}), and from then on
 everything above -- the challenge, the state, the clocks -- runs unchanged between player and listener: the relay sees the traffic but not the
 password. The test starts the relay on the computer and plays a chord to a listener through it (joined after \SI{0.1}{s}).
 
+\paragraph{The listeners' voices (since 22~December).} Listeners can talk as well (\ui{Mikrofon} in \emph{Rysum Konzert}, off at every start). A listener's
+microphone is reduced to about \SI{16}{kHz} like the player's voice, cut into pieces of 320 samples (\SI{20}{ms}) and sent to the player, who plays it and
+passes it on to all other listeners; so there is still one line per listener, and the relay needs no change. Because every voice leaves the player once per
+other listener, a sample travels in 8 bits, companded by
+\[ y = \operatorname{sgn}(x)\,\frac{\ln(1 + 255\,|x|)}{\ln 256}, \]
+which makes about \SI{140}{kbit/s} per voice and receiver, and only while someone speaks: a piece is sent when its peak is above about \SI{-48}{dB}, for
+half a second after that, and with the \SI{60}{ms} before it, so that words keep their beginnings. The voices are not tied to the music's clock and its delay, which would make
+a conversation slow: each of up to eight talkers has a ring of its own that starts with \SI{80}{ms} in hand and is read up to \SI{0.5}{\percent} faster
+or slower to stay there; more than \SI{400}{ms} (a line that had stalled) is skipped. The player can mute one listener or all; a listener is told so, and the
+player takes no more from anyone than a voice's worth of samples. Speakers' names turn red over their figures. There is no echo cancelling: who talks needs
+headphones. In the test two listeners talk through the relay: each is heard by the player and by the other, not by itself, and a tone arrives with a
+residue of \SI{-39}{dB}, both together, muted singly and all at once, and nothing goes out from a silent microphone.
+
 \begin{figure}[!htb]
 \centering
 \includegraphics[width=0.62\linewidth]{screens/ui_konzert_gast.jpg}
@@ -4513,7 +4526,7 @@ run); the \ui{Verlauf} in hosts other than the standalone and the test tool.
         hall's own network and not a public one. Windows' firewall and guest networks that isolate their devices are the usual obstacles
         (\S\ref{sec:audience}).
   \item \textbf{The concert.} \ui{Konzert} runs over plain TCP: the password keeps strangers out, but nothing is encrypted, so the relay and anyone
-        on the way can read the playing (and the voice). The player sends every listener its own copy (through a relay too), so the player's upload
+        on the way can read the playing (and the voices). The player sends every listener its own copy (through a relay too), so the player's upload
         grows with the listeners. Player and listeners must run the same version. It has been tested with player and listener on one computer
         (the test of \S\ref{sec:verification}), not yet with many listeners on uneven networks. The Tonnetz walker, \ui{Selbstspiel}, the phone audience,
         MIDI Tuning SysEx and imported room models are not mirrored.
