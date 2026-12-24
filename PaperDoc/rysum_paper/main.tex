@@ -2570,12 +2570,29 @@ thread's lock while the window's controls are painted, and while VR runs they ar
 yaw when VR began, and shifted by the head's place then, so the view starts where the walk looked. The head's direction becomes the
 direction of walking and the ears' (yaw and pitch for the engine, and the head's place beside the feet), while the mouse and keys turn
 the body. The frame is still built once, for the window, seen from the head; its triangles are kept (as for the 360° film) and given to
-two more rasterisers, one per eye, each with the eye's own pose and the symmetric view that holds the runtime's (tangents
-$\max(-l, r)$ and $\max(-d, u)$; the half width is not limited to $60^\circ$ here). Their pixels are never filled on the processor; the
-card draws them into the runtime's sRGB pictures, sized at the runtime's recommended density for that symmetric view, and each eye is
-handed over with the pose and view it was drawn from, so the runtime turns it to where the head is when it is shown. The glows of
-sounding pipes go along where the window's view sees them unhidden; veils, the outline of a model's room, depth of field and the
-Klangfeld stay in the window.
+two more rasterisers, one per eye, each with the eye's own pose and an even view that holds both eyes' own (tangents
+$t_h=\max(-l, r)$ and $t_v=\max(-d, u)$ over the two; the half width is not limited to $60^\circ$ here). Their pixels are never filled on the
+processor; the card draws each into a picture of its own at the runtime's recommended density, and the part from
+$\frac{1}{2}(1+l/t_h)$ to $\frac{1}{2}(1+r/t_h)$ of its width (and likewise of its height) is copied into the runtime's sRGB picture. So each eye is handed over
+with exactly the view the runtime asked for and the pose it was drawn from, and the runtime turns it to where the head is when it is shown.
+The first version handed over the even view and said so, which OpenXR allows. On a Quest~3, whose eyes see about $54^\circ$ outwards and
+$40^\circ$ inwards, the pictures did not fuse. A runtime that takes such a picture for the eye's own view would show exactly that
+(below); which one was in use is not known.
+
+Every way of looking goes along. For \ui{Fotoreal} the triangles, the shadow map, the light probe and the exposure are made once and serve
+both eyes, only the camera, the floor's mirror image and the lens are each eye's own; its resolution steps down until both eyes take less
+than 65\,\% of the time between two of the headset's pictures. For the \ui{Klangfeld} the light is gathered once, with the same random
+points for both eyes, and projected twice. Its feedback is turned with the head: a pixel seen in direction $d$ takes what lay in direction
+$B'^{\top}\!B\,d$ of the last picture ($B$, $B'$ the eye's bases now and then), so what still glows stays in the Saal. The rays and trails are built for
+each eye's camera and hidden by its own depths. The window then shows the left eye's picture (Fotoreal, Klangfeld). Depth of field and the
+Klangfeld from outside stay in the window.
+
+A pretended headset checks this (\fn{tests/FakeHeadset.cpp}): a small OpenXR runtime with a Quest~3's lopsided eyes, \SI{64}{mm} apart, that the
+loader starts instead of a real one and that keeps the pictures and views it is handed. \fn{check\_vr\_eyes.py} lays both eyes' pictures out by angle, once
+by the view they were handed over with and once by the eyes' own, and finds the best match of their edges. The first version gave
+$0.8^\circ$ and $8.3^\circ$ (and $0.9^\circ$ of height); now both give $0.8^\circ$ at equal height in the print, Fotoreal and with rays and trails, and $0.4^\circ$ in
+the Klangfeld: the parallax of things some metres away. With both eyes put in one place the common part of the two pictures is the same in
+every pixel.
 
 The controllers (\fn{WalkVr.cpp}) are one OpenXR action set, with bindings suggested for the VIVE Focus~3 (and Focus Vision), Meta
 Touch, Touch Plus (Quest~3) and Touch Pro (their extensions enabled where the runtime has them), Valve Index, Vive and simple
@@ -2590,9 +2607,9 @@ $t$ as it catches, hysteresis 0.75/0.45), the grip takes it at its distance and 
 smoothed over two frames, $\times 1.3$) plus the body's; meanwhile the right stick brings it nearer or further. A, B, X and Y jump or rise,
 sink, fly and go through walls. In the headset a thin ray of light leaves each hand, brighter on a pipe, with a small block where the hand
 is; these are triangles added to the frame for the eyes only. In the test, a held stick turns once by $30^\circ$ and a second push by
-$60^\circ$ in all, X and A rise and X again lands at \SI{0}{m}, and a hand pointed at a pipe finds it, takes it and throws it. Not yet tried on a headset; in the test the eye's projection agrees with the headset's to
+$60^\circ$ in all, X and A rise and X again lands at \SI{0}{m}, and a hand pointed at a pipe finds it, takes it and throws it. A Quest~3 has shown the first version (24~December); the repaired one is not yet tried on a headset. In the test the eye's projection agrees with the headset's to
 $5\cdot10^{-5}$ of the view, a head turned \SI{90}{\degree} turns the ears and the way of walking with it, the eyes see the scene shifted
-against each other, and both eyes cost \SI{1.5}{ms} of processor time.
+against each other, and both eyes cost about \SI{2}{ms} of processor time (with many trails and rays \SI{7}{ms}, on a Ryzen~5 5500U that also draws the picture).
 
 \paragraph{VR-Taumel.} The opposite of what a headset is built for: effects (\fn{WalkSick.cpp}) that make what the eyes see disagree
 with what the vestibular sense and the body report, so that the Saal can be made dizzying and sickening on purpose, as part of a
@@ -2916,7 +2933,7 @@ in the room, recorded before culling as for the 360-degree film, with the outlin
 The windows belong to the picture only; the acoustics do not know them. The picture steps through five resolutions (100 to 50\,\%) by the card's own timer
 until it takes less than about \SI{13}{ms}. On the built-in graphics of a Ryzen~5 5500U, $1280\times760$ with four samples per pixel takes 13--\SI{20}{ms} at full
 resolution. \fn{RysumUiSnapshot} with \code{RYSUM\_WALK\_PHOTO} draws seventeen views of rooms and lights in a hidden context and checks exposure, contrast and OpenGL errors.
-Not covered: lamps cast no shadows, mirrors show the room softly and without the pipes, a loaded model has no windows (the red room has its own lamps), and the headset, the 360-degree
+Not covered: lamps cast no shadows, mirrors show the room softly and without the pipes, a loaded model has no windows (the red room has its own lamps), and the 360-degree
 recording and the films keep the print. If the card cannot compile the shaders, the print is drawn and a message says so.
 
 \paragraph{360-degree video.} \ui{360\textdegree{} Aufnahme} (next to \ui{Immersiv}) records what the view shows all around the eye,

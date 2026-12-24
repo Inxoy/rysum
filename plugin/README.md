@@ -1218,10 +1218,15 @@ Saal as from its wall. Switched off, you are put back inside.
 OpenXR, so any runtime works that speaks it (SteamVR, VIVE Hub / VIVE Streaming, Meta's, ...). Start
 the headset's PC software first, click into the 3D Saal so it has the keyboard, then press *VR*; the
 graphics card (*G*) must be on. Your head looks and listens: the ears turn with it (yaw and pitch) and
-move with it when you step or lean. **W A S D** still walk, towards where the head looks, and the mouse
+move with it when you step or lean. Every way of looking works: the print, *Fotoreal* (**O**), the
+*Klangfeld*, *Licht aus*, the light rays and trails; switch them as always, with the headset on. **W A S D** still walk, towards where the head looks, and the mouse
 and arrow keys turn the body; flying and *Durch Wände* work as before. Each eye gets its own picture of
 the same frame (the processor projects the frame's triangles once more per eye, about 1.5 ms for both;
-the card fills them at the headset's resolution, up to 90 frames a second). The controllers: the left
+the card fills them at the headset's resolution), and the headset is handed exactly the view it asked for:
+until v2026.12.24 each eye got a wider, even picture, and headset software that did not go by that laid
+the two some eight degrees apart, seen double. *Fotoreal* draws everything twice and is heavy: its
+resolution steps down by itself (100 to 50 %) until both eyes are done in about two thirds of the time
+the headset gives. In *Fotoreal* and the *Klangfeld* the window shows what the left eye sees. The controllers: the left
 stick walks (pressed: runs), the right one turns in steps of 30° (or, with a pipe in the hand, brings it
 nearer and further); each hand shows a thin ray, brighter on a pipe; the trigger knocks the pipe it
 points at, the grip takes it and letting go throws it with the hand's swing; A jumps (rises while
@@ -1232,10 +1237,13 @@ Quest Link app on the PC set it as the active OpenXR runtime (Settings > General
 Steam Link through SteamVR work as well. *Meta XR Simulator*, a tool for developers, makes itself the
 OpenXR runtime of the whole computer and cannot draw OpenGL: Rysum says so, and the headset's own
 program has to be made the runtime again. The scene is built as often as the headset shows pictures
-(72, 90 or 120 a second, as the runtime says; 90 if it does not). Not in
-the headset yet: the Klangfeld, rays and trails, the outline of a model's room and depth of field. What the
-runtime said is written to `%APPDATA%\Rysum\vr-log.txt`. Built with Khronos' OpenXR loader 1.1.65
+(72, 90 or 120 a second, as the runtime says; 90 if it does not). Left out in the headset: depth of
+field (your own eyes focus) and the *Klangfeld* from outside. What the runtime said is written to `%APPDATA%\Rysum\vr-log.txt`. Built with Khronos' OpenXR loader 1.1.65
 (Apache 2.0, linked in statically; `-DRYSUM_VR=OFF` leaves it out).
+To test without a headset, the target `RysumFakeHeadset` is a small OpenXR runtime with a Quest 3's eyes that keeps
+every picture it is handed: `XR_RUNTIME_JSON=<build>/Release/fake_headset.json RYSUM_FAKE_XR_DIR=<folder>
+RYSUM_ONLY_WALK=1 RYSUM_WALK_VR=print,photo,field,light` on RysumUiSnapshot, then
+`python plugin/tests/check_vr_eyes.py <folder>/print <folder>/photo ...` says whether the two eyes agree.
 **VR-Taumel** (the button beside *VR*) makes the headset unsettling on purpose: what the eyes see no
 longer agrees with what the head and body feel. Thirteen controls, each also on a MIDI controller (group
 *VR* in the MIDI map), modulation and the *Verlauf*: *Augen verzerrt* (each eye its own size, tilt and
@@ -1415,7 +1423,7 @@ A loaded model gets the materials and the sun, but no windows.
 It needs the graphics card (*G*). It lowers its resolution in five steps (100 to 50 %) until a picture takes
 less than about 13 ms on the card; **Ctrl+Shift+P** shows the time and the step.
 What it does not do: the lamps throw no shadows, a wall of mirrors shows the room only softly and without the
-pipes, and the headset, the 360° recording and the films keep the print.
+pipes, and the 360° recording and the films keep the print.
 
 **Klangfeld** (the switch over the map in the corner of the 3D Saal; the parameter `fieldOn`) shows the
 same Saal and what sounds in it as an abstract picture instead of the Saal's own. Everything else of the
