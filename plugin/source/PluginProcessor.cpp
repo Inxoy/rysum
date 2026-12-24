@@ -7075,6 +7075,8 @@ bool RysumProcessor::nextButtonEvent(int &slot, bool &down)
 
 void RysumProcessor::updateNoteMaps()
 {
+    if (mapsInBulk)
+        return; // (a whole table is being set: once at its end)
     bool any = false;
     for (int i = 0; i < kNumMidiMaps; ++i)
         any = any || (mmParam[(size_t)i].load() >= 0 && mmCc[(size_t)i].load() >= kNoteCode && mmCc[(size_t)i].load() < kLaunchCode);
@@ -7173,6 +7175,7 @@ void RysumProcessor::applyMidiMapState(const juce::ValueTree &t)
     for (auto e : t)
         if (e.hasType("NAME") && isLaunchCode((int)e["code"]))
             launchNames[(int)e["code"]] = e["name"].toString();
+    mapsInBulk = true;
     for (int i = 0; i < kNumMidiMaps; ++i)
         setMidiMap(i, MidiMap{});
     bmLearn = -1;
@@ -7204,6 +7207,8 @@ void RysumProcessor::applyMidiMapState(const juce::ValueTree &t)
         if (m.used())
             setMidiMap(slot, m);
     }
+    mapsInBulk = false;
+    updateNoteMaps();
     mmLearn = -1;
 }
 

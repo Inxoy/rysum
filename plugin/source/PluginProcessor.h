@@ -1420,6 +1420,7 @@ private:
     int launchStopPages = 0;
     std::deque<std::pair<int, bool>> launchPresses;
     void launchTimer();
+    bool mapsInBulk = false; // (message thread) updateNoteMaps waits
     bool writeMidiPreset(const juce::String &name);
     juce::AbstractFifo hexFifo{32};
     std::array<std::array<uint8_t, 8>, 32> hexFifoData{};
