@@ -1365,6 +1365,11 @@ public:
             setReal("lookTrails", scene.contains("light") ? 1.0f : 0.0f);
             setReal(RysumProcessor::motionParamId(0), scene.contains("light") ? 8.0f : 0.0f);
             proc->walkDark = scene.contains("dark");
+            setReal("vrsAll", 1.0f);
+            setReal("vrsDark", scene.contains("sick") ? 0.6f : 0.0f);
+            setReal("vrsStutter", scene.contains("sick") ? 0.4f : 0.0f);
+            setReal("glitchMosh", scene.contains("glitch") ? 0.5f : 0.0f);
+            setReal("glitchStutter", scene.contains("glitch") ? 0.4f : 0.0f);
             wv.setPoseForTest(0.0f, 0.0f, 0.0f);
             spin(300);
             wv.setVrForTest(true);
@@ -1372,7 +1377,7 @@ public:
             const bool live = wv.vrLiveForTest();
             for (int i = 0; i < 60; ++i) { run(4, {}); spin(50); }
             const auto kept = dir.findChildFiles(juce::File::findFiles, false, "eye*.ppm").size();
-            say(scene + ": the session " + (live ? "runs" : "does not run (" + wv.vrSaidForTest() + ")") + ", " + juce::String(kept) + " pictures handed over, " + wv.renderStats(), live && kept >= 4);
+            say(scene + ": the session " + (live ? "runs" : "does not run (" + wv.vrSaidForTest() + ")") + ", " + juce::String(kept) + " pictures handed over, " + wv.vrCostForTest() + ", both eyes prepared in " + juce::String(wv.vrEyesMsForTest(), 1) + " ms", live && kept >= 4);
             wv.setVrForTest(false);
             spin(500);
         }

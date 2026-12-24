@@ -6,7 +6,8 @@
 //                        eye: n, eye, rect (x y w h), swapchain (w h), the fov told and the eye's own (tangents l r d u),
 //                        the pose told (position, quaternion)
 //   RYSUM_FAKE_XR_EVERY  keep every n-th frame (60)
-//   RYSUM_FAKE_XR_YAW    the head turned (degrees, to the left)
+//   RYSUM_FAKE_XR_SWING  the head turning to and fro, this many degrees to either side, in two seconds
+//   RYSUM_FAKE_XR_IPD    how far apart the eyes stand (mm; 64). 0: both must see exactly the same where both look
 //   RYSUM_FAKE_XR_SIZE   the recommended picture (width; the height follows; 1000)
 
 #include <windows.h>
@@ -43,11 +44,12 @@ template <typename H> H handle() { return (H) (uintptr_t) ++ids; }
 uint64_t num (const void* h) { return (uint64_t) (uintptr_t) h; }
 
 // a Quest 3's eyes, about: far out, less far in; further down than up (degrees)
-constexpr float kOut = 54.0f, kIn = 40.0f, kUp = 44.0f, kDown = 50.0f, kIpd = 0.064f, kDeg = 0.017453292f;
+constexpr float kOut = 54.0f, kIn = 40.0f, kUp = 44.0f, kDown = 50.0f, kDeg = 0.017453292f;
 XrFovf fovOf (int e) { return { (e == 0 ? -kOut : -kIn) * kDeg, (e == 0 ? kIn : kOut) * kDeg, kUp * kDeg, -kDown * kDeg }; }
 XrPosef headPose()
 {
-    const float a = 0.5f * kDeg * (float) std::atof (env ("RYSUM_FAKE_XR_YAW", "0").c_str());
+    const float swing = (float) std::atof (env ("RYSUM_FAKE_XR_SWING", "0").c_str());
+    const float a = 0.5f * kDeg * swing * std::sin ((float) frames * 0.0436f);
     XrPosef p {};
     p.orientation = { 0.0f, std::sin (a), 0.0f, std::cos (a) };
     p.position = { 0.1f, 1.65f, -0.2f };
@@ -56,7 +58,7 @@ XrPosef headPose()
 XrPosef eyePose (int e)
 {
     auto p = headPose();
-    const float y = 2.0f * std::asin (p.orientation.y), off = (e == 0 ? -0.5f : 0.5f) * kIpd;
+    const float y = 2.0f * std::asin (p.orientation.y), off = (e == 0 ? -0.5f : 0.5f) * 0.001f * (float) std::atof (env ("RYSUM_FAKE_XR_IPD", "64").c_str());
     p.position.x += off * std::cos (y);
     p.position.z -= off * std::sin (y);
     return p;

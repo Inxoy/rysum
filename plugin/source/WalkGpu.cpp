@@ -487,6 +487,8 @@ void GpuPicture::openGLContextClosing()
     vrRunning = false;
     vrGaveUp = false;
     vrSwapOff = false;
+    vrMirror = false; vrMirrorNow = false;
+    for (auto& f : fieldEye) f.release();
     dropVrPictures();
     ready = false;
     fieldOk = false;
@@ -512,14 +514,16 @@ void GpuPicture::openGLContextClosing()
 
 juce::String GpuPicture::photoWhy() const { const juce::ScopedLock l (lock); return photoText; }
 
-bool GpuPicture::drawPhoto (const GpuFrame& f, int w, int h)
+bool GpuPicture::drawPhoto (const GpuFrame& f, int w, int h, int eye)
 {
     if (! f.photo.on)
     {
-        // (switched off: its textures and pictures - some hundred megabytes - are given back)
-        if (photoMade) { photo.release(); photoMade = false; photoOk = false; }
+        // (switched off: its textures and pictures - some hundred megabytes - are given back, but not while the picture
+        // only moves between the window and the headset)
+        if (photoMade && ++photoIdle > 240) { photo.release(); photoMade = false; photoOk = false; }
         return false;
     }
+    photoIdle = 0;
     if (photoBad.load()) return false;
     if (! photoMade)
     {
@@ -533,7 +537,14 @@ bool GpuPicture::drawPhoto (const GpuFrame& f, int w, int h)
         }
         photoMade = true;
     }
-    photo.render (f.photo, w, h);
+    if (eye < 0) { photo.setBudget (13.0f); photo.render (f.photo, w, h); }
+    else
+    {
+        // (both eyes in well under the time between two of the headset's pictures)
+        const float hz = vrHz.load();
+        photo.setBudget (650.0f / juce::jlimit (60.0f, 144.0f, hz > 0.0f ? hz : 90.0f));
+        photo.renderEye (f.photo, w, h, eye);
+    }
     if (! photo.isOk())
     {
         const juce::ScopedLock l (lock);
@@ -552,6 +563,20 @@ void GpuPicture::renderOpenGL()
     if (program == nullptr || vao == 0) return;
     vrStep();
     const double t0 = juce::Time::getMillisecondCounterHiRes();
+    if (vrMirror && vrRunning.load() && vrPicW > 0)
+    {
+        GLint at[4] { 0, 0, 1, 1 };
+        glGetIntegerv (GL_VIEWPORT, at);
+        mirrorVr (juce::jmax (1, at[2]), juce::jmax (1, at[3]));
+        lastMs = (float) (juce::Time::getMillisecondCounterHiRes() - t0);
+        ++fpsCount;
+        if (t0 - fpsSince >= 1000.0)
+        {
+            fps = fpsSince > 0.0 ? (float) (1000.0 * fpsCount / (t0 - fpsSince)) : 0.0f;
+            fpsSince = t0; fpsCount = 0;
+        }
+        return;
+    }
     if (fieldMode.load() && fieldOk.load()) { renderField (t0); return; }
     {
         const juce::ScopedLock l (lock);
@@ -728,6 +753,46 @@ void GpuPicture::submitVr (VrFrame& frame)
     vrHave = true;
 }
 
+/** the left eye's picture onto the window, as much of it as the window's own view holds */
+void GpuPicture::mirrorVr (int w, int h)
+{
+    GLint screen = 0, vp[4] {};
+    glGetIntegerv (GL_FRAMEBUFFER_BINDING, &screen);
+    glGetIntegerv (GL_VIEWPORT, vp);
+    float tx = vrDrawing.windowTan, ty = tx * (float) h / (float) w;
+    const float k = juce::jmin (1.0f, vrDrawing.tanH / tx, vrDrawing.tanV / ty);
+    int x0, y0, x1, y1;
+    vr::cutOut ({ -tx * k, tx * k, -ty * k, ty * k }, vrDrawing.tanH, vrDrawing.tanV, vrPicW, vrPicH, x0, y0, x1, y1);
+    glDisable (GL_FRAMEBUFFER_SRGB);
+    glDisable (GL_SCISSOR_TEST);
+    glBindFramebuffer (GL_READ_FRAMEBUFFER, vrFbo[0]);
+    glBindFramebuffer (GL_DRAW_FRAMEBUFFER, (GLuint) screen);
+    glBlitFramebuffer (x0, y0, x1, y1, vp[0], vp[1], vp[0] + w, vp[1] + h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    glBindFramebuffer (GL_FRAMEBUFFER, (GLuint) screen);
+}
+
+/** what is drawn made darker: everything times this */
+void GpuPicture::dimAll (float to)
+{
+    if (overProgram == nullptr || overVao == 0) return;
+    static const float quad[] { -1, -1, 3, -1, -1, 3 };
+    glDisable (GL_DEPTH_TEST);
+    glEnable (GL_BLEND);
+    glBlendColor (to, to, to, 1.0f);
+    glBlendFunc (GL_ZERO, GL_CONSTANT_COLOR);
+    overProgram->use();
+    glUniform1i (uOverMode, 1);
+    glBindVertexArray (overVao);
+    glBindBuffer (GL_ARRAY_BUFFER, overVbo);
+    glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) sizeof (quad), quad, GL_STREAM_DRAW);
+    glEnableVertexAttribArray (0);
+    glDisableVertexAttribArray (1);
+    glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, (GLsizei) (2 * sizeof (float)), (const void*) 0);
+    glDrawArrays (GL_TRIANGLES, 0, 3);
+    glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable (GL_BLEND);
+}
+
 bool GpuPicture::ensureVrPictures (int w, int h)
 {
     if (vrFbo[0] != 0 && vrPicW == w && vrPicH == h) return true;
@@ -774,6 +839,9 @@ void GpuPicture::vrStep()
         vrPrepState = 0;
         xr.end();
         vrRunning = false;
+        vrMirror = false; vrMirrorNow = false;
+        vrDrawing.valid = false;
+        for (auto& f : fieldEye) f.release();
         dropVrPictures();
         if (vrSwapOff) { context.setSwapInterval (1); vrSwapOff = false; }
     };
@@ -838,9 +906,10 @@ void GpuPicture::vrStep()
     if (! xr.wait (fr)) return;
     vrRunning = true;
     vrHz = xr.refreshRate();
+    bool fresh = false;
     {
         const juce::ScopedLock l (lock);
-        if (vrHave) { std::swap (vrDrawing, vrPending); vrHave = false; }
+        if (vrHave) { std::swap (vrDrawing, vrPending); vrHave = false; fresh = true; }
     }
     if (! fr.render || ! vrDrawing.valid) { xr.endFrame (nullptr); return; }
 
@@ -850,7 +919,7 @@ void GpuPicture::vrStep()
     // the even view, as fine as the headset's own; both eyes the same size
     const float dens = xr.density();
     const int w = juce::jlimit (64, 4096, juce::roundToInt (2.0f * vrDrawing.tanH * dens)), h = juce::jlimit (64, 4096, juce::roundToInt (2.0f * vrDrawing.tanV * dens));
-    bool ok = ensureVrPictures (w, h);
+    bool ok = ensureVrPictures (w, h), mirror = vrDrawing.isField;
     for (int e = 0; e < 2; ++e)
     {
         if (ok)
@@ -859,9 +928,24 @@ void GpuPicture::vrStep()
             glViewport (0, 0, w, h);
             glDisable (GL_FRAMEBUFFER_SRGB);
             // ("Glitch": the same in both eyes, as limited for the headset)
-            const bool gl = glitchVr[e].begin (vrDrawing.eye[e].glitch, w, h);
-            drawScene (vrDrawing.eye[e], w, h, false);
-            drawOver (vrDrawing.eye[e]);
+            const auto& eye = vrDrawing.eye[e];
+            const bool gl = glitchVr[e].begin (eye.glitch, w, h);
+            if (vrDrawing.isField)
+            {
+                GLint into = 0;
+                glGetIntegerv (GL_FRAMEBUFFER_BINDING, &into);
+                const int all[4] { 0, 0, w, h };
+                juce::String why;
+                if (fieldEye[e].isReady() || fieldEye[e].create (context, why)) fieldEye[e].render (vrDrawing.field[e], fresh, (int) into, all);
+                else fieldOk = false;
+            }
+            else
+            {
+                if (! drawPhoto (eye, w, h, e)) drawScene (eye, w, h, false);
+                else mirror = true;
+                drawOver (eye);
+            }
+            if (vrDrawing.dim[e] < 1.0f) dimAll (vrDrawing.dim[e]);
             if (gl) glitchVr[e].finish (vrDrawing.eye[e].glitch);
         }
         int tw = 0, thh = 0;
@@ -892,6 +976,8 @@ void GpuPicture::vrStep()
     if (vrDrawing.claimNow && fr.views.valid)
         for (int e = 0; e < 2; ++e) used[e].pose = fr.views.eye[e].pose;
     xr.endFrame (ok ? used : nullptr);
+    vrMirror = ok && mirror;
+    vrMirrorNow = vrMirror;
     // (after the runtime had its turn: it may change what is bound)
     glBindFramebuffer (GL_FRAMEBUFFER, (GLuint) prevFbo);
     glViewport (vp[0], vp[1], vp[2], vp[3]);

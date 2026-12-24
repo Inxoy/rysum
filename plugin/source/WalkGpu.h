@@ -56,6 +56,12 @@ struct VrFrame
     GpuFrame eye[2];
     vr::View used[2];
     float tanH = 1.0f, tanV = 1.0f;
+    // "Fotoreal": eye[].photo; the Klangfeld: field[] instead of the scene. The window then shows what the left eye
+    // sees, as wide as its own view is (tangent of its half width)
+    bool isField = false;
+    FieldGpuFrame field[2];
+    float windowTan = 1.0f;
+    float dim[2] { 1.0f, 1.0f };                 // (an eye made darker on purpose; the print's is in its light already)
     bool valid = false;
     // (unsettling on purpose: the pictures are old or late, and are shown as if seen from where the head is now -
     // the runtime cannot set them right)
@@ -123,6 +129,8 @@ public:
     float vrRefresh() const noexcept { return vrHz.load(); }
     /** the next frame for the headset (message thread; swapped like submit) */
     void submitVr (VrFrame& frame);
+    /** the headset gets something the window's own frame does not have: the window shows that */
+    bool vrMirrors() const noexcept { return vrMirrorNow.load(); }
     /** pictures the card has drawn per second (measured over the last second) */
     float framesPerSecond() const noexcept { return fps.load(); }
 
@@ -150,6 +158,7 @@ private:
     vr::Session xr;
     std::atomic<bool> vrWant { false }, vrRunning { false }, vrFail { false };
     std::atomic<float> vrHz { 0.0f };
+    std::atomic<bool> vrMirrorNow { false };
     bool vrGaveUp = false, vrSwapOff = false;
     // (starting the runtime can take seconds, and this thread may hold the message thread's lock: on a thread of its own)
     std::thread vrPrep;
@@ -171,11 +180,17 @@ private:
     PhotoGpu photo;
     LightGpu light;
     bool photoMade = false;
+    int photoIdle = 0;                           // (pictures since the photograph was last wanted)
     std::atomic<bool> photoOk { false }, photoBad { false };
     std::atomic<float> photoTime { 0.0f }, photoRes { 1.0f };
     juce::String photoText;                      // (under the lock)
     /** the frame as a photograph; false: not possible (or not wanted), the print is to be drawn */
-    bool drawPhoto (const GpuFrame&, int w, int h);
+    bool drawPhoto (const GpuFrame&, int w, int h, int eye = -1);
+    /** in the headset something the window's own frame does not have (Fotoreal, the Klangfeld): the window shows it */
+    bool vrMirror = false;
+    void mirrorVr (int w, int h);
+    void dimAll (float to);
+    FieldGpu fieldEye[2];                        // (made when the headset first wants the Klangfeld)
     glitch::Gpu glitchGpu, glitchVr[2];         // (the window's and each eye's: every one its own last picture)
     FieldGpuFrame fieldPending, fieldDrawing;    // (fieldPending: under the lock)
     bool fieldHavePending = false;

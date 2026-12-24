@@ -34,6 +34,13 @@ public:
         int viewW = 800, viewH = 500;
         bool outside = false;            // circling the room instead (looking around turns it)
         float lookYawDeg = 0.0f, lookPitchDeg = 0.0f;
+        // a headset: the same light seen from each eye instead (tangents of the half view), into the eyes' own frames
+        struct Eye { V3 at, right, up, fwd; float tanH = 1.0f, tanV = 1.0f; rysum::FieldGpuFrame* to = nullptr; };
+        Eye eyes[2];
+        bool headset = false;
+        float evenH = 1.0f, evenV = 1.0f;                // (the pictures' shape: the views before anything bends them)
+        struct Ray { V3 from, to; bool holds; };
+        std::vector<Ray> rays;                           // where the hands point
     };
     /** one frame (dt seconds). toCard: the new light goes into cardFrame() for the graphics card; else the
         processor draws the whole picture (picture()). */
@@ -101,10 +108,18 @@ private:
     void splat (float x, float y, float r, float g, float b);
     void blob (float x, float y, float rad, float r, float g, float b);
     void point (V3 p, float r, float g, float b, float size = 1.0f);
+    void pointHere (V3 p, float r, float g, float b, float size);
     float hueMat[9] {};                 // the colour wandering: a turn around the grey axis
     void tint (const float* in, float* out) const;
     // ---- the graphics card: the new light goes into its frame instead of the picture above
     rysum::FieldGpuFrame cardOut;
+    rysum::FieldGpuFrame* out = &cardOut;
+    struct EyeCam { float cam[12]; float focal; rysum::FieldGpuFrame* to; };
+    EyeCam eyeCams[2];
+    bool twoEyes = false;
+    void takeEye (int e) noexcept { std::copy (std::begin (eyeCams[e].cam), std::end (eyeCams[e].cam), cam); focal = eyeCams[e].focal; out = eyeCams[e].to; }
+    /** what is drawn in the picture itself: once, or once for each of the headset's eyes */
+    template <typename F> void eachEye (F&& f) { if (! twoEyes) { f(); return; } for (int e = 0; e < 2; ++e) { takeEye (e); f(); } }
     bool toCard = false, cardFramesTest = false;
     int lastCardPoints = 0;
 

@@ -497,21 +497,22 @@ void PhotoGpu::time (bool begin)
         if (fixedLevel) continue;
         // the resolution follows the card's own time: down soon, up when the next step would surely still be quick
         const float up = level > 0 ? kScales[level - 1] / kScales[level] : 1.0f;
-        slow = now > 13.0f ? slow + 1 : 0;
-        quick = level > 0 && now * up * up < 9.5f ? quick + 1 : 0;
+        slow = now > budget ? slow + 1 : 0;
+        quick = level > 0 && now * up * up < 0.73f * budget ? quick + 1 : 0;
         if (slow >= 12 && level < 4) { ++level; slow = quick = 0; ms = 0.0f; }
         else if (quick >= 150 && level > 0) { --level; slow = quick = 0; ms = 0.0f; }
     }
     if (I.qNext - I.qOld < 4) glBeginQuery (GL_TIME_ELAPSED, I.query[I.qNext & 3]);
 }
 
-void PhotoGpu::render (const PhotoFrame& f, int w, int h)
+void PhotoGpu::draw (const PhotoFrame& f, int w, int h, int eyeNo, int eyes)
 {
     if (! ok || w < 8 || h < 8) return;
     auto& I = *im;
+    const bool first = eyeNo == 0, last = eyeNo == eyes - 1;
     // never more than two pictures ahead of the card: a long queue of heavy pictures can hold it up for so long
     // that Windows restarts it, and every picture after that is black
-    if (auto& old = I.fence[I.fenceAt]; old != nullptr)
+    if (auto& old = I.fence[I.fenceAt]; first && old != nullptr)
     {
         glClientWaitSync (old, GL_SYNC_FLUSH_COMMANDS_BIT, 500000000);          // (half a second at most)
         glDeleteSync (old);
@@ -520,13 +521,16 @@ void PhotoGpu::render (const PhotoFrame& f, int w, int h)
     GLint screen = 0, vp[4] {};
     glGetIntegerv (GL_FRAMEBUFFER_BINDING, &screen);
     glGetIntegerv (GL_VIEWPORT, vp);
-    time (true);
+    if (first) time (true);
     if (! targets (w, h)) { ok = false; dropTargets(); time (false); glBindFramebuffer (GL_FRAMEBUFFER, (GLuint) screen); glViewport (vp[0], vp[1], vp[2], vp[3]); return; }
     glDisable (GL_BLEND); glDisable (GL_CULL_FACE); glDisable (GL_SCISSOR_TEST); glDisable (GL_FRAMEBUFFER_SRGB);
     glColorMask (GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glClearDepth (1.0);
-    upload (f);
-    drawShadow (f);
+    if (first)
+    {
+        upload (f);
+        drawShadow (f);
+    }
 
     const float aspect = (float) w / (float) h, px = 2.0f * f.focalPerWidth, py = px * aspect;
     auto& s = I.scene;
@@ -550,9 +554,17 @@ void PhotoGpu::render (const PhotoFrame& f, int w, int h)
     bindTex (uAlbedoT, GL_TEXTURE_2D_ARRAY, I.albedo);
     bindTex (uReliefT, GL_TEXTURE_2D_ARRAY, I.relief);
     bindTex (uFloorT, GL_TEXTURE_2D, 0);
-    if (f.fixed != nullptr && I.probeOf == nullptr) { I.probeSwaps = 0; I.lumFresh = true; }
-    I.probeOf = f.fixed;
-    drawProbe (f);
+    if (first)
+    {
+        if (f.fixed != nullptr && I.probeOf == nullptr) { I.probeSwaps = 0; I.lumFresh = true; }
+        I.probeOf = f.fixed;
+        drawProbe (f);
+    }
+    else
+    {
+        bindTex (uProbeAT, GL_TEXTURE_CUBE_MAP, I.probe[I.probeNow]);
+        bindTex (uProbeBT, GL_TEXTURE_CUBE_MAP, I.probe[I.probeNow]);
+    }
 
     auto camera = [&] (Prog& p)
     {
@@ -642,7 +654,9 @@ void PhotoGpu::render (const PhotoFrame& f, int w, int h)
             fullscreen();
             from = I.bloom[i]; fw = tw; fh = th;
         }
-        // the exposure follows within half a second (the new brightness laid over the old one)
+        // the exposure follows within half a second (the new brightness laid over the old one; both eyes the same)
+        if (first)
+        {
         I.down.f ("uMode", 2.0f);
         bindTex (uImgT, GL_TEXTURE_2D, I.bloom[2]);
         I.down.f2 ("uSize", (float) (I.W >> 3), (float) (I.H >> 3));
@@ -656,8 +670,9 @@ void PhotoGpu::render (const PhotoFrame& f, int w, int h)
         fullscreen();
         glDisable (GL_BLEND);
         I.lumFresh = false;
+        }
         bindTex (uLumT, GL_TEXTURE_2D, I.lum);
-        glGenerateMipmap (GL_TEXTURE_2D);
+        if (first) glGenerateMipmap (GL_TEXTURE_2D);
         glUseProgram (I.up.id);
         glEnable (GL_BLEND);
         glBlendColor (0.0f, 0.0f, 0.0f, 0.55f);
@@ -702,6 +717,7 @@ void PhotoGpu::render (const PhotoFrame& f, int w, int h)
     glUseProgram (0);
     glDepthMask (GL_TRUE);
     glViewport (vp[0], vp[1], vp[2], vp[3]);
+    if (! last) return;
     time (false);
     I.fence[I.fenceAt] = glFenceSync (GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     I.fenceAt = 1 - I.fenceAt;

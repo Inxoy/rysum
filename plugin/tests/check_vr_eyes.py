@@ -65,5 +65,14 @@ for arg in sys.argv[1:]:
         if col == 8:
             both = np.dstack([v[0].mean(axis=2), v[1].mean(axis=2), v[1].mean(axis=2)]).astype(np.uint8)
             Image.fromarray(both).save(d / "both.png")
+    if eyes[0][16:19] == eyes[1][16:19]:
+        # (the eyes in one place: where both look they must see the same, pixel by pixel)
+        W, H = map(int, eyes[0][6:8])
+        off = round((eyes[1][8] - eyes[0][8]) / (eyes[0][9] - eyes[0][8]) * W)
+        diff = np.abs(pics[0][:, off:].astype(int) - pics[1][:, :W - off].astype(int)).max(axis=2)
+        far = float((diff > 12).mean())
+        bad += far > 0.004
+        print(f"{'ok  ' if far <= 0.004 else 'FAIL'} {d.name}, both eyes in one place: {100 * far:.2f} % of the common picture differs")
+        Image.fromarray(np.clip(diff * 4, 0, 255).astype(np.uint8)).save(d / "differs.png")
     print(f"     {d.name}: told {eyes[0][8:12]} / {eyes[1][8:12]}, the eye's own {eyes[0][12:16]}, picture {eyes[0][4:8]}")
 sys.exit(1 if bad else 0)

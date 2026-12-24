@@ -60,8 +60,12 @@ void FieldView::stepForTest (int frames, double dt)
 void FieldView::render (double dt, const Drive& d, bool card)
 {
     viewW = juce::jmax (1, d.viewW); viewH = juce::jmax (1, d.viewH);
-    toCard = card;
+    toCard = card || d.headset;
+    twoEyes = d.headset;
+    const int w0 = bw, h0 = bh;
     frame (dt, &d);
+    // (the window's own picture keeps its size)
+    if (twoEyes) { bw = w0; bh = h0; twoEyes = false; out = &cardOut; }
 }
 
 FieldView::Look FieldView::readLook() const
@@ -275,7 +279,7 @@ void FieldView::splat (float x, float y, float r, float g, float b)
     if (toCard)
     {
         if (x < 0.0f || y < 0.0f || x >= (float) (bw - 1) || y >= (float) (bh - 1)) return;
-        cardOut.points.insert (cardOut.points.end(), { x, y, r, g, b });
+        out->points.insert (out->points.end(), { x, y, r, g, b });
         return;
     }
     const int ix = (int) std::floor (x), iy = (int) std::floor (y);
@@ -295,7 +299,7 @@ void FieldView::blob (float x, float y, float rad, float r, float g, float b)
     if (toCard)
     {
         if (x + rad < 0.0f || y + rad < 0.0f || x - rad > (float) bw || y - rad > (float) bh) return;
-        cardOut.addDisc (x, y, rad, r, g, b);
+        out->addDisc (x, y, rad, r, g, b);
         return;
     }
     const int x0 = juce::jmax (0, (int) (x - rad)), x1 = juce::jmin (bw - 1, (int) (x + rad) + 1);
@@ -314,6 +318,11 @@ void FieldView::blob (float x, float y, float rad, float r, float g, float b)
 }
 
 void FieldView::point (V3 p, float r, float g, float b, float size)
+{
+    eachEye ([&] { pointHere (p, r, g, b, size); });
+}
+
+void FieldView::pointHere (V3 p, float r, float g, float b, float size)
 {
     float x, y, d;
     if (! project (p, x, y, d)) return;
@@ -360,7 +369,25 @@ void FieldView::frame (double dt, const Drive* drive)
     const float diag = std::sqrt (W * W + L * L + H * H);
     inside = drive != nullptr && ! drive->outside;
     if (drive != nullptr) listener = drive->ears;
-    if (inside)
+    if (twoEyes)
+    {
+        // (as many pixels a degree as the window's: the same grain, the same glow)
+        inside = true;
+        bw = juce::jlimit (320, 1100, juce::roundToInt (640.0f * drive->evenH));
+        bh = juce::jlimit (240, 1100, juce::roundToInt ((float) bw * drive->evenV / drive->evenH));
+        for (int e = 0; e < 2; ++e)
+        {
+            const auto& y = drive->eyes[e];
+            const float cm[12] { y.right.x, y.right.y, y.right.z, y.up.x, y.up.y, y.up.z, y.fwd.x, y.fwd.y, y.fwd.z, y.at.x, y.at.y, y.at.z };
+            std::copy (cm, cm + 12, eyeCams[e].cam);
+            eyeCams[e].focal = 0.5f * (float) bw / y.tanH;
+            eyeCams[e].to = y.to;
+            std::copy (cm, cm + 9, y.to->basis);
+            y.to->tanX = y.tanH; y.to->tanY = y.tanV;
+        }
+        takeEye (0);
+    }
+    else if (inside)
     {
         const float cm[12] { drive->right.x, drive->right.y, drive->right.z, drive->up.x, drive->up.y, drive->up.z,
                              drive->fwd.x, drive->fwd.y, drive->fwd.z, drive->eye.x, drive->eye.y, drive->eye.z };
@@ -392,9 +419,12 @@ void FieldView::frame (double dt, const Drive* drive)
         const float rise = (0.2f + 0.8f * lk.drift) * (float) dt * 60.0f;
         if (toCard)
         {
-            cardOut.clear();
-            cardOut.w = bw; cardOut.h = bh;
-            cardOut.decay = decay; cardOut.zoom = zoomFb; cardOut.rot = rot; cardOut.rise = rise;
+            eachEye ([&]
+            {
+                out->clear();
+                out->w = bw; out->h = bh;
+                out->decay = decay; out->zoom = zoomFb; out->rot = rot; out->rise = rise;
+            });
         }
         else
         {
@@ -432,7 +462,7 @@ void FieldView::frame (double dt, const Drive* drive)
             float c[3] { i == 0 ? 1.0f : 0.3f, i == 1 ? 0.9f : 0.25f, i == 2 ? 1.0f : 0.35f }, t[3];
             tint (c, t);
             const float a = 0.05f * lk.colour * fresh * (0.6f + 0.4f * std::sin (ph * 3.0f));
-            blob (x, y, 0.55f * (float) bw, t[0] * a, t[1] * a, t[2] * a);
+            eachEye ([&] { blob (x, y, 0.55f * (float) bw, t[0] * a, t[1] * a, t[2] * a); });      // (far away: the same for both eyes)
         }
     }
 
@@ -576,6 +606,7 @@ void FieldView::frame (double dt, const Drive* drive)
     }
 
     // ---- the pipes (blooms of their colour) and their mirror images beyond the walls (pale)
+    eachEye ([&] {
     for (const auto& s : sources)
     {
         float x, y, d;
@@ -596,6 +627,15 @@ void FieldView::frame (double dt, const Drive* drive)
         const float a = s.amp * fresh * 0.5f;
         blob (x, y, size * 1.6f, s.rgb[0] * a * 0.3f, s.rgb[1] * a * 0.3f, s.rgb[2] * a * 0.3f);
     }
+    });
+    // where the hands point (a headset's controllers)
+    if (drive != nullptr)
+        for (const auto& h : drive->rays)
+            for (int i = 0; i < 90; ++i)
+            {
+                const float k = ((float) i + rnd()) / 90.0f, a = (h.holds ? 1.4f : 0.6f) * fresh;
+                point (h.from + (h.to - h.from) * (k * k), a, a, a);
+            }
 
     // ---- the listener: a small ring at the ears, and dotted lines to the loudest pipes
     {
@@ -619,11 +659,14 @@ void FieldView::frame (double dt, const Drive* drive)
     // ---- into the picture: tone, colour fringes, grain, the dark edges (on the card: its last pass)
     if (toCard)
     {
-        cardOut.fringe = (0.8f + 3.5f * lk.grain) * (0.5f + 0.5f * lk.colour);
-        cardOut.mono = juce::jlimit (0.0f, 1.0f, lk.mono);
-        cardOut.grain = 0.03f + 0.16f * lk.grain;
-        cardOut.seed = (float) ((uint32_t) (clock * 997.0) & 0xffffffu);
-        lastCardPoints = (int) (cardOut.points.size() / 5 + cardOut.discs.size() / 42);
+        eachEye ([&]
+        {
+            out->fringe = (0.8f + 3.5f * lk.grain) * (0.5f + 0.5f * lk.colour);
+            out->mono = juce::jlimit (0.0f, 1.0f, lk.mono);
+            out->grain = 0.03f + 0.16f * lk.grain;
+            out->seed = (float) ((uint32_t) (clock * 997.0) & 0xffffffu);
+        });
+        lastCardPoints = (int) (out->points.size() / 5 + out->discs.size() / 42);
         toCard = false;
     }
     else

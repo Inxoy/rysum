@@ -61,7 +61,12 @@ public:
     void release();
     bool isOk() const noexcept { return ok; }
     /** the picture, w x h pixels, into the framebuffer bound now */
-    void render (const PhotoFrame&, int w, int h);
+    void render (const PhotoFrame& f, int w, int h) { draw (f, w, h, 0, 1); }
+    /** a headset's eye (first 0, then 1, the same size): the triangles, the shadows, the probe and the exposure are the
+        first one's - the second eye's frame needs only its camera */
+    void renderEye (const PhotoFrame& f, int w, int h, int eye) { draw (f, w, h, eye, 2); }
+    /** what the card may take for a picture, both eyes together, before the resolution goes down (ms) */
+    void setBudget (float msEach) noexcept { budget = msEach; }
     /** the card's time for a picture (ms, smoothed; 0 = not measured) and the resolution it has settled on (1 = full) */
     float gpuMs() const noexcept { return ms; }
     float scale() const noexcept { return kScales[level]; }
@@ -75,7 +80,8 @@ private:
     struct Impl;
     std::unique_ptr<Impl> im;
     bool ok = false, fixedLevel = false;
-    float ms = 0.0f;
+    float ms = 0.0f, budget = 13.0f;
+    void draw (const PhotoFrame&, int w, int h, int eye, int eyes);
     int level = 1, slow = 0, quick = 0;
     void bake();
     bool targets (int w, int h);

@@ -45,6 +45,8 @@ const char* const kFallFragment = R"(#version 150
 uniform sampler2D uPrev;
 uniform vec2 uSize;
 uniform vec4 uFall;      // decay, zoom, turn, rise
+uniform mat3 uTurn;      // a headset's eye: from how it looks now to how it looked then
+uniform vec2 uTan;       // its half view (0 = no headset)
 out vec4 colour;
 void main()
 {
@@ -53,6 +55,13 @@ void main()
     float dx = (x - c.x) / uFall.y, dy = (y - c.y) / uFall.y;
     float cr = cos (uFall.z), sr = sin (uFall.z);
     float sx = c.x + cr * dx + sr * dy, sy = c.y - sr * dx + cr * dy + uFall.w;
+    if (uTan.x > 0.0)
+    {
+        vec3 d = uTurn * vec3 (((sx + 0.5) / uSize.x * 2.0 - 1.0) * uTan.x, (1.0 - (sy + 0.5) / uSize.y * 2.0) * uTan.y, 1.0);
+        if (d.z < 0.05) { colour = vec4 (0.0); return; }
+        sx = (d.x / (d.z * uTan.x) * 0.5 + 0.5) * uSize.x - 0.5;
+        sy = (0.5 - d.y / (d.z * uTan.y) * 0.5) * uSize.y - 0.5;
+    }
     if (sx < 0.0 || sy < 0.0 || sx >= uSize.x - 1.0 || sy >= uSize.y - 1.0) { colour = vec4 (0.0); return; }
     vec2 uv = vec2 ((sx + 0.5) / uSize.x, (uSize.y - 0.5 - sy) / uSize.y);
     colour = vec4 (uFall.x * texture (uPrev, uv).rgb, 1.0);
@@ -141,7 +150,7 @@ void FieldGpu::release()
         tex[i] = fbo[i] = 0;
     }
     picW = picH = 0;
-    haveFrame = false;
+    haveFrame = haveBasis = false;
     light.reset(); fall.reset(); show.reset();
 }
 
@@ -207,6 +216,18 @@ bool FieldGpu::render (const FieldGpuFrame& f, bool fresh, int screen, const int
             fall->setUniform ("uPrev", 0);
             fall->setUniform ("uSize", (float) picW, (float) picH);
             fall->setUniform ("uFall", f.decay, f.zoom, f.rot, f.rise);
+            {
+                const bool turned = f.tanX > 0.0f && haveBasis;
+                float m[9];
+                for (int c = 0; c < 3; ++c)
+                    for (int r = 0; r < 3; ++r)
+                        m[3 * c + r] = turned ? lastBasis[3 * r] * f.basis[3 * c] + lastBasis[3 * r + 1] * f.basis[3 * c + 1] + lastBasis[3 * r + 2] * f.basis[3 * c + 2]
+                                              : (r == c ? 1.0f : 0.0f);
+                glUniformMatrix3fv (glGetUniformLocation (fall->getProgramID(), "uTurn"), 1, GL_FALSE, m);
+                fall->setUniform ("uTan", turned ? f.tanX : 0.0f, turned ? f.tanY : 0.0f);
+                std::copy (std::begin (f.basis), std::end (f.basis), lastBasis);
+                haveBasis = f.tanX > 0.0f;
+            }
             drawQuad();
             glBindTexture (GL_TEXTURE_2D, 0);
             // the new light, added

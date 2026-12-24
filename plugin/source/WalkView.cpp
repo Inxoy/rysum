@@ -950,7 +950,7 @@ void WalkView::setVr (bool on)
 
 /** the frame once more for each eye: its triangles (kept as the window's view was built) seen from the eye, in the
     symmetric view around the eye's own; the glows that the window's view sees unhidden go along */
-void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, float fogTone, float fogDist, float grain, float areaW)
+void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, float fogTone, float fogDist, float grain, float areaW, VrLook what)
 {
     const double t0 = juce::Time::getMillisecondCounterHiRes();
     addVrPointers (vrCalls);
@@ -958,17 +958,41 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
     float th0, tv0;
     vr::enclosing (v.eye, th0, tv0);
     vrFrame.tanH = th0; vrFrame.tanV = tv0;
+    vrFrame.isField = what == VrLook::field;
+    vrFrame.windowTan = 0.5f / fpwC;
+    // (the light in the air needs to know what stands in front of it: then the small picture's depths, a little finer)
+    const bool air = what != VrLook::field && ((lookNow.trails > 0.0f && ! trails.empty()) || (! beams.empty() && (what == VrLook::print || dark)));
+    const bool print = what == VrLook::print || (what == VrLook::photo && gpu != nullptr && ! gpu->photoLive());
     for (int e = 0; e < 2; ++e)
     {
         if (vrRast[e] == nullptr) vrRast[e] = std::make_unique<Raster>();
         auto& R = *vrRast[e];
         // (only the triangles are wanted, no pixels: a small picture of the right shape)
-        const int W = 512, H = juce::jmax (8, juce::roundToInt ((float) W * tv0 / th0));
+        const int W = air ? 560 : 512, H = juce::jmax (8, juce::roundToInt ((float) W * tv0 / th0));
         // (the eye's camera, bent on purpose if so wanted; the headset is told the eye's own view all the same)
         float th = th0, tv = tv0, dim = 1.0f;
         vr::Cam c;
         sickEye (e, v, c, th, tv, dim);
         vrEyeCam[e] = c; vrEyeTan[e] = th;
+        vrFrame.used[e] = v.eye[e];
+        vrFrame.dim[e] = what == VrLook::print ? 1.0f : dim;
+        vrFrame.eye[e].glitch = glitchNow;       // (the same in both eyes; the headset's limits are in it already)
+        if (what == VrLook::field) continue;     // (renderField does the rest)
+        if (what == VrLook::photo)
+        {
+            auto& ph = vrFrame.eye[e].photo;
+            if (e == 1)
+            {
+                // (all as the first eye's, but the triangles that move: the card has them)
+                auto moving = std::move (vrFrame.eye[0].photo.moving);
+                vrFrame.eye[0].photo.moving.clear();
+                ph = vrFrame.eye[0].photo;
+                vrFrame.eye[0].photo.moving = std::move (moving);
+            }
+            ph.eye = c.eye; ph.right = c.right; ph.up = c.up; ph.fwd = c.fwd;
+            ph.focalPerWidth = 0.5f / th;
+            ph.focus = 0.0f; ph.unsharp = 0.0f;
+        }
         R.setSize (W, H);
         R.setMaterials (rast.materials());
         R.setLightDir (rast.lightDirNow());
@@ -976,13 +1000,13 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
         R.begin (fogTone, fogDist, grain, frame);
         R.setLamps (lamps, dark ? kDarkRest : 1.0f);
         R.setLook (look);
-        for (const auto& k : vrCalls) R.triangle (k.a, k.b, k.c, k.slot, k.tone, k.emissive);
+        if (print || air) for (const auto& k : vrCalls) R.triangle (k.a, k.b, k.c, k.slot, k.tone, k.emissive);
         auto& g = vrFrame.eye[e];
         g.dark = R.darkNow();
         g.ambient = R.ambientNow();
         g.focalPerWidth = R.focalPerWidth();
         g.lamps = R.lampsInView();
-        R.exportGpu (g.verts, g.mats);
+        if (print) R.exportGpu (g.verts, g.mats); else g.verts.clear();
         R.lookForGpu (g.tint, g.look, g.ripples.data());
         g.focus[0] = 0.1f; g.focus[1] = 0.0f;
         g.sky = R.skyNow();
@@ -994,7 +1018,6 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
         }
         g.fogTone = R.fogToneNow(); g.fogInv = R.fogInvNow();
         g.grain = grain; g.frameNo = frame;
-        g.glitch = glitchNow;             // (the same in both eyes; the headset's limits are in it already)
         g.glows.clear(); g.lines.clear(); g.air.clear(); g.compareWith = {};
         for (const auto& gw : scene.glows)
         {
@@ -1009,14 +1032,25 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
                                            : juce::jlimit (6.0f, 260.0f, (0.6f + 0.35f * gw.size) / d * 0.5f * areaW);
             const float ndcC = 2.0f * rad / juce::jmax (1.0f, areaW);
             const float k = ndcC / (2.0f * fpwC);
-            g.addGlow (x, y, k / th, k / tv, juce::jlimit (0.0f, 1.0f, gw.amount) * dim);
+            g.addGlow (x, y, k / th, k / tv, juce::jlimit (0.0f, 1.0f, gw.amount) * (what == VrLook::photo ? (gw.px > 0.0f ? 0.5f : 0.22f) : dim));
         }
-        vrFrame.used[e] = v.eye[e];
+        if (air)
+        {
+            // (as wide a line as the window's, by the angle)
+            buildLight (g.air, R, 1000.0f * th0, what == VrLook::photo && ! dark);
+            if (! g.air.empty()) { R.finishDepth(); R.depthsFor (g.air); }
+            if (what == VrLook::print && dim < 1.0f)
+            {
+                for (size_t i = 0; i + 12 <= g.air.beams.size(); i += 12) for (size_t k = 8; k < 11; ++k) g.air.beams[i + k] *= dim;
+                for (size_t i = 7; i < g.air.strip.size(); i += 8) g.air.strip[i] *= dim;
+            }
+        }
     }
     vrFrame.valid = true;
     vrFrame.claimNow = sickLate();
     vrEyesMs = (float) (juce::Time::getMillisecondCounterHiRes() - t0);
-    if (gpu != nullptr && vrOn) gpu->submitVr (vrFrame);
+    if (what == VrLook::field) vrFieldDue = true;
+    else if (gpu != nullptr && vrOn) gpu->submitVr (vrFrame);
 }
 
 void WalkView::setNoclip (bool on)
@@ -1757,6 +1791,26 @@ void WalkView::renderField (double dt)
     d.outside = fieldOutside.getToggleState();
     d.lookYawDeg = yaw; d.lookPitchDeg = pitch;
     const bool card = gpuOn() && gpu->fieldReady();
+    if (vrNow && (card || vrTestView.valid))
+    {
+        // the headset: the same light for each eye (the window shows the left one's)
+        vrFieldDt += dt;
+        if (! vrFieldDue) return;                    // (stuttering on purpose: the old picture stands)
+        vrFieldDue = false;
+        d.headset = true;
+        vr::enclosing (vrLoc.eye, d.evenH, d.evenV);
+        for (int e = 0; e < 2; ++e)
+        {
+            const auto& c = vrEyeCam[e];
+            d.eyes[e] = { c.eye, c.right, c.up, c.fwd, vrEyeTan[e], vrEyeTan[e] * d.evenV / d.evenH, &vrFrame.field[e] };
+        }
+        for (const auto& h : vrHands)
+            if (h.ok) d.rays.push_back ({ h.ray.eye, h.ray.eye + h.ray.fwd * h.len, h.stop >= 0 });
+        fieldR->render (vrFieldDt, d, true);
+        vrFieldDt = 0.0;
+        if (gpu != nullptr && vrOn) gpu->submitVr (vrFrame);
+        return;
+    }
     fieldR->render (dt, d, card);
     if (card)
     {
@@ -3186,18 +3240,17 @@ void WalkView::updateAir (const RoomParams& r, const EngineParams& params, std::
 }
 
 /** the light in the air for this frame's camera: the rays, and every trail as one ribbon that hangs on its pipe */
-void WalkView::buildLight (LightFrame& f)
+void WalkView::buildLight (LightFrame& f, const Raster& cam, float wide, bool ownRays)
 {
     f.clear();
     const auto& lk = lookNow;
-    rast.viewTan (f.tanX, f.tanY);
+    cam.viewTan (f.tanX, f.tanY);
     f.clock = (float) std::fmod (lookClock, 3600.0);
     // (the photograph's rays are real ones, through its windows; in the dark the pipes' light stays as drawn)
-    const bool ownRays = gpuFrame.photo.on && ! gpuFrame.photo.dark;
     for (const auto& bm : beams)
     {
         if (ownRays || f.beams.size() >= 12u * (size_t) LightFrame::kMaxBeams) break;
-        const V3 a = rast.inView (bm.a), way = rast.dirInView (bm.b - bm.a);
+        const V3 a = cam.inView (bm.a), way = cam.dirInView (bm.b - bm.a);
         const float len = std::sqrt (dot (way, way)), s = juce::jlimit (0.0f, 2.0f, bm.strength);
         if (len < 0.05f) continue;
         const V3 u = way * (1.0f / len);
@@ -3211,7 +3264,7 @@ void WalkView::buildLight (LightFrame& f)
     std::vector<P> pts;
     std::vector<Q> line;
     const double len = juce::jmax (0.05, (double) lk.trailLen);
-    const float wide = (float) juce::jmax (1, getWidth()), px = 2.0f / wide, aspect = f.tanX / f.tanY;
+    const float px = 2.0f / wide, aspect = f.tanX / f.tanY;
     for (int s = 0; s < kNumStops; ++s)
     {
         const auto cool = stopLightColour (s).interpolatedWith (juce::Colours::white, 0.12f + 0.88f * (1.0f - lk.pipeHue));
@@ -3255,12 +3308,12 @@ void WalkView::buildLight (LightFrame& f)
             if (! proc.engine.bodyAt (s, k, b)) continue;
             // the pipe itself, then where it was, newest first
             pts.clear();
-            pts.push_back ({ rast.inView ({ b.x, b.y, b.z }), 0.0f, juce::jmin (1.0f, glow[(size_t) s][(size_t) k]) });
+            pts.push_back ({ cam.inView ({ b.x, b.y, b.z }), 0.0f, juce::jmin (1.0f, glow[(size_t) s][(size_t) k]) });
             for (int i = 1; i <= tr.n; ++i)
             {
                 const auto at = (size_t) ((tr.head - i + 2 * Trail::kN) % Trail::kN);
                 const float age = (float) ((lookClock - tr.t[at]) / len);
-                pts.push_back ({ rast.inView (tr.p[at]), age, tr.g[at] });
+                pts.push_back ({ cam.inView (tr.p[at]), age, tr.g[at] });
                 if (age >= 1.0f) break;
             }
             const float rad = juce::jmax (0.02f, shown[(size_t) s][(size_t) k].rad);
@@ -3643,14 +3696,15 @@ void WalkView::buildScene (float phys)
     const float fogDistNow = fogDist / (1.0f + 16.0f * fogDensNow);
     rast.begin (fogToneNow, fogDistNow, grainAmt, ++frame);
     // "Fotoreal": the card gets the triangles as they stand in the room, all round (they throw shadows and are
-    // mirrored from behind the eye too). The headset, the 360° films and the comparison keep the print.
-    const bool photoNow = photoOn() && ! compareNow && ! fieldNow && ! vrNow && (photoTest || (card && ! gpu->photoFailed()));
+    // mirrored from behind the eye too). The 360° films and the comparison keep the print.
+    const bool photoAny = photoOn() && ! compareNow && ! fieldNow && (photoTest || (card && ! gpu->photoFailed()));
+    const bool photoNow = photoAny && ! vrNow, photoEyes = photoAny && vrNow;          // (in VR it is the eyes' picture, and the window shows theirs)
     // the 360° recording: this frame's triangles are kept (all around the eye: nothing left out for lying
     // behind the view) when the next video frame is due and the renderer is free
     {
         auto& rec = proc.pano360;
         const bool on = rec.isRecording() || panoForce;
-        rast.setAllAround (on || photoNow);
+        rast.setAllAround (on || photoAny);
         panoCapturing = panoForce || (on && ! compareNow && rec.wantsScene());
         panoCalls.clear();
         panoStatic = 0;
@@ -3847,7 +3901,7 @@ void WalkView::buildScene (float phys)
         // (the surface the cross points at - the one M gives another material - a little lighter)
         aimSurf = surfaceAhead (r, eye);
         const int aimSlot = aimSurf < 0 ? -1 : (aimSurf == kSurfFloor ? (int) kSlotFloor : (aimSurf == kSurfCeiling ? (int) kSlotCeiling : kSlotWall0 + aimSurf - kSurfWall0));
-        for (const auto& t : roomTris) rast.triangle (t.a, t.b, t.c, t.slot, t.slot == aimSlot && ! panoCapturing && ! photoNow ? t.tone * 1.1f : t.tone);
+        for (const auto& t : roomTris) rast.triangle (t.a, t.b, t.c, t.slot, t.slot == aimSlot && ! panoCapturing && ! photoAny ? t.tone * 1.1f : t.tone);
         {
             // the paint: every material its own slot, looking as it would as the whole wall
             for (int m = 0; m < kNumSurfMaterials; ++m)
@@ -3864,7 +3918,7 @@ void WalkView::buildScene (float phys)
         }
     }
 
-    const size_t photoStatic = panoCapturing ? panoCalls.size() : photoCalls.size();
+    const size_t photoStatic = panoCapturing ? panoCalls.size() : (vrNow ? vrCalls.size() : photoCalls.size());
     panoStatic = panoCalls.size();          // (the 360° recording: up to here the room, kept only when it changes)
     casters.clear();
     // the pipes, where Ambisonics puts them (as heard from the listener's place; you walk among them)
@@ -4050,9 +4104,20 @@ void WalkView::buildScene (float phys)
         if (! panoCapturing) rast.setRecording (nullptr);
     }
     else gpuFrame.photo.on = false;
+    if (photoEyes)
+    {
+        // (the hands' rays go along; the eyes' cameras are set when the eyes are built)
+        if (panoCapturing) photoCalls = panoCalls; else photoCalls.swap (vrCalls);
+        const size_t n = photoCalls.size();
+        addVrPointers (photoCalls);
+        buildPhoto (vrFrame.eye[0].photo, photoCalls, photoStatic, photoCalls.size(), dark, cutNow.wall);
+        photoCalls.resize (n);
+        if (! panoCapturing) photoCalls.swap (vrCalls);
+    }
+    else vrFrame.eye[0].photo.on = vrFrame.eye[1].photo.on = false;
     // (the photograph has a shadow map: the quads only for a 360° picture taken of this frame)
-    if (mesh == nullptr && (! photoNow || panoCapturing)) castShadows (r, dark);
-    else if (photoNow) shadowQuads = 0;
+    if (mesh == nullptr && (! photoAny || panoCapturing)) castShadows (r, dark);
+    else if (photoAny) shadowQuads = 0;
     updateAir (r, params, glows);
     {
         // "Schaerfentiefe": sharp is what you look at - the pipe under the cross, else what lies in the middle of the
@@ -4164,7 +4229,7 @@ void WalkView::buildScene (float phys)
         gpuFrame.air.clear();
         if (! compareNow)
         {
-            buildLight (gpuFrame.air);
+            buildLight (gpuFrame.air, rast, (float) juce::jmax (1, getWidth()), gpuFrame.photo.on && ! gpuFrame.photo.dark);
             if (! gpuFrame.air.empty()) rast.depthsFor (gpuFrame.air);
         }
         gpu->submit (gpuFrame);
@@ -4172,13 +4237,14 @@ void WalkView::buildScene (float phys)
     else
     {
         rast.finish();
-        buildLight (airNow);
+        buildLight (airNow, rast, (float) juce::jmax (1, getWidth()), gpuFrame.photo.on && ! gpuFrame.photo.dark);
         if (! photoNow) rast.addLight (airNow);
     }
     if (vrNow)
     {
         sickStep (vrView);
-        if (sickBuildNow()) buildVrEyes (vrView, look, dark, rast.fogToneNow(), fogDistNow, grainAmt, (float) area.getWidth());
+        if (sickBuildNow()) buildVrEyes (vrView, look, dark, rast.fogToneNow(), fogDistNow, grainAmt, (float) area.getWidth(),
+                                          fieldNow && (gpu == nullptr || gpu->fieldReady()) ? VrLook::field : photoEyes ? VrLook::photo : VrLook::print);
     }
     // the pipe under the cross (Q takes it)
     if (! pickPipe (area.getCentre().toFloat(), 9.0f, aimStop, aimKey)) aimStop = aimKey = -1;

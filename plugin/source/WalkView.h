@@ -80,6 +80,7 @@ public:
     /** tests: VR through a real runtime (tests/FakeHeadset.cpp): the button, and whether the headset takes pictures */
     void setVrForTest (bool on) { setVr (on); }
     bool vrLiveForTest() const { return vrNow; }
+    juce::String vrCostForTest() const { return gpu != nullptr ? juce::String (gpu->framesPerSecond(), 0) + " pictures/s, photograph " + juce::String (gpu->photoMs(), 1) + " ms at " + juce::String (juce::roundToInt (100.0f * gpu->photoScale())) + " %" : juce::String(); }
     juce::String vrSaidForTest() const { return vrShownMsg; }
     float vrEyesMsForTest() const noexcept { return vrEyesMs; }
     /** tests: one frame of the controllers (as the timer reads them); a hand's pipe; what the hand holds */
@@ -323,6 +324,9 @@ private:
     std::unique_ptr<Raster> vrRast[2];
     std::vector<Raster::Call> vrCalls;
     VrFrame vrFrame;
+    enum class VrLook { print, photo, field };
+    bool vrFieldDue = false;                     // (the eyes are set: the Klangfeld's light is still to be gathered for them)
+    double vrFieldDt = 0.0;
     juce::String vrShownMsg;
     vr::Located vrTestView;
     float vrEyesMs = 0.0f;
@@ -364,7 +368,7 @@ private:
     void sickCalm();
     void showSick (bool on);
     void makeSickPanel();
-    void buildVrEyes (const vr::Located& v, const Look& look, bool dark, float fogTone, float fogDist, float grain, float glowScale);
+    void buildVrEyes (const vr::Located& v, const Look& look, bool dark, float fogTone, float fogDist, float grain, float areaW, VrLook what);
     /** where walking, the cross and the map look: the head's direction in VR, else the view's */
     // the controllers (WalkVr.cpp)
     vr::Located vrLoc;                           // the headset's latest, as this frame used it
@@ -465,7 +469,8 @@ private:
     std::vector<V3> knocksNow;                 // (this frame's knocks: they stir the dust)
     /** the rays, the dust and the trails of this frame (after the lamps) */
     void updateAir (const RoomParams& r, const EngineParams& params, std::vector<Glow>& glows);
-    void buildLight (LightFrame&);
+    /** seen by this renderer's camera, in a picture this many pixels wide */
+    void buildLight (LightFrame&, const Raster& seenBy, float wide, bool photoRays);
     // ---- "Stimmung": the look of the Saal (the look* parameters, as the modulation and the Verlauf set them)
     struct LookNow
     {
