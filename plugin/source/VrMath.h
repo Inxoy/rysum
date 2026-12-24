@@ -83,6 +83,24 @@ inline void enclosing (const Fov& f, float& tanH, float& tanV) noexcept
     tanV = std::max (-f.d, f.u);
 }
 
+/** the even view that holds both eyes' own: one size for both */
+inline void enclosing (const View (&eyes)[2], float& tanH, float& tanV) noexcept
+{
+    float h, v;
+    enclosing (eyes[0].fov, tanH, tanV);
+    enclosing (eyes[1].fov, h, v);
+    tanH = std::max (tanH, h);
+    tanV = std::max (tanV, v);
+}
+
+/** where an eye's own view lies in the even one (w x h pixels, rows from the bottom as OpenGL counts them) */
+inline void cutOut (const Fov& f, float tanH, float tanV, int w, int h, int& x0, int& y0, int& x1, int& y1) noexcept
+{
+    auto at = [] (float t, float half, int n) { return std::clamp ((int) std::lround ((t / half * 0.5f + 0.5f) * (float) n), 0, n); };
+    x0 = at (f.l, tanH, w); x1 = at (f.r, tanH, w);
+    y0 = at (f.d, tanV, h); y1 = at (f.u, tanV, h);
+}
+
 /** a point of the Saal as the eye sees it: x, y in -1 .. 1 of the symmetric view; false behind the eye */
 inline bool project (const Cam& c, float tanH, float tanV, V3 p, float& x, float& y) noexcept
 {

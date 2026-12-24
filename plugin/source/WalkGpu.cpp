@@ -1,4 +1,5 @@
 #include "WalkGpu.h"
+#include "VrMath.h"
 
 namespace rysum
 {
@@ -473,7 +474,7 @@ void GpuPicture::newOpenGLContextCreated()
     }
     // ("Glitch": without its shaders the picture stays whole)
     glitchGpu.create (context);
-    glitchVr.create (context);
+    for (auto& g : glitchVr) g.create (context);
     ready = true;
 }
 
@@ -486,9 +487,7 @@ void GpuPicture::openGLContextClosing()
     vrRunning = false;
     vrGaveUp = false;
     vrSwapOff = false;
-    if (vrFbo != 0) glDeleteFramebuffers (1, &vrFbo);
-    if (vrDepth != 0) glDeleteRenderbuffers (1, &vrDepth);
-    vrFbo = vrDepth = 0; vrDepthW = vrDepthH = 0;
+    dropVrPictures();
     ready = false;
     fieldOk = false;
     field.release();
@@ -496,7 +495,7 @@ void GpuPicture::openGLContextClosing()
     light.release();
     photoMade = false; photoOk = false; photoBad = false;
     glitchGpu.release();
-    glitchVr.release();
+    for (auto& g : glitchVr) g.release();
     if (vbo != 0) glDeleteBuffers (1, &vbo);
     if (vao != 0) glDeleteVertexArrays (1, &vao);
     if (overVbo != 0) glDeleteBuffers (1, &overVbo);
@@ -729,6 +728,42 @@ void GpuPicture::submitVr (VrFrame& frame)
     vrHave = true;
 }
 
+bool GpuPicture::ensureVrPictures (int w, int h)
+{
+    if (vrFbo[0] != 0 && vrPicW == w && vrPicH == h) return true;
+    dropVrPictures();
+    glGenFramebuffers (2, vrFbo);
+    glGenFramebuffers (1, &vrOut);
+    glGenTextures (2, vrTex);
+    glGenRenderbuffers (1, &vrDepth);
+    glBindRenderbuffer (GL_RENDERBUFFER, vrDepth);
+    glRenderbufferStorage (GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
+    glBindRenderbuffer (GL_RENDERBUFFER, 0);
+    bool good = true;
+    for (int e = 0; e < 2; ++e)
+    {
+        glBindTexture (GL_TEXTURE_2D, vrTex[e]);
+        glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        for (auto p : { GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER }) glTexParameteri (GL_TEXTURE_2D, p, (GLint) GL_LINEAR);
+        glBindFramebuffer (GL_FRAMEBUFFER, vrFbo[e]);
+        glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, vrTex[e], 0);
+        glFramebufferRenderbuffer (GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, vrDepth);
+        good = good && glCheckFramebufferStatus (GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    }
+    glBindTexture (GL_TEXTURE_2D, 0);
+    vrPicW = good ? w : 0; vrPicH = good ? h : 0;
+    return good;
+}
+
+void GpuPicture::dropVrPictures()
+{
+    if (vrFbo[0] != 0) { glDeleteFramebuffers (2, vrFbo); glDeleteTextures (2, vrTex); }
+    if (vrOut != 0) glDeleteFramebuffers (1, &vrOut);
+    if (vrDepth != 0) glDeleteRenderbuffers (1, &vrDepth);
+    vrFbo[0] = vrFbo[1] = vrTex[0] = vrTex[1] = vrOut = vrDepth = 0;
+    vrPicW = vrPicH = 0;
+}
+
 void GpuPicture::vrStep()
 {
     const bool want = vrWant.load();
@@ -739,7 +774,7 @@ void GpuPicture::vrStep()
         vrPrepState = 0;
         xr.end();
         vrRunning = false;
-        vrW = 0; vrH = 0;
+        dropVrPictures();
         if (vrSwapOff) { context.setSwapInterval (1); vrSwapOff = false; }
     };
     if (! want)
@@ -802,58 +837,61 @@ void GpuPicture::vrStep()
     vr::Session::Frame fr;
     if (! xr.wait (fr)) return;
     vrRunning = true;
-    vrW = xr.width(); vrH = xr.height();
     vrHz = xr.refreshRate();
     {
         const juce::ScopedLock l (lock);
         if (vrHave) { std::swap (vrDrawing, vrPending); vrHave = false; }
     }
-    if (! fr.render || ! vrDrawing.valid) { xr.endFrame (nullptr, nullptr, nullptr); return; }
+    if (! fr.render || ! vrDrawing.valid) { xr.endFrame (nullptr); return; }
 
     GLint prevFbo = 0, vp[4] {};
     glGetIntegerv (GL_FRAMEBUFFER_BINDING, &prevFbo);
     glGetIntegerv (GL_VIEWPORT, vp);
-    const int sw = xr.width(), sh = xr.height();
-    if (vrFbo == 0) glGenFramebuffers (1, &vrFbo);
-    if (vrDepth == 0) glGenRenderbuffers (1, &vrDepth);
-    if (vrDepthW != sw || vrDepthH != sh)
-    {
-        glBindRenderbuffer (GL_RENDERBUFFER, vrDepth);
-        glRenderbufferStorage (GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, sw, sh);
-        glBindRenderbuffer (GL_RENDERBUFFER, 0);
-        vrDepthW = sw; vrDepthH = sh;
-    }
-    int rw[2] {}, rh[2] {};
-    bool ok = true;
+    // the even view, as fine as the headset's own; both eyes the same size
+    const float dens = xr.density();
+    const int w = juce::jlimit (64, 4096, juce::roundToInt (2.0f * vrDrawing.tanH * dens)), h = juce::jlimit (64, 4096, juce::roundToInt (2.0f * vrDrawing.tanV * dens));
+    bool ok = ensureVrPictures (w, h);
     for (int e = 0; e < 2; ++e)
     {
-        int w = 0, h = 0;
-        const unsigned tex = xr.acquire (e, w, h);
-        if (tex == 0) { ok = false; continue; }
-        glBindFramebuffer (GL_FRAMEBUFFER, vrFbo);
-        glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
-        glFramebufferRenderbuffer (GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, vrDepth);
-        if (glCheckFramebufferStatus (GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
+        if (ok)
         {
+            glBindFramebuffer (GL_FRAMEBUFFER, vrFbo[e]);
             glViewport (0, 0, w, h);
-            // (the picture's tones go in as they are: an sRGB picture is read as sRGB by the headset)
             glDisable (GL_FRAMEBUFFER_SRGB);
             // ("Glitch": the same in both eyes, as limited for the headset)
-            const bool gl = glitchVr.begin (vrDrawing.eye[e].glitch, w, h);
+            const bool gl = glitchVr[e].begin (vrDrawing.eye[e].glitch, w, h);
             drawScene (vrDrawing.eye[e], w, h, false);
             drawOver (vrDrawing.eye[e]);
-            if (gl) glitchVr.finish (vrDrawing.eye[e].glitch);
+            if (gl) glitchVr[e].finish (vrDrawing.eye[e].glitch);
         }
-        else ok = false;
-        glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+        int tw = 0, thh = 0;
+        const unsigned tex = xr.acquire (e, tw, thh);
+        if (tex == 0) { ok = false; continue; }
+        if (ok)
+        {
+            // the eye's own view cut out of it
+            int x0, y0, x1, y1;
+            vr::cutOut (vrDrawing.used[e].fov, vrDrawing.tanH, vrDrawing.tanV, w, h, x0, y0, x1, y1);
+            glBindFramebuffer (GL_READ_FRAMEBUFFER, vrFbo[e]);
+            glBindFramebuffer (GL_DRAW_FRAMEBUFFER, vrOut);
+            glFramebufferTexture2D (GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
+            ok = glCheckFramebufferStatus (GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+            // (the picture's tones go in as they are: an sRGB picture is read as sRGB by the headset)
+            glDisable (GL_FRAMEBUFFER_SRGB);
+            glDisable (GL_SCISSOR_TEST);
+            const bool same = std::abs (x1 - x0 - tw) <= 1 && std::abs (y1 - y0 - thh) <= 1;
+            if (same) { x1 = x0 + tw; y1 = y0 + thh; }
+            if (x1 > w) { x0 -= x1 - w; x1 = w; }
+            if (y1 > h) { y0 -= y1 - h; y1 = h; }
+            if (ok) glBlitFramebuffer (x0, y0, x1, y1, 0, 0, tw, thh, GL_COLOR_BUFFER_BIT, same ? GL_NEAREST : GL_LINEAR);
+            glFramebufferTexture2D (GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+        }
         xr.release (e);
-        rw[e] = w; rh[e] = h;
     }
     vr::View used[2] { vrDrawing.used[0], vrDrawing.used[1] };
     if (vrDrawing.claimNow && fr.views.valid)
         for (int e = 0; e < 2; ++e) used[e].pose = fr.views.eye[e].pose;
-    if (ok) xr.endFrame (used, rw, rh);
-    else xr.endFrame (nullptr, nullptr, nullptr);
+    xr.endFrame (ok ? used : nullptr);
     // (after the runtime had its turn: it may change what is bound)
     glBindFramebuffer (GL_FRAMEBUFFER, (GLuint) prevFbo);
     glViewport (vp[0], vp[1], vp[2], vp[3]);

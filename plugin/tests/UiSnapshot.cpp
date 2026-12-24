@@ -574,6 +574,12 @@ public:
             std::cout << "wrote " << f.getFullPathName() << "  (" << wv.renderStats() << ")"
                       << std::endl;
         };
+        if (std::getenv("RYSUM_WALK_VR") != nullptr)
+        {
+            vrHeadsetShots(wv, setReal, run);
+            wv.setLookAndFeel(nullptr);
+            return;
+        }
         if (std::getenv("RYSUM_WALK_360") != nullptr)
         {
             pano360Checks(wv, setReal);
@@ -1329,6 +1335,50 @@ public:
     /** "Fotoreal": the 3D Saal as a photograph, drawn by the graphics card in a hidden context, in several rooms and
         lights (which = part of a name: only those). Checked: the shaders compile, no OpenGL error, every picture
         properly exposed and with contrast, the light and the window reaching it; the card's time is printed. */
+    /** RYSUM_WALK_VR=<scenes, e.g. print,photo,field,light> (with RYSUM_ONLY_WALK): the whole way to a headset, through
+        the pretended one (XR_RUNTIME_JSON names its description; RYSUM_FAKE_XR_DIR: where it keeps what it is handed).
+        tests/check_vr_eyes.py then looks at the pictures as the eyes would see them */
+    template <typename Set, typename Run> void vrHeadsetShots(rysum::ui::WalkView &wv, Set &&setReal, Run &&run)
+    {
+        const juce::String which = std::getenv("RYSUM_WALK_VR");
+        const juce::File base = juce::File::getCurrentWorkingDirectory().getChildFile(juce::String(std::getenv("RYSUM_FAKE_XR_DIR")));
+        auto say = [](const juce::String &what, bool ok) { std::cout << (ok ? "ok   " : "FAIL ") << "headset: " << what << std::endl; };
+        auto spin = [](int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil(ms); };
+        for (int s = 0; s < rysum::kNumStops; ++s)
+            setReal(RysumProcessor::stopParamId(s), s == 0 || s == 1 || s == 2 || s == 5 ? 1.0f : 0.0f);
+        run(20, {48, 55, 60, 64});
+        wv.setSize(640, 400);
+        wv.setTestMode(false);
+        wv.addToDesktop(0);
+        wv.setTopLeftPosition(40, 40);
+        wv.setVisible(true);
+        spin(2500);
+        for (const auto &scene : juce::StringArray::fromTokens(which, ",", ""))
+        {
+            const auto dir = base.getChildFile(scene);
+            dir.deleteRecursively();
+            dir.createDirectory();
+            _putenv_s("RYSUM_FAKE_XR_DIR", dir.getFullPathName().replaceCharacter('\\', '/').toRawUTF8());
+            setReal("lookPhoto", scene.contains("photo") ? 1.0f : 0.0f);
+            setReal("fieldOn", scene.contains("field") ? 1.0f : 0.0f);
+            setReal("lookRays", scene.contains("light") ? 0.9f : 0.0f);
+            setReal("lookTrails", scene.contains("light") ? 1.0f : 0.0f);
+            setReal(RysumProcessor::motionParamId(0), scene.contains("light") ? 8.0f : 0.0f);
+            proc->walkDark = scene.contains("dark");
+            wv.setPoseForTest(0.0f, 0.0f, 0.0f);
+            spin(300);
+            wv.setVrForTest(true);
+            for (int i = 0; i < 80 && !wv.vrLiveForTest(); ++i) spin(50);
+            const bool live = wv.vrLiveForTest();
+            for (int i = 0; i < 60; ++i) { run(4, {}); spin(50); }
+            const auto kept = dir.findChildFiles(juce::File::findFiles, false, "eye*.ppm").size();
+            say(scene + ": the session " + (live ? "runs" : "does not run (" + wv.vrSaidForTest() + ")") + ", " + juce::String(kept) + " pictures handed over, " + wv.renderStats(), live && kept >= 4);
+            wv.setVrForTest(false);
+            spin(500);
+        }
+        wv.removeFromDesktop();
+    }
+
     template <typename Set, typename Run> void photoChecks(rysum::ui::WalkView &wv, Set &&setReal, Run &&run, const juce::String &which)
     {
         using namespace rysum;

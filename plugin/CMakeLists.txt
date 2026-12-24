@@ -486,6 +486,15 @@ if(RYSUM_BUILD_TESTS)
         target_compile_options(RysumUiSnapshot PRIVATE ${RYSUM_MP} /utf-8)
     endif()
 
+    # a pretended headset (an OpenXR runtime) for RysumUiSnapshot's RYSUM_WALK_VR; its description beside it
+    if(WIN32 AND RYSUM_VR)
+        add_library(RysumFakeHeadset SHARED tests/FakeHeadset.cpp)
+        target_link_libraries(RysumFakeHeadset PRIVATE OpenXR::headers opengl32)
+        target_compile_features(RysumFakeHeadset PRIVATE cxx_std_17)
+        file(GENERATE OUTPUT "$<TARGET_FILE_DIR:RysumFakeHeadset>/fake_headset.json" CONTENT
+            "{ \"file_format_version\": \"1.0.0\", \"runtime\": { \"name\": \"Rysum pretended headset\", \"library_path\": \".\\\\$<TARGET_FILE_NAME:RysumFakeHeadset>\" } }")
+    endif()
+
     # the plugins on the input without the app: RysumPluginChainTest <a.vst3> [<b.vst3> ...]
     juce_add_console_app(RysumPluginChainTest PRODUCT_NAME "RysumPluginChainTest")
     target_sources(RysumPluginChainTest PRIVATE tests/PluginChainTest.cpp source/PluginChain.cpp)

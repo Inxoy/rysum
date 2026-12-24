@@ -320,7 +320,7 @@ void Session::end()
     m.file = nullptr;
     session = 0;
     began = false;
-    swW = swH = 0;
+    swW[0] = swW[1] = swH[0] = swH[1] = 0;
     const std::lock_guard<std::mutex> l (lock);
     last = {};
 }
@@ -407,8 +407,10 @@ bool Session::wait (Frame& f)
         loc.serial = ++m.serial;
         readActions (loc);
 
-        // the swapchains, once the views are known: big enough for the symmetric view around each eye's
-        // own (the Saal is drawn so, with square pixels), at the pixel density the runtime recommends
+        // the swapchains, once the views are known: each exactly its eye's own view, at the pixel density the runtime
+        // recommends. (Handing over a wider, even view and saying so is allowed, but not every runtime goes by what it
+        // is told: with a Quest's lopsided eyes the two pictures then lie some eight degrees apart.) The Saal is drawn
+        // in the even view around it, so that one is what must not get too large
         if (m.sc[0] == XR_NULL_HANDLE)
         {
             const auto& fv = loc.eye[0].fov;
@@ -419,21 +421,22 @@ bool Session::wait (Frame& f)
                 th = std::fmax (th, std::fmax (-e.fov.l, e.fov.r));
                 tv = std::fmax (tv, std::fmax (-e.fov.d, e.fov.u));
             }
-            const int maxW = (int) m.cfg[0].maxImageRectWidth, maxH = (int) m.cfg[0].maxImageRectHeight;
-            float s = 1.0f;
-            const float wantW = 2.0f * th * pxPerTan, wantH = 2.0f * tv * pxPerTan;
-            s = std::fmin (s, std::fmin ((float) std::min (maxW, 2400) / wantW, (float) std::min (maxH, 2400) / wantH));
-            pxPerTan *= s;
-            swW = std::max (64, (int) std::lround (wantW * s));
-            swH = std::max (64, (int) std::lround (wantH * s));
+            const float maxW = (float) std::min ((int) m.cfg[0].maxImageRectWidth, 2600), maxH = (float) std::min ((int) m.cfg[0].maxImageRectHeight, 2600);
+            pxPerTan = std::fmin (pxPerTan, std::fmin (maxW / (2.0f * th), maxH / (2.0f * tv)));
+            for (int e = 0; e < 2; ++e)
+            {
+                const auto& own = loc.eye[e].fov;
+                swW[e] = std::max (64, (int) std::lround ((own.r - own.l) * pxPerTan));
+                swH[e] = std::max (64, (int) std::lround ((own.u - own.d) * pxPerTan));
+            }
             for (int e = 0; e < 2; ++e)
             {
                 XrSwapchainCreateInfo ci { XR_TYPE_SWAPCHAIN_CREATE_INFO };
                 ci.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_SAMPLED_BIT;
                 ci.format = m.format;
                 ci.sampleCount = 1;
-                ci.width = (uint32_t) swW;
-                ci.height = (uint32_t) swH;
+                ci.width = (uint32_t) swW[e];
+                ci.height = (uint32_t) swH[e];
                 ci.faceCount = 1;
                 ci.arraySize = 1;
                 ci.mipCount = 1;
@@ -444,8 +447,13 @@ bool Session::wait (Frame& f)
                 m.images[e].assign (k, { XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_KHR });
                 xrEnumerateSwapchainImages (m.sc[e], k, &k, (XrSwapchainImageBaseHeader*) m.images[e].data());
             }
-            log ("pictures: " + std::to_string (swW) + " x " + std::to_string (swH) + " per eye (view tangents "
-                 + std::to_string (th) + " x " + std::to_string (tv) + ")");
+            for (int e = 0; e < 2; ++e)
+            {
+                const auto& own = loc.eye[e].fov;
+                log ((e == 0 ? "left eye: " : "right eye: ") + std::to_string (swW[e]) + " x " + std::to_string (swH[e]) + ", sees (tangents) "
+                     + std::to_string (own.l) + " .. " + std::to_string (own.r) + ", " + std::to_string (own.d) + " .. " + std::to_string (own.u)
+                     + ", stands at " + std::to_string (loc.eye[e].pose.px) + " " + std::to_string (loc.eye[e].pose.py) + " " + std::to_string (loc.eye[e].pose.pz));
+            }
         }
     }
     {
@@ -468,7 +476,7 @@ unsigned Session::acquire (int eye, int& w, int& h)
     XrSwapchainImageWaitInfo wi { XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO };
     wi.timeout = XR_INFINITE_DURATION;
     if (XR_FAILED (xrWaitSwapchainImage (m.sc[eye], &wi))) return 0;
-    w = swW; h = swH;
+    w = swW[eye]; h = swH[eye];
     return m.images[eye][idx].image;
 }
 
@@ -480,7 +488,7 @@ void Session::release (int eye)
     xrReleaseSwapchainImage (m.sc[eye], &ri);
 }
 
-void Session::endFrame (const View* used, const int* rectW, const int* rectH)
+void Session::endFrame (const View* used)
 {
     auto& m = *impl;
     if (! m.frameOpen) return;
@@ -500,7 +508,7 @@ void Session::endFrame (const View* used, const int* rectW, const int* rectH)
             pv[e].fov.angleUp = std::atan (used[e].fov.u);
             pv[e].fov.angleDown = std::atan (used[e].fov.d);
             pv[e].subImage.swapchain = m.sc[e];
-            pv[e].subImage.imageRect = { { 0, 0 }, { rectW[e], rectH[e] } };
+            pv[e].subImage.imageRect = { { 0, 0 }, { swW[e], swH[e] } };
             pv[e].subImage.imageArrayIndex = 0;
         }
         layer.space = m.space;
@@ -715,7 +723,7 @@ bool Session::poll() { return false; }
 bool Session::wait (Frame& f) { f = {}; return false; }
 unsigned Session::acquire (int, int& w, int& h) { w = h = 0; return 0; }
 void Session::release (int) {}
-void Session::endFrame (const View*, const int*, const int*) {}
+void Session::endFrame (const View*) {}
 Located Session::latest() const { return {}; }
 void Session::makeActions() {}
 void Session::readRefreshRate() {}

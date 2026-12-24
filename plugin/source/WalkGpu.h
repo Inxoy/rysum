@@ -49,12 +49,13 @@ struct GpuFrame
     juce::File compareDir;
 };
 
-/** a frame for the headset: each eye's picture, prepared as the window's is (seen from that eye, in the
-    symmetric view around its own), and the views they were seen from */
+/** a frame for the headset: each eye's picture, prepared as the window's is (seen from that eye, in an even view
+    around its own, tanH x tanV to either side), and the eyes' own views: that part of it is what the headset gets */
 struct VrFrame
 {
     GpuFrame eye[2];
     vr::View used[2];
+    float tanH = 1.0f, tanV = 1.0f;
     bool valid = false;
     // (unsettling on purpose: the pictures are old or late, and are shown as if seen from where the head is now -
     // the runtime cannot set them right)
@@ -148,7 +149,6 @@ private:
     void vrStep();
     vr::Session xr;
     std::atomic<bool> vrWant { false }, vrRunning { false }, vrFail { false };
-    std::atomic<int> vrW { 0 }, vrH { 0 };
     std::atomic<float> vrHz { 0.0f };
     bool vrGaveUp = false, vrSwapOff = false;
     // (starting the runtime can take seconds, and this thread may hold the message thread's lock: on a thread of its own)
@@ -159,8 +159,10 @@ private:
     VrFrame vrPending, vrDrawing;                // (vrPending: under the lock)
     bool vrHave = false;
     juce::String vrMsg;                          // (under the lock)
-    unsigned int vrFbo = 0, vrDepth = 0;
-    int vrDepthW = 0, vrDepthH = 0;
+    unsigned int vrFbo[2] {}, vrTex[2] {}, vrDepth = 0, vrOut = 0;      // (each eye's even picture; the headset's texture)
+    int vrPicW = 0, vrPicH = 0;
+    bool ensureVrPictures (int w, int h);
+    void dropVrPictures();
     juce::CriticalSection lock;
     GpuFrame pending, drawing;                   // (pending: under the lock)
     bool havePending = false;
@@ -174,7 +176,7 @@ private:
     juce::String photoText;                      // (under the lock)
     /** the frame as a photograph; false: not possible (or not wanted), the print is to be drawn */
     bool drawPhoto (const GpuFrame&, int w, int h);
-    glitch::Gpu glitchGpu, glitchVr;            // (the window's and the headset's: each its own last picture)
+    glitch::Gpu glitchGpu, glitchVr[2];         // (the window's and each eye's: every one its own last picture)
     FieldGpuFrame fieldPending, fieldDrawing;    // (fieldPending: under the lock)
     bool fieldHavePending = false;
     std::atomic<bool> fieldMode { false }, fieldOk { false };

@@ -77,6 +77,10 @@ public:
     /** tests: VR without a headset - these views stand for it (valid = false: off again); what the eyes got */
     void setVrViewForTest (const vr::Located& v) { if (! vrTestView.valid || ! v.valid) vrAnchored = false; vrTestView = v; if (! v.valid) { vrNow = false; pushPose(); } }
     const VrFrame& vrFrameForTest() const noexcept { return vrFrame; }
+    /** tests: VR through a real runtime (tests/FakeHeadset.cpp): the button, and whether the headset takes pictures */
+    void setVrForTest (bool on) { setVr (on); }
+    bool vrLiveForTest() const { return vrNow; }
+    juce::String vrSaidForTest() const { return vrShownMsg; }
     float vrEyesMsForTest() const noexcept { return vrEyesMs; }
     /** tests: one frame of the controllers (as the timer reads them); a hand's pipe; what the hand holds */
     void vrPadForTest (double dt) { const auto p = readVrPad(); advance (dt, p.f, p.b, p.l, p.r, 0.0f, p.fast, p.up); vrHandsStep (dt); updateActions (false, false); }

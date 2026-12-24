@@ -955,12 +955,13 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
     const double t0 = juce::Time::getMillisecondCounterHiRes();
     addVrPointers (vrCalls);
     const float fpwC = juce::jmax (1.0e-4f, rast.focalPerWidth());
+    float th0, tv0;
+    vr::enclosing (v.eye, th0, tv0);
+    vrFrame.tanH = th0; vrFrame.tanV = tv0;
     for (int e = 0; e < 2; ++e)
     {
         if (vrRast[e] == nullptr) vrRast[e] = std::make_unique<Raster>();
         auto& R = *vrRast[e];
-        float th0, tv0;
-        vr::enclosing (v.eye[e].fov, th0, tv0);
         // (only the triangles are wanted, no pixels: a small picture of the right shape)
         const int W = 512, H = juce::jmax (8, juce::roundToInt ((float) W * tv0 / th0));
         // (the eye's camera, bent on purpose if so wanted; the headset is told the eye's own view all the same)
@@ -1010,8 +1011,7 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
             const float k = ndcC / (2.0f * fpwC);
             g.addGlow (x, y, k / th, k / tv, juce::jlimit (0.0f, 1.0f, gw.amount) * dim);
         }
-        vrFrame.used[e].pose = v.eye[e].pose;
-        vrFrame.used[e].fov = { -th0, th0, -tv0, tv0 };
+        vrFrame.used[e] = v.eye[e];
     }
     vrFrame.valid = true;
     vrFrame.claimNow = sickLate();

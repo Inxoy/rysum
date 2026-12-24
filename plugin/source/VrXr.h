@@ -94,14 +94,13 @@ public:
     /** the picture of one eye: the OpenGL texture to draw into and its size (0 = none) */
     unsigned acquire (int eye, int& w, int& h);
     void release (int eye);
-    /** ends the frame: the views the pictures were drawn from and the part of each texture used (none: no layer) */
-    void endFrame (const View* used, const int* rectW, const int* rectH);
+    /** ends the frame: the views the pictures were drawn from, each filling its whole texture (none: no layer) */
+    void endFrame (const View* used);
 
-    /** the swapchains' size (the whole texture) */
-    int width() const noexcept { return swW; }
+    /** pixels per metre at one metre's distance: how finely the pictures are to be drawn */
+    float density() const noexcept { return pxPerTan; }
     /** the headset's pictures per second (Meta: 72, 90, 120 ...; 0 = the runtime does not say) */
     float refreshRate() const noexcept { return hz; }
-    int height() const noexcept { return swH; }
     std::string runtime() const { return runtimeName; }
     std::string state() const;
 
@@ -113,7 +112,7 @@ private:
     std::unique_ptr<Impl> impl;
     uint64_t session = 0;
     bool began = false, isSrgb = false, instanceMade = false;
-    int swW = 0, swH = 0;
+    int swW[2] {}, swH[2] {};    // (each eye's texture)
     float pxPerTan = 500.0f, hz = 0.0f;
     void readRefreshRate();
     std::string runtimeName;
