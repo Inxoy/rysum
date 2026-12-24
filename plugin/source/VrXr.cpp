@@ -46,6 +46,16 @@ Pose toPose (const XrPosef& p)
     return { p.position.x, p.position.y, p.position.z, p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w };
 }
 
+/** the runtime Windows would start: its description file (empty = none set) */
+std::string activeRuntimeFile()
+{
+    char buf[1024] {};
+    if (const auto n = GetEnvironmentVariableA ("XR_RUNTIME_JSON", buf, (DWORD) sizeof (buf)); n > 0 && n < sizeof (buf)) return buf;
+    DWORD size = (DWORD) sizeof (buf);
+    if (RegGetValueA (HKEY_LOCAL_MACHINE, "SOFTWARE\\Khronos\\OpenXR\\1", "ActiveRuntime", RRF_RT_REG_SZ, nullptr, buf, &size) == ERROR_SUCCESS) return buf;
+    return {};
+}
+
 XrPosef fromPose (const Pose& p)
 {
     XrPosef o {};
@@ -145,7 +155,15 @@ bool Session::prepare (std::string& why, const std::string& logPath)
         if (std::string (e.extensionName) == "XR_FB_display_refresh_rate") refresh = true;
     }
     log ("extensions:" + list);
-    if (! gl) return fail ("The OpenXR runtime cannot draw with OpenGL (no XR_KHR_opengl_enable).");
+    const auto runtimeFile = activeRuntimeFile();
+    log ("active runtime: " + (runtimeFile.empty() ? std::string ("(not set)") : runtimeFile));
+    if (! gl)
+    {
+        // (Meta's simulator makes itself the runtime of the whole computer and draws no OpenGL)
+        if (runtimeFile.find ("Simulator") != std::string::npos || runtimeFile.find ("simulator") != std::string::npos)
+            return fail ("Meta XR Simulator is set as the OpenXR runtime, not a headset. Make your headset's program the OpenXR runtime.");
+        return fail ("The OpenXR runtime cannot draw with OpenGL (no XR_KHR_opengl_enable).");
+    }
     std::vector<const char*> want { XR_KHR_OPENGL_ENABLE_EXTENSION_NAME };
     if (localFloor) want.push_back (XR_EXT_LOCAL_FLOOR_EXTENSION_NAME);
     if (focus3) want.push_back ("XR_HTC_vive_focus3_controller_interaction");

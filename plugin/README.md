@@ -1229,7 +1229,9 @@ flying), B sinks, X switches flying, Y *Durch Wände*. Bindings are suggested fo
 Vision, Meta Touch, Touch Plus (Quest 3) and Touch Pro, Valve Index, Vive wands and simple controllers
 (the runtime maps others). **Meta Quest:** connect it with Link (cable) or Air Link, and in the Meta
 Quest Link app on the PC set it as the active OpenXR runtime (Settings > General); Virtual Desktop or
-Steam Link through SteamVR work as well. The scene is built as often as the headset shows pictures
+Steam Link through SteamVR work as well. *Meta XR Simulator*, a tool for developers, makes itself the
+OpenXR runtime of the whole computer and cannot draw OpenGL: Rysum says so, and the headset's own
+program has to be made the runtime again. The scene is built as often as the headset shows pictures
 (72, 90 or 120 a second, as the runtime says; 90 if it does not). Not in
 the headset yet: the Klangfeld, rays and trails, the outline of a model's room and depth of field. What the
 runtime said is written to `%APPDATA%\Rysum\vr-log.txt`. Built with Khronos' OpenXR loader 1.1.65

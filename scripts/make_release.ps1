@@ -4,10 +4,13 @@
 # The samples go in as "rysum-samples.rysum" (RysumPack: FLAC, scrambled) - never as WAVs.
 # Built in plugin/build-release without ASIO (the ASIO SDK's licence does not cover handing it out).
 #
+# -Archive FILE takes samples that are packed already (the last release's rysum-samples.rysum) instead of a folder.
+#
 #   powershell -ExecutionPolicy Bypass -File scripts\make_release.ps1 -Tag v2026.11.27
 param(
     [Parameter(Mandatory = $true)][string]$Tag,
     [string]$Samples = "",
+    [string]$Archive = "",
     [string]$Out = ""
 )
 $ErrorActionPreference = "Stop"
@@ -17,10 +20,10 @@ $root = (Resolve-Path (Join-Path $here "..")).Path
 if ($Samples -eq "") { $Samples = Join-Path $root "rysum-samples" }
 if ($Out -eq "") { $Out = Join-Path $root "release" }
 $build = Join-Path $root "plugin\build-release"
-$Samples = (Resolve-Path $Samples).Path
+if ($Archive -ne "") { $Archive = (Resolve-Path $Archive).Path } else { $Samples = (Resolve-Path $Samples).Path }
 
 if (-not (Test-Path (Join-Path $build "CMakeCache.txt"))) {
-    cmake -S (Join-Path $root "plugin") -B $build -G "Visual Studio 17 2022" -A x64 -DRYSUM_DEV=OFF -DRYSUM_ASIO=OFF -DRYSUM_BUILD_TESTS=OFF
+    cmake -S (Join-Path $root "plugin") -B $build -G "Visual Studio 17 2022" -A x64 -DRYSUM_DEV=OFF -DRYSUM_ASIO=OFF -DRYSUM_BUILD_TESTS=OFF -DRYSUM_COMPILE_JOBS=4
     if ($LASTEXITCODE -ne 0) { throw "configure failed" }
 }
 cmake --build $build --config Release --target Rysum_VST3 Rysum_Standalone RysumKonzert RysumKonzertPlugin_VST3 RysumPack
@@ -34,8 +37,11 @@ $pack = Join-Path $build "RysumPack_artefacts\Release\RysumPack.exe"
 if (Test-Path $Out) { Remove-Item -Recurse -Force $Out }
 New-Item -ItemType Directory -Force $Out | Out-Null
 $arc = Join-Path $Out "rysum-samples.rysum"
-& $pack $Samples $arc
-if ($LASTEXITCODE -ne 0) { throw "packing the samples failed" }
+if ($Archive -ne "") { Copy-Item $Archive $arc }
+else {
+    & $pack $Samples $arc
+    if ($LASTEXITCODE -ne 0) { throw "packing the samples failed" }
+}
 
 $readmePlugin = @"
 Rysum $Tag - the organ of Rysum (East Frisia) as a spatial instrument
@@ -77,6 +83,7 @@ Rysum Konzert $Tag - listen to a Rysum player from anywhere
 Without an invitation: type the address the player gives you (at home an IP such as 192.168.1.20,
 over the internet something like  server.org/room) and the password if there is one.
 Then walk: W A S D, drag the mouse to look, space to jump, C to clap, I for the immersive view.
+To talk to the player and the others: the "Microphone" button (off at every start) - with headphones, please.
 Touch the pipes: Q grabs and carries one, E pushes them away, R calls them back (if the player allows it).
 Your computer renders the organ itself, from where you stand in the 3D Saal - use headphones
 (Binaural) or choose your loudspeakers at the top.
