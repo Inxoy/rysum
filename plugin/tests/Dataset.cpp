@@ -38,6 +38,18 @@ public:
 
     void initialise(const juce::String &cmd) override
     {
+        // the MIDI assignments and their presets: a folder of the tests' own, never the user's
+        if (std::getenv("RYSUM_MIDI_DIR") == nullptr)
+        {
+            const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                 .getChildFile("rysum-midi-" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt()));
+            dir.createDirectory();
+#if JUCE_WINDOWS
+            _putenv_s("RYSUM_MIDI_DIR", dir.getFullPathName().toRawUTF8());
+#else
+            setenv("RYSUM_MIDI_DIR", dir.getFullPathName().toRawUTF8(), 1);
+#endif
+        }
         auto args = juce::StringArray::fromTokens(cmd, true);
         juce::StringArray plain;
         for (int i = 0; i < args.size(); ++i)

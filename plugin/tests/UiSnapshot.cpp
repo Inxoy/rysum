@@ -10,6 +10,7 @@
 #include "WalkView.h"
 #include "ListenerView.h"
 #include "FieldView.h"
+#include "MidiMapTests.h"
 #include "VerlaufView.h"
 #include "RoomModels.h"
 #include "SpatialMeta.h"
@@ -169,6 +170,18 @@ public:
             _putenv_s("RYSUM_LANG", "en");
 #else
             setenv("RYSUM_LANG", "en", 1);
+#endif
+        }
+        // the MIDI assignments and their presets: a folder of the tests' own, never the user's
+        if (std::getenv("RYSUM_MIDI_DIR") == nullptr)
+        {
+            const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                 .getChildFile("rysum-midi-" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt()));
+            dir.createDirectory();
+#if JUCE_WINDOWS
+            _putenv_s("RYSUM_MIDI_DIR", dir.getFullPathName().toRawUTF8());
+#else
+            setenv("RYSUM_MIDI_DIR", dir.getFullPathName().toRawUTF8(), 1);
 #endif
         }
         auto args = juce::StringArray::fromTokens(cmd, true);
@@ -4150,6 +4163,36 @@ public:
             quit();
             return;
         }
+        if (std::getenv("RYSUM_ONLY_MIDI") != nullptr)
+        {
+            stopTimer();
+            proc->setRateAndBufferSizeDetails(48000.0, 512);
+            proc->prepareToPlay(48000.0, 512);
+            editor.reset(dynamic_cast<RysumEditor *>(proc->createEditor()));
+            editor->setSize(1280, 720);
+            midiMapTests(*proc, *editor->getChildComponent(0));
+            proc->loadMidiPreset(RysumProcessor::midiPresetNames(false)[0], false);
+            proc->setLaunchOn(false);
+            if (auto *c = dynamic_cast<RysumContent *>(editor->getChildComponent(0)))
+            {
+                c->openMidiMap();
+                juce::MessageManager::getInstance()->runDispatchLoopUntil(400);
+                auto shot = [&](const char *name)
+                {
+                    const auto img = c->createComponentSnapshot(c->getLocalBounds(), true, 1.0f);
+                    juce::FileOutputStream f(outDir.getChildFile(name));
+                    f.setPosition(0); f.truncate();
+                    juce::PNGImageFormat().writeImageToStream(img, f);
+                };
+                shot("midi_top.png");
+                proc->learnMidi(140);
+                c->openMidiMap();
+                proc->learnMidi(-1);
+            }
+            editor.reset();
+            quit();
+            return;
+        }
         if (std::getenv("RYSUM_ONLY_WALK") != nullptr)
         {
             stopTimer();
@@ -5367,9 +5410,7 @@ public:
             for (int i = 0; i < 8; ++i)
                 juce::MessageManager::getInstance()->runDispatchLoopUntil(
                     100); // saved as the default for new instances
-            const auto saved = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
-                                   .getChildFile("Rysum/MIDI-Regler.xml")
-                                   .loadFileAsString();
+            const auto saved = RysumProcessor::midiMapFile().loadFileAsString();
             std::cout << "MIDI assignments in the state " << xml.contains("swind0")
                       << ", saved for new instances " << saved.contains("tremOn")
                       << ((xml.contains("swind0") && saved.contains("tremOn")) ? "  ok" : "  FAIL")
