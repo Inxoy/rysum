@@ -1931,7 +1931,8 @@ works the same way in Ableton, Reaper and the standalone app:
 - **Right-click any slider → *MIDI lernen***, then move the knob. The slider shows
   *MIDI: Regler bewegen …* while it waits, and afterwards a small *CC 21* tag next to its value.
   The same menu removes the assignment.
-- **Modulation page → Zuordnungen → *MIDI-Regler*** shows all 32 assignments:
+- **Modulation page → Zuordnungen → *MIDI-Regler*** shows the assignments (up to 256;
+  the list grows as you fill it):
   - *lernen*: click it, move a controller (click again to cancel). It shows the CC number and
     channel (*K2*) it learned. Only that channel counts.
   - *Ziel*: any parameter, including switches like stops, Freeze and Tremulant.
@@ -1952,6 +1953,64 @@ works the same way in Ableton, Reaper and the standalone app:
   used. Patches do not change them.
 - The parameter moves exactly as if you turned it with the mouse. When Ableton or Reaper record
   automation, the knob movement is recorded too.
+
+### Mapping presets
+
+At the top of the *MIDI-Regler* list you choose a whole set of assignments (‹ › step through them):
+
+| preset | what it expects |
+|---|---|
+| **Novation Launch Control XL 3** | the link described below: three filled pages, one free |
+| Launch Control XL 3 · nur CC | the same device without the link (faders CC 5–12, encoders 13–36, buttons 37–52): the first page |
+| Korg nanoKONTROL2 | faders CC 0–7 volume, knobs 16–23 wind, S 32–39 stops, M 48–55 switches |
+| Akai MIDImix | faders volume, three rows of knobs wind / speed / depth, Mute stops, Rec switches |
+| 8 Drehregler (CC 70–77) | small keyboards: volume, wind, tremulant rate and depth, reverb, detune, Doppler, Verfall |
+| Leer | nothing |
+
+- ***Speichern*** keeps the list as it is now, with the MIDI buttons for buttons on screen, under a name of
+  yours (`Documents\Rysum\MIDI-Presets\*.xml`). Your presets are in the same menu under *Eigene*, where the
+  chosen one can also be moved to the recycle bin. A `*` after the name: changed since it was loaded.
+- Choosing a preset replaces the whole list. If what was there is in no preset, it is kept as
+  *Vorige Zuordnung* first (only the last one).
+- The presets for the Korg and the Akai follow the devices' factory settings. They have not been tried
+  with the devices.
+
+### Novation Launch Control XL 3
+
+Choose the preset *Novation Launch Control XL 3*, or press *Launch Control XL 3* at the top right of the
+list to switch only the link on. Rysum then talks to the device directly. Nothing has to be set up
+in Novation's Components, and the device's own Custom Modes are not changed.
+
+Each column is a stop, from the left: Praestant 16′, Praestant 8′, Gedackt, Octave 4′, Octave 2′,
+Sesquialtera, Mixtur, Trompete.
+
+| | page 1 *Orgel* | page 2 *Klang und Raum* | page 3 *3D-Saal* |
+|---|---|---|---|
+| encoders, row 1 | wind of the stop | reverb, direct sound of the IR, tail, early reflections, room size, absorption, damping, scattering | daylight, time of day, rays, ray width, fog, dust, dust stirred up, shadows |
+| row 2 | speed of its motion | volume, wind, tremulant rate, tremulant depth, detune, pitch, Doppler, Verwischen | relief, light trails, their length, pipe light, its colour, its reach, shine, wear |
+| row 3 | depth of its motion | Verfall, room erosion, room weathering, bellows, pure tuning, exposure, double exposure, ice | choreography: figure, length, extent; glitch decay, ripples, depth of field, walls, trembling with the beats |
+| faders | volume of the stop | the same | the same |
+| buttons, row 1 | stop on / off | the same | the same |
+| row 2 | Freeze, tremulant, wind, Saal, motion in tempo, Vox humana, bells, Lucier | the effect above it on / off | shockwave, choreography, whirlwind, call back, magnet (held), *Fotoreal*, *Klangfeld*, light |
+
+- **Page ▲ ▼** goes through the four pages. The fourth is free. Every page can be changed: *lernen* in the
+  list, then move the control on the page you want. The list calls the controls `LC2 Regler 3.1` (page 2,
+  row 3, first encoder).
+- **The screen** shows the stop or group, the parameter and its value in Rysum's own units.
+- **Encoders** always go on from where the parameter is, also after a patch or a move of the mouse.
+  **Shift** makes them ten times finer.
+- **Faders** have no motors. After a patch a fader does nothing until it reaches the parameter's value;
+  the screen shows that value and an arrow (`^` up, `v` down) until then.
+- **Lights**: the encoders glow as far as the parameter is up, the buttons are bright when they are on.
+- The buttons of the 3D view need Rysum's window open. Magnet needs the 3D view itself.
+- The device's second port (*MIDIIN2 / MIDIOUT2*, in Novation's words the DAW port) can only be used by one
+  program. If Ableton has the Launch Control as a control surface, or Components or a second Rysum is
+  open, the line under the button says that it is in use. Release it there; Rysum tries again every three
+  seconds. In the standalone app, do not also tick this second port as a MIDI input.
+- When the link is switched off or Rysum closes, the device goes back to its own mode.
+
+The test: `RYSUM_ONLY_MIDI=1` on RysumUiSnapshot (with a pretended device; with `RYSUM_LAUNCH_REAL=1` it also
+opens the one plugged in). The tests keep their assignments in a folder of their own (`RYSUM_MIDI_DIR`).
 
 ### MIDI buttons for any button
 
@@ -2290,6 +2349,8 @@ plugin/
     RoomTail.*          late reverb of the simulated room: synthesised responses, partitioned convolution
     Scala.h             Scala files (.scl scales, .kbm keyboard mappings)
     Hexboard.h          Hex-Tastatur: layout maths, Lumatone SysEx, LinnStrument CCs (pure functions)
+    LaunchLink.*        Launch Control XL 3: its DAW port, pages, encoders, faders, lights and screen
+    ProcessorMidi.cpp   the presets of the MIDI assignments, learning from the Launch Control
     HexLink.*           Hex-Tastatur: the controller's MIDI port, the paced / acknowledged sending
     ProcessorHex.cpp    Hex-Tastatur: the tuning per MIDI note, LinnStrument cells -> notes, state
     HexTunings.h        Hexatone's tuning library (Resources/hexatone_tunings.json, tools/hexatone/)

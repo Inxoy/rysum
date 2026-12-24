@@ -3684,11 +3684,42 @@ them.
 \label{sec:control}
 MIDI notes play the organ (\S\ref{sec:instrument}); velocity shapes the key clicks; the sustain pedal holds.
 A fixed CC mapping can be enabled (Table~\ref{tab:cc}). In addition, any parameter can be MIDI-learned:
-right-click $\rightarrow$ \ui{MIDI lernen}, or on the \ui{MIDI-Regler} tab with 32 assignments, each with
+right-click $\rightarrow$ \ui{MIDI lernen}, or on the \ui{MIDI-Regler} tab with up to 256 assignments (32 until 24~December 2026), each with
 CC number and channel, a range (reversible), and a \ui{Taster} mode in which every press toggles between
 the ends of the range (for pads and switches). A learned CC takes precedence over the fixed mapping.
 Assignments belong to the setup, not the sound: they are saved with the project and in
 \fn{Documents/Rysum/MIDI-Regler.xml} as the default for new instances, but not in patches.
+
+\paragraph{Presets of the assignments.} Since 24~December the whole table can be chosen from a menu above the list and saved under a name
+(\fn{Documents/Rysum/MIDI-Presets}). Built in are one for the Novation Launch Control XL~3, one for the same device sending plain controllers, one
+each for the Korg nanoKONTROL2 and the Akai MIDImix after their factory settings (not tried with the devices), one for eight knobs on CC 70--77, and an
+empty one. Choosing a preset replaces the table; assignments that are in no preset are kept as \ui{Vorige Zuordnung} first.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.72\linewidth]{screens/ui_midi_presets.jpg}
+\caption{The \ui{MIDI-Regler} tab (English interface): the preset at the top left, the switch of the Launch Control link at the top right, and the first
+assignments of its first page (\enquote{LC1} is the page, then row and column).}
+\label{fig:midipresets}
+\end{figure}
+
+\paragraph{Launch Control XL 3.} Rysum opens the device's second MIDI interface, switches on the mode Novation describes for DAWs
+\citep{lcxl3guide} and leaves it again at the end. The device then has four pages in Rysum (its \ui{Page} buttons), and each of its 48 controls is a
+trigger of its own on every page, with codes above those of controllers and notes; so they stand in the same list, are learned in the same way and are part of the
+same presets. Columns are stops: faders the volume, the first row of buttons the stops themselves, on all pages; the three rows of encoders are wind,
+speed and depth of the motion on the first page, sound and room on the second, and light, look and choreography of the 3D view on the third. The
+fourth page is free. Three properties follow from the two-way link:
+\begin{itemize}
+  \item The encoders are switched to relative steps. Rysum keeps their position and starts from the parameter's present value, so no encoder
+        jumps after a patch; one step is $1/127$ of the assigned range, with Shift a tenth of that, and for a list of $n<24$ entries $1/(5(n-1))$.
+  \item The faders are not motorised. A fader takes over when it comes within $3/127$ of the parameter's value or passes it, and lets go when
+        the value moves by more than that from elsewhere; until then the screen shows the value and the direction to go.
+  \item The screen gets the stop or group, the parameter's name and its value as the interface writes it, transcribed to ASCII; the lights follow the
+        parameters. Only what changed is sent, from a thread of its own.
+\end{itemize}
+The device's answers to the mode, the relative encoders and the pickup setting were read back from a real Launch Control XL~3; the logic of the pages,
+faders, encoders, lights and texts is tested with a pretended one. How the screen and the lights look and how it feels to play has not been
+judged yet.
 
 \paragraph{MIDI buttons for any button.} Since 14~November every button of the interface, not only the parameters, can be put on a pad, a
 controller button or a key. \textbf{Ctrl+M} (or a menu entry on the \ui{MIDI-Regler} tab) lays a veil over the interface in which every button is
