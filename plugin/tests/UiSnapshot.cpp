@@ -1335,7 +1335,7 @@ public:
     /** "Fotoreal": the 3D Saal as a photograph, drawn by the graphics card in a hidden context, in several rooms and
         lights (which = part of a name: only those). Checked: the shaders compile, no OpenGL error, every picture
         properly exposed and with contrast, the light and the window reaching it; the card's time is printed. */
-    /** RYSUM_WALK_VR=<scenes, e.g. print,photo,field,light> (with RYSUM_ONLY_WALK): the whole way to a headset, through
+    /** RYSUM_WALK_VR=<scenes, e.g. print,photo,field,light,model (RYSUM_WALK_OBJ)> (with RYSUM_ONLY_WALK): the whole way to a headset, through
         the pretended one (XR_RUNTIME_JSON names its description; RYSUM_FAKE_XR_DIR: where it keeps what it is handed).
         tests/check_vr_eyes.py then looks at the pictures as the eyes would see them */
     template <typename Set, typename Run> void vrHeadsetShots(rysum::ui::WalkView &wv, Set &&setReal, Run &&run)
@@ -1370,6 +1370,8 @@ public:
             setReal("vrsStutter", scene.contains("sick") ? 0.4f : 0.0f);
             setReal("glitchMosh", scene.contains("glitch") ? 0.5f : 0.0f);
             setReal("glitchStutter", scene.contains("glitch") ? 0.4f : 0.0f);
+            if (scene.contains("model"))
+                wv.loadModelForTest(juce::File(juce::SystemStats::getEnvironmentVariable("RYSUM_WALK_OBJ", {})));
             wv.setPoseForTest(0.0f, 0.0f, 0.0f);
             spin(300);
             wv.setVrForTest(true);
