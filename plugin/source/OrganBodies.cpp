@@ -271,7 +271,7 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
         // (and the listeners' hands, Konzert: a pipe in one of them follows that hand)
         std::array<int8_t, kNumKeys> heldBy;
         heldBy.fill (-1);
-        std::array<Vec3f, kGuestHands + 1> hands;
+        std::array<Vec3f, kGuestHands + 2> hands;
         hands[0] = hand;
         if (heldKey >= 0 && heldKey < kNumKeys) heldBy[(size_t) heldKey] = 0;
         for (int g = 0; g < kGuestHands; ++g)
@@ -281,6 +281,12 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
             if (gh.stop.load() != s || gk < 0 || gk >= kNumKeys || heldBy[(size_t) gk] >= 0) continue;
             heldBy[(size_t) gk] = (int8_t) (g + 1);
             hands[(size_t) g + 1] = { gh.x.load(), gh.y.load(), gh.z.load() };
+        }
+        // (and the player's own second hand)
+        if (hand2.left > 0.0f && hand2.stop == s && hand2.key >= 0 && hand2.key < kNumKeys && heldBy[(size_t) hand2.key] < 0)
+        {
+            heldBy[(size_t) hand2.key] = (int8_t) (kGuestHands + 1);
+            hands[(size_t) kGuestHands + 1] = hand2.at;
         }
         const bool goHome = homing > 0.0f;
         const int magnet = plin.magnetMode;
@@ -792,6 +798,7 @@ void OrganEngine::stepBodies (const EngineParams& p, double blockSeconds) noexce
         bodyOn[(size_t) s] = true;
     }
     bodyStepCount += (uint32_t) steps;
+    if (hand2.left > 0.0f) hand2.left -= (float) blockSeconds;
     if (whirlLeft > 0.0f) whirlLeft -= (float) blockSeconds * juce::jlimit (0.0f, 1.0f, plin.pace);
     if (homing > 0.0f)
     {
@@ -959,13 +966,14 @@ void OrganEngine::handleActs (const EngineParams& p) noexcept
             ++actTapN;
         }
         if (tapSounds && i < fromFifo && numTapped < (int) tapped.size()
-            && (c.act == Act::Clap || c.act == Act::ClapAt || c.act == Act::Shock || c.act == Act::BowOn || c.act == Act::BowOff))
+            && (c.act == Act::Clap || c.act == Act::ClapAt || c.act == Act::Shock || c.act == Act::Push || c.act == Act::BowOn || c.act == Act::BowOff))
         {
             // Konzert, the player: what the listeners hear of it (where the pipes go comes on its own); a clap
             // with where it was and who clapped (0 = the player, at its ears), so each hears it from there
             RemoteSound r;
-            r.kind = c.act == Act::Clap || c.act == Act::ClapAt ? 1 : (c.act == Act::Shock ? 2 : (c.act == Act::BowOn ? 3 : 4));
+            r.kind = c.act == Act::Clap || c.act == Act::ClapAt ? 1 : (c.act == Act::Shock || c.act == Act::Push ? 2 : (c.act == Act::BowOn ? 3 : 4));
             r.stop = c.stop; r.key = c.key; r.amount = c.amount;
+            if (c.act == Act::Push) r.amount = 1.0f;
             if (c.act == Act::Clap) { const auto& L = erListener[0]; r.x = L.x; r.y = L.y; r.z = L.z; r.key = 0; }
             if (c.act == Act::ClapAt) { r.x = c.v.x; r.y = c.v.y; r.z = c.v.z; }
             tapped[(size_t) numTapped++] = r;
@@ -1106,6 +1114,52 @@ void OrganEngine::handleActs (const EngineParams& p) noexcept
                     b.loose = true; b.pushed = 6.0f; b.rest = 0.0f; b.going = 0.0f;
                 }
                 break;
+            case Act::Carry:
+                if (c.amount > 0.0f && valid (c.stop, c.key))
+                {
+                    hand2.stop = c.stop; hand2.key = c.key; hand2.at = c.v;
+                    hand2.left = 0.3f;
+                    if (isBody (c.stop)) bodies[(size_t) c.stop][(size_t) c.key].going = 0.0f;
+                }
+                else { hand2.stop = hand2.key = -1; hand2.left = 0.0f; }
+                break;
+            case Act::Fling:
+            case Act::Push:
+            {
+                const Vec3f at { plin.magX, plin.magY, plin.magZ };
+                const float speed = len3 (c.v.x, c.v.y, c.v.z);
+                if (speed < 1.0e-3f) break;
+                const Vec3f u { c.v.x / speed, c.v.y / speed, c.v.z / speed };
+                int reached = 0;
+                for (int s = 0; s < kNumStops; ++s)
+                {
+                    if (! isBody (s)) continue;
+                    for (int k = 0; k < kNumKeys; ++k)
+                    {
+                        if (((plin.magMask[(size_t) s] >> k) & 1u) == 0u) continue;
+                        auto& b = bodies[(size_t) s][(size_t) k];
+                        const float dx = b.x - at.x, dy = b.y - at.y, dz = b.z - at.z, d = len3 (dx, dy, dz);
+                        if (c.act == Act::Fling)
+                        {
+                            if (d > c.amount) continue;
+                            b.vx = c.v.x; b.vy = c.v.y; b.vz = c.v.z;
+                        }
+                        else
+                        {
+                            // a cone of about 40 degrees to either side, 12 m deep; the sides are driven outwards a little
+                            const float along = dx * u.x + dy * u.y + dz * u.z;
+                            if (d > 12.0f || along < 0.0f || along < 0.74f * d) continue;
+                            const float dv = speed * (1.0f - d / 14.0f), l = juce::jmax (0.3f, d);
+                            b.vx += dv * (u.x + 0.35f * dx / l); b.vy += dv * (u.y + 0.35f * dy / l); b.vz += dv * (u.z + 0.35f * dz / l + 0.12f);
+                        }
+                        b.loose = true; b.pushed = 6.0f; b.rest = 0.0f; b.going = 0.0f;
+                        ++reached;
+                    }
+                }
+                flungLast.store (reached);
+                if (c.act == Act::Push) startBurst (1, 0.18f, 0.5f);
+                break;
+            }
             case Act::Arrange:
                 // (a stop that is not a body yet keeps its marks: the view sends Arrange again once it is)
                 for (int s = 0; s < kNumStops; ++s)

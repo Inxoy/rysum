@@ -746,9 +746,13 @@ public:
         BowOff,  // ... and is let go
         ShockAt, // a shockwave from the place v (a listener's hands, Konzert)
         ClapAt,  // a clap of someone else, at the place v (Konzert: key = who clapped, 0 = the player)
-        Probe    // Hoerschule: a test sound, dry, from where probeAz / probeEl say (they may move while it
+        Probe,   // Hoerschule: a test sound, dry, from where probeAz / probeEl say (they may move while it
                  // sounds): v = (azimuth, elevation, seconds); stop = 0 a noise burst, 1 an organ-like tone (key =
                  // its MIDI note), 2 a real pipe (key = stop * kNumKeys + key); amount = linear gain
+        Carry, // the player's second hand holds the pipe (stop, key) at the place v (VR: sent again every frame,
+               // else the hand opens by itself); amount 0 = it opens
+        Fling, // the pipes within amount metres of the magnet's point get the speed v (thrown with the hand)
+        Push   // the pipes ahead of the magnet's point, towards v, are pushed that way (|v| = how hard, m/s)
     };
     void playerAct(Act a, int stop = -1, int key = -1, Vec3f v = {}, float amount = 1.0f) noexcept;
     /** the same, always here (also while a listener's acts go to the player): the listener's own clap */
@@ -784,6 +788,8 @@ public:
         std::atomic<float> x{0.0f}, y{0.0f}, z{0.0f};
     };
     std::array<GuestHand, kGuestHands> guestHands;
+    /** tests: the acts Fling and Push reached this many pipes */
+    std::atomic<int> flungLast{0};
     std::atomic<bool> actFreeze{false};      // held: everything that moves stands still
     std::atomic<int> grabStop{-1}, grabKey{-1}; // the pipe carried by the player (-1: none)
     std::atomic<float> grabX{0.0f}, grabY{0.0f}, grabZ{0.0f}; // where the hand holds it (m, in its room)
@@ -2020,6 +2026,8 @@ private:
         bool struck = false; // knocked by the player's hand: no wall thumps
     };
     // the player's actions
+    // the player's second hand (Act::Carry; the first is grabStop ... in PlayerIn): audio thread
+    struct { int stop = -1, key = -1; Vec3f at; float left = 0.0f; } hand2;
     struct ActCmd
     {
         Act act = Act::Clap;
