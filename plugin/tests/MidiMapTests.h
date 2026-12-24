@@ -31,9 +31,12 @@ inline void midiMapTests(RysumProcessor &proc, juce::Component &content)
         juce::String missing;
         for (auto e : t)
         {
+            if (e.hasType("NAME")) continue;
             const bool b = e.hasType("BUTTON");
             const int code = (int)e[b ? "code" : "cc"];
-            twice = twice || !codes.insert(code).second;
+            // (several on one control: only the macros, on their faders and buttons)
+            const bool macro = code >= P::launchCode(8, 0) && code < P::launchCode(9, 0);
+            twice = twice || (!codes.insert(code).second && !macro);
             if (b)
             {
                 ++buttons;
@@ -57,25 +60,25 @@ inline void midiMapTests(RysumProcessor &proc, juce::Component &content)
     {
         P::midiPresetFolder().deleteRecursively(); // (the tests' own folder: RYSUM_MIDI_DIR)
         proc.loadMidiPreset(novation, false);
-        auto m = proc.getMidiMap(200);
+        auto m = proc.getMidiMap(1000);
         m.param = proc.getParamIndex("master"); m.cc = 99; m.lo = 0.25f;
-        proc.setMidiMap(200, m);
+        proc.setMidiMap(1000, m);
         const bool changed = proc.midiPresetChanged();
         const bool saved = proc.saveMidiPreset("Test 1") && !proc.midiPresetChanged() && proc.isMidiPresetOwn();
-        proc.clearMidiMap(200);
+        proc.clearMidiMap(1000);
         const bool again = proc.midiPresetChanged();
         proc.loadMidiPreset("Leer", false);
         const bool empty = count() == 0 && !proc.isLaunchOn();
         const auto own = P::midiPresetNames(true);
-        const bool back = proc.loadMidiPreset("Test 1", true) && proc.getMidiMap(200).cc == 99 &&
-                          std::abs(proc.getMidiMap(200).lo - 0.25f) < 1e-4f && proc.isLaunchOn();
+        const bool back = proc.loadMidiPreset("Test 1", true) && proc.getMidiMap(1000).cc == 99 &&
+                          std::abs(proc.getMidiMap(1000).lo - 0.25f) < 1e-4f && proc.isLaunchOn();
         say("own presets: " + own.joinIntoString(", "), changed && saved && again && empty && back && own.size() == 2);
         juce::MemoryBlock mb;
         proc.getStateInformation(mb);
         proc.loadMidiPreset("Leer", false);
         proc.setStateInformation(mb.getData(), (int)mb.getSize());
-        say("a project brings its assignments, preset and pages back: " + proc.getMidiPresetName() + ", " + proc.getLaunchPageName(2),
-            proc.getMidiMap(200).cc == 99 && proc.getMidiPresetName() == "Test 1" && proc.getLaunchPageName(2) == "3D-Saal" && proc.isLaunchOn());
+        say("a project brings its assignments, preset and pages back: " + proc.getMidiPresetName() + ", " + proc.getLaunchPageName(11),
+            proc.getMidiMap(1000).cc == 99 && proc.getMidiPresetName() == "Test 1" && proc.getLaunchPageName(11) == "3D-Saal" && proc.isLaunchOn());
     }
 
     // ---- the link, with a pretended device
@@ -108,7 +111,7 @@ inline void midiMapTests(RysumProcessor &proc, juce::Component &content)
     { const auto *d = m.getRawData(); return m.getRawDataSize() == 3 && d[0] == a && d[1] == b && d[2] == c; };
     {
         for (int s = 0; s < rysum::kNumStops; ++s) par(P::stopParamId(s).toRawUTF8())->setValueNotifyingHost(0.0f);
-        par("swind7")->setValueNotifyingHost(0.5f);
+        par("vol7")->setValueNotifyingHost(0.5f);
         rysum::LaunchLink link(proc, [&](const juce::MidiMessage &m) { out.push_back(m); });
         auto cc = [&](int ch, int num, int v) { link.receiveForTest(juce::MidiMessage::controllerEvent(ch, num, v)); };
         link.stepForTest();
@@ -128,26 +131,26 @@ inline void midiMapTests(RysumProcessor &proc, juce::Component &content)
             ascii && out.size() == first && longest < 40);
 
         cc(16, 77, 64 + 10);
-        const float up = par("swind7")->getValue();
+        const float up = par("vol7")->getValue();
         cc(7, 63, 127); cc(16, 77, 64 - 10); cc(7, 63, 0);
-        const float fine = par("swind7")->getValue();
+        const float fine = par("vol7")->getValue();
         say("an encoder goes on from the value: 0.5 -> " + juce::String(up, 3) + ", with Shift " + juce::String(fine, 3) + ", screen " + text(13, 2),
             std::abs(up - 0.5f - 10.0f / 127.0f) < 0.006f && std::abs(up - fine - 1.0f / 127.0f) < 0.006f);
 
         // a fader takes over only where the value is
-        par("vol7")->setValueNotifyingHost(0.6f);
+        par("swind7")->setValueNotifyingHost(0.6f);
         link.stepForTest();
         cc(16, 5, 10); cc(16, 5, 40);
-        const float still = par("vol7")->getValue();
+        const float still = par("swind7")->getValue();
         const auto hint = text(5, 2);
         cc(16, 5, 90);
-        const float caught = par("vol7")->getValue();
+        const float caught = par("swind7")->getValue();
         cc(16, 5, 50);
-        const float led1 = par("vol7")->getValue();
-        par("vol7")->setValueNotifyingHost(0.9f); // (a patch)
+        const float led1 = par("swind7")->getValue();
+        par("swind7")->setValueNotifyingHost(0.9f); // (a patch)
         link.stepForTest();
         cc(16, 5, 45);
-        const float held = par("vol7")->getValue();
+        const float held = par("swind7")->getValue();
         say("a fader waits (" + hint + "), then holds the value: " + juce::String(still, 2) + " " + juce::String(caught, 2) + " " +
                 juce::String(led1, 2) + ", after a jump " + juce::String(held, 2),
             std::abs(still - 0.6f) < 0.01f && hint.startsWith("^") && std::abs(caught - 90.0f / 127.0f) < 0.01f &&
@@ -166,11 +169,16 @@ inline void midiMapTests(RysumProcessor &proc, juce::Component &content)
         say("a stop pulled with the mouse lights up", led(38) == bright);
         par("stop0")->setValueNotifyingHost(0.0f);
 
-        // pages
-        cc(1, 107, 127); cc(1, 107, 0); cc(1, 107, 127);
+        // straight to a page with Shift, and one on with Page
+        cc(7, 63, 127);
+        const int here = led(37), named = led(38), freePage = led(52);
+        cc(1, 47, 127); cc(1, 47, 0); cc(7, 63, 0);
+        const bool jumped = link.page() == 10;
+        cc(1, 107, 127); cc(1, 107, 0);
         link.stepForTest();
+        say("Shift shows the pages (" + juce::String(here) + " " + juce::String(named) + " " + juce::String(freePage) + ") and goes to one", jumped && here > named && named > 0 && freePage == 0);
         say("Page: " + text(0x35, 0) + " " + text(0x35, 1) + ", encoder " + text(13, 0) + " / " + text(13, 1) + " / " + text(13, 2) + ", figure " + text(29, 2),
-            link.page() == 2 && text(29, 0).isNotEmpty());
+            link.page() == 11 && text(29, 0).isNotEmpty());
         const float day = par("lookDay")->getValue();
         cc(16, 77, 64 + 30);
         say("the same encoder is another parameter there", par("lookDay")->getValue() > day + 0.2f || day > 0.9f);
@@ -193,20 +201,80 @@ inline void midiMapTests(RysumProcessor &proc, juce::Component &content)
         cc(1, 52, 127); cc(1, 52, 0);
         spin(300);
 
+        // held: there while the button is down, then what was before
+        auto go = [&](int page) { while (link.page() > page) cc(1, 106, 127); while (link.page() < page) cc(1, 107, 127); link.stepForTest(); };
+        go(1);
+        par("swind0")->setValueNotifyingHost(0.3f);
+        link.stepForTest();
+        cc(1, 46, 127);
+        const float blown = par("swind0")->getValue();
+        const auto blownText = text(0x36, 1);
+        cc(1, 107, 127); // (the page changes while it is held)
+        say("full wind while held (" + blownText + "): " + juce::String(blown, 2) + ", then " + juce::String(par("swind0")->getValue(), 2) + " again",
+            blown > 0.99f && std::abs(par("swind0")->getValue() - 0.3f) < 0.005f);
+        cc(1, 46, 0);
+
+        // one stop in depth: the buttons and Track choose it
+        go(7);
+        const auto firstStop = text(5, 0) + " " + text(7, 1);
+        cc(1, 40, 127); cc(1, 40, 0);
+        link.stepForTest();
+        const auto second = text(5, 0);
+        const float other = par("cloudSpread0")->getValue();
+        par("cloudSpread2")->setValueNotifyingHost(0.5f);
+        link.stepForTest();
+        cc(16, 8, 60); cc(16, 8, 70); cc(16, 8, 100);
+        const bool third = std::abs(par("cloudSpread2")->getValue() - 100.0f / 127.0f) < 0.01f && juce::exactlyEqual(other, par("cloudSpread0")->getValue());
+        const bool shown = led(40) > 3 * led(39);
+        cc(1, 102, 127); cc(1, 102, 0);
+        link.stepForTest();
+        say("one stop in depth: " + firstStop + ", button 4 " + second + ", Track " + text(5, 0), third && shown && second == "Octave 4'" && text(5, 0) == "Octave 2'");
+        {
+            const int a = proc.getParamIndex("mod1Amt"), b = proc.getParamIndex("lfo1Rate"), c = proc.getParamIndex("cloudMix0");
+            say("only what belongs to a stop follows", proc.paramOfStop(a, 3) == a && proc.paramOfStop(b, 3) == b && proc.paramOfStop(c, 3) == proc.getParamIndex("cloudMix3"));
+        }
+
+        // a macro: nothing jumps, all arrive together, and a chosen motion stays
+        go(8);
+        for (int st = 0; st < 8; ++st) par(P::depthParamId(st).toRawUTF8())->setValueNotifyingHost(0.1f * (float)st);
+        const auto fig3 = par("motion3")->convertTo0to1(3.0f);
+        for (int st = 0; st < 8; ++st) par(P::motionParamId(st).toRawUTF8())->setValueNotifyingHost(st == 3 ? fig3 : 0.0f);
+        link.stepForTest();
+        cc(16, 9, 30);
+        const bool nothing = std::abs(par("depth5")->getValue() - 0.5f) < 0.005f;
+        cc(16, 9, 31);
+        const bool little = std::abs(par("depth5")->getValue() - 0.5f) < 0.02f;
+        const auto name = text(9, 1) + " " + text(9, 2);
+        for (int v = 32; v <= 127; ++v) cc(16, 9, v);
+        bool all = true;
+        for (int st = 0; st < 8; ++st) all = all && par(P::depthParamId(st).toRawUTF8())->getValue() > 0.99f;
+        const bool turning = std::abs(par("motion0")->convertFrom0to1(par("motion0")->getValue()) - 1.0f) < 0.01f && std::abs(par("motion3")->getValue() - fig3) < 1e-4f;
+        for (int v = 126; v >= 0; --v) cc(16, 9, v);
+        bool back = true;
+        for (int st = 0; st < 8; ++st) back = back && std::abs(par(P::depthParamId(st).toRawUTF8())->getValue() - 0.15f) < 0.01f;
+        say("macro " + name + ": no jump " + juce::String((int)nothing) + juce::String((int)little) + ", all at the top " + juce::String((int)all) + ", the figures " + juce::String((int)turning) + ", and down " + juce::String((int)back),
+            nothing && little && all && turning && back && std::abs(par("motion0")->getValue()) < 1e-4f && std::abs(par("motion3")->getValue() - fig3) < 1e-4f);
+        par("cloudMix4")->setValueNotifyingHost(0.2f);
+        cc(1, 47, 127);
+        const float thrown = par("cloudMix4")->getValue();
+        cc(1, 47, 0);
+        say("a macro thrown to its end while held: " + juce::String(thrown, 2) + ", then " + juce::String(par("cloudMix4")->getValue(), 2),
+            thrown > 0.99f && std::abs(par("cloudMix4")->getValue() - 0.2f) < 0.005f);
+
         // learned like any other controller, on the free page
-        cc(1, 107, 127);
+        go(12);
         const int slot = proc.learnMidiFor(proc.getParamIndex("air"));
         cc(16, 78, 65);
         const auto l = proc.getMidiMap(slot);
         cc(16, 78, 64 + 20);
-        say("learned: " + P::triggerName(l.cc, l.channel), l.cc == P::launchCode(3, 9) && proc.getLearningSlot() < 0 && text(14, 1) != "-");
+        say("learned: " + P::triggerName(l.cc, l.channel), l.cc == P::launchCode(12, 9) && proc.getLearningSlot() < 0 && text(14, 1) != "-");
         proc.clearMidiMap(slot);
         const int bs = proc.learnButton("@begehen/C Klatschen");
         cc(16, 79, 65); // (an encoder is no button)
         const bool waits = proc.getLearningButton() == bs;
         cc(1, 40, 127); cc(1, 40, 0);
         say("a button on screen learned: " + P::triggerName(proc.getButtonMap(bs).code, 0) + " " + P::buttonTargetName("@begehen/C Klatschen"),
-            waits && proc.getButtonMap(bs).code == P::launchCode(3, 35));
+            waits && proc.getButtonMap(bs).code == P::launchCode(12, 35));
         proc.clearButtonMap(bs);
         out.clear();
     }
