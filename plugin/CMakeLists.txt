@@ -238,6 +238,7 @@ set(RYSUM_PLUGIN_SOURCES
     source/RoomModels.cpp
     source/WalkGpu.cpp
     source/PhotoGpu.cpp
+    source/MaterialMaps.cpp
     source/LightGpu.cpp
     source/WalkView.cpp
     source/WalkVr.cpp

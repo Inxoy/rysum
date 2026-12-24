@@ -124,7 +124,7 @@ void FieldView::readRoom()
         if (len < 1.0e-3f) continue;
         V3 nrm { -(b.y - a.y) / len, (b.x - a.x) / len, 0.0f };
         if ((cx - a.x) * nrm.x + (cy - a.y) * nrm.y < 0.0f) nrm = nrm * -1.0f;
-        walls.push_back ({ { a.x, a.y, 0.0f }, { b.x, b.y, 0.0f }, nrm, len });
+        walls.push_back ({ { a.x, a.y, 0.0f }, { b.x, b.y, 0.0f }, nrm, len, (int) i });
     }
 }
 
@@ -493,31 +493,83 @@ void FieldView::frame (double dt, const Drive* drive)
 
     // ---- the room: points on its surfaces, drawn anew every frame (so they shimmer), lit where the sound reaches them
     {
+        // They stand mostly where the material has its joints, seams and folds, so that stone, boards and curtains
+        // are drawn in light; denser near the eyes. A few move on every frame (the shimmer; and walking on, they come along)
+        const bool known = drive != nullptr && drive->materials != nullptr;
+        const V3 from = inside ? listener : V3 { 0.5f * W, 0.5f * L, 0.5f * H };
         float area = 2.0f * W * L;
         for (const auto& w : walls) area += w.len * H;
-        const int n = inside ? 6000 : 3600;
-        for (int i = 0; i < n; ++i)
+        auto fresher = [&] (SurfPoint& q)
         {
-            float pick = rnd() * area;
-            V3 p;
-            if (pick < 2.0f * W * L)
+            for (int tries = 0; tries < 60; ++tries)
             {
-                int guard = 0;
-                do p = { rnd() * W, rnd() * L, pick < W * L ? 0.0f : H }; while (! insideRoom (p) && ++guard < 6);
+                float pick = rnd() * area, mu, mv;
+                V3 p, du { 1, 0, 0 }, dv { 0, 1, 0 };
+                const Material* m = nullptr;
+                if (pick < 2.0f * W * L)
+                {
+                    p = { rnd() * W, rnd() * L, pick < W * L ? 0.0f : H };
+                    if (! insideRoom (p)) continue;
+                    mu = p.x; mv = p.y;
+                    if (known) m = &(*drive->materials)[(size_t) (p.z > 0.0f ? drive->ceilingSlot : drive->floorSlot)];
+                }
+                else
+                {
+                    pick -= 2.0f * W * L;
+                    const Wall* w = &walls.back();
+                    for (const auto& ww : walls) { if (pick < ww.len * H) { w = &ww; break; } pick -= ww.len * H; }
+                    const float t = rnd();
+                    p = { w->a.x + (w->b.x - w->a.x) * t, w->a.y + (w->b.y - w->a.y) * t, rnd() * H };
+                    mu = t * w->len; mv = p.z;
+                    du = (w->b - w->a) * (1.0f / w->len); dv = { 0, 0, 1 };
+                    if (known) m = &(*drive->materials)[(size_t) (drive->wallSlot + w->index)];
+                }
+                q.p = p; q.edge = 0.0f; q.run = {}; q.lit[0] = q.lit[1] = q.lit[2] = 0.0f; q.due = true;
+                if (inside)
+                {
+                    const V3 d = p - from;
+                    if (rnd() > 1.0f / (1.0f + dot (d, d) * 0.03f)) continue;
+                }
+                if (m == nullptr) return;
+                if (surfacePattern (*m, mu, mv) < 0.62f)
+                {
+                    // (in a joint or a fold: a short stroke along it, the way it stays dark)
+                    const float e = 0.05f;
+                    const float alongU = surfacePattern (*m, mu + e, mv) + surfacePattern (*m, mu - e, mv), alongV = surfacePattern (*m, mu, mv + e) + surfacePattern (*m, mu, mv - e);
+                    q.run = (alongU < alongV ? du : dv) * 0.035f;
+                    q.edge = 1.0f;
+                    return;
+                }
+                if (rnd() < 0.012f) return;
             }
-            else
+        };
+        const size_t n = toCard ? (inside ? 16000u : 9000u) : (inside ? 6000u : 3600u);
+        // (another room, other materials: all of them anew)
+        double sig = inside ? 1.0 : 2.0;
+        auto mixIn = [&] (double v) { sig = std::fmod (sig * 31.7 + v * 7.13 + 1.0, 1.0e6); };
+        mixIn (H);
+        for (const auto& w : walls) { mixIn (w.a.x); mixIn (w.a.y); if (known) mixIn ((*drive->materials)[(size_t) (drive->wallSlot + w.index)].kind); }
+        if (known) { mixIn ((*drive->materials)[(size_t) drive->floorSlot].kind); mixIn ((*drive->materials)[(size_t) drive->ceilingSlot].kind); }
+        if (sig != surfSig) { surfSig = sig; surf.clear(); }
+        if (surf.size() != n) { surf.resize (n); for (auto& q : surf) fresher (q); }
+        const int moved = (int) n / 40;
+        for (int i = 0; i < moved; ++i) fresher (surf[(size_t) juce::jmin ((int) n - 1, (int) (rnd() * (float) n))]);
+        // (the sound at a fifth of them each frame: it is the dear part, and it changes slowly against the picture)
+        surfTurn = (surfTurn + 1) % 5;
+        const float share = toCard ? 0.32f : 1.0f;
+        for (size_t i = 0; i < n; ++i)
+        {
+            auto& q = surf[i];
+            if (q.due || (int) (i % 5) == surfTurn || ! toCard)
             {
-                pick -= 2.0f * W * L;
-                const Wall* w = &walls.back();
-                for (const auto& ww : walls) { if (pick < ww.len * H) { w = &ww; break; } pick -= ww.len * H; }
-                const float t = rnd();
-                p = { w->a.x + (w->b.x - w->a.x) * t, w->a.y + (w->b.y - w->a.y) * t, rnd() * H };
+                q.due = false;
+                const float f = sources.empty() ? 0.0f : field (q.p, false);
+                const float a = (0.11f + 0.75f * std::abs (f)) * (inside ? 1.9f : 1.4f) * share * (0.45f + 1.1f * q.edge);
+                const float* c = f >= 0.0f ? mix : cool;
+                for (int k = 0; k < 3; ++k) q.lit[k] = c[k] * a + (k == 2 ? 0.04f : 0.03f) * share;
             }
-            const float f = sources.empty() ? 0.0f : field (p, false);
-            const float lit = 0.11f + 0.75f * std::abs (f);
-            const float* c = f >= 0.0f ? mix : cool;
-            const float a = lit * fresh * (inside ? 1.9f : 1.4f);
-            point (p, c[0] * a + 0.03f * fresh, c[1] * a + 0.03f * fresh, c[2] * a + 0.04f * fresh);
+            const int strokes = q.edge > 0.0f && toCard ? 3 : 0;
+            for (int k = -strokes; k <= strokes; ++k) point (q.p + q.run * (float) k, q.lit[0] * fresh, q.lit[1] * fresh, q.lit[2] * fresh);
         }
         // the edges, dotted
         auto edge = [&] (V3 a, V3 b)

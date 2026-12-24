@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Walk3D.h"
+#include "MaterialMaps.h"
 #include <array>
 #include <memory>
 #include <vector>
@@ -42,6 +43,7 @@ struct PhotoFrame
     std::array<float, 20> ripples {};            // 5 each: x, y, z, age, strength (0 = none)
     float rippleAmt = 0.0f;
     float shadows = 1.0f;
+    float relief = 1.0f;                         // how deep the surfaces' relief goes (1 = as their materials have it)
     float focusInv = 0.2f, focus = 0.0f, unsharp = 0.0f;
     uint32_t frameNo = 0;
 };
@@ -58,6 +60,8 @@ public:
     ~PhotoGpu();
     /** compiles everything; false (and why) if the card cannot - the usual picture is then drawn */
     bool create (juce::String& why);
+    /** before create: the materials' textures of someone else (they stay theirs), instead of its own */
+    void shareMaterials (MaterialMaps* m) noexcept { shared = m; }
     void release();
     bool isOk() const noexcept { return ok; }
     /** the picture, w x h pixels, into the framebuffer bound now */
@@ -75,15 +79,15 @@ public:
 
 private:
     static constexpr float kScales[] { 1.0f, 0.85f, 0.72f, 0.6f, 0.5f };
-    static constexpr int kBloom = 5, kProbe = 128, kShadow = 1536, kMatSize = 1024, kMatLayers = 8;
+    static constexpr int kBloom = 5, kProbe = 128, kShadow = 1536;
     struct Prog;
     struct Impl;
     std::unique_ptr<Impl> im;
+    MaterialMaps* shared = nullptr;
     bool ok = false, fixedLevel = false;
     float ms = 0.0f, budget = 13.0f;
     void draw (const PhotoFrame&, int w, int h, int eye, int eyes);
     int level = 1, slow = 0, quick = 0;
-    void bake();
     bool targets (int w, int h);
     void dropTargets();
     void upload (const PhotoFrame&);

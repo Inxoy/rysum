@@ -72,8 +72,7 @@ struct PhotoGpu::Prog
         glAttachShader (id, v); glAttachShader (id, fr);
         glBindAttribLocation (id, 0, "aPos"); glBindAttribLocation (id, 1, "aNrm");
         glBindAttribLocation (id, 2, "aUv"); glBindAttribLocation (id, 3, "aMat");
-        glBindFragDataLocation (id, 0, juce::String (fs).contains ("oAlbedo") ? "oAlbedo" : "colour");
-        if (fs.contains ("oRelief")) glBindFragDataLocation (id, 1, "oRelief");
+        glBindFragDataLocation (id, 0, "colour");
         glLinkProgram (id);
         glDeleteShader (v); glDeleteShader (fr);
         GLint linked = 0;
@@ -98,11 +97,13 @@ struct PhotoGpu::Prog
 
 struct PhotoGpu::Impl
 {
-    Prog scene, shadow, sky, bake, air, smooth, down, up, film, lens;
+    Prog scene, shadow, sky, air, smooth, down, up, film, lens;
     GLuint emptyVao = 0, vao[2] {}, vbo[2] {};
     std::shared_ptr<const std::vector<float>> have;       // (what vbo[0] holds)
     GLsizei count[2] {};
-    GLuint albedo = 0, relief = 0, shadowTex = 0, probe[2] {}, probeDepth = 0;
+    MaterialMaps ownMaps;
+    MaterialMaps* maps = nullptr;                // (shared with the print, or its own)
+    GLuint shadowTex = 0, probe[2] {}, probeDepth = 0;
     GLuint fboShadow = 0, fboProbe = 0, fboTmp = 0, fboMs = 0, fboOne = 0, fboFloor = 0;
     GLsync fence[2] {};
     int fenceAt = 0;
@@ -140,11 +141,11 @@ bool PhotoGpu::create (juce::String& why)
         const auto f = folder.isNotEmpty() ? juce::File (folder).getChildFile (juce::String (name) + ".glsl") : juce::File();
         return f.existsAsFile() ? f.loadFileAsString() : juce::String (builtIn);
     };
-    const auto common = src ("common", kRoomCommon);
+    I.maps = shared != nullptr ? shared : &I.ownMaps;
+    const auto common = src ("common", kRoomCommon) + MaterialMaps::tileFunction();
     ok = I.scene.make (kSceneVertex, common + src ("scene", kSceneFragment), "scene", why)
          && I.shadow.make (kSceneVertex, kEmptyFragment, "shadow", why)
          && I.sky.make (kFullVertex, src ("sky", kSkyFragment), "sky", why)
-         && I.bake.make (kFullVertex, src ("materials", kBakeFragment), "materials", why)
          && I.air.make (kFullVertex, common + src ("air", kAirFragment), "air", why)
          && I.smooth.make (kFullVertex, src ("smooth", kSmoothFragment), "smooth", why)
          && I.down.make (kFullVertex, src ("down", kDownFragment), "down", why)
@@ -211,7 +212,7 @@ bool PhotoGpu::create (juce::String& why)
     I.lum = makeTex (GL_RGBA16F, 64, 64);
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_NEAREST);
     glGenerateMipmap (GL_TEXTURE_2D);
-    if (good) bake();
+    if (good && ! I.maps->create (why)) { release(); return false; }
     I.haveQuery = glGenQueries != nullptr && glBeginQuery != nullptr && glGetQueryObjectui64v != nullptr;
     if (I.haveQuery) glGenQueries (4, I.query);
     glBindFramebuffer (GL_FRAMEBUFFER, (GLuint) prev);
@@ -227,44 +228,6 @@ bool PhotoGpu::create (juce::String& why)
     }
     ok = true;
     return true;
-}
-
-void PhotoGpu::bake()
-{
-    auto& I = *im;
-    glGetError();
-    for (auto* t : { &I.albedo, &I.relief })
-    {
-        glGenTextures (1, t);
-        glBindTexture (GL_TEXTURE_2D_ARRAY, *t);
-        glTexImage3D (GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, kMatSize, kMatSize, kMatLayers, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        glTexParameteri (GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-        glTexParameteri (GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri (GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri (GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
-        // (seen at a flat angle a floor stays sharp; not every card has it, then the error is swallowed)
-        glTexParameterf (GL_TEXTURE_2D_ARRAY, (GLenum) 0x84FE, 6.0f);
-        glGetError();
-    }
-    glBindFramebuffer (GL_FRAMEBUFFER, I.fboTmp);
-    glViewport (0, 0, kMatSize, kMatSize);
-    glDisable (GL_DEPTH_TEST); glDisable (GL_BLEND); glDisable (GL_SCISSOR_TEST);
-    glUseProgram (I.bake.id);
-    glBindVertexArray (I.emptyVao);
-    const GLenum both[] { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
-    for (int l = 0; l < kMatLayers; ++l)
-    {
-        glFramebufferTextureLayer (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, I.albedo, 0, l);
-        glFramebufferTextureLayer (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, I.relief, 0, l);
-        glDrawBuffers (2, both);
-        glUniform1i (I.bake.u ("uLayer"), l);
-        glDrawArrays (GL_TRIANGLES, 0, 3);
-    }
-    glFramebufferTextureLayer (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, 0, 0, 0);
-    glDrawBuffers (1, both);
-    for (auto t : { I.albedo, I.relief }) { glBindTexture (GL_TEXTURE_2D_ARRAY, t); glGenerateMipmap (GL_TEXTURE_2D_ARRAY); }
-    glBindTexture (GL_TEXTURE_2D_ARRAY, 0);
-    glBindVertexArray (0);
 }
 
 void PhotoGpu::dropTargets()
@@ -283,11 +246,12 @@ void PhotoGpu::release()
     {
         for (auto& f : I.fence) if (f != nullptr) { glDeleteSync (f); f = nullptr; }
         dropTargets();
-        for (auto* p : { &I.scene, &I.shadow, &I.sky, &I.bake, &I.air, &I.smooth, &I.down, &I.up, &I.film, &I.lens })
+        for (auto* p : { &I.scene, &I.shadow, &I.sky, &I.air, &I.smooth, &I.down, &I.up, &I.film, &I.lens })
             if (p->id != 0) glDeleteProgram (p->id);
         if (I.emptyVao != 0) glDeleteVertexArrays (1, &I.emptyVao);
         if (I.vao[0] != 0) { glDeleteVertexArrays (2, I.vao); glDeleteBuffers (2, I.vbo); }
-        for (auto* t : { &I.albedo, &I.relief, &I.shadowTex, &I.probe[0], &I.probe[1], &I.lum }) if (*t != 0) glDeleteTextures (1, t);
+        I.ownMaps.release();
+        for (auto* t : { &I.shadowTex, &I.probe[0], &I.probe[1], &I.lum }) if (*t != 0) glDeleteTextures (1, t);
         if (I.probeDepth != 0) glDeleteRenderbuffers (1, &I.probeDepth);
         for (auto* f : { &I.fboShadow, &I.fboProbe, &I.fboTmp, &I.fboMs, &I.fboOne, &I.fboFloor }) if (*f != 0) glDeleteFramebuffers (1, f);
         if (I.query[0] != 0) glDeleteQueries (4, I.query);
@@ -539,6 +503,7 @@ void PhotoGpu::draw (const PhotoFrame& f, int w, int h, int eyeNo, int eyes)
     glUniform1fv (s.u ("uGloss"), 32, f.gloss.data());
     s.f ("uSunView", 0.0f);
     s.v3 ("uProbeAt", f.probeAt);
+    s.f ("uReliefAmt", f.relief);
     s.f ("uProbeLod", std::log2 ((float) kProbe));
     s.f4 ("uAir", f.wear, f.cell, f.rippleAmt, f.dark ? 1.0f : 0.0f);
     {
@@ -551,8 +516,8 @@ void PhotoGpu::draw (const PhotoFrame& f, int w, int h, int eyeNo, int eyes)
         glUniform4fv (s.u ("uRip"), 4, rp);
         glUniform1fv (s.u ("uRipS"), 4, rs);
     }
-    bindTex (uAlbedoT, GL_TEXTURE_2D_ARRAY, I.albedo);
-    bindTex (uReliefT, GL_TEXTURE_2D_ARRAY, I.relief);
+    bindTex (uAlbedoT, GL_TEXTURE_2D_ARRAY, I.maps->colourTex());
+    bindTex (uReliefT, GL_TEXTURE_2D_ARRAY, I.maps->reliefTex());
     bindTex (uFloorT, GL_TEXTURE_2D, 0);
     if (first)
     {

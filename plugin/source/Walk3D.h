@@ -95,6 +95,8 @@ Material wallMaterial (float absWalls, float highDamp, float scatter, bool chose
 Material floorMaterial (float absFloor, float highDamp, float scatter, bool ceiling);
 /** the name of what the walls look like (for the display) */
 juce::String materialName (Material::Kind k);
+/** the brightness of a material's pattern at a place on it (m; about 1, its joints dark) */
+float surfacePattern (const Material& m, float u, float v) noexcept;
 
 /** the renderer: triangles are collected (transformed, clipped, binned into bands of rows), then finish()
     rasterises the bands on several threads (depth first, then every visible pixel shaded once), textures,
@@ -200,6 +202,8 @@ public:
     /** the camera as last set: where it is, where it looks */
     V3 cameraEye() const noexcept { return eye; }
     V3 cameraFwd() const noexcept { return fwd; }
+    V3 cameraRight() const noexcept { return right; }
+    V3 cameraUp() const noexcept { return up; }
     /** depth stored at a pixel after finish() (0 = nothing there) */
     float depthAt (int x, int y) const noexcept;
     /** distance from the eye to a point, along the view (negative = behind) */

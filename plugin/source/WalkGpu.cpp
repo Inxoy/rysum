@@ -57,6 +57,14 @@ uniform ivec2 uFrame;       // the grain's offset of this frame
 uniform vec4 uPano;         // a face of the 360 degree picture (1 / 0), the z of its right, up and forward
 uniform vec4 uFocus;        // depth of field: 1 / the sharp distance, amount, the widest blur (pixels), "Bild unscharf"; amount 0 = off
 uniform float uSky;         // an open Saal: the sky's brightness (0 = the dark vault)
+// the surfaces as they are to the touch (MaterialMaps): only where asked for - 0 = the patterns alone, as Raster has them
+uniform float uRelief;      // how deep (1 = as the material has it)
+uniform vec3 uKey, uUp;     // view space: towards the light, and up
+uniform vec3 uEyeR, uRightR, uUpR, uFwdR;       // the eye in the room
+uniform vec4 uWall[12];     // the room's outline
+uniform int uWalls;
+uniform float uHigh;        // its height
+uniform sampler2DArray uAlbedo, uReliefT;
 out vec4 colour;
 
 float hash2 (int x, int y)
@@ -156,6 +164,102 @@ float pattern (int kind, float r, float u, float v, float wear)
     if (kind == 11) return 0.12;        // dark
     return 1.0 + 0.1 * r * (vnoise (u * 3.0, v * 3.0) - 0.5);
 }
+)" 
+// (the relief: MaterialMaps::tileFunction stands between these pieces)
+;
+const char* const kFragmentMain = R"(
+vec3 gU, gV;
+vec2 gTile, gDx, gDy;
+float gLayer = -1.0;
+float heightAt (vec2 uv) { return textureGrad (uAlbedo, vec3 (uv / gTile, gLayer), gDx, gDy).a; }
+// a surface by its texture. n: its normal here (view space); returns its tone (about 1); shade: what of the light
+// from the side gets to it; shine: its highlight
+float touched (int kind, vec3 p, float tone, inout vec3 n, out float shade, out float shine)
+{
+    shade = 1.0; shine = 0.0;
+    vec3 dx = dFdx (p), dy = dFdy (p), V = -normalize (p);
+    vec2 uv = vUV;
+    gDx = dFdx (uv); gDy = dFdy (uv);
+    int layer = kind == 1 ? 0 : kind == 2 ? 1 : kind == 3 ? 2 : kind == 5 ? 3 : kind == 7 ? 4 : kind == 8 ? 5 : kind == 9 ? 6 : 8;
+    vec3 tile = matTile (layer);
+    if (layer == 8)
+    {
+        // (a pipe: u once round it, v once along it)
+        uv = vec2 (uv.x, uv.y * 2.6 + tone * 7.3);
+        gDy.y *= 2.6; gDx.y *= 2.6;
+        tile = vec3 (1.0, 1.0, 0.0);
+    }
+    gTile = tile.xy; gLayer = float (layer); gDx /= tile.xy; gDy /= tile.xy;
+    float det = dot (dx, cross (dy, n));
+    if (abs (det) < 1.0e-14) return 1.0;
+    vec3 a = cross (dy, n) / det, b = cross (n, dx) / det;
+    vec2 dux = gDx * tile.xy, duy = gDy * tile.xy;
+    gU = a * dux.x + b * duy.x; gV = a * dux.y + b * duy.y;
+    float px = max (length (dx), length (dy)), deep = tile.z * uRelief, high = 1.0;
+    deep *= smoothstep (0.6, 3.0, deep / px);
+    // the light rakes over every surface, from the side the lamp or the sun is on
+    vec3 L = uKey - n * dot (uKey, n) + uUp * 0.25;
+    L -= n * dot (L, n);
+    L = normalize (L) * 0.80 + n * 0.60;
+    if (deep > 0.0)
+    {
+        float nv = max (dot (V, n), 0.16);
+        int steps = int (mix (22.0, 9.0, nv)) + (layer == 3 ? 8 : 0);
+        vec2 way = -vec2 (dot (V, gU), dot (V, gV)) * (deep / nv) / float (steps);
+        float dh = 1.0 / float (steps), ray = 1.0, h = heightAt (uv), before = 0.0;
+        for (int i = 0; i < steps && h < ray; ++i) { before = ray - h; uv += way; ray -= dh; h = heightAt (uv); }
+        float over = max (0.0, h - ray), back = over / max (1.0e-5, over + before);
+        uv -= way * back; high = clamp (ray + dh * back, 0.0, 1.0);
+        vec2 to = vec2 (dot (L, gU), dot (L, gV)) * (deep / 0.60);
+        float up = 1.0 - high, occ = 0.0;
+        for (int i = 1; i <= 7; ++i)
+        {
+            float t = up * (float (i) - 0.5) / 7.0;
+            occ = max (occ, (heightAt (uv + to * t) - high - t) * (1.0 - 0.6 * float (i) / 7.0));
+        }
+        shade = 1.0 - clamp (occ * 5.0, 0.0, 0.85);
+    }
+    vec4 c = textureGrad (uAlbedo, vec3 (uv / tile.xy, gLayer), gDx, gDy), r = textureGrad (uReliefT, vec3 (uv / tile.xy, gLayer), gDx, gDy);
+    vec3 mean = textureLod (uAlbedo, vec3 (0.5, 0.5, gLayer), 10.0).rgb;
+    const vec3 grey = vec3 (0.30, 0.59, 0.11);
+    float t = dot (c.rgb * c.rgb, grey) / max (0.01, dot (mean * mean, grey));
+    vec2 k = (r.xy * 2.0 - 1.0) * uRelief;
+    if (px < 0.004 && layer != 8)
+    {
+        vec4 d = texture (uReliefT, vec3 (uv / 0.41, 7.0));
+        k += (d.xy * 2.0 - 1.0) * 0.5 * (1.0 - px * 250.0);
+        t *= 1.0 + (d.w - 0.5) * 0.4 * (1.0 - px * 250.0);
+    }
+    float li = inversesqrt (max (1.0e-20, max (dot (gU, gU), dot (gV, gV))));
+    n = normalize (gU * (k.x * li) + gV * (k.y * li) + n * max (0.3, sqrt (max (0.0, 1.0 - dot (k, k)))));
+    shade *= mix (1.0, max (0.0, dot (n, L)) / 0.60, 0.85) * mix (0.55, 1.0, r.w);
+    vec3 H = normalize (L + V);
+    float polish = clamp (1.0 - r.z, 0.0, 1.0), e = exp2 (2.0 + 7.0 * polish);
+    shine = pow (max (0.0, dot (n, H)), e) * polish * polish * 1.1 * shade;
+    t = mix (t, sqrt (t), 0.35);
+    return t < 1.15 ? t : 1.15 + 0.30 * (1.0 - exp ((1.15 - t) / 0.30));
+}
+// how much of the room's light finds its way into its corners
+float roomAt (vec3 q, vec3 n)
+{
+    float c = 1.0;
+    vec2 mid = vec2 (0.0);
+    for (int i = 0; i < uWalls; ++i)
+    {
+        vec2 a = uWall[i].xy, e = uWall[i].zw - a;
+        float len = length (e);
+        vec2 t = e / len;
+        float along = dot (q.xy - a, t), off = dot (q.xy - a, vec2 (-t.y, t.x));
+        float seg = length (vec2 (off, max (0.0, max (-along, along - len))));
+        // (the wall the point is on does not shade it)
+        if (abs (off) > 0.03 || along < -0.03 || along > len + 0.03) c *= 0.60 + 0.40 * smoothstep (-0.1, 1.5, seg);
+        mid += (a + 0.5 * e) / float (uWalls);
+    }
+    if (abs (n.z) < 0.7) c *= (0.62 + 0.38 * smoothstep (-0.05, 1.3, q.z)) * (0.66 + 0.34 * smoothstep (-0.05, 1.6, uHigh - q.z));
+    // (and a pool of it in the middle)
+    vec2 g = (q.xy - mid) / max (3.0, uHigh);
+    return c * (0.86 + 0.30 * exp (-0.55 * dot (g, g)));
+}
 void main()
 {
     float x = gl_FragCoord.x, y = uView.y - gl_FragCoord.y;      // (rows from the top, as Raster counts them)
@@ -196,7 +300,22 @@ void main()
         float focal = uDark.z * uView.x;
         vec3 p = vec3 ((gl_FragCoord.x - 0.5 * uView.x) / focal * d, (gl_FragCoord.y - 0.5 * uView.y) / focal * d, d);
         float lampSum = 0.0;
-        vec3 lc = vec3 (0.0);
+        vec3 lc = vec3 (0.0), n = vN;
+        int kind = int (m.x + 0.5);
+        float tex = 0.0, shine = 0.0;
+        bool felt = uRelief > 0.0 && kind > 0 && kind != 4 && kind != 6 && kind != 11;
+        if (felt)
+        {
+            float shade;
+            tex = touched (kind == 9 && int (vSlot + 0.5) == 2 ? 2 : kind, p, vTone, n, shade, shine);
+            lit *= shade;
+            shine *= uDark.x > 0.5 ? uDark.y : 1.0;
+        }
+        if (uRelief > 0.0 && uWalls > 0 && kind != 10 && vSlot != 6.0)
+        {
+            float at = roomAt (uEyeR + uRightR * p.x + uUpR * p.y + uFwdR * p.z, uRightR * vN.x + uUpR * vN.y + uFwdR * vN.z);
+            lit *= mix (1.0, at, min (1.0, uRelief));
+        }
         if (uDark.x > 0.5)
         {
             lit *= uDark.y;
@@ -204,7 +323,7 @@ void main()
             {
                 vec3 L = uLamp[i].xyz - p;
                 float d2 = dot (L, L);
-                float ndl = dot (vN, L) / sqrt (d2 + 1.0e-6);
+                float ndl = dot (n, L) / sqrt (d2 + 1.0e-6);
                 if (ndl > 0.0)
                 {
                     float c = uLamp[i].w * ndl / (1.0 + d2 * uLampR[i]);
@@ -212,8 +331,8 @@ void main()
                 }
             }
         }
-        float base = m.y * vTone * pattern (int (m.x + 0.5), m.z, vUV.x, vUV.y, uLook.x);
-        l = base * lit + vE;
+        float base = m.y * vTone * (felt && kind != 10 ? 1.06 * tex * (1.0 - 0.45 * uLook.x * stains (vUV.x, vUV.y)) : pattern (kind, m.z, vUV.x, vUV.y, uLook.x) * (felt ? tex : 1.0));
+        l = base * lit + shine * m.y + vE;
         float share = lampSum > 0.0 ? clamp (base * lampSum / max (1.0e-4, l), 0.0, 1.0) / lampSum : 0.0;
         cl = share * lc;
         for (int i = 0; i < int (uLook.w + 0.5); ++i)
@@ -304,7 +423,11 @@ void main()
 } // namespace
 
 const char* walkVertexShader() { return kVertex; }
-const char* walkFragmentShader() { return kFragment; }
+const char* walkFragmentShader()
+{
+    static const std::string whole = std::string (kFragment) + MaterialMaps::tileFunction() + kFragmentMain;
+    return whole.c_str();
+}
 
 void GpuFrame::addGlow (float x, float y, float rx, float ry, float strength)
 {
@@ -401,7 +524,7 @@ void GpuPicture::newOpenGLContextCreated()
     program = std::make_unique<juce::OpenGLShaderProgram> (context);
     // (test, RYSUM_GPU_BREAK: a shader that does not compile - the view must go back to the processor's picture)
     const bool broken = juce::SystemStats::getEnvironmentVariable ("RYSUM_GPU_BREAK", {}).isNotEmpty();
-    if (! (program->addVertexShader (kVertex) && program->addFragmentShader (broken ? juce::String (kFragment) + "\nthis is not a shader\n" : juce::String (kFragment))))
+    if (! (program->addVertexShader (kVertex) && program->addFragmentShader (juce::String (walkFragmentShader()) + (broken ? "\nthis is not a shader\n" : ""))))
     {
         fail ("Shader: " + program->getLastError());
         program.reset();
@@ -447,6 +570,17 @@ void GpuPicture::newOpenGLContextCreated()
     glGenVertexArrays (1, &vao);
     glGenBuffers (1, &vbo);
     // (the glows and lines: without them the picture is still whole, so a failure here is no reason to give up)
+    uRelief = glGetUniformLocation (id, "uRelief");
+    // (the materials: without them the print has its patterns)
+    program->use();
+    glUniform1i (glGetUniformLocation (id, "uAlbedo"), 1);
+    glUniform1i (glGetUniformLocation (id, "uReliefT"), 2);
+    glUseProgram (0);
+    {
+        juce::String why;
+        if (! materials.create (why)) juce::Logger::writeToLog ("3D Saal: " + why);
+        photo.shareMaterials (materials.isMade() ? &materials : nullptr);
+    }
     overProgram = std::make_unique<juce::OpenGLShaderProgram> (context);
     if (overProgram->addVertexShader (kOverVertex) && overProgram->addFragmentShader (kOverFragment))
     {
@@ -508,6 +642,7 @@ void GpuPicture::openGLContextClosing()
     if (fbo != 0) glDeleteFramebuffers (1, &fbo);
     fbo = fboTex = fboDepth = 0; fboW = fboH = 0;
     program.reset();
+    materials.release();
     overProgram.reset();
     dofProgram.reset();
 }
@@ -683,6 +818,22 @@ void GpuPicture::drawScene (const GpuFrame& f, int w, int h, bool allowDof)
         glEnableVertexAttribArray (2);
         glEnableVertexAttribArray (3);
         glVertexAttribPointer (0, 3, GL_FLOAT, GL_FALSE, stride, (const void*) 0);
+        const bool felt = f.relief > 0.0f && materials.isMade();
+        glUniform1f (uRelief, felt ? f.relief : 0.0f);
+        // (the two samplers always have a texture of their kind: a unit without one is an error on some cards)
+        glActiveTexture (GL_TEXTURE1); glBindTexture (GL_TEXTURE_2D_ARRAY, materials.colourTex());
+        glActiveTexture (GL_TEXTURE2); glBindTexture (GL_TEXTURE_2D_ARRAY, materials.reliefTex());
+        glActiveTexture (GL_TEXTURE0);
+        if (felt)
+        {
+            const auto id = program->getProgramID();
+            auto v3 = [id] (const char* n, V3 v) { glUniform3f (glGetUniformLocation (id, n), v.x, v.y, v.z); };
+            v3 ("uKey", f.key); v3 ("uUp", { f.right.z, f.up.z, f.fwd.z });
+            v3 ("uEyeR", f.eye); v3 ("uRightR", f.right); v3 ("uUpR", f.up); v3 ("uFwdR", f.fwd);
+            glUniform4fv (glGetUniformLocation (id, "uWall"), 12, f.walls.data());
+            glUniform1i (glGetUniformLocation (id, "uWalls"), f.numWalls);
+            glUniform1f (glGetUniformLocation (id, "uHigh"), f.height);
+        }
         glVertexAttribPointer (1, 4, GL_FLOAT, GL_FALSE, stride, (const void*) (3 * sizeof (float)));
         glVertexAttribPointer (2, 2, GL_FLOAT, GL_FALSE, stride, (const void*) (7 * sizeof (float)));
         glVertexAttribPointer (3, 3, GL_FLOAT, GL_FALSE, stride, (const void*) (9 * sizeof (float)));

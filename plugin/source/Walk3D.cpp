@@ -441,6 +441,8 @@ float texture (const Material& m, float u, float v, float wear) noexcept
 }
 } // namespace
 
+float surfacePattern (const Material& m, float u, float v) noexcept { return texture (m, u, v, 0.0f); }
+
 // ---------------------------------------------------------------------------
 // the renderer
 // ---------------------------------------------------------------------------

@@ -383,6 +383,8 @@ private:
     };
     VrHandNow vrHands[2];
     int vrGrabHand = -1;                         // the hand holding a pipe
+    int roomOutline (float* wall) const;
+    void reliefFor (GpuFrame& g, const Raster& R) const;
     uint32_t vrFlySeen = 0, vrNoclipSeen = 0;
     bool vrPadSeen = false, vrTurnArmed = true;
     struct VrPadNow { bool f = false, b = false, l = false, r = false, fast = false, up = false, down = false; };
@@ -476,7 +478,7 @@ private:
     {
         float day = 0, hour = 12, rays = 0, rayWidth = 1.2f, dust = 0, dustStir = 0.5f, pipeLight = 0, pipeHue = 0.6f,
               pipeReach = 3, trails = 0, trailLen = 2, fog = 0, fogFollow = 1, doors = 0, doorDim = 0.6f, walls = 0,
-              wallGrain = 0.5f, wear = 0, shine = 0, ripple = 0, sway = 0, shake = 0, focus = 0, shadows = 1;
+              wallGrain = 0.5f, wear = 0, shine = 0, ripple = 0, sway = 0, shake = 0, focus = 0, shadows = 1, relief = 0.5f;
     };
     LookNow readLook() const;
     LookNow lookNow;
@@ -615,7 +617,7 @@ private:
     // a room heard larger than it is seen
     std::array<std::unique_ptr<ParamRow>, 6> illusions;
     // "Stimmung": the look of the Saal - light, air, the room, the camera (a panel under the illusions)
-    static constexpr int kLookRows = 27;
+    static constexpr int kLookRows = 28;
     juce::TextButton actChoreo { "Los (J)" };
     juce::ComboBox lookPreset;
 public:

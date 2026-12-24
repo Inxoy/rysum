@@ -349,7 +349,8 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
             { "lookWalls", "W\xc3\xa4nde vergehen", "W\xc3\xa4nde, Boden und Decke, die die Raumtastatur wegnimmt, l\xc3\xb6sen sich auf und kommen zur\xc3\xbc" "ck, wenn die Taste losgelassen wird." },
             { "lookWallGrain", "Zerfall in St\xc3\xbc" "cke", "Wie eine Wand vergeht: 0 = sie verblasst Punkt f\xc3\xbcr Punkt, mehr = sie zerf\xc3\xa4llt in immer gr\xc3\xb6\xc3\x9f" "ere St\xc3\xbc" "cke." },
             { "lookWear", "Gebrauchsspuren", "Wasserflecken auf Stein und Putz, deutlichere Maserung im Holz, angelaufenes Metall." },
-            { "lookShine", "Glanz", "Glas, Spiegel und Metall fangen das Licht: hellere Glanzlichter." },
+            { "lookRelief", "Relief", "Wie tief die Oberfl\xc3\xa4" "chen sind: Fugen, Falten, Meissel- und Kellenspuren, der Flor des Teppichs. 0 = glatt wie gedruckt, die Mitte = wie das Material ist, mehr = \xc3\xbc" "bertrieben." },
+                        { "lookShine", "Glanz", "Glas, Spiegel und Metall fangen das Licht: hellere Glanzlichter." },
             { "lookRipple", "Wellen", "Wo eine Pfeife aufschl\xc3\xa4gt, l\xc3\xa4uft eine kurze Welle \xc3\xbc" "ber die Fl\xc3\xa4" "chen." },
             { "lookSway", "Kamera schwankt", "Der Blick schwankt beim Gehen st\xc3\xa4rker, und im Stehen atmet er ein wenig." },
             { "lookShake", "Kamera bebt", "Ein harter Aufprall in der N\xc3\xa4he ersch\xc3\xbcttert den Blick." },
@@ -533,7 +534,7 @@ void WalkView::resized()
     }
     {
         // "Stimmung": four columns under the illusions
-        auto area = getLocalBounds().reduced (18, 0).withTrimmedTop (104).removeFromTop (7 * 34 + 12);
+        auto area = getLocalBounds().reduced (18, 0).withTrimmedTop (104).removeFromTop (8 * 34 + 12);     // (the eighth row: the buttons)
         lookArea = area;
         area = area.reduced (10, 6);
         const int cw = (area.getWidth() - 3 * 20) / 4;
@@ -556,7 +557,7 @@ void WalkView::resized()
         for (int i = 0; i < kGlitchRows; ++i)
             if (glitchRows[(size_t) i] != nullptr)
                 glitchRows[(size_t) i]->setBounds (area.getX() + (i % 4) * (cw + 20), area.getY() + (i / 4) * 34, cw, 32);
-        lookPreset.setBounds (area.getX() + 3 * (cw + 20) + 88, area.getY() + 6 * 34 + 4, juce::jmax (60, juce::jmin (cw - 88, 240)), 24);
+        lookPreset.setBounds (area.getX() + 3 * (cw + 20) + 88, area.getY() + 7 * 34 + 4, juce::jmax (60, juce::jmin (cw - 88, 240)), 24);
     }
     home.setBounds (r.removeFromRight (82));
     r.removeFromRight (6);
@@ -1011,6 +1012,7 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
         g.focus[0] = 0.1f; g.focus[1] = 0.0f;
         g.sky = R.skyNow();
         if (dim < 1.0f)
+        reliefFor (g, R);
         {
             // (one eye darker: what moves seems nearer or further than it is)
             for (auto& t : g.tint) t = (1.0f + t) * dim - 1.0f;
@@ -1791,6 +1793,8 @@ void WalkView::renderField (double dt)
     d.outside = fieldOutside.getToggleState();
     d.lookYawDeg = yaw; d.lookPitchDeg = pitch;
     const bool card = gpuOn() && gpu->fieldReady();
+    d.materials = &rast.materials();
+    d.floorSlot = kSlotFloor; d.ceilingSlot = kSlotCeiling; d.wallSlot = kSlotWall0;
     if (vrNow && (card || vrTestView.valid))
     {
         // the headset: the same light for each eye (the window shows the left one's)
@@ -3024,7 +3028,7 @@ WalkView::LookNow WalkView::readLook() const
     l.doors = v ("lookDoors", 0); l.doorDim = v ("lookDoorDim", 0.6f); l.walls = v ("lookWalls", 0);
     l.wallGrain = v ("lookWallGrain", 0.5f); l.wear = v ("lookWear", 0); l.shine = v ("lookShine", 0);
     l.ripple = v ("lookRipple", 0); l.sway = v ("lookSway", 0); l.shake = v ("lookShake", 0); l.focus = v ("lookFocus", 0);
-    l.shadows = v ("lookShadows", 1);
+    l.shadows = v ("lookShadows", 1); l.relief = v ("lookRelief", 0.5f);
     return l;
 }
 
@@ -3393,6 +3397,38 @@ void WalkView::paint (juce::Graphics& g)
 }
 
 /** "Fotoreal": the frame for PhotoGpu. The room's part is only made anew when it changed (the card keeps it). */
+/** the outline of the Saal, the inside to the left of every wall: 4 numbers each (at most 12), returns how many */
+int WalkView::roomOutline (float* wall) const
+{
+    const auto& r = scene.r;
+    const float W = r.W(), L = r.L();
+    std::array<P2, kMaxPlanVerts> c {};
+    const bool box = r.box() || r.plan.n < 3;
+    const int n = juce::jmin ((int) PhotoFrame::kMaxWalls, box ? 4 : juce::jmin (r.plan.n, kMaxPlanVerts));
+    if (box) { c[0] = { 0, 0 }; c[1] = { W, 0 }; c[2] = { W, L }; c[3] = { 0, L }; }
+    else for (int i = 0; i < n; ++i) c[(size_t) i] = { r.plan.x[(size_t) i] * W, r.plan.y[(size_t) i] * L };
+    float area = 0.0f;
+    for (int i = 0; i < n; ++i) { const auto& a = c[(size_t) i]; const auto& b = c[(size_t) ((i + 1) % n)]; area += a.x * b.y - b.x * a.y; }
+    for (int i = 0; i < n; ++i)
+    {
+        auto a = c[(size_t) i], b = c[(size_t) ((i + 1) % n)];
+        if (area < 0.0f) std::swap (a, b);
+        const float w[4] { a.x, a.y, b.x, b.y };
+        std::copy (w, w + 4, wall + 4 * i);
+    }
+    return n;
+}
+
+/** the print's relief: how deep, and where its light comes from as this renderer's eye sees it */
+void WalkView::reliefFor (GpuFrame& g, const Raster& R) const
+{
+    g.relief = 2.0f * lookNow.relief;
+    g.eye = R.cameraEye(); g.right = R.cameraRight(); g.up = R.cameraUp(); g.fwd = R.cameraFwd();
+    g.key = R.dirInView (R.lightDirNow());
+    g.numWalls = scene.mesh == nullptr ? roomOutline (g.walls.data()) : 0;
+    g.height = scene.r.H();
+}
+
 void WalkView::buildPhoto (PhotoFrame& f, const std::vector<Raster::Call>& calls, size_t fixedCount, size_t count, bool dark, int doorWall)
 {
     const auto& r = scene.r;
@@ -3466,20 +3502,10 @@ void WalkView::buildPhoto (PhotoFrame& f, const std::vector<Raster::Call>& calls
     const bool tall = f.spring > f.sill + 0.4f;
     if (mesh == nullptr)
     {
-        std::array<P2, kMaxPlanVerts> c {};
-        const bool box = r.box() || r.plan.n < 3;
-        const int n = box ? 4 : juce::jmin (r.plan.n, kMaxPlanVerts);
-        if (box) { c[0] = { 0, 0 }; c[1] = { W, 0 }; c[2] = { W, L }; c[3] = { 0, L }; }
-        else for (int i = 0; i < n; ++i) c[(size_t) i] = { r.plan.x[(size_t) i] * W, r.plan.y[(size_t) i] * L };
-        float area = 0.0f;
-        for (int i = 0; i < n; ++i) { const auto& a = c[(size_t) i]; const auto& b = c[(size_t) ((i + 1) % n)]; area += a.x * b.y - b.x * a.y; }
-        f.numWalls = n;
-        for (int i = 0; i < n; ++i)
+        f.numWalls = roomOutline (f.wall.data());
+        for (int i = 0; i < f.numWalls; ++i)
         {
-            auto a = c[(size_t) i], b = c[(size_t) ((i + 1) % n)];
-            if (area < 0.0f) std::swap (a, b);
-            float* w = f.wall.data() + 4 * i;
-            w[0] = a.x; w[1] = a.y; w[2] = b.x; w[3] = b.y;
+            const P2 a { f.wall[(size_t) (4 * i)], f.wall[(size_t) (4 * i + 1)] }, b { f.wall[(size_t) (4 * i + 2)], f.wall[(size_t) (4 * i + 3)] };
             float* k = f.wallLook.data() + 4 * i;
             const auto& m = mats[(size_t) (kSlotWall0 + i)];
             const float len = std::hypot (b.x - a.x, b.y - a.y);
@@ -3538,6 +3564,7 @@ void WalkView::buildPhoto (PhotoFrame& f, const std::vector<Raster::Call>& calls
     f.shafts = lk.rays;
     f.shadows = juce::jlimit (0.0f, 1.0f, lk.shadows);
     f.rippleAmt = lk.ripple;
+    f.relief = 2.0f * lk.relief;
     for (size_t i = 0; i < ripples.size(); ++i)
     {
         const auto& q = ripples[i];
@@ -4179,6 +4206,8 @@ void WalkView::buildScene (float phys)
         gpuFrame.focus[0] = 1.0f / juce::jmax (0.2f, focusNow);
         gpuFrame.sky = rast.skyNow();
         gpuFrame.focus[1] = compareNow ? (testStep == 12 ? 1.0f : 0.0f) : lk.focus;
+        reliefFor (gpuFrame, rast);
+        if (compareNow) gpuFrame.relief = 0.0f;                           // (the processor has the patterns alone)
         gpuFrame.focus[2] = rast.unsharpNow();
         gpuFrame.fogTone = rast.fogToneNow(); gpuFrame.fogInv = rast.fogInvNow();
         gpuFrame.grain = grainAmt; gpuFrame.frameNo = frame;

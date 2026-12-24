@@ -1959,6 +1959,8 @@
 {"Gebrauchsspuren", "Traces of use"},
 {"Wasserflecken auf Stein und Putz, deutlichere Maserung im Holz, angelaufenes Metall.", "Water stains on stone and plaster, stronger grain in wood, tarnished metal."},
 {"Glanz", "Shine"},
+{"Relief", "Relief"},
+{"Wie tief die Oberfl\xc3\xa4" "chen sind: Fugen, Falten, Meissel- und Kellenspuren, der Flor des Teppichs. 0 = glatt wie gedruckt, die Mitte = wie das Material ist, mehr = \xc3\xbc" "bertrieben.", "How deep the surfaces are: joints, folds, marks of chisel and trowel, the carpet\xe2\x80\x99s pile. 0 = smooth as printed, the middle = as the material is, more = exaggerated."},
 {"Glas, Spiegel und Metall fangen das Licht: hellere Glanzlichter.", "Glass, mirrors and metal catch the light: brighter highlights."},
 {"Wellen", "Ripples"},
 {"Wo eine Pfeife aufschl\xc3\xa4gt, l\xc3\xa4uft eine kurze Welle \xc3\xbc" "ber die Fl\xc3\xa4" "chen.", "Where a pipe hits, a short ripple runs over the surfaces."},

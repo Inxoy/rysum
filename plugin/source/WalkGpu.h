@@ -31,6 +31,12 @@ struct GpuFrame
     // the look (Raster::lookForGpu): the tint as the change from 1, wear / piece size / ripple amount / count, ripples
     float tint[3] {}, look[4] {};
     float focus[3] {};                           // depth of field: 1 / the sharp distance, amount (0 = off); "Bild unscharf" 0..1
+    // the surfaces' relief (0 = the patterns alone, as the processor draws them) and what its light needs: towards the
+    // light as the eye sees it, the eye in the room, the room's outline (none with a model) and height
+    float relief = 0.0f, height = 6.0f;
+    V3 key { 0, 0, -1 }, eye, right { 1, 0, 0 }, up { 0, 0, 1 }, fwd { 0, 1, 0 };
+    std::array<float, 48> walls {};
+    int numWalls = 0;
     float sky = 0.0f;                            // an open Saal: the sky's brightness
     std::array<float, 20> ripples {};
     // over the picture: the glow of the sounding pipes (per vertex x, y, u, v, strength: six vertices a glow),
@@ -144,7 +150,7 @@ private:
     std::unique_ptr<juce::OpenGLShaderProgram> program, overProgram;
     unsigned int vao = 0, vbo = 0, overVao = 0, overVbo = 0;
     int uMat = -1, uFog = -1, uView = -1, uFrame = -1, uOverMode = -1, uDark = -1, uLamp = -1, uLampR = -1, uLampN = -1;
-    int uLampC = -1, uTint = -1, uLook = -1, uRip = -1, uRipS = -1, uFocus = -1, uSky = -1;
+    int uLampC = -1, uTint = -1, uLook = -1, uRip = -1, uRipS = -1, uFocus = -1, uSky = -1, uRelief = -1;
     std::unique_ptr<juce::OpenGLShaderProgram> dofProgram;
     int uDofImg = -1, uDofSize = -1, uDofMaxR = -1;
     unsigned int fbo = 0, fboTex = 0, fboDepth = 0;
@@ -195,6 +201,7 @@ private:
     FieldGpuFrame fieldPending, fieldDrawing;    // (fieldPending: under the lock)
     bool fieldHavePending = false;
     std::atomic<bool> fieldMode { false }, fieldOk { false };
+    MaterialMaps materials;                      // (the print's and the photograph's)
     void renderField (double t0);
     std::atomic<float> lastMs { 0.0f }, fps { 0.0f };
     int fpsCount = 0;

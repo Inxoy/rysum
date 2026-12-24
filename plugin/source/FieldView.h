@@ -41,6 +41,8 @@ public:
         float evenH = 1.0f, evenV = 1.0f;                // (the pictures' shape: the views before anything bends them)
         struct Ray { V3 from, to; bool holds; };
         std::vector<Ray> rays;                           // where the hands point
+        const std::array<Material, 32>* materials = nullptr;   // what the surfaces are made of (the scene's slots), for the points on them
+        int floorSlot = 0, ceilingSlot = 0, wallSlot = 0;     // (wallSlot: the first wall's, the others follow)
     };
     /** one frame (dt seconds). toCard: the new light goes into cardFrame() for the graphics card; else the
         processor draws the whole picture (picture()). */
@@ -78,7 +80,7 @@ private:
     Look readLook() const;
 
     // the room (its plan in metres, the height) and the camera
-    struct Wall { V3 a, b, n; float len; };
+    struct Wall { V3 a, b, n; float len; int index = 0; };
     std::vector<Wall> walls;            // vertical walls (a, b: the ends at the floor; n: inwards)
     std::vector<juce::Point<float>> plan;
     float W = 14.0f, L = 28.0f, H = 11.0f;
@@ -95,6 +97,10 @@ private:
     std::array<std::array<float, kNumKeys>, kNumStops> glow {};
     struct Mote { V3 p; float seed; };
     std::vector<Mote> motes;
+    struct SurfPoint { V3 p, run; float edge = 0.0f; float lit[3] {}; bool due = true; };   // a point on a surface (edge: at a joint of its material)
+    std::vector<SurfPoint> surf;
+    int surfTurn = 0;
+    double surfSig = 0.0;
     void gather (const EngineParams& params, double now, const Look& lk);
 
     // the picture: float light (r, g, b per pixel) that feeds back into itself, and the 8-bit picture shown

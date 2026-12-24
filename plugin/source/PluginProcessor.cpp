@@ -1495,6 +1495,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
         F01("lookShake", "Stimmung Kamera bebt", 0.0f);
         F01("lookFocus", "Stimmung Sch\xc3\xa4rfentiefe", 0.0f);
         F01("lookShadows", "Stimmung Schatten", 1.0f);
+        F01("lookRelief", "Stimmung Relief", 0.5f);
         // "Glitch": the picture of the 3D views (and of the films) broken on purpose (Glitch.h)
         F01("glitchMosh", "Glitch Datamosh", 0.0f);
         F01("glitchSort", "Glitch Pixel sortieren", 0.0f);

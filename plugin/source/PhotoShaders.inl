@@ -95,17 +95,43 @@ float shadowAt (vec3 p, float wide)
     sum += texture (uShadow, s) + texture (uShadow, s + vec3 (1.6, -1.4, 0.0) * r) + texture (uShadow, s + vec3 (-1.6, 1.4, 0.0) * r);
     return sum / 7.0;
 }
-// how much of the sun reaches a point: through the windows, an open roof, what has dissolved
-float sunAt (vec3 p, float wide)
+// the colours of a window (q: across from its middle, up; e: how far inside its edge): a border of ruby and blue
+// that follows the arch, roundels up the middle, pale quarries between them; soft: how far it has blurred
+vec3 stained (vec2 q, float e, float hw, float soft)
 {
-    if (uSunCol.x + uSunCol.y + uSunCol.z < 1.0e-3 || uSun.z < 0.02) return 0.0;
+    const vec3 ruby = vec3 (1.35, 0.10, 0.07), blue = vec3 (0.10, 0.26, 1.45), gold = vec3 (1.35, 0.80, 0.16), green = vec3 (0.18, 0.95, 0.34);
+    float s = 0.004 + soft;
+    vec3 c = vec3 (1.04, 0.99, 0.87);
+    float k = fract (q.y / 0.52), alt = smoothstep (0.5 - s, 0.5 + s, k) - smoothstep (1.0 - s, 1.0, k);
+    c = mix (c, mix (ruby, blue, alt), 1.0 - smoothstep (0.13 - s, 0.13 + s, e));
+    c = mix (c, gold, smoothstep (0.115 - s, 0.115 + s, e) * (1.0 - smoothstep (0.15 - s, 0.15 + s, e)));
+    float step1 = 1.25, id = floor ((q.y - uRoom.y - 0.10) / step1), z = q.y - uRoom.y - 0.10 - (id + 0.5) * step1;
+    float R = min (0.36, hw - 0.19), d = length (vec2 (q.x, z)), a = atan (z, q.x);
+    if (R > 0.12 && q.y < uRoom.z + 0.9 * hw)
+    {
+        float pet = 0.5 + 0.5 * cos (a * (mod (id, 2.0) < 0.5 ? 6.0 : 8.0)), r = d / R, t = s / R;
+        bool odd = mod (id, 2.0) > 0.5;
+        vec3 m = odd ? ruby : blue;
+        m = mix (m, gold, smoothstep (0.80 - t, 0.80 + t, r));
+        m = mix (m, odd ? blue : ruby, 1.0 - smoothstep (0.42 + 0.30 * pet - t, 0.42 + 0.30 * pet + t, r));
+        m = mix (m, green, (1.0 - smoothstep (0.34 - t, 0.34 + t, r)) * 0.9);
+        m = mix (m, gold, 1.0 - smoothstep (0.18 - t, 0.18 + t, r));
+        c = mix (c, m, 1.0 - smoothstep (1.0 - t, 1.0 + t, r));
+    }
+    return c;
+}
+// how much of the sun reaches a point, and in what colour: through the windows, an open roof, what has dissolved
+vec3 sunAt (vec3 p, float wide)
+{
+    if (uSunCol.x + uSunCol.y + uSunCol.z < 1.0e-3 || uSun.z < 0.02) return vec3 (0.0);
     float v = 1.0;
+    vec3 tint = vec3 (1.0);
     if (uMesh < 0.5)
     {
         int w; float u;
         float t = traceRoom (p, uSun, w, u);
         if (w == -2) v = uRoom.w;
-        else if (w < 0) return 0.0;
+        else if (w < 0) return vec3 (0.0);
         else
         {
             vec4 k = uWallLook[w];
@@ -116,13 +142,15 @@ float sunAt (vec3 p, float wide)
                 float x, len = distance (uWall[w].xy, uWall[w].zw), z = p.z + uSun.z * t;
                 float e = windowEdge (k, len, u, z, x), soft = 0.012 + 0.006 * t;
                 float bars = smoothstep (0.02, 0.02 + soft * 2.0, abs (x)) * smoothstep (0.02, 0.02 + soft * 2.0, abs (z - uRoom.z));
-                open = max (open, (1.0 - smoothstep (-soft, soft, e)) * (0.35 + 0.65 * bars) * 0.85);
+                float through = (1.0 - smoothstep (-soft, soft, e)) * (0.35 + 0.65 * bars) * 0.85;
+                tint = mix (stained (vec2 (x, z), -e, k.z, soft), vec3 (1.0), clamp (open / max (1.0e-3, max (open, through)), 0.0, 1.0));
+                open = max (open, through);
             }
             v = open;
         }
     }
-    if (v <= 0.002) return 0.0;
-    return v * mix (1.0, shadowAt (p, wide), uShadowAmt);
+    if (v <= 0.002) return vec3 (0.0);
+    return tint * (v * mix (1.0, shadowAt (p, wide), uShadowAmt));
 }
 )";
 
@@ -152,9 +180,30 @@ uniform int uLampN;
 uniform vec4 uAir;          // wear, the size of a dissolving surface's pieces, ripples, the light is off
 uniform vec4 uRip[4];
 uniform float uRipS[4];
+uniform float uReliefAmt;   // how deep the relief goes (1 = as the material has it)
 out vec4 colour;
 
 const float PI = 3.14159265;
+
+// the relief of the surface looked at: how its coordinates change along the room's axes, its tile, its depth (m)
+vec3 gU, gV, gN;
+vec2 gTile, gDx, gDy, gAt;
+float gLayer = -1.0, gDepth = 0.0, gHigh = 1.0;
+float heightAt (vec2 uv) { return textureGrad (uAlbedo, vec3 (uv / gTile, gLayer), gDx, gDy).a; }
+// how much light from L gets down to the point: the stones and folds round it stand in its way
+float reliefShade (vec3 L)
+{
+    float nl = dot (L, gN);
+    if (gDepth <= 0.0 || nl <= 0.01) return 1.0;
+    vec2 way = vec2 (dot (L, gU), dot (L, gV)) * (gDepth / max (nl, 0.12));
+    float up = 1.0 - gHigh, occ = 0.0;
+    for (int i = 1; i <= 7; ++i)
+    {
+        float t = up * (float (i) - 0.5) / 7.0;
+        occ = max (occ, (heightAt (gAt + way * t) - gHigh - t) * (1.0 - 0.6 * float (i) / 7.0));
+    }
+    return 1.0 - clamp (occ * 6.0, 0.0, 0.92);
+}
 
 vec3 probe (vec3 d, float lod) { return mix (textureLod (uProbeA, d, lod).rgb, textureLod (uProbeB, d, lod).rgb, uProbeMix); }
 
@@ -187,7 +236,7 @@ vec3 skyAt (vec3 d)
     return c + uSunCol * (0.35 * pow (s, 24.0) + 6.0 * smoothstep (0.9993, 0.9997, s));
 }
 // a leaded window seen from inside: quarries of slightly uneven old glass
-vec3 glassLight (vec2 q, vec3 d, float px)
+vec3 glassLight (vec2 q, vec3 d, float px, vec3 stain)
 {
     vec2 g = vec2 (q.x + q.y * 0.62, q.x - q.y * 0.62) / 0.17;
     vec2 id = floor (g), f = abs (fract (g) - 0.5);
@@ -197,7 +246,7 @@ vec3 glassLight (vec2 q, vec3 d, float px)
     vec3 tint = mix (vec3 (1.0, 0.95, 0.84), vec3 (0.86, 0.98, 0.94), h);
     if (h > 0.93) tint = vec3 (1.0, 0.74, 0.36);
     vec3 bent = normalize (d + 0.09 * vec3 (hash21 (id) - 0.5, hash21 (id + 3.0) - 0.5, hash21 (id + 5.0) - 0.5));
-    vec3 c = max (skyAt (bent), uSkyCol * 0.75) * tint * (0.75 + 0.35 * h);
+    vec3 c = max (skyAt (bent), uSkyCol * 0.75) * tint * (0.75 + 0.35 * h) * stain;
     return c * (1.0 - 0.96 * lead * exp (-px * 4.0));
 }
 
@@ -247,13 +296,48 @@ void main()
     else if (kind == 5) { layer = 3; tile = vec2 (2.56); ref = 0.3; relief = 1.0; }
     else if (kind == 7) { layer = 4; tile = vec2 (6.4); ref = 0.62; relief = 0.8; }
     else if (kind == 8) { layer = 5; tile = vec2 (4.8, 2.56); ref = 0.5; relief = 0.8; }
-    else if (kind == 9) { layer = 6; tile = vec2 (1.28); ref = 0.4; relief = 1.0; }
+    else if (kind == 9 && slot == 2) { layer = 1; tile = vec2 (4.0); ref = 0.5; relief = 0.7; }     // (no carpet under a ceiling)
+    else if (kind == 9) { layer = 6; tile = vec2 (1.92); ref = 0.4; relief = 1.0; }
+    vec2 uv = vUV;
+    if (layer >= 0 && uProbing < 0.5 && uMirror < 0.5 && uReliefAmt > 0.0 && slot != 6)
+    {
+        // into the relief: the ray of sight goes on below the surface until it meets the stone, the fold, the pile
+        // (each eye of a headset its own way: so the joints lie deeper than the blocks)
+        float det = dot (dpx, cross (dpy, Ng));
+        if (abs (det) > 1.0e-14)
+        {
+            vec3 a = cross (dpy, Ng) / det, b = cross (Ng, dpx) / det;
+            gU = a * dux.x + b * duy.x; gV = a * dux.y + b * duy.y; gN = Ng;
+            gTile = tile; gLayer = float (layer); gDx = dux / tile; gDy = duy / tile;
+            float deep = matTile (layer).z * uReliefAmt, nvg = max (dot (V, Ng), 0.16);
+            deep *= smoothstep (0.6, 3.0, deep / px);            // (from afar, nothing of it is seen)
+            if (deep > 0.0)
+            {
+                gDepth = deep;
+                int steps = int (mix (22.0, 9.0, nvg)) + (layer == 3 ? 8 : 0);
+                vec2 way = -vec2 (dot (V, gU), dot (V, gV)) * (deep / nvg) / float (steps);
+                float dh = 1.0 / float (steps), ray = 1.0, h = heightAt (uv), before = 0.0;
+                for (int i = 0; i < steps && h < ray; ++i)
+                {
+                    before = ray - h;
+                    uv += way; ray -= dh;
+                    h = heightAt (uv);
+                }
+                float over = max (0.0, h - ray), back = over / max (1.0e-5, over + before);
+                uv -= way * back; ray += dh * back;
+                gHigh = clamp (ray, 0.0, 1.0);
+                P -= V * ((1.0 - gHigh) * deep / nvg);
+            }
+            gAt = uv;
+        }
+    }
     if (layer >= 0)
     {
-        vec3 tc = vec3 (vUV / tile, float (layer));
-        vec4 a = texture (uAlbedo, tc), r = texture (uRelief, tc);
+        vec3 tc = vec3 (uv / tile, float (layer));
+        vec4 a = textureGrad (uAlbedo, tc, dux / tile, duy / tile), r = textureGrad (uRelief, tc, dux / tile, duy / tile);
         alb = a.rgb * a.rgb;
-        tn = vec3 ((r.xy * 2.0 - 1.0) * relief, 1.0);
+        vec2 rn = r.xy * 2.0 - 1.0;
+        tn = vec3 (rn * relief * min (1.6, uReliefAmt), max (0.25, sqrt (max (0.0, 1.0 - dot (rn, rn)))));
         rough = r.z; cav = r.w;
         if (uProbing < 0.5)
         {
@@ -261,11 +345,11 @@ void main()
             float nearBy = clamp (1.0 - px * 160.0, 0.0, 1.0);
             if (nearBy > 0.0)
             {
-                vec4 d = texture (uRelief, vec3 (vUV / 0.41, 7.0));
+                vec4 d = texture (uRelief, vec3 (uv / 0.41, 7.0));
                 tn.xy += (d.xy * 2.0 - 1.0) * nearBy * (kind == 9 ? 0.9 : 0.35);
                 alb *= 1.0 + (d.w - 0.5) * 0.35 * nearBy;
             }
-            float broad = vnoise (vUV * 0.37 + 3.7) * 0.6 + vnoise (vUV * 1.13) * 0.4;
+            float broad = vnoise (uv * 0.37 + 3.7) * 0.6 + vnoise (uv * 1.13) * 0.4;
             alb *= 0.86 + 0.28 * broad;
             rough = clamp (rough + (broad - 0.5) * 0.22, 0.05, 1.0);
             if (uAir.x > 0.0 && kind < 9)
@@ -289,9 +373,14 @@ void main()
         float cloud = vnoise (vec2 (uw * 16.0, v * 9.0) + vMat.y * 40.0), fine = vnoise (vec2 (uw * 90.0, v * 60.0));
         rough = 0.28 + 0.10 * cloud + 0.02 * fine;
         F0 *= 0.9 + 0.1 * cloud;
+        // (the metal as it was cast and planed: spots of tin, scratches along the pipe)
+        vec3 tt = vec3 (vUV.x, v * 2.6 + vMat.y * 7.3, 8.0);
+        vec4 tc = texture (uAlbedo, tt), tr = texture (uRelief, tt);
+        F0 *= mix (vec3 (1.0), tc.rgb * tc.rgb * 1.45, 0.85);
+        rough = clamp (rough + (tr.z - 0.34) * 0.9, 0.08, 0.9);
         F0 = mix (F0, F0 * vec3 (0.62, 0.55, 0.42), uAir.x * smoothstep (0.35, 0.8, vnoise (vec2 (uw * 11.0, v * 5.0))));
         rough += 0.25 * uAir.x * cloud;
-        tn.xy = vec2 (0.006 * (fine - 0.5), 0.02 * (cloud - 0.5));
+        tn.xy = vec2 (0.006 * (fine - 0.5), 0.02 * (cloud - 0.5)) + (tr.xy * 2.0 - 1.0) * 1.4 * uReliefAmt;
         if (uw < 0.082)
         {
             // the mouth: the cut, the upper lip bevelled inwards, the ears at its sides
@@ -336,7 +425,18 @@ void main()
     }
     else if (kind == 16) { alb = vec3 (0.8, 0.75, 0.65); emit = vec3 (1.0, 0.80, 0.52) * mix (3.6, 0.25, uAir.w); }
     else if (kind == 11) { alb = vec3 (0.012); rough = 0.95; cav = 0.35; }
-    else if (kind == 6) { metal = true; alb = vec3 (0.0); F0 = vec3 (0.92, 0.93, 0.92); rough = fract (vUV.x / 1.2) < 0.02 ? 0.5 : 0.02; }
+    else if (kind == 6)
+    {
+        // old mirrors, one beside the other: bevelled edges, the silver gone in spots, most towards the edges
+        metal = true; alb = vec3 (0.0); F0 = vec3 (0.92, 0.93, 0.92);
+        vec2 g = fract (vUV / vec2 (1.2, 1.8)) * vec2 (1.2, 1.8), e = min (g, vec2 (1.2, 1.8) - g);
+        float d = min (e.x, e.y), foxed = smoothstep (0.80, 1.05, vnoise (vUV * 9.0) * 0.5 + vnoise (vUV * 31.0) * 0.35 + 0.55 * exp (-d * 16.0)) + 0.06 * vnoise (vUV * 3.0);
+        rough = 0.02 + 0.25 * foxed;
+        F0 *= mix (vec3 (1.0), vec3 (0.42, 0.36, 0.28), foxed);
+        tn.xy = 0.004 * (vec2 (vnoise (vUV * 2.1), vnoise (vUV * 2.1 + 9.0)) - 0.5);
+        if (d < 0.035) { if (e.x < e.y) tn.x += g.x < 0.6 ? -0.13 : 0.13; else tn.y += g.y < 0.9 ? -0.13 : 0.13; }
+        if (d < 0.006) { F0 = vec3 (0.05, 0.045, 0.04); rough = 0.6; }
+    }
     else if (kind == 4) { alb = vec3 (0.05, 0.06, 0.055); rough = 0.05; }
     else { alb = vec3 (0.62, 0.60, 0.55) * clamp (tone, 0.2, 1.2); rough = clamp (0.6 - 0.4 * uGloss[slot], 0.08, 1.0); }
 
@@ -377,7 +477,7 @@ R"(    // ---- the windows: cut into the wall, half a metre deep
                 {
                     isGlass = true;
                     vec2 q = vec2 (x2, P.z + slide.y * depth);
-                    emit = glassLight (q, dir, px * (1.0 + depth / dist));
+                    emit = glassLight (q, dir, px * (1.0 + depth / dist), stained (q, -back - splay * depth, k.z - splay * depth, 0.0));
                     float bar = min (abs (x2), abs (q.y - uRoom.z));
                     if (uProbing < 0.5) emit *= smoothstep (0.018, 0.03 + px, bar);
                     float rim = -back - splay * depth;
@@ -424,12 +524,14 @@ R"(    // ---- the windows: cut into the wall, half a metre deep
     // ---- the light
     vec3 diff = vec3 (0.0), spec = vec3 (0.0);
     float a = max (0.004, rough * rough);
-    float sun = 0.0, nls = dot (N, uSun);
+    vec3 sun = vec3 (0.0);
+    float nls = dot (N, uSun);
     if (nls > 0.0 && ! isReveal)
     {
         sun = sunAt (P + Ng * 0.015, uProbing > 0.5 ? 0.0 : 1.6);
-        if (sun > 0.0)
+        if (sun.r + sun.g + sun.b > 0.0)
         {
+            sun *= reliefShade (uSun);
             vec3 H = normalize (V + uSun), F = fres (F0, max (0.0, dot (V, H)));
             diff += uSunCol * (sun * nls / PI);
             spec += uSunCol * F * min (30.0, ggx (max (0.0, dot (N, H)), a) * smithV (nv, nls, a)) * (sun * nls);
@@ -443,6 +545,7 @@ R"(    // ---- the windows: cut into the wall, half a metre deep
         float nl = dot (N, L);
         if (nl <= 0.0) continue;
         vec3 e = uLampC[i].rgb * (uLamp[i].w * 5.0 / (0.12 + d2 * (0.35 + uLampC[i].w)));
+        if (i < 3 && uProbing < 0.5) e *= reliefShade (L);
         vec3 H = normalize (V + L);
         diff += e * (nl / PI);
         spec += e * fres (F0, max (0.0, dot (V, H))) * min (20.0, ggx (max (0.0, dot (N, H)), max (a, 0.02)) * smithV (nv, nl, a)) * nl;
@@ -468,6 +571,7 @@ R"(    // ---- the windows: cut into the wall, half a metre deep
             float d2 = dot (L, L), area = open * min (len, 2.0 * off + 3.0) * max (1.0, uRoom.z + 0.8 - uRoom.y);
             L *= inversesqrt (d2);
             float nl = clamp (dot (N, L) * 0.8 + 0.2, 0.0, 1.0);
+            if (uProbing < 0.5) nl *= mix (1.0, reliefShade (L), 0.8);
             diff += uSkyCol * (nl * max (0.05, -dot (L.xy, n)) * area / (PI * d2 + area)) * 0.55;
         }
         if (abs (N.z) < 0.7 || own >= 0) corner *= (0.66 + 0.34 * smoothstep (-0.05, 1.1, P.z)) * (0.72 + 0.28 * smoothstep (-0.05, 1.4, uRoom.x - P.z));
@@ -527,7 +631,7 @@ void main()
 )";
 
 // ---------------------------------------------------------------------------
-// the materials, drawn once into textures (each layer repeats without a seam)
+// a pass over the whole picture (the materials themselves: MaterialMaps.cpp)
 // ---------------------------------------------------------------------------
 static const char* const kFullVertex = R"(#version 150
 out vec2 vQ;
@@ -538,131 +642,6 @@ void main()
     gl_Position = vec4 (p, 0.0, 1.0);
 }
 )";
-static const char* const kBakeFragment = R"(#version 150
-in vec2 vQ;
-uniform int uLayer;
-out vec4 oAlbedo;           // square root of the colour, height
-out vec4 oRelief;           // normal x, y, roughness, cavity
-float h2 (vec2 p) { vec3 q = fract (vec3 (p.xyx) * 0.1031); q += dot (q, q.yzx + 33.33); return fract ((q.x + q.y) * q.z); }
-float pn (vec2 p, vec2 per)
-{
-    vec2 i = floor (p), f = p - i;
-    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    float a = h2 (mod (i, per)), b = h2 (mod (i + vec2 (1, 0), per)), c = h2 (mod (i + vec2 (0, 1), per)), d = h2 (mod (i + vec2 (1, 1), per));
-    return mix (mix (a, b, f.x), mix (c, d, f.x), f.y);
-}
-float fbm (vec2 t, vec2 per, int oct)
-{
-    float s = 0.0, a = 0.5, n = 0.0;
-    for (int i = 0; i < oct; ++i) { s += a * pn (t * per + float (i) * 0.0, per); n += a; a *= 0.55; per *= 2.0; }
-    return s / n;
-}
-float edge (float d, float w) { return smoothstep (0.0, w, d); }
-// t: 0 .. 1 over the tile. Returns the height (m); colour, roughness and cavity beside it
-float surf (vec2 t, out vec3 c, out float r, out float cav)
-{
-    cav = 1.0;
-    if (uLayer == 0)        // ashlar of limestone: 8 x 16 blocks of 62 x 32 cm, every other course offset
-    {
-        vec2 g = t * vec2 (8.0, 16.0);
-        float row = floor (g.y);
-        g.x += 0.5 * mod (row, 2.0);
-        vec2 id = vec2 (mod (floor (g.x), 8.0), row), f = fract (g) * vec2 (0.62, 0.32);
-        float wob = 0.012 * (fbm (t, vec2 (56.0), 4) - 0.5);
-        float d = min (min (f.x, 0.62 - f.x), min (f.y, 0.32 - f.y)) + wob - 0.004;
-        float in1 = edge (d, 0.012), k = h2 (id + 3.0), k2 = h2 (id + 11.0);
-        float big = fbm (t + k, vec2 (12.0), 5), fine = fbm (t, vec2 (120.0), 3);
-        c = mix (vec3 (0.50, 0.43, 0.33), vec3 (0.62, 0.56, 0.45), k) * (0.78 + 0.44 * big);
-        c = mix (c, c * vec3 (1.08, 0.94, 0.78), k2 * 0.6);
-        c *= 0.92 + 0.16 * fine;
-        float pit = smoothstep (0.72, 0.86, fbm (t + 0.37, vec2 (90.0), 4)) * smoothstep (0.45, 0.75, fbm (t, vec2 (14.0), 3));
-        c *= 1.0 - 0.22 * pit;
-        c *= mix (vec3 (0.90, 0.86, 0.80), vec3 (1.06), smoothstep (0.35, 0.65, fbm (t + 0.11, vec2 (4.0, 7.0), 4)));       // (weathered in places)
-        c = mix (vec3 (0.47, 0.43, 0.36) * (0.8 + 0.4 * fine), c, in1);
-        r = mix (0.95, 0.78 + 0.12 * fine, in1);
-        cav = mix (0.70, 1.0, edge (d, 0.018)) * (1.0 - 0.2 * pit);
-        return 0.007 * in1 + 0.0045 * big + 0.0016 * fine - 0.003 * pit + 0.002 * k2;
-    }
-    if (uLayer == 1)        // lime plaster, trowelled by hand
-    {
-        float a = fbm (t, vec2 (5.0), 5), b = fbm (t + 0.21, vec2 (22.0, 14.0), 4), fine = fbm (t, vec2 (150.0), 3);
-        c = vec3 (0.74, 0.69, 0.60) * (0.88 + 0.2 * a) * (0.95 + 0.1 * fine);
-        r = 0.86 + 0.1 * fine;
-        return 0.006 * b + 0.004 * a + 0.0009 * fine;
-    }
-    if (uLayer == 2 || uLayer == 5)
-    {
-        // oak: upright panelling of 20 cm (2), floor boards of 16 cm with joints (5). q runs along the grain in y
-        float n = 16.0;
-        vec2 q = uLayer == 2 ? t : t.yx;
-        float col = floor (q.x * n), fx = fract (q.x * n), w = uLayer == 2 ? 0.2 : 0.16, L = uLayer == 2 ? 3.2 : 4.8;
-        float k = h2 (vec2 (col, 7.0)), along = q.y + (uLayer == 5 ? k : 0.0);
-        float id = uLayer == 5 ? mod (floor (along * 2.0), 2.0) : 0.0;
-        k = h2 (vec2 (col, 7.0 + id * 5.0));
-        float d = min (fx, 1.0 - fx) * w;
-        if (uLayer == 5) { float j = fract (along * 2.0); d = min (d, min (j, 1.0 - j) * 0.5 * L); }
-        float bend = fbm (vec2 (q.x + k, q.y), vec2 (32.0, 4.0), 3);
-        float ring = 0.5 + 0.5 * sin ((fx + 1.6 * bend + k * 3.0) * 34.0);
-        float fibre = fbm (vec2 (q.x, q.y + k), vec2 (420.0, 9.0), 3);
-        float g = 0.55 * ring + 0.45 * fibre;
-        vec3 dark = uLayer == 2 ? vec3 (0.12, 0.062, 0.028) : vec3 (0.17, 0.092, 0.044);
-        vec3 pale = uLayer == 2 ? vec3 (0.34, 0.195, 0.095) : vec3 (0.42, 0.26, 0.135);
-        c = mix (dark, pale, 0.25 + 0.6 * g) * (0.72 + 0.56 * k);
-        float in1 = edge (d, uLayer == 2 ? 0.008 : 0.0035);
-        c *= mix (0.18, 1.0, in1);
-        r = mix (0.9, 0.44 + 0.22 * (1.0 - g), in1);
-        cav = mix (0.35, 1.0, edge (d, 0.01));
-        return 0.004 * in1 + 0.0005 * g + 0.0004 * fibre;
-    }
-    if (uLayer == 3)        // a heavy velvet curtain: folds of 32 cm
-    {
-        float x = t.x * 8.0 + 0.35 * (pn (t * vec2 (8.0, 2.0), vec2 (8.0, 2.0)) - 0.5);
-        float f = 0.5 + 0.5 * cos (x * 6.2831853), weave = fbm (t, vec2 (256.0), 2);
-        c = vec3 (0.26, 0.018, 0.022) * (0.55 + 0.6 * f) * (0.8 + 0.4 * weave);
-        r = 0.92; cav = 0.35 + 0.65 * f;
-        return 0.06 * f * sqrt (f) + 0.0008 * weave;
-    }
-    if (uLayer == 4)        // slabs of 80 cm, worn smooth by feet
-    {
-        vec2 g = t * 8.0, id = floor (g), f = fract (g) * 0.8;
-        float d = min (min (f.x, 0.8 - f.x), min (f.y, 0.8 - f.y)) - 0.002;
-        float in1 = edge (d, 0.006), k = h2 (id + 1.0);
-        float cl = fbm (t + k, vec2 (9.0), 5), fine = fbm (t, vec2 (140.0), 3);
-        float vein = 1.0 - smoothstep (0.0, 0.03, abs (fbm (t + k * 0.7, vec2 (7.0), 5) - 0.5));
-        vec3 base = mod (id.x + id.y, 2.0) < 0.5 ? vec3 (0.40, 0.36, 0.30) : vec3 (0.27, 0.25, 0.225);
-        c = base * (0.78 + 0.3 * k) * (0.75 + 0.5 * cl) + vec3 (0.10, 0.09, 0.075) * vein * 0.5;
-        c = mix (vec3 (0.12, 0.11, 0.095), c, in1);
-        r = mix (0.9, 0.30 + 0.26 * cl + 0.05 * fine, in1);
-        cav = mix (0.5, 1.0, edge (d, 0.012));
-        return 0.0035 * in1 + 0.0012 * cl + 0.0002 * fine + 0.0012 * k;
-    }
-    if (uLayer == 6)        // carpet
-    {
-        float tuft = fbm (t, vec2 (170.0), 2), big = fbm (t, vec2 (6.0), 4);
-        c = vec3 (0.20, 0.028, 0.030) * (0.5 + 0.9 * tuft) * (0.8 + 0.4 * big);
-        r = 0.97; cav = 0.5 + 0.5 * tuft;
-        return 0.004 * tuft;
-    }
-    // 7: a fine grain laid over the others from close by
-    float f1 = fbm (t, vec2 (60.0), 4);
-    c = vec3 (0.5); r = 0.5; cav = f1;
-    return 0.0007 * f1;
-}
-void main()
-{
-    vec2 t = vQ * 0.5 + 0.5;
-    vec2 size = uLayer == 0 ? vec2 (4.96, 5.12) : uLayer == 1 ? vec2 (4.0) : uLayer == 2 ? vec2 (3.2) : uLayer == 3 ? vec2 (2.56)
-              : uLayer == 4 ? vec2 (6.4) : uLayer == 5 ? vec2 (4.8, 2.56) : uLayer == 6 ? vec2 (1.28) : vec2 (0.41);
-    vec3 c, c2; float r, cav, r2, cav2;
-    float e = 1.0 / 1024.0;
-    float h = surf (t, c, r, cav), hx = surf (fract (t + vec2 (e, 0.0)), c2, r2, cav2), hy = surf (fract (t + vec2 (0.0, e)), c2, r2, cav2);
-    vec2 s = -vec2 (hx - h, hy - h) / (e * size);
-    vec3 n = normalize (vec3 (s, 1.0));
-    oAlbedo = vec4 (sqrt (clamp (c, 0.0, 1.0)), clamp (h * 15.0, 0.0, 1.0));
-    oRelief = vec4 (n.xy * 0.5 + 0.5, r, cav);
-}
-)";
-
 // ---------------------------------------------------------------------------
 // after the scene, at half its size: how hidden each point is (alpha) and the light the air scatters (rgb)
 // ---------------------------------------------------------------------------
