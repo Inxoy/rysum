@@ -82,11 +82,12 @@ struct Session::Impl
     // the controllers
     XrActionSet actions = XR_NULL_HANDLE;
     XrAction aMove = XR_NULL_HANDLE, aTurn = XR_NULL_HANDLE, aTrigger = XR_NULL_HANDLE, aSqueeze = XR_NULL_HANDLE, aAim = XR_NULL_HANDLE;
-    XrAction aRun = XR_NULL_HANDLE, aUp = XR_NULL_HANDLE, aDown = XR_NULL_HANDLE, aFly = XR_NULL_HANDLE, aNoclip = XR_NULL_HANDLE, aCalm = XR_NULL_HANDLE;
+    XrAction aRun = XR_NULL_HANDLE, aCalm = XR_NULL_HANDLE, aHaptic = XR_NULL_HANDLE;
+    XrAction aButton[Pad::numButtons] {};
     XrPath hands[2] { XR_NULL_PATH, XR_NULL_PATH };
     XrSpace aimSpace[2] { XR_NULL_HANDLE, XR_NULL_HANDLE };
     Pad pad;
-    bool flyWas = false, noclipWas = false, calmWas = false;
+    bool calmWas = false;
     FILE* file = nullptr;
     uint64_t serial = 0;
 };
@@ -296,9 +297,10 @@ void Session::end()
     for (auto& s : m.aimSpace) { if (s != XR_NULL_HANDLE) xrDestroySpace (s); s = XR_NULL_HANDLE; }
     if (m.actions != XR_NULL_HANDLE) xrDestroyActionSet (m.actions);       // (its actions go with it)
     m.actions = XR_NULL_HANDLE;
-    m.aMove = m.aTurn = m.aTrigger = m.aSqueeze = m.aAim = m.aRun = m.aUp = m.aDown = m.aFly = m.aNoclip = m.aCalm = XR_NULL_HANDLE;
+    m.aMove = m.aTurn = m.aTrigger = m.aSqueeze = m.aAim = m.aRun = m.aCalm = m.aHaptic = XR_NULL_HANDLE;
+    for (auto& b : m.aButton) b = XR_NULL_HANDLE;
     m.pad = {};
-    m.flyWas = m.noclipWas = m.calmWas = false;
+    m.calmWas = false;
     for (auto& im : m.images) im.clear();
     if (m.viewSpace != XR_NULL_HANDLE) xrDestroySpace (m.viewSpace);
     if (m.space != XR_NULL_HANDLE) xrDestroySpace (m.space);
@@ -552,10 +554,11 @@ void Session::makeActions()
     make (m.aSqueeze, "grab", "Grab", XR_ACTION_TYPE_FLOAT_INPUT, true);
     make (m.aAim, "point", "Point", XR_ACTION_TYPE_POSE_INPUT, true);
     make (m.aRun, "run", "Run", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
-    make (m.aUp, "jump", "Jump / rise", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
-    make (m.aDown, "sink", "Sink", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
-    make (m.aFly, "fly", "Fly", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
-    make (m.aNoclip, "walls", "Through walls", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
+    make (m.aButton[Pad::a], "shock", "Shockwave (hold: stronger)", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
+    make (m.aButton[Pad::b], "figure", "Choreography (hold: choose)", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
+    make (m.aButton[Pad::x], "whirl", "Whirlwind (hold: formations)", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
+    make (m.aButton[Pad::y], "undo", "Undo (hold: view)", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
+    make (m.aHaptic, "feel", "Vibration", XR_ACTION_TYPE_VIBRATION_OUTPUT, true);
     make (m.aCalm, "calm", "All effects off", XR_ACTION_TYPE_BOOLEAN_INPUT, false);
 
     // the bindings, per kind of controller (one that is refused does not stop the others)
@@ -565,11 +568,20 @@ void Session::makeActions()
         std::vector<XrActionSuggestedBinding> b;
         for (const auto& x : list)
             if (x.a != XR_NULL_HANDLE) b.push_back ({ x.a, path (x.p) });
+        const auto inputs = b.size();
+        if (m.aHaptic != XR_NULL_HANDLE)
+            for (const char* p : { "/user/hand/left/output/haptic", "/user/hand/right/output/haptic" }) b.push_back ({ m.aHaptic, path (p) });
         XrInteractionProfileSuggestedBinding sb { XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING };
         sb.interactionProfile = path (profile);
         sb.countSuggestedBindings = (uint32_t) b.size();
         sb.suggestedBindings = b.data();
-        const auto r = xrSuggestInteractionProfileBindings (m.instance, &sb);
+        auto r = xrSuggestInteractionProfileBindings (m.instance, &sb);
+        if (XR_FAILED (r))
+        {
+            // (a runtime that refuses the trembling must not cost the buttons)
+            sb.countSuggestedBindings = (uint32_t) inputs;
+            r = xrSuggestInteractionProfileBindings (m.instance, &sb);
+        }
         log (std::string ("controllers ") + profile + ": " + (XR_SUCCEEDED (r) ? "ok" : resultName (m.instance, r)));
     };
     // (VIVE Focus 3 / Focus Vision, Meta Touch and their kind: sticks, A B X Y)
@@ -581,8 +593,8 @@ void Session::makeActions()
                             { m.aSqueeze, sl.c_str() }, { m.aSqueeze, sr.c_str() },
                             { m.aAim, "/user/hand/left/input/aim/pose" }, { m.aAim, "/user/hand/right/input/aim/pose" },
                             { m.aRun, "/user/hand/left/input/thumbstick/click" },
-                            { m.aUp, "/user/hand/right/input/a/click" }, { m.aDown, "/user/hand/right/input/b/click" },
-                            { m.aFly, "/user/hand/left/input/x/click" }, { m.aNoclip, "/user/hand/left/input/y/click" },
+                            { m.aButton[Pad::a], "/user/hand/right/input/a/click" }, { m.aButton[Pad::b], "/user/hand/right/input/b/click" },
+                            { m.aButton[Pad::x], "/user/hand/left/input/x/click" }, { m.aButton[Pad::y], "/user/hand/left/input/y/click" },
                             { m.aCalm, "/user/hand/right/input/thumbstick/click" } });
     };
     if (m.focus3Ext) sticks ("/interaction_profiles/htc/vive_focus3_controller", "click");
@@ -596,20 +608,20 @@ void Session::makeActions()
                { m.aSqueeze, "/user/hand/left/input/squeeze/value" }, { m.aSqueeze, "/user/hand/right/input/squeeze/value" },
                { m.aAim, "/user/hand/left/input/aim/pose" }, { m.aAim, "/user/hand/right/input/aim/pose" },
                { m.aRun, "/user/hand/left/input/thumbstick/click" },
-               { m.aUp, "/user/hand/right/input/a/click" }, { m.aDown, "/user/hand/right/input/b/click" },
-               { m.aFly, "/user/hand/left/input/a/click" }, { m.aNoclip, "/user/hand/left/input/b/click" },
+               { m.aButton[Pad::a], "/user/hand/right/input/a/click" }, { m.aButton[Pad::b], "/user/hand/right/input/b/click" },
+               { m.aButton[Pad::x], "/user/hand/left/input/a/click" }, { m.aButton[Pad::y], "/user/hand/left/input/b/click" },
                { m.aCalm, "/user/hand/right/input/thumbstick/click" } });
     suggest ("/interaction_profiles/htc/vive_controller",
              { { m.aMove, "/user/hand/left/input/trackpad" }, { m.aTurn, "/user/hand/right/input/trackpad" },
                { m.aTrigger, "/user/hand/left/input/trigger/value" }, { m.aTrigger, "/user/hand/right/input/trigger/value" },
                { m.aSqueeze, "/user/hand/left/input/squeeze/click" }, { m.aSqueeze, "/user/hand/right/input/squeeze/click" },
                { m.aAim, "/user/hand/left/input/aim/pose" }, { m.aAim, "/user/hand/right/input/aim/pose" },
-               { m.aRun, "/user/hand/left/input/trackpad/click" }, { m.aFly, "/user/hand/left/input/menu/click" },
-               { m.aNoclip, "/user/hand/right/input/menu/click" }, { m.aCalm, "/user/hand/right/input/trackpad/click" } });
+               { m.aRun, "/user/hand/left/input/trackpad/click" }, { m.aButton[Pad::x], "/user/hand/left/input/menu/click" },
+               { m.aButton[Pad::b], "/user/hand/right/input/menu/click" }, { m.aCalm, "/user/hand/right/input/trackpad/click" } });
     suggest ("/interaction_profiles/khr/simple_controller",
              { { m.aTrigger, "/user/hand/left/input/select/click" }, { m.aTrigger, "/user/hand/right/input/select/click" },
                { m.aAim, "/user/hand/left/input/aim/pose" }, { m.aAim, "/user/hand/right/input/aim/pose" },
-               { m.aFly, "/user/hand/left/input/menu/click" } });
+               { m.aButton[Pad::x], "/user/hand/left/input/menu/click" }, { m.aButton[Pad::b], "/user/hand/right/input/menu/click" } });
 
     XrSessionActionSetsAttachInfo ai { XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO };
     ai.countActionSets = 1;
@@ -637,6 +649,15 @@ void Session::readRefreshRate()
         hz = r;
         log ("refresh rate: " + std::to_string ((int) std::lround (r)) + " Hz");
     }
+}
+
+void Session::pulse (int hand, float strength, float seconds)
+{
+    if (hand < 0 || hand > 1) return;
+    const std::lock_guard<std::mutex> l (lock);
+    if (strength < pulseAmp[hand]) return;
+    pulseAmp[hand] = strength > 1.0f ? 1.0f : strength;
+    pulseSec[hand] = seconds;
 }
 
 void Session::readActions (Located& loc)
@@ -676,16 +697,34 @@ void Session::readActions (Located& loc)
     vec (m.aMove, pd.moveX, pd.moveY);
     vec (m.aTurn, pd.turnX, pd.turnY);
     pd.run = held (m.aRun);
-    pd.up = held (m.aUp);
-    pd.down = held (m.aDown);
-    const bool fly = held (m.aFly), noclip = held (m.aNoclip);
-    if (fly && ! m.flyWas) ++pd.flyPresses;
-    if (noclip && ! m.noclipWas) ++pd.noclipPresses;
-    m.flyWas = fly; m.noclipWas = noclip;
+    for (int i = 0; i < Pad::numButtons; ++i)
+    {
+        const bool now = held (m.aButton[i]);
+        if (now && ! pd.isDown (i)) ++pd.downs[i];
+        else if (! now && pd.isDown (i)) ++pd.ups[i];
+    }
     const bool calm = held (m.aCalm);
     if (calm && ! m.calmWas) ++pd.calmPresses;
     m.calmWas = calm;
     loc.pad = pd;
+    for (int h = 0; h < 2; ++h)
+    {
+        float amp, sec;
+        {
+            const std::lock_guard<std::mutex> l (lock);
+            amp = pulseAmp[h]; sec = pulseSec[h];
+            pulseAmp[h] = 0.0f;
+        }
+        if (amp <= 0.0f || m.aHaptic == XR_NULL_HANDLE) continue;
+        XrHapticVibration vib { XR_TYPE_HAPTIC_VIBRATION };
+        vib.amplitude = amp;
+        vib.duration = (XrDuration) (sec * 1.0e9f);
+        vib.frequency = XR_FREQUENCY_UNSPECIFIED;
+        XrHapticActionInfo hi { XR_TYPE_HAPTIC_ACTION_INFO };
+        hi.action = m.aHaptic;
+        hi.subactionPath = m.hands[h];
+        xrApplyHapticFeedback (m.session, &hi, (const XrHapticBaseHeader*) &vib);
+    }
     for (int h = 0; h < 2; ++h)
     {
         auto& hd = loc.hand[h];
@@ -728,6 +767,7 @@ Located Session::latest() const { return {}; }
 void Session::makeActions() {}
 void Session::readRefreshRate() {}
 void Session::readActions (Located&) {}
+void Session::pulse (int, float, float) {}
 
 #endif
 } // namespace rysum::vr

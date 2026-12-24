@@ -86,6 +86,18 @@ public:
     /** tests: one frame of the controllers (as the timer reads them); a hand's pipe; what the hand holds */
     void vrPadForTest (double dt) { const auto p = readVrPad(); advance (dt, p.f, p.b, p.l, p.r, 0.0f, p.fast, p.up); vrHandsStep (dt); updateActions (false, false); }
     int vrHandStopForTest (int h) const noexcept { return vrHands[h].stop; }
+    int vrHandKeyForTest (int h) const noexcept { return vrHands[h].key; }
+    int vrHeldKeyForTest (int h) const noexcept { return vrGrabHand == h ? heldKey : vrHands[h].key2; }
+    int vrHeldForTest (int h) const noexcept { return vrGrabHand == h ? heldStop : vrHands[h].stop2; }
+    int vrWheelForTest() const noexcept { return (int) vrWheel; }
+    int vrWheelPickForTest() const noexcept { return vrWheelPick; }
+    int vrBuzzesForTest() const noexcept { return vrBuzzes; }
+    bool vrMagnetForTest() const noexcept { return vrMagHand >= 0; }
+    bool vrOrganForTest() const noexcept { return vrOrgan.on && ! vrOrgan.from.empty(); }
+    int vrBowForTest() const noexcept { return bowStop_; }
+    juce::String saidForTest() const { return status; }
+    /** tests (pictures): a wheel held open with this choice, the list of the controls */
+    void vrShowForTest (int wheel, int pick, bool help) { if (wheel > 0) { vrOpenWheel ((VrWheel) wheel, 0); vrWheelPick = pick; vrWheelPickAt = vrClock + 1.0e6; } else vrWheel = VrWheel::none; vrHelp = help; }
     int heldStopForTest() const noexcept { return heldStop; }
     float yawForTest() const noexcept { return yaw; }
     vr::Anchor vrAnchorForTest() const noexcept { return vrAnchor; }
@@ -143,6 +155,9 @@ public:
     /** 1 row, 2 circle around you, 3 spiral, 4 grid, 5 scattered: the chosen pipes (none chosen: all of the
         pulled stops) fly there and stay; false = no pipe to move */
     bool formation (int kind);
+    /** the pipes a formation arranges: the chosen ones, else all of the pulled stops; low to high */
+    struct ArrangeItem { int s, k; float pitch; };
+    std::vector<ArrangeItem> arrangeItems() const;
     /** Ctrl+F1..F8 / F1..F8: where the pipes stand now, kept (with the project) / brought back */
     bool storeLayout (int slot);
     bool recallLayout (int slot);
@@ -163,7 +178,7 @@ public:
     bool bowStart (int stop, int key);
     void bowStop();
     /** T: a whirlwind where the cross points, for a few seconds */
-    void whirl (float strength = 1.0f);
+    void whirl (float strength = 1.0f, const V3* there = nullptr);      // (there: where, else at the cross)
     /** P: everything that moves stands still until P again; Z held: slow motion */
     void setPause (bool on);
     void setSlow (bool on);
@@ -368,6 +383,8 @@ private:
     void sickCalm();
     void showSick (bool on);
     void makeSickPanel();
+    int roomOutline (float* wall) const;
+    void reliefFor (GpuFrame& g, const Raster& R) const;
     void buildVrEyes (const vr::Located& v, const Look& look, bool dark, float fogTone, float fogDist, float grain, float areaW, VrLook what);
     /** where walking, the cross and the map look: the head's direction in VR, else the view's */
     // the controllers (WalkVr.cpp)
@@ -378,14 +395,56 @@ private:
         vr::Cam ray;                             // where the hand is and points, in the Saal
         V3 prev, vel;                            // (its swing, for throwing)
         bool trigWas = false, gripWas = false;
+        float sx = 0.0f, sy = 0.0f, sz = 0.0f;   // (where it was in the headset's own space)
+        double trigAt = 0.0, gripAt = 0.0;       // (since when: vrClock)
+        int strumStop = -1, strumKey = -1;       // the pipe the trigger touched last
+        bool gripAir = false, pushed = false;    // the grip closed on nothing: the magnet; and it has pushed already
+        int stop2 = -1, key2 = -1;               // the pipe in this hand when the other already holds one
+        float hold2 = 1.5f;
         int stop = -1, key = -1;                 // the pipe pointed at
         float len = 12.0f;                       // the ray's length (to that pipe)
     };
     VrHandNow vrHands[2];
     int vrGrabHand = -1;                         // the hand holding a pipe
-    int roomOutline (float* wall) const;
-    void reliefFor (GpuFrame& g, const Raster& R) const;
-    uint32_t vrFlySeen = 0, vrNoclipSeen = 0;
+    // the buttons, tapped or held (VrXr.h: Pad), on a clock that runs with the hands
+    struct VrButton { uint32_t downs = 0, ups = 0; double since = 0.0; bool down = false, used = false; };
+    VrButton vrBtn[vr::Pad::numButtons];
+    double vrClock = 0.0, vrBuzzAt = 0.0;
+    bool vrHandsOn = false;
+    /** a wheel of choices at the hand while a button is held: the stick chooses, letting go does it */
+    enum class VrWheel { none = 0, choreo, arrange, view };
+    VrWheel vrWheel = VrWheel::none;
+    int vrWheelHand = 0, vrWheelPick = -1;
+    double vrWheelPickAt = 0.0;
+    std::vector<juce::String> vrWheelNames (VrWheel) const;
+    void vrOpenWheel (VrWheel, int hand);
+    void vrChoose (VrWheel, int pick);
+    void vrButtonTapped (int button, double heldFor);
+    int vrMagHand = -1, vrBowHand = -1, vrDrawHand = -1;
+    bool vrDrawArmed = false, vrSlow = false, vrHelp = false, vrApart = false;
+    std::vector<V3> vrLine;                      // the line being drawn in the air
+    double vrPushAt = -1.0;                      // (a push waiting for stops that only now start to hover)
+    int vrPushHand = 0;
+    struct VrOrgan { bool on = false; double ready = 0.0, last = 0.0; RysumProcessor::WalkLayout from; V3 feet, mid, centre; float angle = 0.0f, dist = 1.0f; };
+    VrOrgan vrOrgan;                             // the whole organ between both hands
+    bool vrHolds (int hand) const noexcept { return (vrGrabHand == hand && heldStop >= 0) || vrHands[hand].stop2 >= 0; }
+    void vrTake (int hand);
+    void vrOpen (int hand, bool throwIt);
+    void vrPinHere (int hand);
+    void vrPush (int hand);
+    void vrOrganStep();
+    void vrFinishLine();
+    void vrDropAll();
+    int wakeStops();
+    void vrBuzz (int hand, float strength, float seconds);
+    int vrBuzzes = 0;
+    // what can be read in the headset: the wheel, the messages, the list of the controls
+    struct VrBoard { juce::Image image; uint32_t serial = 0; bool on = false; V3 at, right, up; float halfW = 0.2f, halfH = 0.2f; };
+    VrBoard vrBoards[VrPanel::kNum];
+    juce::String vrBoardText;
+    int vrBoardWheel = -100;
+    void vrDrawBoards();
+    void vrPlaceBoards (int eye, const vr::Cam& c, float tanH, float tanV);
     bool vrPadSeen = false, vrTurnArmed = true;
     struct VrPadNow { bool f = false, b = false, l = false, r = false, fast = false, up = false, down = false; };
     VrPadNow readVrPad();

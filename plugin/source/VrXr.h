@@ -45,8 +45,12 @@ struct Pad
 {
     float moveX = 0.0f, moveY = 0.0f;            // the left stick (or pad): walking
     float turnX = 0.0f, turnY = 0.0f;            // the right one: turning
-    bool run = false, up = false, down = false;  // left stick pressed; right A (jump / rise), right B (sink)
-    uint32_t flyPresses = 0, noclipPresses = 0;  // left X, left Y
+    bool run = false;                            // left stick pressed
+    /** A and B (right hand), X and Y (left): how often each went down and came up, so that a short tap is told from
+        a button held, and neither is lost */
+    enum Button { a = 0, b, x, y, numButtons };
+    uint32_t downs[numButtons] {}, ups[numButtons] {};
+    bool isDown (int i) const noexcept { return downs[i] != ups[i]; }
     uint32_t calmPresses = 0;                    // right stick pressed: every unsettling effect off at once
 };
 
@@ -101,6 +105,8 @@ public:
     float density() const noexcept { return pxPerTan; }
     /** the headset's pictures per second (Meta: 72, 90, 120 ...; 0 = the runtime does not say) */
     float refreshRate() const noexcept { return hz; }
+    /** a controller trembles (0 = left, 1 = right; strength 0 .. 1), any thread */
+    void pulse (int hand, float strength, float seconds);
     std::string runtime() const { return runtimeName; }
     std::string state() const;
 
@@ -118,6 +124,7 @@ private:
     std::string runtimeName;
     mutable std::mutex lock;
     Located last;
+    float pulseAmp[2] {}, pulseSec[2] {};       // (asked for, under the lock)
     void log (const std::string&);
     void makeActions();
     void readActions (Located&);

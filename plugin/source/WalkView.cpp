@@ -173,7 +173,7 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
     actVr.setClickingTogglesState (true);
     actVr.setTooltip (rysum::tr ("VR: der Saal in der Brille (OpenXR: Meta Quest Link, SteamVR, VIVE Hub ...). Der Kopf schaut und h\xc3\xb6rt, "
                                  "W A S D gehen dorthin, wohin er schaut, Maus und Pfeiltasten drehen den K\xc3\xb6rper. Controller: linker Stick geht, "
-                                 "rechter dreht, Abzug klopft, Griff greift und wirft, A springt, B sinkt, X fliegt, Y durch W\xc3\xa4nde. "
+                                 "rechter dreht, Abzug klopft, Griff greift und wirft, A Druckwelle, B Choreografie, X Wirbelwind, Y r\xc3\xbc" "ckg\xc3\xa4ngig (gehalten: mehr; Y, Hilfe zeigt alles). "
                                  "Braucht die Grafikkarte (G)."));
     actVr.onClick = [this] { setVr (actVr.getToggleState()); grabKeyboardFocus(); };
     addChildComponent (actVr);
@@ -547,7 +547,7 @@ void WalkView::resized()
         for (int i = 0; i < (int) fieldRows.size(); ++i)
             if (fieldRows[(size_t) i] != nullptr)
                 fieldRows[(size_t) i]->setBounds (area.getX() + (i / 7) * (cw + 20), area.getY() + (i % 7) * 34, cw, 32);
-        actChoreo.setBounds (area.getX() + 3 * (cw + 20), area.getY() + 6 * 34 + 4, 80, 24);
+        actChoreo.setBounds (area.getX() + 3 * (cw + 20), area.getY() + 7 * 34 + 4, 80, 24);
         // ("VR-Taumel": in the same place, four to a row)
         for (int i = 0; i < kSickRows; ++i)
             if (sickRows[(size_t) i] != nullptr)
@@ -975,6 +975,7 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
         vr::Cam c;
         sickEye (e, v, c, th, tv, dim);
         vrEyeCam[e] = c; vrEyeTan[e] = th;
+        vrPlaceBoards (e, c, th, tv);
         vrFrame.used[e] = v.eye[e];
         vrFrame.dim[e] = what == VrLook::print ? 1.0f : dim;
         vrFrame.eye[e].glitch = glitchNow;       // (the same in both eyes; the headset's limits are in it already)
@@ -1011,8 +1012,8 @@ void WalkView::buildVrEyes (const vr::Located& v, const Look& look, bool dark, f
         R.lookForGpu (g.tint, g.look, g.ripples.data());
         g.focus[0] = 0.1f; g.focus[1] = 0.0f;
         g.sky = R.skyNow();
-        if (dim < 1.0f)
         reliefFor (g, R);
+        if (dim < 1.0f)
         {
             // (one eye darker: what moves seems nearer or further than it is)
             for (auto& t : g.tint) t = (1.0f + t) * dim - 1.0f;
@@ -1127,7 +1128,7 @@ void WalkView::timerCallback()
         { const bool tab = down (juce::KeyPress::tabKey); if (tab != helpHeld) { helpHeld = tab; repaint(); } }
         {
             const auto m = juce::ModifierKeys::getCurrentModifiersRealtime();
-            setSlow ((down ('Z') || down ('z')) && ! m.isCtrlDown() && ! m.isCommandDown() && ! isSpectator());
+            setSlow (((down ('Z') || down ('z')) && ! m.isCtrlDown() && ! m.isCommandDown() && ! isSpectator()) || vrSlow);
         }
 
     }
@@ -1137,8 +1138,8 @@ void WalkView::timerCallback()
         advance (dt, pad.f, pad.b, pad.l, pad.r, 0.0f, pad.fast, jumpHeld || pad.up);      // (keys let go by losing the focus: coming to rest, landing)
         updateActions (grabHeld, freezeHeld);
         if (helpHeld) { helpHeld = false; repaint(); }
-        setSlow (false);
-        if (magnet != 0) setMagnet (0);
+        setSlow (vrSlow);
+        if (magnet != 0 && vrMagHand < 0) setMagnet (0);
     }
     vrHandsStep (dt);
     if (proc.pano360.state() != Pano360Recorder::State::idle || actPano.getToggleState() || proc.pano360.finishedCount() != panoFinishedSeen) updatePanoLabel();
@@ -1792,9 +1793,9 @@ void WalkView::renderField (double dt)
     d.viewW = juce::jmax (1, getWidth()); d.viewH = juce::jmax (1, getHeight());
     d.outside = fieldOutside.getToggleState();
     d.lookYawDeg = yaw; d.lookPitchDeg = pitch;
-    const bool card = gpuOn() && gpu->fieldReady();
     d.materials = &rast.materials();
     d.floorSlot = kSlotFloor; d.ceilingSlot = kSlotCeiling; d.wallSlot = kSlotWall0;
+    const bool card = gpuOn() && gpu->fieldReady();
     if (vrNow && (card || vrTestView.valid))
     {
         // the headset: the same light for each eye (the window shows the left one's)
@@ -2049,8 +2050,8 @@ void WalkView::updateActions (bool qDown, bool fDown)
         en.playerAct (OrganEngine::Act::Whirl, -1, -1, { whirlPoint.x, whirlPoint.y, whirlPoint.z }, whirlStrength);
     }
     if (paused) say (rysum::tr("Pause \xe2\x80\x93 P: weiter"), 250.0);
-    else if (slow) say (rysum::tr("Zeitlupe \xe2\x80\x93 solange Z gehalten wird"), 250.0);
-    if (magnet != 0)
+    else if (slow && ! vrSlow) say (rysum::tr("Zeitlupe \xe2\x80\x93 solange Z gehalten wird"), 250.0);
+    if (magnet != 0 && vrMagHand < 0)      // (else it is ahead of the hand: vrHandsStep)
     {
         const V3 p = eyeNow() + lookDir() * magnetDist;
         en.magnetX = p.x; en.magnetY = p.y; en.magnetZ = juce::jmax (0.3f, p.z);
@@ -3396,7 +3397,6 @@ void WalkView::paint (juce::Graphics& g)
     drawOver (g);
 }
 
-/** "Fotoreal": the frame for PhotoGpu. The room's part is only made anew when it changed (the card keeps it). */
 /** the outline of the Saal, the inside to the left of every wall: 4 numbers each (at most 12), returns how many */
 int WalkView::roomOutline (float* wall) const
 {
@@ -3429,6 +3429,7 @@ void WalkView::reliefFor (GpuFrame& g, const Raster& R) const
     g.height = scene.r.H();
 }
 
+/** "Fotoreal": the frame for PhotoGpu. The room's part is only made anew when it changed (the card keeps it). */
 void WalkView::buildPhoto (PhotoFrame& f, const std::vector<Raster::Call>& calls, size_t fixedCount, size_t count, bool dark, int doorWall)
 {
     const auto& r = scene.r;
@@ -3563,8 +3564,8 @@ void WalkView::buildPhoto (PhotoFrame& f, const std::vector<Raster::Call>& calls
     f.fog = fogDensNow;
     f.shafts = lk.rays;
     f.shadows = juce::jlimit (0.0f, 1.0f, lk.shadows);
-    f.rippleAmt = lk.ripple;
     f.relief = 2.0f * lk.relief;
+    f.rippleAmt = lk.ripple;
     for (size_t i = 0; i < ripples.size(); ++i)
     {
         const auto& q = ripples[i];
@@ -4205,9 +4206,9 @@ void WalkView::buildScene (float phys)
         rast.lookForGpu (gpuFrame.tint, gpuFrame.look, gpuFrame.ripples.data());
         gpuFrame.focus[0] = 1.0f / juce::jmax (0.2f, focusNow);
         gpuFrame.sky = rast.skyNow();
-        gpuFrame.focus[1] = compareNow ? (testStep == 12 ? 1.0f : 0.0f) : lk.focus;
         reliefFor (gpuFrame, rast);
         if (compareNow) gpuFrame.relief = 0.0f;                           // (the processor has the patterns alone)
+        gpuFrame.focus[1] = compareNow ? (testStep == 12 ? 1.0f : 0.0f) : lk.focus;
         gpuFrame.focus[2] = rast.unsharpNow();
         gpuFrame.fogTone = rast.fogToneNow(); gpuFrame.fogInv = rast.fogInvNow();
         gpuFrame.grain = grainAmt; gpuFrame.frameNo = frame;

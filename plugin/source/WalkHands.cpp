@@ -138,7 +138,7 @@ void WalkView::bowStop()
 // ---------------------------------------------------------------------------
 // the whirlwind, pause, slow motion
 // ---------------------------------------------------------------------------
-void WalkView::whirl (float strength)
+void WalkView::whirl (float strength, const V3* there)
 {
     const double now = juce::Time::getMillisecondCounterHiRes();
     if (now - whirlFx < 500.0) return;
@@ -148,6 +148,8 @@ void WalkView::whirl (float strength)
     for (int s = 0; s < kNumStops; ++s)
         if (params.stopOn[(size_t) s] && ! isRoomMotion (params.motionMode[(size_t) s]) && makeHover (s, false)) ++woken;
     pushUndo();
+    if (there != nullptr) whirlPoint = *there;
+    else
     {
         // (where the cross meets the room, but never further than five metres: a far wall would leave the pipes out)
         const V3 eye = eyeNow(), at = crossPoint (4.0f);

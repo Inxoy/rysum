@@ -145,13 +145,11 @@ bool WalkView::recallLayout (int slot)
 // ---------------------------------------------------------------------------
 // formations
 // ---------------------------------------------------------------------------
-bool WalkView::formation (int kind)
+std::vector<WalkView::ArrangeItem> WalkView::arrangeItems() const
 {
-    if (kind < 1 || kind > 5) return false;
     const auto params = proc.readParams();
     // the chosen pipes, or (none chosen) every pipe of the pulled stops; low to high, as on a keyboard
-    struct Item { int s, k; float pitch; };
-    std::vector<Item> items;
+    std::vector<ArrangeItem> items;
     const bool chosen = selectedCount() > 0;
     for (int s = 0; s < kNumStops; ++s)
     {
@@ -162,8 +160,16 @@ bool WalkView::formation (int kind)
             items.push_back ({ s, k, (float) k - 12.0f * std::log2 (kStopFootage[(size_t) s] / 8.0f) + 0.01f * (float) s });
         }
     }
+    std::stable_sort (items.begin(), items.end(), [] (const ArrangeItem& a, const ArrangeItem& b) { return a.pitch < b.pitch; });
+    return items;
+}
+
+bool WalkView::formation (int kind)
+{
+    if (kind < 1 || kind > 5) return false;
+    const auto items = arrangeItems();
+    const bool chosen = selectedCount() > 0;
     if (items.empty()) { say (rysum::tr("Kein Register gezogen \xe2\x80\x93 keine Pfeife aufzustellen")); return false; }
-    std::stable_sort (items.begin(), items.end(), [] (const Item& a, const Item& b) { return a.pitch < b.pitch; });
 
     // around you: ahead and to the right on the floor's plane, a little below the eyes
     const V3 eye = eyeNow();

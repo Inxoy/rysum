@@ -422,6 +422,20 @@ void main()
 )";
 } // namespace
 
+// the boards in the headset (VrPanel)
+static const char* const kPanelVertex = R"(#version 150
+in vec4 aPos;
+in vec2 aUv;
+out vec2 vUv;
+void main() { gl_Position = aPos; vUv = aUv; }
+)";
+static const char* const kPanelFragment = R"(#version 150
+in vec2 vUv;
+uniform sampler2D uTex;
+out vec4 colour;
+void main() { colour = texture (uTex, vUv); }
+)";
+
 const char* walkVertexShader() { return kVertex; }
 const char* walkFragmentShader()
 {
@@ -556,6 +570,17 @@ void GpuPicture::newOpenGLContextCreated()
     uRipS = glGetUniformLocation (id, "uRipS");
     uFocus = glGetUniformLocation (id, "uFocus");
     uSky = glGetUniformLocation (id, "uSky");
+    uRelief = glGetUniformLocation (id, "uRelief");
+    // (the materials: without them the print has its patterns)
+    program->use();
+    glUniform1i (glGetUniformLocation (id, "uAlbedo"), 1);
+    glUniform1i (glGetUniformLocation (id, "uReliefT"), 2);
+    glUseProgram (0);
+    {
+        juce::String why;
+        if (! materials.create (why)) juce::Logger::writeToLog ("3D Saal: " + why);
+        photo.shareMaterials (materials.isMade() ? &materials : nullptr);
+    }
     // (depth of field: without it the picture is still whole)
     dofProgram = std::make_unique<juce::OpenGLShaderProgram> (context);
     if (dofProgram->addVertexShader (kDofVertex) && dofProgram->addFragmentShader (kDofFragment))
@@ -570,17 +595,6 @@ void GpuPicture::newOpenGLContextCreated()
     glGenVertexArrays (1, &vao);
     glGenBuffers (1, &vbo);
     // (the glows and lines: without them the picture is still whole, so a failure here is no reason to give up)
-    uRelief = glGetUniformLocation (id, "uRelief");
-    // (the materials: without them the print has its patterns)
-    program->use();
-    glUniform1i (glGetUniformLocation (id, "uAlbedo"), 1);
-    glUniform1i (glGetUniformLocation (id, "uReliefT"), 2);
-    glUseProgram (0);
-    {
-        juce::String why;
-        if (! materials.create (why)) juce::Logger::writeToLog ("3D Saal: " + why);
-        photo.shareMaterials (materials.isMade() ? &materials : nullptr);
-    }
     overProgram = std::make_unique<juce::OpenGLShaderProgram> (context);
     if (overProgram->addVertexShader (kOverVertex) && overProgram->addFragmentShader (kOverFragment))
     {
@@ -628,6 +642,7 @@ void GpuPicture::openGLContextClosing()
     fieldOk = false;
     field.release();
     photo.release();
+    materials.release();
     light.release();
     photoMade = false; photoOk = false; photoBad = false;
     glitchGpu.release();
@@ -642,9 +657,9 @@ void GpuPicture::openGLContextClosing()
     if (fbo != 0) glDeleteFramebuffers (1, &fbo);
     fbo = fboTex = fboDepth = 0; fboW = fboH = 0;
     program.reset();
-    materials.release();
     overProgram.reset();
     dofProgram.reset();
+    dropPanels();
 }
 
 juce::String GpuPicture::photoWhy() const { const juce::ScopedLock l (lock); return photoText; }
@@ -803,21 +818,6 @@ void GpuPicture::drawScene (const GpuFrame& f, int w, int h, bool allowDof)
         glUniform1fv (uRipS, 4, rs);
         glUniform4f (uFocus, f.focus[0], dof ? f.focus[1] : 0.0f, maxR, dof ? f.focus[2] : 0.0f);
         glUniform1f (uSky, f.sky);
-    }
-
-    glBindVertexArray (vao);
-    glBindBuffer (GL_ARRAY_BUFFER, vbo);
-    // the vault behind everything (two triangles, slot -1), then the scene
-    static const float sky[] { -1, -1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 1,   1, -1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 1,   1, 1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 1,
-                               -1, -1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 1,   1, 1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 1,   -1, 1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 1 };
-    const GLsizei stride = (GLsizei) (kFloats * sizeof (float));
-    auto layout = [stride]
-    {
-        glEnableVertexAttribArray (0);
-        glEnableVertexAttribArray (1);
-        glEnableVertexAttribArray (2);
-        glEnableVertexAttribArray (3);
-        glVertexAttribPointer (0, 3, GL_FLOAT, GL_FALSE, stride, (const void*) 0);
         const bool felt = f.relief > 0.0f && materials.isMade();
         glUniform1f (uRelief, felt ? f.relief : 0.0f);
         // (the two samplers always have a texture of their kind: a unit without one is an error on some cards)
@@ -834,6 +834,21 @@ void GpuPicture::drawScene (const GpuFrame& f, int w, int h, bool allowDof)
             glUniform1i (glGetUniformLocation (id, "uWalls"), f.numWalls);
             glUniform1f (glGetUniformLocation (id, "uHigh"), f.height);
         }
+    }
+
+    glBindVertexArray (vao);
+    glBindBuffer (GL_ARRAY_BUFFER, vbo);
+    // the vault behind everything (two triangles, slot -1), then the scene
+    static const float sky[] { -1, -1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 1,   1, -1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 1,   1, 1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 1,
+                               -1, -1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 1,   1, 1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 1,   -1, 1, 1, 0, 0, 0, 0, 1, -1, 0, 0, 1 };
+    const GLsizei stride = (GLsizei) (kFloats * sizeof (float));
+    auto layout = [stride]
+    {
+        glEnableVertexAttribArray (0);
+        glEnableVertexAttribArray (1);
+        glEnableVertexAttribArray (2);
+        glEnableVertexAttribArray (3);
+        glVertexAttribPointer (0, 3, GL_FLOAT, GL_FALSE, stride, (const void*) 0);
         glVertexAttribPointer (1, 4, GL_FLOAT, GL_FALSE, stride, (const void*) (3 * sizeof (float)));
         glVertexAttribPointer (2, 2, GL_FLOAT, GL_FALSE, stride, (const void*) (7 * sizeof (float)));
         glVertexAttribPointer (3, 3, GL_FLOAT, GL_FALSE, stride, (const void*) (9 * sizeof (float)));
@@ -923,6 +938,84 @@ void GpuPicture::mirrorVr (int w, int h)
 }
 
 /** what is drawn made darker: everything times this */
+/** the boards of the headset over an eye's finished picture (what is written stays readable, whatever the picture does) */
+void GpuPicture::drawPanels (int e)
+{
+    bool any = false;
+    for (const auto& p : vrDrawing.panels) any = any || (p.on && p.image.isValid());
+    if (! any) return;
+    if (panelProgram == nullptr)
+    {
+        panelProgram = std::make_unique<juce::OpenGLShaderProgram> (context);
+        if (panelProgram->addVertexShader (kPanelVertex) && panelProgram->addFragmentShader (kPanelFragment))
+        {
+            glBindAttribLocation (panelProgram->getProgramID(), 0, "aPos");
+            glBindAttribLocation (panelProgram->getProgramID(), 1, "aUv");
+        }
+        if (! panelProgram->link()) return;
+        glGenVertexArrays (1, &panelVao);
+        glGenBuffers (1, &panelVbo);
+        glGenTextures (VrPanel::kNum, panelTex);
+    }
+    if (panelVao == 0) return;
+    glDisable (GL_DEPTH_TEST);
+    glDisable (GL_CULL_FACE);
+    glEnable (GL_BLEND);
+    glBlendEquation (GL_FUNC_ADD);
+    glBlendFunc (GL_ONE, GL_ONE_MINUS_SRC_ALPHA);          // (JUCE's pictures carry their alpha in their colours)
+    panelProgram->use();
+    glUniform1i (glGetUniformLocation (panelProgram->getProgramID(), "uTex"), 0);
+    glActiveTexture (GL_TEXTURE0);
+    glBindVertexArray (panelVao);
+    glBindBuffer (GL_ARRAY_BUFFER, panelVbo);
+    for (int i = 0; i < VrPanel::kNum; ++i)
+    {
+        const auto& p = vrDrawing.panels[i];
+        if (! p.on || ! p.image.isValid()) continue;
+        glBindTexture (GL_TEXTURE_2D, panelTex[i]);
+        if (panelSerial[i] != p.serial)
+        {
+            const juce::Image::BitmapData bd (p.image, juce::Image::BitmapData::readOnly);
+            glPixelStorei (GL_UNPACK_ALIGNMENT, 4);
+            glPixelStorei (GL_UNPACK_ROW_LENGTH, bd.lineStride / juce::jmax (1, bd.pixelStride));
+            glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, bd.width, bd.height, 0, GL_BGRA, GL_UNSIGNED_BYTE, bd.data);
+            glPixelStorei (GL_UNPACK_ROW_LENGTH, 0);
+            glGenerateMipmap (GL_TEXTURE_2D);
+            glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+            glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            panelSerial[i] = p.serial;
+        }
+        float v[24];
+        for (int k = 0; k < 4; ++k)
+        {
+            std::copy (p.clip[e] + 4 * k, p.clip[e] + 4 * k + 4, v + 6 * k);
+            v[6 * k + 4] = (float) (k % 2);
+            v[6 * k + 5] = (float) (k / 2);
+        }
+        glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) sizeof (v), v, GL_STREAM_DRAW);
+        glEnableVertexAttribArray (0);
+        glEnableVertexAttribArray (1);
+        glVertexAttribPointer (0, 4, GL_FLOAT, GL_FALSE, (GLsizei) (6 * sizeof (float)), (const void*) 0);
+        glVertexAttribPointer (1, 2, GL_FLOAT, GL_FALSE, (GLsizei) (6 * sizeof (float)), (const void*) (4 * sizeof (float)));
+        glDrawArrays (GL_TRIANGLE_STRIP, 0, 4);
+    }
+    glBindTexture (GL_TEXTURE_2D, 0);
+    glBindVertexArray (0);
+    glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable (GL_BLEND);
+}
+
+void GpuPicture::dropPanels()
+{
+    panelProgram.reset();
+    if (panelVao != 0) { glDeleteVertexArrays (1, &panelVao); glDeleteBuffers (1, &panelVbo); glDeleteTextures (VrPanel::kNum, panelTex); }
+    panelVao = panelVbo = 0;
+    for (auto& t : panelTex) t = 0;
+    for (auto& s : panelSerial) s = 0;
+}
+
 void GpuPicture::dimAll (float to)
 {
     if (overProgram == nullptr || overVao == 0) return;
@@ -1098,6 +1191,9 @@ void GpuPicture::vrStep()
             }
             if (vrDrawing.dim[e] < 1.0f) dimAll (vrDrawing.dim[e]);
             if (gl) glitchVr[e].finish (vrDrawing.eye[e].glitch);
+            glBindFramebuffer (GL_FRAMEBUFFER, vrFbo[e]);
+            glViewport (0, 0, w, h);
+            drawPanels (e);
         }
         int tw = 0, thh = 0;
         const unsigned tex = xr.acquire (e, tw, thh);

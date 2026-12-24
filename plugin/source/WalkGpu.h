@@ -55,6 +55,17 @@ struct GpuFrame
     juce::File compareDir;
 };
 
+/** something to read in the headset (a wheel of choices, a message): a picture on a board in the Saal, over
+    everything else; its corners as each eye sees them (x, y, z, w: top left, top right, bottom left, bottom right) */
+struct VrPanel
+{
+    enum { wheel = 0, message, help, kNum };
+    juce::Image image;                           // (never painted into again once it is handed over)
+    uint32_t serial = 0;                         // another number = another picture
+    float clip[2][16] {};
+    bool on = false;
+};
+
 /** a frame for the headset: each eye's picture, prepared as the window's is (seen from that eye, in an even view
     around its own, tanH x tanV to either side), and the eyes' own views: that part of it is what the headset gets */
 struct VrFrame
@@ -67,6 +78,7 @@ struct VrFrame
     bool isField = false;
     FieldGpuFrame field[2];
     float windowTan = 1.0f;
+    VrPanel panels[VrPanel::kNum];
     float dim[2] { 1.0f, 1.0f };                 // (an eye made darker on purpose; the print's is in its light already)
     bool valid = false;
     // (unsettling on purpose: the pictures are old or late, and are shown as if seen from where the head is now -
@@ -133,6 +145,8 @@ public:
     vr::Located vrLatest() const { return xr.latest(); }
     /** the headset's pictures per second (0 = not known) */
     float vrRefresh() const noexcept { return vrHz.load(); }
+    /** a controller trembles (0 = left, 1 = right) */
+    void vrPulse (int hand, float strength, float seconds) { xr.pulse (hand, strength, seconds); }
     /** the next frame for the headset (message thread; swapped like submit) */
     void submitVr (VrFrame& frame);
     /** the headset gets something the window's own frame does not have: the window shows that */
@@ -147,7 +161,11 @@ private:
     void compare (const GpuFrame&, int w, int h);
 
     juce::OpenGLContext context;
-    std::unique_ptr<juce::OpenGLShaderProgram> program, overProgram;
+    std::unique_ptr<juce::OpenGLShaderProgram> program, overProgram, panelProgram;
+    unsigned panelVao = 0, panelVbo = 0, panelTex[VrPanel::kNum] {};
+    uint32_t panelSerial[VrPanel::kNum] {};
+    void drawPanels (int eye);
+    void dropPanels();
     unsigned int vao = 0, vbo = 0, overVao = 0, overVbo = 0;
     int uMat = -1, uFog = -1, uView = -1, uFrame = -1, uOverMode = -1, uDark = -1, uLamp = -1, uLampR = -1, uLampN = -1;
     int uLampC = -1, uTint = -1, uLook = -1, uRip = -1, uRipS = -1, uFocus = -1, uSky = -1, uRelief = -1;
@@ -183,6 +201,7 @@ private:
     bool havePending = false;
     std::atomic<bool> ready { false }, failed { false };
     FieldGpu field;
+    MaterialMaps materials;                      // (the print's and the photograph's)
     PhotoGpu photo;
     LightGpu light;
     bool photoMade = false;
@@ -201,7 +220,6 @@ private:
     FieldGpuFrame fieldPending, fieldDrawing;    // (fieldPending: under the lock)
     bool fieldHavePending = false;
     std::atomic<bool> fieldMode { false }, fieldOk { false };
-    MaterialMaps materials;                      // (the print's and the photograph's)
     void renderField (double t0);
     std::atomic<float> lastMs { 0.0f }, fps { 0.0f };
     int fpsCount = 0;
