@@ -1226,11 +1226,33 @@ the card fills them at the headset's resolution), and the headset is handed exac
 until v2026.12.24 each eye got a wider, even picture, and headset software that did not go by that laid
 the two some eight degrees apart, seen double. *Fotoreal* draws everything twice and is heavy: its
 resolution steps down by itself (100 to 50 %) until both eyes are done in about two thirds of the time
-the headset gives. In *Fotoreal* and the *Klangfeld* the window shows what the left eye sees. The controllers: the left
-stick walks (pressed: runs), the right one turns in steps of 30° (or, with a pipe in the hand, brings it
-nearer and further); each hand shows a thin ray, brighter on a pipe; the trigger knocks the pipe it
-points at, the grip takes it and letting go throws it with the hand's swing; A jumps (rises while
-flying), B sinks, X switches flying, Y *Durch Wände*. Bindings are suggested for VIVE Focus 3 / Focus
+the headset gives. In *Fotoreal* and the *Klangfeld* the window shows what the left eye sees.
+
+**The controllers in VR.** *Tap* is under a third of a second; *held* opens a wheel that hangs in front of you: choose
+with the stick of the same hand, let go of the button to do it, or let go with the stick at rest to do nothing.
+
+| | |
+|---|---|
+| left stick | walk, towards where you look; pressed: run |
+| right stick | turn in steps of 30°; up: jump, or rise while flying; down: sink; with a pipe in the hand: nearer and further; pressed: all of *VR-Taumel* off |
+| trigger on a pipe | knock (harder the further it is pulled); held: the pipe sounds; swept over pipes: strums them |
+| grip on a pipe | take it, one in each hand; let go: throw it with the hand's swing |
+| grip + trigger | pin the pipe exactly there; grabbing it again frees it |
+| grip in empty air | the magnet: the pipes gather 1.6 m ahead of the hand; let go with a swing: they are all flung that way |
+| grip in empty air + a thrust forward | the force push: everything up to 12 m ahead of the hand is driven away, harder the faster the thrust |
+| both grips in empty air | the whole organ (or the chosen pipes) in your hands: carry, turn it like a steering wheel lying flat, pull it apart or press it together |
+| **A** | shockwave; held and let go: stronger |
+| **B** | starts or stops the choreography; held: a wheel of its figures |
+| **X** | whirlwind where the left hand points; held: a wheel to arrange (row, circle, spiral, grid, scattered, *Linie zeichnen*, *Alle lösen*, *Alle heim*) |
+| **X** + right trigger | choose pipes; arranging and carrying then only touch these |
+| **Y** | undo; held: a wheel for the view (*Fotoreal*, *Klangfeld*, light, *Fliegen*, *Durch Wände*, lantern, *Zeitlupe*, *Hilfe*) |
+| clap your hands | a clap in the Saal |
+
+*Linie zeichnen*: hold a trigger and draw in the air; the pipes line up along the line, low to high. The controllers
+tremble with a knock, a grab, a push and while a pipe sounds. *Hilfe* hangs this list in the Saal. If the pipes stand
+still (*Bewegung*), the magnet, the push and the organ in the hands set the pulled stops to *Schweben* first. A take
+records all of it. Listeners at an online concert have walking, knocking and one hand, as before.
+Bindings are suggested for VIVE Focus 3 / Focus
 Vision, Meta Touch, Touch Plus (Quest 3) and Touch Pro, Valve Index, Vive wands and simple controllers
 (the runtime maps others). **Meta Quest:** connect it with Link (cable) or Air Link, and in the Meta
 Quest Link app on the PC set it as the active OpenXR runtime (Settings > General); Virtual Desktop or
@@ -1243,7 +1265,9 @@ field (your own eyes focus) and the *Klangfeld* from outside. What the runtime s
 To test without a headset, the target `RysumFakeHeadset` is a small OpenXR runtime with a Quest 3's eyes that keeps
 every picture it is handed: `XR_RUNTIME_JSON=<build>/Release/fake_headset.json RYSUM_FAKE_XR_DIR=<folder>
 RYSUM_ONLY_WALK=1 RYSUM_WALK_VR=print,photo,field,light` on RysumUiSnapshot, then
-`python plugin/tests/check_vr_eyes.py <folder>/print <folder>/photo ...` says whether the two eyes agree.
+`python plugin/tests/check_vr_eyes.py <folder>/print <folder>/photo ...` says whether the two eyes agree. Scenes named `wheel`, `help` and `press` show the boards and press buttons through
+OpenXR (`RYSUM_FAKE_XR_PRESS="figure:60:66;shock:110:116"`: action, from frame, to frame). `RYSUM_ONLY_WALK=1
+RYSUM_WALK_HANDS=1` tries every button and gesture on the pipes without any headset.
 **VR-Taumel** (the button beside *VR*) makes the headset unsettling on purpose: what the eyes see no
 longer agrees with what the head and body feel. Thirteen controls, each also on a MIDI controller (group
 *VR* in the MIDI map), modulation and the *Verlauf*: *Augen verzerrt* (each eye its own size, tilt and
@@ -1374,8 +1398,8 @@ The pipes look like what they are: the Gedackt as square wooden pipes with a mou
 front and a stopper on top, the Trompete as reed pipes - a round boot below and a long funnel
 widening up to its open top; the others as tin flue pipes.
 
-*Atmosphäre* (button in the row at the bottom) opens the look of the Saal: 27 controls in four columns,
-all off at first, each a plugin parameter (so modulation, scenes and the Verlauf move them; right-click
+*Atmosphäre* (button in the row at the bottom) opens the look of the Saal: 28 controls in four columns,
+all off at first except the shadows and the relief, each a plugin parameter (so modulation, scenes and the Verlauf move them; right-click
 a slider for its modulation). *Tageslicht* and *Uhrzeit*: the light's direction, colour and strength from
 the time of day (golden low morning sun from the right, white at noon, orange evening from the left,
 dark blue moonlight at night), and the pipes cast shadows on the floor, longer the lower the sun.
@@ -1407,9 +1431,15 @@ at once – *Klarer Blick* (all off), *Morgenandacht*, *Mittagslicht*, *Abendrot
 (the light off), *Ruine im Nebel* (an open ruin), *Hof unter Sternen*, *Verlassene Kirche*; what it
 does not name goes back to its start, and everything can be changed afterwards.
 
+**Relief** (in the *Atmosphäre*, half-way up at first; needs the graphics card): every material is a texture with depth. Joints
+between ashlars, the gaps between boards and slabs, the frames of a panelling, the folds of a curtain, the pile of
+a carpet and the hammered tin of the pipes shift against each other as you move and throw small shadows from the
+lamp or the sun. The print, *Fotoreal* and the headset share the same surfaces; the *Klangfeld* sets part of its points into
+the joints and folds, so its walls, too, show what they are made of. At 0 the print is as flat as before.
+
 **Fotoreal** (the switch over the map in the corner, or **O**; the parameter `lookPhoto`) shows the same Saal
 as if photographed instead of as a print: ashlar, plaster, oak, slabs, velvet and carpet with their own colour,
-relief and polish, pipes of tin that mirror the room, lancet windows with leaded glass cut half a metre deep
+relief and polish (joints, folds and boards are really deep: they hide what lies behind and shade each other), pipes of tin that mirror the room, lancet windows with leaded glass cut half a metre deep
 into the walls, the sun falling through them onto floor and walls, soft shadows, the light thrown back by every
 surface, the pipes' mirror image in a polished floor, haze, bloom, and an exposure that adapts like an eye.
 Everything else stays as it is (walking, grabbing, the cross, the map), and the *Atmosphäre* works here too:
@@ -1429,7 +1459,7 @@ pipes, and the 360° recording and the films keep the print.
 same Saal and what sounds in it as an abstract picture instead of the Saal's own. Everything else of the
 3D Saal stays as it is: walking, looking, jumping, the cross, grabbing, knocking, clapping, the map,
 *Immersiv* – and the ears go wherever you walk. The room is a cloud of points on its walls, floor and
-ceiling, drawn anew every frame so it shimmers, lit where the sound reaches it; its edges are dotted
+ceiling, partly drawn anew every frame so it shimmers, partly standing in the joints and folds of the materials, lit where the sound reaches it; its edges are dotted
 lines. A plane a little below the eyes shows the field of the sounding pipes as waves that cross, cancel
 and add up, and the mirror images of the strongest pipes in the walls, floor and ceiling (the first
 reflections) take part in it and glow faintly beyond the walls. Every attack sends out a wavefront, and
