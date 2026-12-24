@@ -27,6 +27,13 @@ struct Table
         e.setProperty("toggle", toggle, nullptr);
         t.appendChild(e, nullptr);
     }
+    void name(int code, const char *n)
+    {
+        juce::ValueTree e("NAME");
+        e.setProperty("code", code, nullptr);
+        e.setProperty("name", juce::String::fromUTF8(n), nullptr);
+        t.appendChild(e, nullptr);
+    }
     void button(int code, const juce::String &target)
     {
         juce::ValueTree e("BUTTON");
@@ -41,52 +48,180 @@ using P = RysumProcessor;
 const char *const kSwitches[8]{"freeze", "tremOn", "windOn", "simOn", "motionSync", "voxOn", "glkOn", "lucOn"};
 int stopAt(int column) { return kDisplayOrder[(size_t)column]; }
 
+// ---- the pages of the Launch Control XL 3
+/** one thing of each stop, in the order of the columns */
+juce::String ofStop(const char *base, int column) { return base + juce::String(stopAt(column)); }
+
+/** one thing a macro takes along ("*" at the end: of all eight stops) */
+struct Part
+{
+    const char *id;
+    float lo, hi;
+};
+struct Macro
+{
+    const char *name;
+    std::vector<Part> parts;
+};
+const std::vector<Macro> &macros()
+{
+    static const std::vector<Macro> m{
+        {"Sturm", {{"tremDepth", 0.2f, 1.0f}, {"tremRate", 0.35f, 0.8f}, {"tremOn", 0.0f, 1.0f}, {"fxLeakLevel", 0.0f, 0.8f}, {"lvBellows", 0.0f, 0.9f}, {"pipeHauch*", 0.1f, 0.8f}}},
+        {"Nebel", {{"irWet", 0.5f, 0.9f}, {"simScatter", 0.3f, 1.0f}, {"air", 0.5f, 1.0f}, {"lookFog", 0.0f, 0.9f}, {"pipeWidth*", 0.0f, 0.7f}}},
+        {"Zerst\xc3\xa4uben", {{"cloudMix*", 0.0f, 1.0f}, {"cloudSpread*", 0.15f, 1.0f}, {"cloudSize*", 0.6f, 0.2f}, {"cloudScatter*", 0.1f, 0.9f}}},
+        {"Ferne", {{"depthEmph", 0.0f, 0.8f}, {"distAmount", 0.7f, 1.0f}, {"layDist*", 0.25f, 0.9f}}},
+        {"Wirbel", {{"depth*", 0.15f, 1.0f}, {"rate*", 0.5f, 0.7f}, {"doppler", 0.2f, 0.6f}, {"motion*", 0.0f, 0.0f}}},
+        {"Verfall", {{"degAmount", 0.0f, 0.9f}, {"spcErode", 0.0f, 0.8f}, {"degDropouts", 0.1f, 0.7f}, {"lookWalls", 0.0f, 0.9f}, {"lookWear", 0.0f, 1.0f}}},
+        {"Glas", {{"simIce", 0.0f, 0.9f}, {"detune", 0.0f, 0.4f}, {"lookShine", 0.0f, 1.0f}, {"pipeHiGain*", 0.57f, 0.95f}}},
+        {"Traum", {{"fxDexMix", 0.0f, 0.8f}, {"fxExpoMix", 0.0f, 0.8f}, {"fxEchoLevel", 0.0f, 0.6f}, {"freezeSmear", 0.3f, 1.0f}, {"lookTrails", 0.0f, 1.0f}}}};
+    return m;
+}
+
+void addMacro(Table &T, int code, const Macro &m, bool hold)
+{
+    for (const auto &p : m.parts)
+    {
+        const juce::String id(p.id);
+        for (int c = 0; c < (id.endsWithChar('*') ? 8 : 1); ++c)
+        {
+            // (the figure of the motion: "Rotation" from the middle on)
+            const float hi = id == "motion*" ? 1.0f / (float)(motionNames().size() - 1) : p.hi;
+            T.map(code, id.endsWithChar('*') ? ofStop(id.dropLastCharacters(1).toRawUTF8(), c) : id, false, hold ? hi : p.lo, hi);
+        }
+    }
+    T.name(code, m.name);
+}
+
 juce::ValueTree novation()
 {
     Table T;
+    int page = 0;
+    auto enc = [&](int row, int c) { return P::launchCode(page, kLaunchEnc + row * 8 + c); };
+    auto low = [&](int c) { return P::launchCode(page, kLaunchButtons + 8 + c); };
+    auto title = [&](const char *n) { T.t.setProperty("page" + juce::String(page), juce::String::fromUTF8(n), nullptr); };
+    // the wind on the big faders, the stops on the buttons under them: on nearly every page
+    auto winds = [&] { for (int c = 0; c < 8; ++c) T.map(P::launchCode(page, kLaunchFaders + c), P::windParamId(stopAt(c))); };
+    auto stops = [&] { for (int c = 0; c < 8; ++c) T.map(P::launchCode(page, kLaunchButtons + c), P::stopParamId(stopAt(c)), true); };
+    // a page where every column is a stop: three things of it
+    auto perStop = [&](const char *n, std::array<Part, 3> rows)
+    {
+        title(n);
+        winds();
+        stops();
+        for (int row = 0; row < 3; ++row)
+            for (int c = 0; c < 8; ++c) T.map(enc(row, c), ofStop(rows[(size_t)row].id, c), false, rows[(size_t)row].lo, rows[(size_t)row].hi);
+    };
+    // a page of everything else, the stops still at hand
+    auto shared = [&](const char *n, const char *const (&ids)[3][8])
+    {
+        title(n);
+        winds();
+        stops();
+        for (int row = 0; row < 3; ++row)
+            for (int c = 0; c < 8; ++c) T.map(enc(row, c), ids[row][c]);
+    };
+
+    // 1: the organ
+    perStop("Orgel", {{{"vol", 0, 1}, {"cloudMix", 0, 1}, {"rate", 0.25f, 0.75f}}});
+    for (int c = 0; c < 8; ++c) T.map(low(c), kSwitches[c], true);
+    // 2: wind; the lower buttons blow a stop at full wind while held
+    ++page;
+    perStop("Wind", {{{"pipeHauch", 0, 1}, {"pipeLeak", 0, 1}, {"pipeTrem", 0, 1}}});
+    for (int c = 0; c < 8; ++c) { T.map(low(c), P::windParamId(stopAt(c)), false, 1.0f, 1.0f); T.name(low(c), "Voller Wind"); }
+    // 3, 4: the grain cloud; the lower buttons switch it on and lay it flat
+    ++page;
+    perStop("K\xc3\xb6rner", {{{"cloudMix", 0, 1}, {"cloudSpread", 0, 1}, {"cloudSize", 0, 1}}});
+    for (int c = 0; c < 8; ++c) T.map(low(c), ofStop("cloudMix", c), true, 0.0f, 0.7f);
+    ++page;
+    perStop("K\xc3\xb6rner fein", {{{"cloudDens", 0, 1}, {"cloudScatter", 0, 1}, {"cloudPitchRnd", 0, 1}}});
+    for (int c = 0; c < 8; ++c) T.map(low(c), ofStop("cloudFlat", c), true);
+    // 5: the speech of the pipes; the lower buttons leave only the attack
+    ++page;
+    perStop("Pfeifen", {{{"pipeAtt", 0, 1}, {"pipeHiGain", 0, 1}, {"pipeRep", 0, 1}}});
+    for (int c = 0; c < 8; ++c) T.map(low(c), ofStop("pipeIso", c), true);
+    // 6: motion; the lower buttons hold a stop still
+    ++page;
+    perStop("Bewegung", {{{"motion", 0, 1}, {"rate", 0.25f, 0.75f}, {"depth", 0, 1}}});
+    for (int c = 0; c < 8; ++c) { T.map(low(c), P::rateParamId(stopAt(c)), false, 0.5f, 0.5f); T.name(low(c), "Steht still"); }
+    // 7: where each stop is; the lower buttons fetch it close while held
+    ++page;
+    perStop("Ort", {{{"layDist", 0, 1}, {"layElev", 0, 1}, {"pipeWidth", 0, 1}}});
+    for (int c = 0; c < 8; ++c) { T.map(low(c), ofStop("layDist", c), false, 0.0f, 0.0f); T.name(low(c), "Ganz nah"); }
+
+    // 8: one stop in depth, chosen with the first row of buttons or Track (written down for the first stop)
+    ++page;
+    title("Ein Register");
+    T.t.setProperty("stopPages", 1 << page, nullptr);
+    {
+        static const char *const faders[8]{"swind0", "vol0", "cloudMix0", "cloudSpread0", "cloudSize0", "cloudDens0", "layDist0", "pipeWidth0"};
+        static const char *const rows[3][8]{
+            {"cloudScatter0", "cloudRateRnd0", "cloudSizeRnd0", "cloudPitch0", "cloudPitchRnd0", "cloudAtt0", "cloudDec0", "cloudShape0"},
+            {"pipeAtt0", "pipeSharp0", "pipeIso0", "pipeRep0", "pipePuff0", "pipeHiFreq0", "pipeHiGain0", "pipeHiShape0"},
+            {"motion0", "rate0", "depth0", "ellipse0", "layElev0", "pipeHauch0", "pipeLeak0", "pipeTrem0"}};
+        for (int c = 0; c < 8; ++c) T.map(P::launchCode(page, kLaunchFaders + c), faders[c]);
+        for (int row = 0; row < 3; ++row)
+            for (int c = 0; c < 8; ++c)
+            {
+                const bool rate = juce::String(rows[row][c]) == "rate0";
+                T.map(enc(row, c), rows[row][c], false, rate ? 0.25f : 0.0f, rate ? 0.75f : 1.0f);
+            }
+        T.map(low(0), "stop0", true);
+        T.map(low(1), "swind0", false, 1.0f, 1.0f); T.name(low(1), "Voller Wind");
+        T.map(low(2), "cloudMix0", true, 0.0f, 0.7f);
+        T.map(low(3), "cloudFlat0", true);
+        T.map(low(4), "pipeIso0", true);
+        T.map(low(5), "rate0", false, 0.5f, 0.5f); T.name(low(5), "Steht still");
+        T.map(low(6), "layDist0", false, 0.0f, 0.0f); T.name(low(6), "Ganz nah");
+        T.map(low(7), "pipeRep0", true);
+    }
+
+    // 9: macros on the faders, the wind above them; the lower buttons throw a macro to its end while held
+    ++page;
+    title("Makros");
+    stops();
+    for (int c = 0; c < 8; ++c)
+    {
+        static const char *const world[8]{"master", "wind", "tempo", "pitch", "irDirect", "simTail", "simSize", "simHigh"};
+        addMacro(T, P::launchCode(page, kLaunchFaders + c), macros()[(size_t)c], false);
+        T.map(enc(0, c), P::windParamId(stopAt(c)));
+        T.map(enc(1, c), P::volParamId(stopAt(c)));
+        T.map(enc(2, c), world[c]);
+        addMacro(T, low(c), macros()[(size_t)c], true);
+    }
+
+    // 10: sound and room; the lower buttons: the effect above, off or half way up
+    ++page;
     static const char *const sound[3][8]{
         {"irWet", "irDirect", "simTail", "simEr", "simSize", "simAbs", "simHigh", "simScatter"},
         {"master", "wind", "tremRate", "tremDepth", "detune", "pitch", "doppler", "freezeSmear"},
         {"degAmount", "spcErode", "spcWeather", "lvBellows", "lvPure", "fxExpoMix", "fxDexMix", "simIce"}};
+    shared("Klang und Raum", sound);
+    for (int c = 0; c < 8; ++c) T.map(low(c), sound[2][c], true, 0.0f, c == 4 ? 1.0f : 0.5f);
+
+    // 11: glitches of the pipes, the room and the picture; the lower buttons: the picture's at full while held
+    ++page;
+    static const char *const broken[3][8]{
+        {"degGrain", "degDropouts", "degWobble", "degBits", "degRate", "degStutter", "degSplice", "degZero"},
+        {"spcGlRate", "spcGlCount", "spcGlLenMax", "spcGlEdge", "spcGlErase", "spcGlRotate", "spcGlDegrade", "spcGlAngle"},
+        {"glitchMosh", "glitchSort", "glitchSplit", "glitchCrush", "glitchTear", "glitchScan", "glitchStutter", "glitchAttack"}};
+    shared("Glitch", broken);
+    for (int c = 0; c < 8; ++c) T.map(low(c), broken[2][c], false, 1.0f, 1.0f);
+
+    // 12: the 3D view and the hands
+    ++page;
     static const char *const saal[3][8]{
         {"lookDay", "lookHour", "lookRays", "lookRayWidth", "lookFog", "lookDust", "lookDustStir", "lookShadows"},
         {"lookRelief", "lookTrails", "lookTrailLen", "lookPipeLight", "lookPipeHue", "lookPipeReach", "lookShine", "lookWear"},
         {"choreoPattern", "choreoTime", "choreoAmt", "glitchTime", "lookRipple", "lookFocus", "lookWalls", "beatSway"}};
-    for (int page = 0; page < 3; ++page)
-    {
-        for (int row = 0; row < 3; ++row)
-            for (int c = 0; c < 8; ++c)
-            {
-                const int s = stopAt(c);
-                T.map(P::launchCode(page, kLaunchEnc + row * 8 + c),
-                      page == 1   ? juce::String(sound[row][c])
-                      : page == 2 ? juce::String(saal[row][c])
-                      : row == 0  ? P::windParamId(s)
-                      : row == 1  ? P::rateParamId(s)
-                                  : P::depthParamId(s));
-            }
-        // the faders and the first row of buttons: the stops, on every page
-        for (int c = 0; c < 8; ++c) T.map(P::launchCode(page, kLaunchFaders + c), P::volParamId(stopAt(c)));
-        for (int c = 0; c < 8; ++c) T.map(P::launchCode(page, kLaunchButtons + c), P::stopParamId(stopAt(c)), true);
-        const int second = kLaunchButtons + 8;
-        if (page == 0)
-            for (int c = 0; c < 8; ++c) T.map(P::launchCode(0, second + c), kSwitches[c], true);
-        else if (page == 1) // each under its encoder: off, or half way up
-            for (int c = 0; c < 8; ++c)
-                T.map(P::launchCode(1, second + c), sound[2][c], true, 0.0f, c == 4 ? 1.0f : 0.5f);
-    }
-    const int hands = kLaunchButtons + 8;
+    shared("3D-Saal", saal);
     const char *const targets[5]{"@begehen/E Druckwelle", "@begehen/Los (J)", "@begehen/Wirbelwind",
                                  "@begehen/R Zur\xc3\xbc" "ckrufen", "@begehen/Magnet"};
-    for (int c = 0; c < 5; ++c) T.button(P::launchCode(2, hands + c), juce::String::fromUTF8(targets[c]));
-    T.map(P::launchCode(2, hands + 5), "lookPhoto", true);
-    T.map(P::launchCode(2, hands + 6), "fieldOn", true);
-    T.button(P::launchCode(2, hands + 7), "@begehen/L Licht aus");
+    for (int c = 0; c < 5; ++c) T.button(low(c), juce::String::fromUTF8(targets[c]));
+    T.map(low(5), "lookPhoto", true);
+    T.map(low(6), "fieldOn", true);
+    T.button(low(7), "@begehen/L Licht aus");
     T.t.setProperty("launch", true, nullptr);
-    T.t.setProperty("page0", "Orgel", nullptr);
-    T.t.setProperty("page1", "Klang und Raum", nullptr);
-    T.t.setProperty("page2", "3D-Saal", nullptr);
-    return T.t;
+    return T.t; // (13 to 16 are free)
 }
 
 /** any controller of eight columns: faders, up to three rows of knobs, rows of buttons (-1 = none) */
@@ -120,7 +255,7 @@ const Factory kFactory[]{
     {"Novation Launch Control XL 3", novation},
     // (what it sends by itself, without the link: Rysum's first page)
     {"Launch Control XL 3 \xc2\xb7 nur CC", [] { return eightColumns([](int k, int c) {
-         const int base[6]{5, 13, 21, 29, 37, 45};
+         const int base[6]{13, 5, 21, 29, 37, 45}; // (the wind on its faders)
          return base[k] + c; }); }},
     {"Korg nanoKONTROL2", [] { return eightColumns([](int k, int c) {
          const int base[6]{0, 16, -1, -1, 32, 48}; // (S pulls the stop, M the switches)
@@ -252,6 +387,20 @@ void RysumProcessor::launchTimer()
     if (launchOn == (launchLinkPtr != nullptr)) return;
     if (launchOn) launchLinkPtr = std::make_unique<LaunchLink>(*this);
     else launchLinkPtr.reset();
+}
+
+int RysumProcessor::paramOfStop(int param, int stop) const
+{
+    auto *p = getParamAt(param);
+    if (p == nullptr) return param;
+    const auto id = p->getParameterID();
+    const auto last = id.getLastCharacter();
+    if (last < '0' || last > '7') return param;
+    const auto base = id.dropLastCharacters(1);
+    // (of all eight stops: "stop3", not "mod4" or "lfo1")
+    if (getParamIndex(base + "0") < 0 || getParamIndex(base + "7") < 0 || getParamIndex(base + "8") >= 0) return param;
+    const int i = getParamIndex(base + juce::String(stop));
+    return i >= 0 ? i : param;
 }
 
 bool RysumProcessor::learnFromLaunch(int code, bool button)

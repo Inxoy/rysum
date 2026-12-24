@@ -7119,6 +7119,15 @@ juce::ValueTree RysumProcessor::midiMapState() const
     for (int p = 0; p < kLaunchPages; ++p)
         if (launchPageName[(size_t)p].isNotEmpty())
             t.setProperty("page" + juce::String(p), launchPageName[(size_t)p], nullptr);
+    if (launchStopPages != 0)
+        t.setProperty("stopPages", launchStopPages, nullptr);
+    for (const auto &n : launchNames)
+    {
+        juce::ValueTree e("NAME");
+        e.setProperty("code", n.first, nullptr);
+        e.setProperty("name", n.second, nullptr);
+        t.appendChild(e, nullptr);
+    }
     for (int i = 0; i < kNumMidiMaps; ++i)
     {
         const auto m = getMidiMap(i);
@@ -7159,6 +7168,11 @@ void RysumProcessor::applyMidiMapState(const juce::ValueTree &t)
     launchOn = (bool)t["launch"]; // (the timer opens or closes the link)
     for (int p = 0; p < kLaunchPages; ++p)
         launchPageName[(size_t)p] = t["page" + juce::String(p)].toString();
+    launchStopPages = (int)t["stopPages"];
+    launchNames.clear();
+    for (auto e : t)
+        if (e.hasType("NAME") && isLaunchCode((int)e["code"]))
+            launchNames[(int)e["code"]] = e["name"].toString();
     for (int i = 0; i < kNumMidiMaps; ++i)
         setMidiMap(i, MidiMap{});
     bmLearn = -1;

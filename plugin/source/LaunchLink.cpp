@@ -30,6 +30,7 @@ LaunchLink::LaunchLink(RysumProcessor &p, std::function<void(const juce::MidiMes
 LaunchLink::~LaunchLink()
 {
     stopTimer();
+    letGo();
     close();
 }
 
@@ -193,6 +194,7 @@ void LaunchLink::sysex(int key, std::initializer_list<int> head, const juce::Str
 
 juce::String LaunchLink::pageTitle() const
 {
+    if (proc.isLaunchStopPage(pageNow)) return prettyLabel(kStops[(size_t)stopNow].label);
     const auto n = proc.getLaunchPageName(pageNow);
     return n.isNotEmpty() ? rysum::tr(n) : rysum::tr("frei");
 }
@@ -227,6 +229,7 @@ float LaunchLink::paramNorm(int param) const
 
 juce::String LaunchLink::valueText(const Control &c, float norm) const
 {
+    if (c.macro()) return juce::String(juce::roundToInt(c.pos * 100.0)) + " %";
     auto *p = proc.getParamAt(c.param);
     if (p == nullptr) return {};
     auto t = rysum::trText(p->getText(norm, 24));
@@ -248,7 +251,16 @@ void LaunchLink::light(int i)
     const auto &c = controls[(size_t)i];
     const int row = rowOf(i), cc = ccOf(i);
     float on = 0.0f;
-    if (c.param >= 0)
+    if (shift && row >= 3)
+    {
+        // while Shift is held the buttons are the pages
+        const int p = i - kFaders - kEncoders;
+        on = p == pageNow ? 1.0f : proc.getLaunchPageName(p).isNotEmpty() ? 0.3f : 0.0f;
+    }
+    else if (const int st = stopOfButton(i); st >= 0) on = st == stopNow ? 1.0f : 0.15f;
+    else if (c.holds()) on = c.down ? 1.0f : 0.22f;
+    else if (c.macro() && row < 3) on = 0.10f + 0.90f * (float)c.pos;
+    else if (c.param >= 0)
     {
         const float v = paramNorm(c.param), lo = c.map.lo, hi = c.map.hi;
         if (row < 3) on = 0.10f + 0.90f * (std::abs(hi - lo) < 1e-6f ? 1.0f : juce::jlimit(0.0f, 1.0f, (v - lo) / (hi - lo)));
@@ -274,11 +286,12 @@ void LaunchLink::bind()
     };
     for (int s = 0; s < RysumProcessor::kNumMidiMaps; ++s)
     {
-        const auto m = proc.getMidiMap(s);
+        auto m = proc.getMidiMap(s);
         const int i = m.param >= 0 ? indexOf(m.cc) : -1;
         if (i < 0) continue;
+        if (proc.isLaunchStopPage(pageNow)) m.param = proc.paramOfStop(m.param, stopNow);
         auto &c = fresh[(size_t)i];
-        c.maps.push_back(s);
+        c.maps.push_back(m);
         if (c.param < 0) { c.param = m.param; c.map = m; }
     }
     for (int s = 0; s < RysumProcessor::kNumButtonMaps; ++s)
@@ -295,6 +308,7 @@ void LaunchLink::bind()
         auto &c = fresh[(size_t)i];
         const auto &was = controls[(size_t)i];
         c.down = was.down;
+        c.held = was.held;
         c.pos2 = was.pos2; // (a fader stays where it is, whatever it does now)
         if (c.param >= 0)
         {
@@ -318,6 +332,25 @@ void LaunchLink::bind()
             }
         }
         else c.title = pageTitle();
+        if (const auto n = proc.getLaunchName(RysumProcessor::launchCode(pageNow, i)); n.isNotEmpty())
+        {
+            c.title = pageTitle();
+            c.name = rysum::tr(n);
+        }
+        if (c.macro())
+        {
+            // where it is: the mean of where its parameters are on their ways
+            double sum = 0.0;
+            int n = 0;
+            for (const auto &m : c.maps)
+                if (std::abs(m.hi - m.lo) > 1e-6f && !proc.getParamAt(m.param)->isDiscrete())
+                {
+                    sum += juce::jlimit(0.0f, 1.0f, (paramNorm(m.param) - m.lo) / (m.hi - m.lo));
+                    ++n;
+                }
+            c.pos = n > 0 ? sum / n : 0.0;
+        }
+        if (const int st = stopOfButton(i); st >= 0) c.name = prettyLabel(kStops[(size_t)st].label);
     }
     controls = std::move(fresh);
     for (int i = 0; i < kN; ++i)
@@ -333,6 +366,7 @@ void LaunchLink::bind()
         sysex(kText + t * 4 + 1, {0x06, t, 1}, used ? plain(c.name, 24) : juce::String("-"));
         sysex(kText + t * 4 + 2, {0x06, t, 2}, used ? valueText(c, paramNorm(c.param)) : juce::String());
     }
+    for (int cc : {102, 103}) send(kLed + cc, juce::MidiMessage(0xb0, cc, proc.isLaunchStopPage(pageNow) ? 3 : 0)); // (Track: the stop)
     // the Page buttons are lit where there is a page to go to
     send(kLed + 106, juce::MidiMessage(0xb0, 106, pageNow > 0 ? 3 : 0));
     send(kLed + 107, juce::MidiMessage(0xb0, 107, pageNow < RysumProcessor::kLaunchPages - 1 ? 3 : 0));
@@ -342,13 +376,53 @@ void LaunchLink::setPage(int p)
 {
     p = juce::jlimit(0, RysumProcessor::kLaunchPages - 1, p);
     if (p == pageNow) return;
-    // (what is held on this page is let go on it)
-    for (int i = 0; i < kN; ++i)
-        if (controls[(size_t)i].down) pressed(i, false);
+    letGo();
     pageNow = p;
     proc.launchPage = p;
     bind();
     if (now == State::connected) overlay("Rysum", pageTitle(), juce::String(p + 1) + " / " + juce::String(RysumProcessor::kLaunchPages));
+}
+
+void LaunchLink::letGo()
+{
+    for (int i = 0; i < kN; ++i)
+        if (controls[(size_t)i].down) pressed(i, false);
+}
+
+int LaunchLink::stopOfButton(int i) const
+{
+    const int b = i - kFaders - kEncoders;
+    return proc.isLaunchStopPage(pageNow) && b >= 0 && b < 8 && controls[(size_t)i].maps.empty() ? kDisplayOrder[(size_t)b] : -1;
+}
+
+void LaunchLink::setStop(int s)
+{
+    if (s == stopNow) return;
+    letGo();
+    stopNow = s;
+    bind();
+}
+
+void LaunchLink::sweep(Control &c, double from, double to)
+{
+    for (const auto &m : c.maps)
+    {
+        auto *p = proc.getParamAt(m.param);
+        if (p->isDiscrete())
+        {
+            // a switch or a choice: over at the middle, and only from the one end to the other (what else is chosen stays)
+            const float v = p->getValue();
+            if (from < 0.5 && to >= 0.5 && std::abs(v - m.lo) < 1e-3f) setParam(m.param, m.hi);
+            if (from >= 0.5 && to < 0.5 && std::abs(v - m.hi) < 1e-3f) setParam(m.param, m.lo);
+            continue;
+        }
+        // the share of the way that is left: all of them arrive at the end together, from wherever they are
+        const bool up = to > from;
+        const double left = up ? 1.0 - from : from, f = left < 1e-6 ? 1.0 : juce::jlimit(0.0, 1.0, std::abs(to - from) / left);
+        const float v = p->getValue(), end = up ? m.hi : m.lo;
+        setParam(m.param, to >= 1.0 ? m.hi : to <= 0.0 ? m.lo : v + (end - v) * (float)f);
+    }
+    c.pos = to;
 }
 
 void LaunchLink::follow()
@@ -358,7 +432,7 @@ void LaunchLink::follow()
         auto &c = controls[(size_t)i];
         if (c.param < 0) continue;
         const float v = paramNorm(c.param);
-        if (std::abs(v - c.set) > 1.0e-4f)
+        if (std::abs(v - c.set) > 1.0e-4f && !c.macro())
         {
             // moved from elsewhere (a patch, the mouse, automation)
             const float span = c.map.hi - c.map.lo;
@@ -389,7 +463,11 @@ void LaunchLink::handle(const juce::MidiMessage &m)
     const int ch = m.getChannel(), cc = m.getControllerNumber(), v = m.getControllerValue();
     if (ch == 7)
     {
-        if (cc == 63) shift = v > 0;
+        if (cc == 63)
+        {
+            shift = v > 0;
+            for (int i = kFaders + kEncoders; i < kN; ++i) light(i);
+        }
         // (back from a Custom Mode, or the mode asked for: the device starts from its own lights and texts again)
         else if (cc == 30 && (v == 1 || v == 2)) againAt = nowMs() + 60.0;
         return;
@@ -402,13 +480,21 @@ void LaunchLink::handle(const juce::MidiMessage &m)
     }
     if (ch != 1) return;
     if (cc == 106 || cc == 107) { if (v > 0) setPage(pageNow + (cc == 106 ? -1 : 1)); }
-    else if (cc >= 37 && cc <= 52) pressed(cc - 5, v > 0);
+    else if ((cc == 102 || cc == 103) && v > 0 && proc.isLaunchStopPage(pageNow))
+    {
+        setStop(kDisplayOrder[(size_t)((displaySlot(stopNow) + (cc == 102 ? 1 : kNumStops - 1)) % kNumStops)]);
+        overlay("Rysum", pageTitle(), {});
+    }
+    else if (cc >= 37 && cc <= 52)
+    {
+        if (shift && v > 0) setPage(cc - 37);
+        else pressed(cc - 5, v > 0);
+    }
 }
 
-void LaunchLink::setParam(int slot, float norm)
+void LaunchLink::setParam(int param, float norm)
 {
-    const auto m = proc.getMidiMap(slot);
-    if (auto *p = proc.getParamAt(m.param))
+    if (auto *p = proc.getParamAt(param))
         if (std::abs(p->getValue() - norm) > 1.0e-6f)
         {
             p->beginChangeGesture();
@@ -428,11 +514,12 @@ void LaunchLink::turned(int i, int delta)
     // (a list of a few choices: about five steps of the encoder to each)
     const int steps = p->getNumSteps();
     const double one = p->isDiscrete() && steps > 1 && steps < 24 ? 1.0 / (5.0 * (steps - 1)) : (shift ? 0.1 : 1.0) / 127.0;
-    c.pos = juce::jlimit(0.0, 1.0, c.pos + delta * one);
-    for (int s : c.maps)
+    const double to = juce::jlimit(0.0, 1.0, c.pos + delta * one);
+    if (c.macro()) sweep(c, c.pos, to);
+    else
     {
-        const auto m = proc.getMidiMap(s);
-        setParam(s, m.lo + (m.hi - m.lo) * (float)c.pos);
+        c.pos = to;
+        setParam(c.param, c.map.lo + (c.map.hi - c.map.lo) * (float)to);
     }
     c.set = c.shown = paramNorm(c.param);
     light(i);
@@ -448,6 +535,15 @@ void LaunchLink::faded(int i, int value)
     const float x = (float)value / 127.0f, span = c.map.hi - c.map.lo;
     const float at = std::abs(span) < 1e-6f ? x : (paramNorm(c.param) - c.map.lo) / span;
     const float was = (float)c.pos2;
+    if (c.macro())
+    {
+        // (the first message only says where the fader is)
+        if (was >= 0.0f && !juce::exactlyEqual(was, x)) sweep(c, was, x);
+        c.pos = c.pos2 = x;
+        c.set = c.shown = paramNorm(c.param);
+        showValue(i);
+        return;
+    }
     if (!c.caught)
         c.caught = std::abs(x - at) <= kCatch || (was >= 0.0f && (was - at) * (x - at) <= 0.0f);
     c.pos2 = x;
@@ -457,11 +553,7 @@ void LaunchLink::faded(int i, int value)
         showValue(i, x < at ? "^ " : "v ");
         return;
     }
-    for (int s : c.maps)
-    {
-        const auto m = proc.getMidiMap(s);
-        setParam(s, m.lo + (m.hi - m.lo) * x);
-    }
+    setParam(c.param, c.map.lo + (c.map.hi - c.map.lo) * x);
     c.set = c.shown = paramNorm(c.param);
     showValue(i);
 }
@@ -476,20 +568,34 @@ void LaunchLink::pressed(int i, bool down)
     auto &c = controls[(size_t)i];
     if (c.down == down) return;
     c.down = down;
-    for (int s : c.buttons) proc.launchButton(s, down);
-    for (int s : c.maps)
+    if (const int st = stopOfButton(i); st >= 0)
     {
-        const auto m = proc.getMidiMap(s);
+        if (down) { setStop(st); overlay("Rysum", pageTitle(), {}); }
+        return;
+    }
+    if (down && c.holds())
+    {
+        c.held.clear();
+        for (const auto &m : c.maps) c.held.emplace_back(m.param, paramNorm(m.param));
+    }
+    for (int s : c.buttons) proc.launchButton(s, down);
+    for (const auto &m : c.maps)
+    {
         const float cur = paramNorm(m.param);
         if (m.toggle)
         {
-            if (down) setParam(s, std::abs(cur - m.hi) < std::abs(cur - m.lo) ? m.lo : m.hi);
+            if (down) setParam(m.param, std::abs(cur - m.hi) < std::abs(cur - m.lo) ? m.lo : m.hi);
         }
-        else setParam(s, down ? m.hi : m.lo);
+        else if (down || !juce::exactlyEqual(m.lo, m.hi)) setParam(m.param, down ? m.hi : m.lo);
+    }
+    if (!down)
+    {
+        for (const auto &h : c.held) setParam(h.first, h.second);
+        c.held.clear();
     }
     light(i);
     if (!down) return;
-    if (c.param >= 0) overlay(c.title, c.name, valueText(c, paramNorm(c.param)));
+    if (c.param >= 0) overlay(c.title, c.name, c.holds() ? rysum::tr("gehalten") : valueText(c, paramNorm(c.param)));
     else if (!c.buttons.empty()) overlay(c.title, c.name, proc.isEditorOpen() ? juce::String() : rysum::tr("Fenster \xc3\xb6" "ffnen"));
 }
 

@@ -9,12 +9,17 @@ namespace rysum
 {
 /** The link to a Novation Launch Control XL 3 (owned by the processor, works on the message thread). It opens
     the device's DAW port itself (its second MIDI interface), switches its DAW mode on, and then:
-    - every encoder, fader and button is a trigger of its own on each of four pages (RysumProcessor::launchCode),
+    - every encoder, fader and button is a trigger of its own on each of sixteen pages (RysumProcessor::launchCode),
       assigned in the MIDI-Regler list like any other controller; the Page buttons change the page;
     - its screen says what a control does and the value in the parameter's own units, its lights how far up a
       parameter is and which switches are on;
     - the encoders are endless (relative), so they always go on from where the parameter is, also after a patch;
-      with Shift they are ten times finer. A fader takes over when it passes the parameter's value.
+      with Shift they are ten times finer. A fader takes over when it passes the parameter's value;
+    - a control with several parameters is a macro: it takes each of them along from where it is, all of them
+      arriving at their ends together, so nothing jumps;
+    - a button whose range has no width holds the parameters there while it is down and then gives back what was;
+    - on a "stop page" everything belongs to one stop, chosen with the first row of buttons or Track;
+    - Shift and a button go straight to one of the pages.
     After Novation's "Launch Control XL 3 programmer's reference guide", version 1.0. */
 class LaunchLink : private juce::Timer, private juce::MidiInputCallback
 {
@@ -46,7 +51,8 @@ private:
     static int ccOf(int i) noexcept { return 5 + i; }         // faders 5-12, encoders 13-36, buttons 37-52
     struct Control
     {
-        std::vector<int> maps;   // slots of the MIDI-Regler list
+        std::vector<RysumProcessor::MidiMap> maps; // (of a stop page: already those of the chosen stop)
+        std::vector<std::pair<int, float>> held;   // what a holding button gives back: parameter, value
         std::vector<int> buttons; // slots of the MIDI buttons
         int param = -1;          // the first one's parameter: what is shown
         RysumProcessor::MidiMap map;
@@ -57,6 +63,8 @@ private:
         double pos2 = -1.0;      // where a fader was last (-1 = not known)
         bool caught = false;     // a fader has the parameter
         bool down = false;
+        bool macro() const noexcept { return maps.size() > 1; }
+        bool holds() const noexcept { return !maps.empty() && !maps[0].toggle && juce::exactlyEqual(maps[0].lo, maps[0].hi); }
     };
     /** sends on a thread of its own: Windows waits for each system exclusive message */
     struct Sender : juce::Thread
@@ -79,7 +87,11 @@ private:
     void turned(int i, int delta);
     void faded(int i, int value);
     void pressed(int i, bool down);
-    void setParam(int slot, float norm);
+    void setParam(int param, float norm);
+    void sweep(Control &, double from, double to); // a macro goes from one place to another (0..1)
+    void letGo();                                  // everything held on this page
+    void setStop(int s);
+    int stopOfButton(int i) const;                 // a stop page: the stop this button chooses, else -1
     float paramNorm(int param) const;
     void follow();                // parameters that moved: screen texts, lights, encoders' places
     void light(int i);
@@ -100,7 +112,7 @@ private:
     std::vector<juce::MidiMessage> incoming, taken;
     std::map<int, juce::MemoryBlock> known; // what the device has been told, by key
     std::array<Control, (size_t)kN> controls;
-    int pageNow = 0, boundVersion = -1;
+    int pageNow = 0, boundVersion = -1, stopNow = kDisplayOrder[0];
     bool shift = false;
     double nextScan = 0.0, againAt = 0.0;
     juce::String homeShown;

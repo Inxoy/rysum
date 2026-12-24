@@ -216,7 +216,7 @@ MidiMapPanel::MidiMapPanel(RysumProcessor &p) : proc(p)
                                     "Was in keinem Preset steht, bleibt als \xe2\x80\x9eVorige Zuordnung\xe2\x80\x9c erhalten."));
     presetSave.setTooltip(rysum::tr("Die Liste und die Tasten f\xc3\xbcr Kn\xc3\xb6pfe unter einem Namen speichern"));
     launch.setTooltip(rysum::tr("Verbindung zum Novation Launch Control XL 3: sein Bildschirm zeigt Namen und Werte, seine Lichter den Stand; "
-                                "die Page-Tasten bl\xc3\xa4ttern durch vier Seiten, Shift dreht zehnmal feiner. "
+                                "die Page-Tasten bl\xc3\xa4ttern durch 16 Seiten, Shift und eine Taste springt zu einer, Shift dreht zehnmal feiner. "
                                 "Ein Fader greift, sobald er den Wert erreicht."));
     presetPrev.onClick = [this] { changePreset(-1); };
     presetNext.onClick = [this] { changePreset(1); };

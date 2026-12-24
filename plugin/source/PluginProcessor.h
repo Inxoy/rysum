@@ -289,7 +289,7 @@ public:
 
     // ---- MIDI learn: knobs / faders / buttons of a controller -> any parameter (message thread
     // writes, audio thread reads)
-    static constexpr int kNumMidiMaps = 256;
+    static constexpr int kNumMidiMaps = 1024;
     struct MidiMap
     {
         int cc = -1;                // controller number (128 + n = note n, launchCode), -1 = not assigned (yet)
@@ -336,7 +336,7 @@ public:
     /** what a MIDI button sends: 0..119 = that controller, kNoteCode + n = note n, launchCode */
     static constexpr int kNoteCode = 128;
     // ---- a Launch Control XL 3 (LaunchLink): its controls are codes of their own, one set for each page
-    static constexpr int kLaunchCode = 256, kLaunchStride = 64, kLaunchPages = 4;
+    static constexpr int kLaunchCode = 256, kLaunchStride = 64, kLaunchPages = 16;
     static constexpr int kLaunchControls = 48; // 8 faders, 3 x 8 encoders, 2 x 8 buttons
     static constexpr int launchCode(int page, int control) noexcept
     {
@@ -361,6 +361,19 @@ public:
     {
         return p >= 0 && p < kLaunchPages ? launchPageName[(size_t)p] : juce::String();
     }
+    /** the name of a control that does several things at once (German; empty = that of its parameter) */
+    juce::String getLaunchName(int code) const
+    {
+        const auto it = launchNames.find(code);
+        return it != launchNames.end() ? it->second : juce::String();
+    }
+    /** a page whose assignments to one stop go to the stop chosen on the device (bit = page) */
+    bool isLaunchStopPage(int p) const noexcept
+    {
+        return p >= 0 && p < kLaunchPages && ((launchStopPages >> p) & 1) != 0;
+    }
+    /** a parameter of one stop -> the same of another; anything else stays */
+    int paramOfStop(int param, int stop) const;
     /** (LaunchLink) a control moved: gives it to the slot that waits; true = it was taken */
     bool learnFromLaunch(int code, bool button);
     /** (LaunchLink) a button mapped to a button on screen */
@@ -1403,6 +1416,8 @@ private:
     bool launchOn = false, mapPresetOwn = false;
     juce::String mapPreset;
     std::array<juce::String, (size_t)kLaunchPages> launchPageName;
+    std::map<int, juce::String> launchNames;
+    int launchStopPages = 0;
     std::deque<std::pair<int, bool>> launchPresses;
     void launchTimer();
     bool writeMidiPreset(const juce::String &name);
