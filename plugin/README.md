@@ -2003,10 +2003,11 @@ Sesquialtera, Mixtur, Trompete.
   the screen shows that value and an arrow (`^` up, `v` down) until then.
 - **Lights**: the encoders glow as far as the parameter is up, the buttons are bright when they are on.
 - The buttons of the 3D view need Rysum's window open. Magnet needs the 3D view itself.
-- The device's second port (*MIDIIN2 / MIDIOUT2*, in Novation's words the DAW port) can only be used by one
-  program. If Ableton has the Launch Control as a control surface, or Components or a second Rysum is
-  open, the line under the button says that it is in use. Release it there; Rysum tries again every three
-  seconds. In the standalone app, do not also tick this second port as a MIDI input.
+- The device's second port (*MIDIIN2 / MIDIOUT2*, in Novation's words the DAW port) should belong to one
+  program only. Switch the Launch Control off as a control surface in Ableton, close Components, and switch the
+  link on in one Rysum only. Where Windows gives a port to one program at a time, the line under the button says
+  that it is in use, and Rysum tries again every three seconds. Newer Windows 11 lets several programs open it:
+  then there is no warning, and they write over each other's screen and lights. In the standalone app, do not also tick this second port as a MIDI input.
 - When the link is switched off or Rysum closes, the device goes back to its own mode.
 
 The test: `RYSUM_ONLY_MIDI=1` on RysumUiSnapshot (with a pretended device; with `RYSUM_LAUNCH_REAL=1` it also
