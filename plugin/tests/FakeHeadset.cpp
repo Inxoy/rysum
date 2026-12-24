@@ -282,16 +282,54 @@ FN (XrResult, endFrame) (XrSession, const XrFrameEndInfo* f)
     ++kept;
     return XR_SUCCESS;
 }
-// the controllers: there, but nobody touches them
-FN (XrResult, stringToPath) (XrInstance, const char* s, XrPath* p) { *p = 1 + (XrPath) std::hash<std::string>() (s); return XR_SUCCESS; }
+// the controllers: there, but nobody touches them - except as RYSUM_FAKE_XR_PRESS says: "name:from:to;..." holds the
+// button of the action with that name from one frame to another. Their trembling is counted (haptics.txt)
+std::map<XrAction, std::string> actionNames;
+std::map<XrPath, std::string> pathNames;
+bool pressed (XrAction a)
+{
+    const std::string script = env ("RYSUM_FAKE_XR_PRESS", ""), name = actionNames[a] + ":";
+    for (size_t at = script.find (name); at != std::string::npos; at = script.find (name, at + 1))
+    {
+        long long from = 0, to = 0;
+        if ((at == 0 || script[at - 1] == ';') && std::sscanf (script.c_str() + at + name.size(), "%lld:%lld", &from, &to) == 2 && frames >= from && frames < to) return true;
+    }
+    return false;
+}
+/** a Touch controller has these inputs and no others: a wrong name costs every button (as with a real runtime) */
+bool touchHas (const std::string& p)
+{
+    static const char* const both[] { "/input/squeeze/value", "/input/trigger/value", "/input/thumbstick", "/input/thumbstick/click", "/input/aim/pose", "/input/grip/pose", "/output/haptic" };
+    for (const char* h : { "/user/hand/left", "/user/hand/right" })
+        for (const char* b : both) if (p == std::string (h) + b) return true;
+    return p == "/user/hand/left/input/x/click" || p == "/user/hand/left/input/y/click" || p == "/user/hand/left/input/menu/click"
+           || p == "/user/hand/right/input/a/click" || p == "/user/hand/right/input/b/click";
+}
+FN (XrResult, stringToPath) (XrInstance, const char* s, XrPath* p) { *p = 1 + (XrPath) std::hash<std::string>() (s); pathNames[*p] = s; return XR_SUCCESS; }
 FN (XrResult, createActionSet) (XrInstance, const XrActionSetCreateInfo*, XrActionSet* s) { *s = handle<XrActionSet>(); return XR_SUCCESS; }
 FN (XrResult, destroyActionSet) (XrActionSet) { return XR_SUCCESS; }
-FN (XrResult, createAction) (XrActionSet, const XrActionCreateInfo*, XrAction* a) { *a = handle<XrAction>(); return XR_SUCCESS; }
-FN (XrResult, suggest) (XrInstance, const XrInteractionProfileSuggestedBinding*) { return XR_SUCCESS; }
+FN (XrResult, createAction) (XrActionSet, const XrActionCreateInfo* i, XrAction* a) { *a = handle<XrAction>(); actionNames[*a] = i->actionName; return XR_SUCCESS; }
+FN (XrResult, suggest) (XrInstance, const XrInteractionProfileSuggestedBinding* b)
+{
+    if (pathNames[b->interactionProfile].find ("touch_controller") != std::string::npos)
+        for (uint32_t i = 0; i < b->countSuggestedBindings; ++i)
+            if (! touchHas (pathNames[b->suggestedBindings[i].binding])) return XR_ERROR_PATH_UNSUPPORTED;
+    return XR_SUCCESS;
+}
+FN (XrResult, haptic) (XrSession, const XrHapticActionInfo* i, const XrHapticBaseHeader* h)
+{
+    const auto dir = env ("RYSUM_FAKE_XR_DIR", "");
+    if (FILE* o = dir.empty() ? nullptr : std::fopen ((dir + "/haptics.txt").c_str(), "a"))
+    {
+        std::fprintf (o, "%lld %s %.2f\n", (long long) frames, pathNames[i->subactionPath].c_str(), reinterpret_cast<const XrHapticVibration*> (h)->amplitude);
+        std::fclose (o);
+    }
+    return XR_SUCCESS;
+}
 FN (XrResult, attach) (XrSession, const XrSessionActionSetsAttachInfo*) { return XR_SUCCESS; }
 FN (XrResult, syncActions) (XrSession, const XrActionsSyncInfo*) { return XR_SUCCESS; }
 FN (XrResult, stateF) (XrSession, const XrActionStateGetInfo*, XrActionStateFloat* s) { s->isActive = XR_FALSE; s->currentState = 0; return XR_SUCCESS; }
-FN (XrResult, stateB) (XrSession, const XrActionStateGetInfo*, XrActionStateBoolean* s) { s->isActive = XR_FALSE; s->currentState = XR_FALSE; return XR_SUCCESS; }
+FN (XrResult, stateB) (XrSession, const XrActionStateGetInfo* i, XrActionStateBoolean* s) { s->isActive = XR_TRUE; s->currentState = pressed (i->action) ? XR_TRUE : XR_FALSE; return XR_SUCCESS; }
 FN (XrResult, stateV) (XrSession, const XrActionStateGetInfo*, XrActionStateVector2f* s) { s->isActive = XR_FALSE; s->currentState = { 0, 0 }; return XR_SUCCESS; }
 
 FN (XrResult, getProc) (XrInstance, const char* name, PFN_xrVoidFunction* f)
@@ -310,7 +348,7 @@ FN (XrResult, getProc) (XrInstance, const char* name, PFN_xrVoidFunction* f)
         E ("xrEndFrame", endFrame), E ("xrLocateViews", locateViews), E ("xrLocateSpace", locateSpace), E ("xrStringToPath", stringToPath),
         E ("xrCreateActionSet", createActionSet), E ("xrDestroyActionSet", destroyActionSet), E ("xrCreateAction", createAction),
         E ("xrSuggestInteractionProfileBindings", suggest), E ("xrAttachSessionActionSets", attach), E ("xrSyncActions", syncActions),
-        E ("xrGetActionStateFloat", stateF), E ("xrGetActionStateBoolean", stateB), E ("xrGetActionStateVector2f", stateV)
+        E ("xrApplyHapticFeedback", haptic), E ("xrGetActionStateFloat", stateF), E ("xrGetActionStateBoolean", stateB), E ("xrGetActionStateVector2f", stateV)
 #undef E
     };
     const auto it = all.find (name);

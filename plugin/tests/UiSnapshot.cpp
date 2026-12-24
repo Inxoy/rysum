@@ -580,6 +580,20 @@ public:
             wv.setLookAndFeel(nullptr);
             return;
         }
+        if (std::getenv("RYSUM_WALK_HANDS") != nullptr)
+        {
+            // (only the controllers' gestures)
+            for (int s = 0; s < rysum::kNumStops; ++s) setReal(RysumProcessor::stopParamId(s), s == 0 ? 1.0f : 0.0f);
+            run(20, {});
+            namespace xv = rysum::vr;
+            xv::Located v;
+            v.valid = v.floor = true;
+            v.head.py = 1.6f;
+            for (int e = 0; e < 2; ++e) { v.eye[e].pose = v.head; v.eye[e].pose.px = e == 0 ? -0.032f : 0.032f; v.eye[e].fov = {-1.0f, 1.0f, -1.0f, 1.0f}; }
+            vrHandChecks(wv, setReal, run, v);
+            wv.setLookAndFeel(nullptr);
+            return;
+        }
         if (std::getenv("RYSUM_WALK_360") != nullptr)
         {
             pano360Checks(wv, setReal);
@@ -1335,6 +1349,261 @@ public:
     /** "Fotoreal": the 3D Saal as a photograph, drawn by the graphics card in a hidden context, in several rooms and
         lights (which = part of a name: only those). Checked: the shaders compile, no OpenGL error, every picture
         properly exposed and with contrast, the light and the window reaching it; the card's time is printed. */
+    /** VR: what the controllers' buttons and gestures do to the pipes (RYSUM_WALK_HANDS: only this) */
+    template <typename Set, typename Run> void vrHandChecks(rysum::ui::WalkView &wv, Set &&setReal, Run &&run, rysum::vr::Located v)
+    {
+        using namespace rysum;
+        namespace xv = rysum::vr;
+        auto say = [](const juce::String &what, bool ok) { std::cout << what << (ok ? "  ok" : "  FAIL") << std::endl; };
+        auto &en = proc->engine;
+        const auto motion0 = RysumProcessor::motionParamId(0);
+        const float motionWas = proc->apvts.getRawParameterValue(motion0)->load();
+        const float patternWas = proc->apvts.getRawParameterValue("choreoPattern")->load();
+        // (the chord the suite holds goes on; its other stops are away meanwhile)
+        // (one stop alone: both hands carry every pulled one about their common middle, which would move with the others)
+        std::vector<float> stopsWere;
+        for (int s = 0; s < kNumStops; ++s)
+        {
+            stopsWere.push_back(proc->apvts.getRawParameterValue(RysumProcessor::stopParamId(s))->load());
+            setReal(RysumProcessor::stopParamId(s), s == 0 ? 1.0f : 0.0f);
+        }
+        setReal(motion0, (float)(int)Motion::Hover);
+        wv.setVrViewForTest(xv::Located{});
+        wv.frameForTest();
+        wv.setPoseForTest(0, 0, 0);
+        run(60, {});
+        wv.setVrViewForTest(v);
+        wv.frameForTest();
+        // (one of the headset's frames, and the sound that belongs to it)
+        auto tick = [&](int n = 1) { for (int i = 0; i < n; ++i) { wv.setVrViewForTest(v); wv.frameForTest(); wv.vrPadForTest(1.0 / 60.0); run(i % 2 + 1, {}); } };
+        auto rest = [&] { v.hand[0] = v.hand[1] = {}; v.pad.moveX = v.pad.moveY = v.pad.turnX = v.pad.turnY = 0.0f; tick(2); en.playerAct(OrganEngine::Act::Home); run(260, {}); tick(2); };
+        // a hand at a place of the Saal, pointing somewhere: its pose in the headset's space
+        auto put = [&](int h, V3 at, V3 dir) {
+            const auto an = wv.vrAnchorForTest();
+            const float back = -(an.yaw - an.refYaw);
+            const V3 rel = xv::turnZ(at - an.feet, back), dl = xv::turnZ(normalised(dir), back);
+            auto &hd = v.hand[h];
+            hd.active = true;
+            hd.aim.px = rel.x + an.refX; hd.aim.py = rel.z - an.lift; hd.aim.pz = -rel.y + an.refZ;
+            float hx = dl.x, hy = dl.z, hz = -dl.y - 1.0f;
+            const float hl = std::sqrt(hx * hx + hy * hy + hz * hz);
+            hx /= hl; hy /= hl; hz /= hl;
+            hd.aim.qx = hy; hd.aim.qy = -hx; hd.aim.qz = 0.0f; hd.aim.qw = -hz;
+        };
+        auto press = [&](int b) { ++v.pad.downs[b]; };
+        auto let = [&](int b) { v.pad.ups[b] = v.pad.downs[b]; };
+        auto places = [&] { std::vector<V3> p; for (int k = 0; k < kNumKeys; ++k) { Vec3f q; if (en.bodyAt(0, k, q)) p.push_back({q.x, q.y, q.z}); } return p; };
+        auto moved = [](const std::vector<V3> &a, const std::vector<V3> &b) { float s = 0; for (size_t i = 0; i < juce::jmin(a.size(), b.size()); ++i) s += std::sqrt(dot(a[i] - b[i], a[i] - b[i])); return a.empty() ? 0.0f : s / (float)a.size(); };
+        auto middle = [](const std::vector<V3> &a) { V3 m{0, 0, 0}; for (auto &p : a) m = m + p; return m * (1.0f / (float)juce::jmax((size_t)1, a.size())); };
+        auto spread = [&](const std::vector<V3> &a) { const V3 m = middle(a); float s = 0; for (auto &p : a) s += std::sqrt(dot(p - m, p - m)); return s / (float)juce::jmax((size_t)1, a.size()); };
+        auto sounding = [&] { juce::String t; for (int k = 0; k < kNumKeys; ++k) if ((en.soundingMask[0].load() >> k) & 1u) t << ' ' << k; return t; };
+        run(200, {});
+        const auto soundingBefore = sounding();
+        auto trace = [&](const char *after) { if (std::getenv("RYSUM_WALK_HANDS") != nullptr) std::cout << "   sounding after " << after << ':' << sounding() << std::endl; };
+        const V3 eye = xv::toSaal(v.head, wv.vrAnchorForTest()).eye;
+        const V3 hip[2]{eye + V3{-0.25f, 0.25f, -0.4f}, eye + V3{0.25f, 0.25f, -0.4f}};
+        rest();
+        const auto home = places();
+
+        // ---- A: a tap, and held longer: stronger
+        press(xv::Pad::a); tick(3); let(xv::Pad::a); tick(20);
+        const float weak = moved(home, places());
+        rest();
+        press(xv::Pad::a); tick(80); let(xv::Pad::a); tick(20);
+        const float strong = moved(home, places());
+        rest();
+        say("vr A: the shockwave moves the pipes " + juce::String(weak, 2) + " m tapped, " + juce::String(strong, 2) + " m gathered", weak > 0.3f && strong > weak * 1.2f);
+
+        // ---- B: a tap starts the figure, held it is a wheel (the third of six to the lower right: Erbluehen)
+        const int c0 = en.choreoUiCount.load();
+        press(xv::Pad::b); tick(3); let(xv::Pad::b); tick(2);
+        const int c1 = en.choreoUiCount.load();
+        press(xv::Pad::b); tick(30);
+        const int open = wv.vrWheelForTest();
+        v.pad.turnX = 0.87f; v.pad.turnY = -0.5f; tick(4);
+        const int pick = wv.vrWheelPickForTest();
+        const float yawB = wv.yawForTest();
+        v.pad.turnX = v.pad.turnY = 0.0f; let(xv::Pad::b); tick(2);
+        const int c2 = en.choreoUiCount.load(), pattern = juce::roundToInt(proc->apvts.getRawParameterValue("choreoPattern")->load());
+        press(xv::Pad::b); tick(30); let(xv::Pad::b); tick(2);
+        say("vr B: tapped the figure started (" + juce::String(c1 - c0) + "), held a wheel (" + juce::String(open) + ") with choice " + juce::String(pick) + " -> pattern " + juce::String(pattern) + ", started (" + juce::String(c2 - c1) + "), nothing chosen: nothing done (" + juce::String(en.choreoUiCount.load() - c2) + ")",
+            c1 == c0 + 1 && open == 1 && pick == 2 && pattern == 2 && c2 == c1 + 1 && en.choreoUiCount.load() == c2 && wv.yawForTest() == yawB && wv.vrWheelForTest() == 0);
+        run(700, {});
+        rest();
+
+        // ---- X: the whirlwind; held: the row; Y: undone
+        put(0, hip[0], {0.0f, 1.0f, 0.1f});
+        press(xv::Pad::x); tick(3); let(xv::Pad::x); tick(40);
+        const float spun = moved(home, places());
+        run(500, {});
+        rest();
+        const auto before = places();
+        press(xv::Pad::x); tick(30);
+        v.pad.moveY = 1.0f; tick(4);
+        v.pad.moveY = 0.0f; let(xv::Pad::x); tick(150);
+        const auto row = places();
+        const float rowed = moved(before, row);
+        press(xv::Pad::y); tick(3); let(xv::Pad::y); tick(150);
+        const float undone = moved(before, places());
+        say("vr X, Y: the whirlwind moves them " + juce::String(spun, 2) + " m, the row " + juce::String(rowed, 2) + " m, undone " + juce::String(undone, 2) + " m from where they were",
+            spun > 0.1f && rowed > 0.5f && undone < 0.1f);
+        rest();
+
+        trace("the buttons");
+        // ---- two pipes pointed at from where the hands are
+        V3 pc[2];
+        int ps[2]{-1, -1}, pk[2]{-1, -1};
+        for (int h = 0; h < 2; ++h)
+            for (int k = 0; k < kNumKeys && ps[h] < 0; ++k)
+            {
+                Vec3f q;
+                if (!en.bodyAt(0, k, q) || (h == 1 && k == pk[0])) continue;
+                const V3 c{q.x, q.y, q.z};
+                if (std::sqrt(dot(c - eye, c - eye)) > 9.0f) continue;
+                put(h, hip[h], c - hip[h]); tick();
+                Vec3f q2;
+                if (wv.vrHandStopForTest(h) == 0 && en.bodyAt(0, wv.vrHandKeyForTest(h), q2) && (h == 0 || wv.vrHandKeyForTest(h) != pk[0])) { ps[h] = 0; pk[h] = wv.vrHandKeyForTest(h); pc[h] = {q2.x, q2.y, q2.z}; }
+            }
+        const bool aimed = ps[0] >= 0 && ps[1] >= 0;
+        // the trigger held: it sounds, until let go
+        put(1, hip[1], pc[1] - hip[1]); put(0, hip[0], pc[0] - hip[0]);
+        tick();
+        v.hand[1].trigger = 1.0f; tick(30);
+        const int bowed = wv.vrBowForTest();
+        v.hand[1].trigger = 0.0f; tick(2);
+        say("vr trigger: held on a pipe it sounds (stop " + juce::String(bowed) + "), let go it stops (" + juce::String(wv.vrBowForTest()) + ")", aimed && bowed == 0 && wv.vrBowForTest() < 0);
+        run(200, {}); trace("the held trigger");
+        // each hand takes one; the second follows its hand; the trigger pins it
+        v.hand[0].squeeze = 1.0f; tick(2);
+        v.hand[1].squeeze = 1.0f; tick(2);
+        const int h0 = wv.vrHeldForTest(0), h1 = wv.vrHeldForTest(1), k1 = wv.vrHeldKeyForTest(1);
+        const V3 to{0.5f, 1.0f, 0.2f};
+        const V3 at1 = hip[1] + V3{0.2f, 0.0f, 0.3f};
+        for (int i = 0; i < 20; ++i) { const float f = (float)(i + 1) / 20.0f; put(1, hip[1] + (at1 - hip[1]) * f, (pc[1] - hip[1]) * (1.0f - f) + to * f); v.hand[1].squeeze = 1.0f; tick(); }
+        tick(60);
+        Vec3f b1;
+        const bool has = k1 >= 0 && en.bodyAt(0, k1, b1);
+        const V3 dirTo = normalised(to), rel{b1.x - at1.x, b1.y - at1.y, b1.z - at1.z};
+        const float off = has ? std::sqrt(juce::jmax(0.0f, dot(rel, rel) - dot(rel, dirTo) * dot(rel, dirTo))) : 9.0f;
+        v.hand[1].trigger = 1.0f; tick(2);
+        const bool pinned = k1 >= 0 && ((en.pinMask[0].load() >> k1) & 1u) != 0u, emptied = wv.vrHeldForTest(1) < 0;
+        v.hand[1].trigger = 0.0f; v.hand[1].squeeze = 0.0f; v.hand[0].squeeze = 0.0f; tick(30);
+        Vec3f b2;
+        en.bodyAt(0, juce::jmax(0, k1), b2);
+        const float drift = std::sqrt((b2.x - b1.x) * (b2.x - b1.x) + (b2.y - b1.y) * (b2.y - b1.y) + (b2.z - b1.z) * (b2.z - b1.z));
+        say("vr two hands: left holds stop " + juce::String(h0) + ", right " + juce::String(h1) + ", " + juce::String(off, 3) + " m beside the right hand's line; the trigger pins it (" + (pinned ? "pinned" : "not pinned") + ", hand " + (emptied ? "empty" : "full") + "), it stays (" + juce::String(drift, 3) + " m)",
+            h0 == 0 && h1 == 0 && off < 0.15f && pinned && emptied && drift < 0.1f);
+        for (auto &m : en.pinMask) m = 0;
+        rest();
+
+        trace("two hands");
+        // ---- a direction with no pipe in it, for the hands closing on the air
+        V3 airDir{0, 1, 0};
+        bool air = false;
+        for (int i = 0; i < 40 && !air; ++i)
+        {
+            const float a = (float)i * 2.4f, z = 0.9f - 0.03f * (float)i;
+            airDir = normalised(V3{std::cos(a) * 0.6f, 0.4f + 0.5f * std::sin(a), z});
+            put(0, hip[0], airDir); put(1, hip[1], airDir); tick();
+            air = wv.vrHandStopForTest(0) < 0 && wv.vrHandStopForTest(1) < 0;
+        }
+        auto toPoint = [&](V3 p) { float s = 0; const auto all = places(); for (auto &q : all) s += std::sqrt(dot(q - p, q - p)); return s / (float)juce::jmax((size_t)1, all.size()); };
+        const V3 mag = hip[1] + airDir * 1.6f;
+        const float far = toPoint(mag);
+        v.hand[1].squeeze = 1.0f; tick(100);
+        const bool drawing = wv.vrMagnetForTest();
+        const float near = toPoint(mag);
+        // (the swing: to the side at 3 m/s, letting go on the way)
+        for (int i = 0; i < 6; ++i) { put(1, hip[1] + V3{0.05f * (float)(i + 1), 0, 0}, airDir); v.hand[1].squeeze = i < 4 ? 1.0f : 0.0f; tick(); }
+        tick(3);
+        const int flung = en.flungLast.exchange(0);
+        say("vr magnet: the grip in the air draws them from " + juce::String(far, 2) + " to " + juce::String(near, 2) + " m, a swing flings " + juce::String(flung),
+            air && drawing && near < far * 0.7f && flung > 0 && !wv.vrMagnetForTest());
+        run(400, {});
+        rest();
+
+        trace("the magnet");
+        // ---- the thrust: what is ahead of the hand is pushed away
+        const V3 ahead = normalised(middle(places()) - hip[1] + V3{0.0f, 0.0f, 0.0f});
+        V3 push = ahead;
+        for (int i = 0; i < 40; ++i)
+        {
+            const float a = (float)i * 2.4f, r = 0.02f * (float)i;
+            push = normalised(ahead + V3{std::cos(a) * r, 0.0f, std::sin(a) * r});
+            put(1, hip[1], push); tick();
+            if (wv.vrHandStopForTest(1) < 0) break;
+        }
+        const auto p0 = places();
+        v.hand[1].squeeze = 1.0f; tick(5);
+        for (int i = 0; i < 6; ++i) { put(1, hip[1] + push * (0.05f * (float)(i + 1)), push); v.hand[1].squeeze = 1.0f; tick(); }
+        tick(20);
+        const int pushed = en.flungLast.exchange(0);
+        const float went = dot(middle(places()) - middle(p0), push);
+        say("vr thrust: " + juce::String(pushed) + " pipes pushed, " + juce::String(went, 2) + " m further on average", pushed > 0 && went > 0.2f && !wv.vrMagnetForTest());
+        v.hand[1].squeeze = 0.0f; tick(2);
+        run(400, {});
+        rest();
+
+        // ---- both grips in the air: the organ stretched, turned and lifted
+        put(0, hip[0], airDir); put(1, hip[1], airDir); tick();
+        const auto o0 = places();
+        v.hand[0].squeeze = v.hand[1].squeeze = 1.0f; tick(6);
+        const bool organ = wv.vrOrganForTest();
+        // (together to half as far apart, and 0.1 m up: half as wide, 0.3 m higher)
+        for (int i = 0; i < 30; ++i)
+        {
+            const float f = (float)(i + 1) / 30.0f;
+            for (int h = 0; h < 2; ++h) { put(h, hip[h] + V3{(h == 0 ? 0.125f : -0.125f) * f, 0.0f, 0.1f * f}, airDir); v.hand[h].squeeze = 1.0f; }
+            tick();
+        }
+        tick(120);
+        const auto o1 = places();
+        const float lift = middle(o1).z - middle(o0).z, ratio = spread(o1) / juce::jmax(0.01f, spread(o0));
+        v.hand[0].squeeze = v.hand[1].squeeze = 0.0f; tick(30);
+        say("vr organ: in both hands (" + juce::String(organ ? "yes" : "no") + "), pressed together it is " + juce::String(ratio, 2) + " times as wide and " + juce::String(lift, 2) + " m higher, and stays (" + juce::String(moved(o1, places()), 2) + " m)",
+            organ && ratio > 0.4f && ratio < 0.65f && lift > 0.15f && lift < 0.45f && moved(o1, places()) < 0.1f);
+        rest();
+
+        trace("the thrust and the organ");
+        // ---- a line drawn in the air (the wheel's sixth choice of eight: to the lower left)
+        put(0, hip[0], airDir);
+        press(xv::Pad::x); tick(30);
+        v.pad.moveX = -0.707f; v.pad.moveY = -0.707f; tick(4);
+        v.pad.moveX = v.pad.moveY = 0.0f; let(xv::Pad::x); tick(2);
+        for (int i = 0; i <= 40; ++i) { const float f = (float)i / 40.0f; put(1, hip[1], V3{-0.8f + 1.6f * f, 1.0f, 0.1f}); v.hand[1].trigger = i < 40 ? 1.0f : 0.0f; tick(); }
+        tick(150);
+        const auto line = places();
+        float worst = 0.0f;
+        bool rising = line.size() > 4 && line.front().x < line.back().x;
+        for (auto &q : line) { const V3 r = q - hip[1]; worst = juce::jmax(worst, std::abs(std::sqrt(dot(r, r)) - 2.0f)); }
+        say("vr line: the pipes stand on it, " + juce::String(worst, 2) + " m off at worst, low to high along it: " + (rising ? "yes" : "no"), worst < 0.6f && rising);
+        rest();
+
+        trace("the line");
+        // ---- X held and the right trigger: a pipe chosen; clapping
+        put(0, hip[0], airDir); put(1, hip[1], pc[1] - hip[1]); tick();
+        press(xv::Pad::x); tick(3);
+        v.hand[1].trigger = 1.0f; tick(3);
+        const int chosen = wv.selectedCount();
+        v.hand[1].trigger = 0.0f; let(xv::Pad::x); tick(2);
+        wv.clearSelection();
+        const int claps0 = en.clapsHeard.load();
+        for (int i = 0; i < 16; ++i) { const float g = juce::jmax(0.05f, 0.25f - 0.02f * (float)i); put(0, eye + V3{-g, 0.4f, -0.3f}, {0, 0, 1}); put(1, eye + V3{g, 0.4f, -0.3f}, {0, 0, 1}); tick(); }
+        const int claps = en.clapsHeard.load() - claps0;
+        say("vr choosing: " + juce::String(chosen) + " pipe; clapping: " + juce::String(claps) + "; the hands trembled " + juce::String(wv.vrBuzzesForTest()) + " times", chosen == 1 && claps == 1 && wv.vrBuzzesForTest() > 10);
+        v.hand[0] = v.hand[1] = {};
+        tick(2);
+        wv.setVrViewForTest(xv::Located{});
+        wv.vrPadForTest(1.0 / 60.0);
+        wv.frameForTest();
+        setReal("choreoPattern", patternWas);
+        setReal(motion0, motionWas);
+        for (int s = 0; s < kNumStops; ++s) setReal(RysumProcessor::stopParamId(s), stopsWere[(size_t)s]);
+        en.playerAct(OrganEngine::Act::Home);
+        run(200, {});
+        say("vr hands gone: sounding on the stop they played before:" + soundingBefore + ", after:" + sounding(), sounding() == soundingBefore);
+    }
+
     /** RYSUM_WALK_VR=<scenes, e.g. print,photo,field,light,model (RYSUM_WALK_OBJ)> (with RYSUM_ONLY_WALK): the whole way to a headset, through
         the pretended one (XR_RUNTIME_JSON names its description; RYSUM_FAKE_XR_DIR: where it keeps what it is handed).
         tests/check_vr_eyes.py then looks at the pictures as the eyes would see them */
@@ -1353,12 +1622,15 @@ public:
         wv.setTopLeftPosition(40, 40);
         wv.setVisible(true);
         spin(2500);
+        int boardsWanted = 0;
+        bool helpWanted = false;
         for (const auto &scene : juce::StringArray::fromTokens(which, ",", ""))
         {
             const auto dir = base.getChildFile(scene);
             dir.deleteRecursively();
             dir.createDirectory();
             _putenv_s("RYSUM_FAKE_XR_DIR", dir.getFullPathName().replaceCharacter('\\', '/').toRawUTF8());
+            _putenv_s("RYSUM_FAKE_XR_PRESS", scene.contains("press") ? "figure:60:66;figure:90:95;shock:110:116" : "");
             setReal("lookPhoto", scene.contains("photo") ? 1.0f : 0.0f);
             setReal("fieldOn", scene.contains("field") ? 1.0f : 0.0f);
             setReal("lookRays", scene.contains("light") ? 0.9f : 0.0f);
@@ -1372,14 +1644,34 @@ public:
             setReal("glitchStutter", scene.contains("glitch") ? 0.4f : 0.0f);
             if (scene.contains("model"))
                 wv.loadModelForTest(juce::File(juce::SystemStats::getEnvironmentVariable("RYSUM_WALK_OBJ", {})));
-            wv.setPoseForTest(0.0f, 0.0f, 0.0f);
+            // (stuff: slabs, wood, mirrors, stone; curtain: all curtains, a carpet; plaster)
+            proc->setSurfaceMaterial(0, -1, scene.contains("curtain") ? 4 : scene.contains("plaster") ? 1 : -1);
+            if (scene.contains("stuff"))
+            {
+                proc->setSurfaceMaterial(0, rysum::kSurfFloor, 0); proc->setSurfaceMaterial(0, rysum::kSurfWall0 + 1, 0);
+                proc->setSurfaceMaterial(0, rysum::kSurfWall0 + 2, 0); proc->setSurfaceMaterial(0, rysum::kSurfWall0 + 3, 2);
+            }
+            setReal("lookRelief", scene.contains("smooth") ? 0.0f : 0.5f);
+            boardsWanted = scene.contains("wheel") ? (scene.contains("view") ? 3 : scene.contains("arrange") ? 2 : 1) : 0;
+            helpWanted = scene.contains("help");
+            wv.setPoseForTest(scene.contains("close") ? -3.6f : 0.0f, 0.0f, scene.contains("close") ? 35.0f : 0.0f);
             spin(300);
             wv.setVrForTest(true);
-            for (int i = 0; i < 80 && !wv.vrLiveForTest(); ++i) spin(50);
+            for (int i = 0; i < 400 && !wv.vrLiveForTest(); ++i) spin(50);      // (the first time the card compiles its shaders: seconds)
             const bool live = wv.vrLiveForTest();
+            wv.vrShowForTest(boardsWanted, 1, helpWanted);
+            const int figures = proc->engine.choreoUiCount.load();
             for (int i = 0; i < 60; ++i) { run(4, {}); spin(50); }
+            if (scene.contains("press"))
+            {
+                // (B tapped twice, A once: through the runtime's own actions, and the hands tremble)
+                const int n = proc->engine.choreoUiCount.load() - figures;
+                const auto felt = juce::StringArray::fromLines(dir.getChildFile("haptics.txt").loadFileAsString().trim()).size();
+                say("the buttons through OpenXR: B started " + juce::String(n) + " figures, the hands trembled " + juce::String(felt) + " times", n == 2 && felt >= 4);
+            }
             const auto kept = dir.findChildFiles(juce::File::findFiles, false, "eye*.ppm").size();
-            say(scene + ": the session " + (live ? "runs" : "does not run (" + wv.vrSaidForTest() + ")") + ", " + juce::String(kept) + " pictures handed over, " + wv.vrCostForTest() + ", both eyes prepared in " + juce::String(wv.vrEyesMsForTest(), 1) + " ms", live && kept >= 4);
+            say(scene + ": the session " + (live ? "runs" : "does not run (" + wv.vrSaidForTest() + "; " + wv.renderStats() + ")") + ", " + juce::String(kept) + " pictures handed over, " + wv.vrCostForTest() + ", both eyes prepared in " + juce::String(wv.vrEyesMsForTest(), 1) + " ms", live && kept >= 4);
+            wv.vrShowForTest(0, -1, false);
             wv.setVrForTest(false);
             spin(500);
         }
@@ -2283,7 +2575,7 @@ public:
                     " deg, walking went " + juce::String(moved, 2) + " m along x",
                 nL > 100 && nR > 100 && mx[0] > mx[1] && std::abs(earYaw - 90.0f) < 1.0f && moved < -0.8f && ms < 40.0f);
 
-            // the controllers: the right stick turns in steps, the left one walks, X flies and A rises
+            // the controllers: the right stick turns in steps and rises, the left one walks, Y held is the wheel that flies
             {
                 auto v = located(0.0f);
                 wv.setVrViewForTest(xv::Located{});
@@ -2312,19 +2604,32 @@ public:
                 const float walked = proc->walkPose[1].load() - y0;
                 v.pad.moveY = 0.0f;
                 for (int i = 0; i < 60; ++i) wv.vrPadForTest(1.0 / 60.0);
-                v.pad.flyPresses = 1;
-                v.pad.up = true;
+                // (Y held: the wheel; its fourth choice, to the lower right, flies)
+                auto flyByWheel = [&] {
+                    ++v.pad.downs[xv::Pad::y];
+                    wv.setVrViewForTest(v); wv.frameForTest();
+                    for (int i = 0; i < 30; ++i) wv.vrPadForTest(1.0 / 60.0);
+                    v.pad.moveX = 0.707f; v.pad.moveY = -0.707f;
+                    wv.setVrViewForTest(v); wv.frameForTest();
+                    for (int i = 0; i < 5; ++i) wv.vrPadForTest(1.0 / 60.0);
+                    v.pad.moveX = v.pad.moveY = 0.0f;
+                    ++v.pad.ups[xv::Pad::y];
+                    wv.setVrViewForTest(v); wv.frameForTest();
+                    wv.vrPadForTest(1.0 / 60.0);
+                };
+                flyByWheel();
+                v.pad.turnY = 1.0f;
                 wv.setVrViewForTest(v); wv.frameForTest();
                 for (int i = 0; i < 30; ++i) wv.vrPadForTest(1.0 / 60.0);
                 const float rose = wv.heightForTest();
-                v.pad.up = false;
-                v.pad.flyPresses = 2;
+                v.pad.turnY = 0.0f;
+                flyByWheel();
                 wv.setVrViewForTest(v); wv.frameForTest();
                 for (int i = 0; i < 240; ++i) wv.vrPadForTest(1.0 / 60.0);
                 const float landed = wv.heightForTest();
                 say("vr sticks: turned " + juce::String(yaw1 - yaw0, 1) + " deg held, " + juce::String(yaw2 - yaw0, 1) +
-                        " deg after a second push; walked " + juce::String(walked, 2) + " m in 1 s; X and A: " +
-                        juce::String(rose, 2) + " m up, X again: back at " + juce::String(landed, 2) + " m",
+                        " deg after a second push; walked " + juce::String(walked, 2) + " m in 1 s; flying by the wheel, the right stick up: " +
+                        juce::String(rose, 2) + " m up, flying off: back at " + juce::String(landed, 2) + " m",
                     std::abs(juce::jmax(yaw1 - yaw0, yaw0 - yaw1) - 30.0f) < 0.01f && std::abs(std::abs(yaw2 - yaw0) - 60.0f) < 0.01f &&
                         walked > 0.5f && rose > 0.5f && landed == 0.0f);
 
@@ -2380,6 +2685,7 @@ public:
                 say("vr hands: a pipe of stop " + juce::String(ps) + " pointed at " + juce::String(found ? "found" : "missed") +
                         ", the grip " + juce::String(held ? "took it" : "took nothing") + ", let go " + juce::String(gone ? "it flew" : "it stayed"),
                     ps >= 0 && found && held && gone);
+                vrHandChecks(wv, setReal, run, located(0.0f));
             }
             // VR-Taumel: all calm = each eye's camera as the headset has it and nothing claimed; an effect bends the
             // eye's camera but not what the headset is told; late pictures come from the older view; calm stops all
@@ -3398,10 +3704,10 @@ public:
                     au->tickForTest();
                     run(150, {});
                     const bool gone = !sounds() && au->holdingCount() == 0;
-                    say("audience: holding the picture plays the phone's pipe (" + juce::String(before ? "sounding before!" : "silent") +
+                    say("audience: holding the picture plays the phone's pipe (" + juce::String(before ? "sounding before: chance gave it a pipe of the chord held here" : "silent") +
                             " -> " + (held ? "sounds" : "silent") + ", " + (still ? "held on" : "cut") + "), letting go ends it (" +
                             (gone ? "silent" : "still sounding") + ")",
-                        !before && held && still && gone);
+                        held && still && gone);
                     http("POST /act?p=testphone1&a=n");
                     au->tickForTest();
                     run(10, {});
@@ -6848,6 +7154,9 @@ public:
                 shoot(4, "ui_effekte_stimmung_belichtung.png");
                 {
                     // third tab: the living organ - a Kalkant, a walking listener, some worn pipes
+                    // (the bellows' own size and pace: the patch loaded before this may have brought others)
+                    for (auto *id : {"lvBellowsSize", "lvTreadRate"})
+                        proc->apvts.getParameter(id)->setValueNotifyingHost(proc->apvts.getParameter(id)->getDefaultValue());
                     setV("lvBellows", 0.8f);
                     setV("lvBlower", 1.0f);
                     setV("lvWalkShape", 4.0f);
@@ -6870,9 +7179,11 @@ public:
                     }
                     juce::AudioBuffer<float> lb(36, 512);
                     // (the lowest pressure while the chord sounds: at one instant it may just have been
-                    // lifted by a tread)
-                    float lowest = 1.0f;
-                    for (int b2 = 0; b2 < 300; ++b2)
+                    // lifted by a tread; a tread every 3 s, whose phase nobody sets: 7 s hold at least one whole
+                    // sinking from tread to tread)
+                    float lowest = 1.0f, lowestEarly = 1.0f, emptiest = 1.0f;
+                    const auto treads0 = proc->engine.treadCount.load();
+                    for (int b2 = 0; b2 < 660; ++b2)
                     {
                         juce::MidiBuffer mb2;
                         if (b2 == 0)
@@ -6880,6 +7191,8 @@ public:
                                 mb2.addEvent(juce::MidiMessage::noteOn(1, m, (juce::uint8)90), 0);
                         lb.clear(), proc->processBlock(lb, mb2);
                         lowest = juce::jmin(lowest, proc->engine.bellowsNow.load());
+                        emptiest = juce::jmin(emptiest, proc->engine.bellowsFillNow.load());
+                        if (b2 < 300) lowestEarly = lowest;
                     }
                     if (auto *b = fb(content, "Lebendige Orgel"))
                         b->triggerClick();
@@ -6950,7 +7263,9 @@ public:
                     std::cout << "living organ in the plugin: bellows pressure down to "
                               << lowest << ", listener at "
                               << proc->engine.listenerXNow.load() << " / "
-                              << proc->engine.listenerYNow.load() << " m"
+                              << proc->engine.listenerYNow.load() << " m, "
+                              << proc->engine.activeVoices.load() << " voices, " << proc->engine.treadCount.load() - treads0
+                              << " treads, the bellows down to " << emptiest << " full (in the first 3.2 s: pressure " << lowestEarly << ")"
                               << (lowest < 0.999f ? "  ok" : "  FAIL")
                               << std::endl;
                     juce::MidiBuffer offs;

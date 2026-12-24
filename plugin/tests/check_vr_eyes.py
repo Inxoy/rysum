@@ -58,7 +58,9 @@ for arg in sys.argv[1:]:
             x, y, w, h, W, H = map(int, r[2:8])
             v[e] = seen(pics[e][H - y - h:H - y, x:x + w], r[col:col + 4])
         dx, dy, q = shift(v[0], v[1])
-        ok = abs(dx) < 0.045 and abs(dy) < 0.006 and q > 0.3
+        # (a wheel of choices hangs 0.7 m ahead: there the eyes lie 5.2 degrees apart, as they must)
+        want = -0.064 / 0.7 if "wheel" in d.name else 0.0
+        ok = abs(dx - want) < 0.045 and abs(dy) < 0.006 and q > 0.3
         bad += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {d.name}, a runtime that {name}: the right eye's picture lies "
               f"{np.degrees(np.arctan(dx)):+.1f} deg beside and {np.degrees(np.arctan(dy)):+.1f} deg below the left one's (match {q:.2f})")
