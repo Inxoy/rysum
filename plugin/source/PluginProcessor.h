@@ -1,5 +1,7 @@
 #pragma once
 
+#include <deque>
+
 #include "Audience.h"
 #include "Automation.h"
 #include "Concert.h"
@@ -43,6 +45,7 @@ struct MTSClient;
 namespace rysum
 {
 class HexLink;
+class LaunchLink;
 class TakeRecorder;
 class TakePlayer;
 }
@@ -286,10 +289,10 @@ public:
 
     // ---- MIDI learn: knobs / faders / buttons of a controller -> any parameter (message thread
     // writes, audio thread reads)
-    static constexpr int kNumMidiMaps = 32;
+    static constexpr int kNumMidiMaps = 256;
     struct MidiMap
     {
-        int cc = -1;                // controller number (128 + n = note n), -1 = not assigned (yet)
+        int cc = -1;                // controller number (128 + n = note n, launchCode), -1 = not assigned (yet)
         int channel = 0;            // 1..16, 0 = any channel
         int param = -1;             // index into the parameter table
         float lo = 0.0f, hi = 1.0f; // range (normalised): the controller's 0..127 sweeps lo..hi
@@ -329,9 +332,66 @@ public:
     // ---- MIDI buttons -> buttons of the interface: a pad, key or controller button presses a
     // button on screen that has no parameter behind it (the window has to be open for these; the
     // audio thread only notes the press, the editor does the click)
-    static constexpr int kNumButtonMaps = 48;
-    /** what a MIDI button sends: 0..119 = that controller, kNoteCode + n = note n */
+    static constexpr int kNumButtonMaps = 128; // (at most 256: bmFifo)
+    /** what a MIDI button sends: 0..119 = that controller, kNoteCode + n = note n, launchCode */
     static constexpr int kNoteCode = 128;
+    // ---- a Launch Control XL 3 (LaunchLink): its controls are codes of their own, one set for each page
+    static constexpr int kLaunchCode = 256, kLaunchStride = 64, kLaunchPages = 4;
+    static constexpr int kLaunchControls = 48; // 8 faders, 3 x 8 encoders, 2 x 8 buttons
+    static constexpr int launchCode(int page, int control) noexcept
+    {
+        return kLaunchCode + page * kLaunchStride + control;
+    }
+    static constexpr bool isLaunchCode(int code) noexcept
+    {
+        return code >= kLaunchCode && code < kLaunchCode + kLaunchPages * kLaunchStride;
+    }
+    bool isLaunchOn() const noexcept
+    {
+        return launchOn;
+    }
+    void setLaunchOn(bool on);
+    const rysum::LaunchLink *launchLink() const
+    {
+        return launchLinkPtr.get();
+    }
+    std::atomic<int> launchPage{0};
+    /** what a page is called (German; empty = not named) */
+    juce::String getLaunchPageName(int p) const
+    {
+        return p >= 0 && p < kLaunchPages ? launchPageName[(size_t)p] : juce::String();
+    }
+    /** (LaunchLink) a control moved: gives it to the slot that waits; true = it was taken */
+    bool learnFromLaunch(int code, bool button);
+    /** (LaunchLink) a button mapped to a button on screen */
+    void launchButton(int slot, bool down);
+    /** what a button on screen is called ("begehen/E Druckwelle" -> "Druckwelle", translated) */
+    static juce::String buttonTargetName(const juce::String &target);
+    bool isEditorOpen() const
+    {
+        return getActiveEditor() != nullptr;
+    }
+
+    // ---- presets of all these assignments: built in, and the user's (Documents/Rysum/MIDI-Presets)
+    static juce::StringArray midiPresetNames(bool own);
+    static juce::File midiPresetFolder();
+    static juce::ValueTree midiPreset(const juce::String &name, bool own);
+    /** assignments that are in no preset are kept as "Vorige Zuordnung" first */
+    bool loadMidiPreset(const juce::String &name, bool own);
+    bool saveMidiPreset(const juce::String &name);
+    bool deleteMidiPreset(const juce::String &name); // (to the recycle bin)
+    juce::String getMidiPresetName() const
+    {
+        return mapPreset;
+    }
+    bool isMidiPresetOwn() const noexcept
+    {
+        return mapPresetOwn;
+    }
+    /** the assignments are no longer those of the preset */
+    bool midiPresetChanged() const;
+    /** where the assignments used last are kept (RYSUM_MIDI_DIR: another folder, for the tests) */
+    static juce::File midiMapFile();
     struct ButtonMap
     {
         int code = -1;       // -1 = not learned (yet)
@@ -1338,6 +1398,14 @@ private:
     juce::MidiBuffer noteScratch;
     // Hex-Tastatur
     std::unique_ptr<rysum::HexLink> hexLinkPtr;
+    // Launch Control XL 3, presets of the MIDI assignments (message thread)
+    std::unique_ptr<rysum::LaunchLink> launchLinkPtr;
+    bool launchOn = false, mapPresetOwn = false;
+    juce::String mapPreset;
+    std::array<juce::String, (size_t)kLaunchPages> launchPageName;
+    std::deque<std::pair<int, bool>> launchPresses;
+    void launchTimer();
+    bool writeMidiPreset(const juce::String &name);
     juce::AbstractFifo hexFifo{32};
     std::array<std::array<uint8_t, 8>, 32> hexFifoData{};
     // the LinnStrument's touches (audio thread): each an MPE note on its own channel, bent while it slides
@@ -1386,7 +1454,6 @@ private:
     int savedMapVersion = 0;
     juce::ValueTree midiMapState() const;
     void applyMidiMapState(const juce::ValueTree &);
-    static juce::File midiMapFile();
     void saveMidiMapDefault();
     bool handleLearnedCc(int cc, int channel,
                          int value); // audio thread; true = this controller is mapped

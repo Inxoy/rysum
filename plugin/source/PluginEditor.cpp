@@ -1568,9 +1568,9 @@ void RysumContent::showModMenu(juce::Component &target, const juce::String &para
     for (int slot : proc.midiMapsFor(idx))
     {
         const auto mm = proc.getMidiMap(slot);
-        m.addItem(500 + slot,
+        m.addItem(1000 + slot,
                   rysum::tr("MIDI-Zuordnung entfernen: ") +
-                      (mm.cc >= 0 ? "CC " + juce::String(mm.cc) : rysum::tr("noch nicht gelernt")));
+                      (mm.cc >= 0 ? RysumProcessor::triggerName(mm.cc, mm.channel) : rysum::tr("noch nicht gelernt")));
     }
     // Verlauf: a lane for this control
     m.addSeparator();
@@ -1619,8 +1619,8 @@ void RysumContent::showModMenu(juce::Component &target, const juce::String &para
                         true,
                         slot); // the page switches only when the user opens it; the row waits there
             }
-            else if (res >= 500 && res < 500 + RysumProcessor::kNumMidiMaps)
-                self.proc.clearMidiMap(res - 500);
+            else if (res >= 1000 && res < 1000 + RysumProcessor::kNumMidiMaps)
+                self.proc.clearMidiMap(res - 1000);
         });
 }
 

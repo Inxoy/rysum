@@ -5,6 +5,7 @@
 #include "RysumBinaryData.h"
 #include "libMTSClient.h"
 #include "HexLink.h"
+#include "LaunchLink.h"
 #include "Take.h"
 
 using namespace rysum;
@@ -2419,6 +2420,7 @@ RysumProcessor::~RysumProcessor()
         takeRec->finish(err);
         takeRec.reset();
     }
+    launchLinkPtr.reset(); // (a Launch Control XL 3 leaves its DAW mode)
     hexLinkPtr.reset(); // (a LinnStrument leaves User Firmware Mode)
     audience.reset(); // (the port closes before anything it plays to goes)
     for (auto *prm : prmList)
@@ -5661,6 +5663,7 @@ void RysumProcessor::startAutoLoad()
 void RysumProcessor::timerCallback()
 {
     hexTimer();
+    launchTimer();
     {
         // Zeit als Entfernung: its memory, once it is wanted (for the channels and the rate in use)
         const int need = timeChannels.load();
@@ -6924,7 +6927,7 @@ void RysumProcessor::setMidiMap(int i, const MidiMap &m)
     if (i < 0 || i >= kNumMidiMaps)
         return;
     mmParam[(size_t)i] = -1; // the audio thread skips the slot while it changes
-    mmCc[(size_t)i] = juce::jlimit(-1, kNoteCode + 127, m.cc);
+    mmCc[(size_t)i] = juce::jlimit(-1, kLaunchCode + kLaunchPages * kLaunchStride - 1, m.cc);
     mmChan[(size_t)i] = juce::jlimit(0, 16, m.channel);
     mmLo[(size_t)i] = juce::jlimit(0.0f, 1.0f, m.lo);
     mmHi[(size_t)i] = juce::jlimit(0.0f, 1.0f, m.hi);
@@ -6995,7 +6998,7 @@ void RysumProcessor::setButtonMap(int i, const ButtonMap &m)
     if (i < 0 || i >= kNumButtonMaps)
         return;
     bmOn[(size_t)i] = false; // the audio thread skips the slot while it changes
-    bmCode[(size_t)i] = juce::jlimit(-1, kNoteCode + 127, m.code);
+    bmCode[(size_t)i] = juce::jlimit(-1, kLaunchCode + kLaunchPages * kLaunchStride - 1, m.code);
     bmChan[(size_t)i] = juce::jlimit(0, 16, m.channel);
     bmTarget[(size_t)i] = m.target;
     bmOn[(size_t)i] = m.target.isNotEmpty();
@@ -7051,6 +7054,13 @@ juce::Array<int> RysumProcessor::buttonMapsFor(const juce::String &target) const
 
 bool RysumProcessor::nextButtonEvent(int &slot, bool &down)
 {
+    if (!launchPresses.empty())
+    {
+        slot = launchPresses.front().first;
+        down = launchPresses.front().second;
+        launchPresses.pop_front();
+        return true;
+    }
     int s1, n1, s2, n2;
     bmFifo.prepareToRead(1, s1, n1, s2, n2);
     if (n1 <= 0)
@@ -7066,9 +7076,9 @@ void RysumProcessor::updateNoteMaps()
 {
     bool any = false;
     for (int i = 0; i < kNumMidiMaps; ++i)
-        any = any || (mmParam[(size_t)i].load() >= 0 && mmCc[(size_t)i].load() >= kNoteCode);
+        any = any || (mmParam[(size_t)i].load() >= 0 && mmCc[(size_t)i].load() >= kNoteCode && mmCc[(size_t)i].load() < kLaunchCode);
     for (int i = 0; i < kNumButtonMaps; ++i)
-        any = any || (bmOn[(size_t)i].load() && bmCode[(size_t)i].load() >= kNoteCode);
+        any = any || (bmOn[(size_t)i].load() && bmCode[(size_t)i].load() >= kNoteCode && bmCode[(size_t)i].load() < kLaunchCode);
     noteMaps = any;
 }
 
@@ -7076,6 +7086,17 @@ juce::String RysumProcessor::triggerName(int code, int channel)
 {
     if (code < 0)
         return {};
+    if (isLaunchCode(code))
+    {
+        // the controls of a Launch Control XL 3: page, kind, row.column
+        const int c = (code - kLaunchCode) % kLaunchStride;
+        auto n = "LC" + juce::String((code - kLaunchCode) / kLaunchStride + 1) + " ";
+        if (c < 8)
+            return n + rysum::tr("Fader ") + juce::String(c + 1);
+        const int k = c < 32 ? c - 8 : c - 32;
+        return n + (c < 32 ? rysum::tr("Regler ") : rysum::tr("Taste ")) + juce::String(k / 8 + 1) + "." +
+               juce::String(k % 8 + 1);
+    }
     auto s = code >= kNoteCode
                  ? "Note " + juce::MidiMessage::getMidiNoteName(code - kNoteCode, true, true, 4)
                  : "CC " + juce::String(code);
@@ -7087,6 +7108,16 @@ juce::String RysumProcessor::triggerName(int code, int channel)
 juce::ValueTree RysumProcessor::midiMapState() const
 {
     juce::ValueTree t("MIDIMAP");
+    if (mapPreset.isNotEmpty())
+    {
+        t.setProperty("preset", mapPreset, nullptr);
+        t.setProperty("presetOwn", mapPresetOwn, nullptr);
+    }
+    if (launchOn)
+        t.setProperty("launch", true, nullptr);
+    for (int p = 0; p < kLaunchPages; ++p)
+        if (launchPageName[(size_t)p].isNotEmpty())
+            t.setProperty("page" + juce::String(p), launchPageName[(size_t)p], nullptr);
     for (int i = 0; i < kNumMidiMaps; ++i)
     {
         const auto m = getMidiMap(i);
@@ -7122,6 +7153,11 @@ void RysumProcessor::applyMidiMapState(const juce::ValueTree &t)
 {
     if (!t.hasType("MIDIMAP"))
         return;
+    mapPreset = t["preset"].toString();
+    mapPresetOwn = (bool)t["presetOwn"];
+    launchOn = (bool)t["launch"]; // (the timer opens or closes the link)
+    for (int p = 0; p < kLaunchPages; ++p)
+        launchPageName[(size_t)p] = t["page" + juce::String(p)].toString();
     for (int i = 0; i < kNumMidiMaps; ++i)
         setMidiMap(i, MidiMap{});
     bmLearn = -1;
@@ -7158,7 +7194,8 @@ void RysumProcessor::applyMidiMapState(const juce::ValueTree &t)
 
 juce::File RysumProcessor::midiMapFile()
 {
-    return getPatchFolder().getParentDirectory().getChildFile("MIDI-Regler.xml");
+    const auto dir = juce::SystemStats::getEnvironmentVariable("RYSUM_MIDI_DIR", {});
+    return (dir.isNotEmpty() ? juce::File(dir) : getPatchFolder().getParentDirectory()).getChildFile("MIDI-Regler.xml");
 }
 
 void RysumProcessor::saveMidiMapDefault()

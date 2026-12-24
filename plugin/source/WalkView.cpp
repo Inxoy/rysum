@@ -134,6 +134,9 @@ WalkView::WalkView (RysumProcessor& p) : proc (p)
         b->setWantsKeyboardFocus (false);
         addAndMakeVisible (b);
     }
+    addChildComponent (actWhirl);
+    addChildComponent (actMagnet);
+    actWhirl.onClick = [this] { if (handsMay (2)) whirl (1.0f); };
     back.onClick = [this] { if (onBack) onBack(); };
     toField.setTooltip (rysum::tr ("Der Saal und sein Klangfeld als abstraktes Bild: Wellen, Wellenfronten und Spiegelquellen, Nachhall als Dunst, Licht und Korn. "
                                    "Gehen, Schauen, Greifen und Klopfen bleiben wie im Saal; seine Regler in der Atmosph\xc3\xa4re."));
@@ -601,7 +604,8 @@ void WalkView::visibilityChanged()
         looking = false;
         setImmersive (false);
         stopPano();                            // (the 360 recording ends with the view)
-        actGrab.midiHeld = actFreeze.midiHeld = actJump.midiHeld = false;
+        actGrab.midiHeld = actFreeze.midiHeld = actJump.midiHeld = actMagnet.midiHeld = false;
+        if (magnetByMidi) { magnetByMidi = false; setMagnet (0); }
         updateActions (false, false);          // (nothing stays in the hand, nothing stays frozen)
         proc.engine.viewWalkOn = false;
         proc.engine.viewZ = 0.0f;
@@ -1139,7 +1143,12 @@ void WalkView::timerCallback()
         updateActions (grabHeld, freezeHeld);
         if (helpHeld) { helpHeld = false; repaint(); }
         setSlow (vrSlow);
-        if (magnet != 0 && vrMagHand < 0) setMagnet (0);
+        if (magnet != 0 && vrMagHand < 0 && ! magnetByMidi) setMagnet (0);
+    }
+    if (actMagnet.midiHeld != magnetByMidi)
+    {
+        magnetByMidi = actMagnet.midiHeld;
+        if (! magnetByMidi || handsMay (2)) setMagnet (magnetByMidi ? 1 : 0);
     }
     vrHandsStep (dt);
     if (proc.pano360.state() != Pano360Recorder::State::idle || actPano.getToggleState() || proc.pano360.finishedCount() != panoFinishedSeen) updatePanoLabel();

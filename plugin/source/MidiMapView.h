@@ -84,26 +84,57 @@ public:
 
 private:
     friend class MidiMapList;
+    /** the parameter menu is long: each list fills its own only when it is opened */
+    struct TargetBox : juce::ComboBox
+    {
+        std::function<void(juce::PopupMenu &)> fill;
+        void showPopup() override
+        {
+            if (getNumItems() == 0 && fill)
+                fill(*getRootMenu());
+            juce::ComboBox::showPopup();
+        }
+    };
+    /** the list is much longer than what is seen of it: a few rows of controls move along with it */
     struct Row
     {
+        int slot = 0;
         juce::TextButton learn, toggle{"Taster"}, clear{juce::String::fromUTF8("\xc3\x97")};
-        juce::ComboBox target;
+        TargetBox target;
         RangeBar range;
         juce::Rectangle<int> area, loText, hiText;
     };
     void sync();
-    void edited(int slot);
+    void syncRow(int k);
+    void layRows();
+    int rowsWanted() const;
+    void showPresetMenu();
+    void askSavePreset();
+    void changePreset(int delta);
     juce::String rangeText(int slot, float norm) const;
 
     RysumProcessor &proc;
-    std::array<Row, RysumProcessor::kNumMidiMaps> rows;
+    static constexpr int kPool = 16;
+    std::array<Row, kPool> rows;
     MidiMapList list{*this};
-    juce::Viewport view;
+    struct View : juce::Viewport
+    {
+        std::function<void()> onScroll;
+        void visibleAreaChanged(const juce::Rectangle<int> &) override
+        {
+            if (onScroll)
+                onScroll();
+        }
+    } view;
+    juce::TextButton presetPrev{juce::String::fromUTF8("\xe2\x80\xb9")}, presetNext{juce::String::fromUTF8("\xe2\x80\xba")},
+        presetName, presetSave{"Speichern"}, launch{"Launch Control XL 3"};
+    juce::Rectangle<int> launchNote;
+    juce::String launchShown;
     juce::TextButton buttonsLearn{juce::String::fromUTF8("Kn\xc3\xb6pfe der Oberfl\xc3\xa4"
                                                          "che zuordnen \xe2\x80\xa6")};
     juce::Rectangle<int> footNote;
     juce::Rectangle<int> header;
-    int lastVersion = -1, lastCcShown = -2;
+    int lastVersion = -1, lastCcShown = -2, listRows = 0;
     bool updating = false;
 };
 } // namespace rysum::ui

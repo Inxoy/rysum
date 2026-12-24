@@ -583,6 +583,10 @@ private:
     juce::TextButton immerse { "Immersiv" }, actShock { "E Druckwelle" }, actHome { juce::String::fromUTF8 ("R Zur\xc3\xbc" "ckrufen") },
                      actClap { "C Klatschen" }, actMat { "M Material" };
     HoldButton actGrab { "Q Greifen" }, actFreeze { "F Anhalten" }, actJump { "Springen" };
+    // (no buttons on screen: what the mouse and the keys do, for a MIDI button - "@begehen/Wirbelwind", "@begehen/Magnet")
+    juce::TextButton actWhirl { "Wirbelwind" };
+    HoldButton actMagnet { "Magnet" };
+    bool magnetByMidi = false;
     juce::TextButton actLight { "L Licht aus" };
     juce::TextButton toField { "Klangfeld" }, fieldOutside { juce::String::fromUTF8 ("Von au\xc3\x9f" "en") };
     std::unique_ptr<FieldView> fieldR;                  // (draws the Klangfeld; not a child: this view shows its picture)
