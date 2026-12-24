@@ -1931,7 +1931,7 @@ works the same way in Ableton, Reaper and the standalone app:
 - **Right-click any slider → *MIDI lernen***, then move the knob. The slider shows
   *MIDI: Regler bewegen …* while it waits, and afterwards a small *CC 21* tag next to its value.
   The same menu removes the assignment.
-- **Modulation page → Zuordnungen → *MIDI-Regler*** shows the assignments (up to 256;
+- **Modulation page → Zuordnungen → *MIDI-Regler*** shows the assignments (up to 1024;
   the list grows as you fill it):
   - *lernen*: click it, move a controller (click again to cancel). It shows the CC number and
     channel (*K2*) it learned. Only that channel counts.
@@ -1960,8 +1960,8 @@ At the top of the *MIDI-Regler* list you choose a whole set of assignments (‹ 
 
 | preset | what it expects |
 |---|---|
-| **Novation Launch Control XL 3** | the link described below: three filled pages, one free |
-| Launch Control XL 3 · nur CC | the same device without the link (faders CC 5–12, encoders 13–36, buttons 37–52): the first page |
+| **Novation Launch Control XL 3** | the link described below: twelve filled pages, four free |
+| Launch Control XL 3 · nur CC | the same device without the link (faders CC 5–12, encoders 13–36, buttons 37–52): faders wind, encoders volume / speed / depth of the motion |
 | Korg nanoKONTROL2 | faders CC 0–7 volume, knobs 16–23 wind, S 32–39 stops, M 48–55 switches |
 | Akai MIDImix | faders volume, three rows of knobs wind / speed / depth, Mute stops, Rec switches |
 | 8 Drehregler (CC 70–77) | small keyboards: volume, wind, tremulant rate and depth, reverb, detune, Doppler, Verfall |
@@ -1984,18 +1984,50 @@ in Novation's Components, and the device's own Custom Modes are not changed.
 Each column is a stop, from the left: Praestant 16′, Praestant 8′, Gedackt, Octave 4′, Octave 2′,
 Sesquialtera, Mixtur, Trompete.
 
-| | page 1 *Orgel* | page 2 *Klang und Raum* | page 3 *3D-Saal* |
-|---|---|---|---|
-| encoders, row 1 | wind of the stop | reverb, direct sound of the IR, tail, early reflections, room size, absorption, damping, scattering | daylight, time of day, rays, ray width, fog, dust, dust stirred up, shadows |
-| row 2 | speed of its motion | volume, wind, tremulant rate, tremulant depth, detune, pitch, Doppler, Verwischen | relief, light trails, their length, pipe light, its colour, its reach, shine, wear |
-| row 3 | depth of its motion | Verfall, room erosion, room weathering, bellows, pure tuning, exposure, double exposure, ice | choreography: figure, length, extent; glitch decay, ripples, depth of field, walls, trembling with the beats |
-| faders | volume of the stop | the same | the same |
-| buttons, row 1 | stop on / off | the same | the same |
-| row 2 | Freeze, tremulant, wind, Saal, motion in tempo, Vox humana, bells, Lucier | the effect above it on / off | shockwave, choreography, whirlwind, call back, magnet (held), *Fotoreal*, *Klangfeld*, light |
+On every page but 8 and 9 the big faders are the **wind** of the stops, and on every page but 8 the first row of buttons pulls the stops.
 
-- **Page ▲ ▼** goes through the four pages. The fourth is free. Every page can be changed: *lernen* in the
-  list, then move the control on the page you want. The list calls the controls `LC2 Regler 3.1` (page 2,
-  row 3, first encoder).
+| page | encoders, rows 1 / 2 / 3 | second row of buttons |
+|---|---|---|
+| 1 *Orgel* | volume / amount of grain cloud / speed of the motion | Freeze, tremulant, wind, Saal, motion in tempo, Vox humana, bells, Lucier |
+| 2 *Wind* | breath (*Hauch*) / wind leak / tremulant of the stop | **held:** the stop gets full wind |
+| 3 *Körner* | cloud: amount / width / grain size | cloud on / off |
+| 4 *Körner fein* | cloud: density / scatter in time / random pitch | grains level with the ear |
+| 5 *Pfeifen* | speech / level of the overtones / repeated speech | only the attack |
+| 6 *Bewegung* | figure / speed / depth | **held:** the stop stands still |
+| 7 *Ort* | distance / height / size of the source | **held:** the stop is close by |
+| 8 *Ein Register* | everything of one stop, see below | stop on, full wind (held), cloud, level grains, only the attack, stand still (held), close by (held), repeat |
+| 9 *Makros* | wind / volume / master, global wind, tempo, pitch, IR direct sound, tail, size, damping | **held:** the macro thrown to its end |
+| 10 *Klang und Raum* | reverb and room / volume, wind, tremulant, detune, pitch, Doppler, Verwischen / Verfall, erosion, weathering, bellows, pure tuning, exposure, double exposure, ice | the effect above on / off |
+| 11 *Glitch* | glitches of the pipes / of the room / of the picture | **held:** the picture's glitch at full |
+| 12 *3D-Saal* | light and weather / relief, trails, pipe light, shine, wear / choreography, ripples, focus, walls | shockwave, choreography, whirlwind, call back, magnet (held), *Fotoreal*, *Klangfeld*, light |
+| 13–16 | free | |
+
+- **Page ▲ ▼** goes through the pages. **Shift + a button** jumps straight to one: the first row is pages 1–8, the
+  second 9–16. While Shift is held the buttons light up as the pages, the present one bright.
+- **Page 8, one stop in depth.** Choose the stop with the first row of buttons or **Track ◄ ►**; the screen shows its name. Faders: wind, volume,
+  cloud amount, width, grain size, density, distance, source size. Row 1: the rest of the cloud (scatter, random density and size,
+  pitch, random pitch, attack, decay, distribution). Row 2: the pipe (speech, sharpness, only the attack, repeat, cut-off, overtones from / level / attack).
+  Row 3: motion figure, speed, depth, ellipse, then height, breath, leak, tremulant.
+- **Page 9, macros.** One fader takes many things along:
+
+  | fader | moves |
+  |---|---|
+  | *Sturm* | tremulant (switched on from the middle) with its depth and speed, wind leaks, bellows, breath of every stop |
+  | *Nebel* | reverb, scattering, air, fog in the 3D view, size of every source |
+  | *Zerstäuben* | every stop into its grain cloud: amount, width, scatter up, grain size down |
+  | *Ferne* | distance of every stop, *Entfernung*, *Tiefe betonen* |
+  | *Wirbel* | depth and speed of every motion, Doppler; stops that stand still start to turn from the middle on |
+  | *Verfall* | Verfall, dropouts, room erosion, the walls and wear in the 3D view |
+  | *Glas* | ice, detune, overtones of every stop, shine |
+  | *Traum* | double exposure, exposure, echoes, Verwischen, light trails |
+
+  Nothing jumps: each parameter goes on from where it is, and all of them reach the end together. Pulled right down, a
+  macro's parameters are at its lower ends, not where they were before (undo brings that back).
+- **Your own.** Every page can be changed: *lernen* in the list, then move the control on the page you want. The list calls the controls
+  `LC2 Regler 3.1` (page 2, row 3, first encoder). Two or more entries on the same control make a macro. With *Taster* off and both ends
+  of the range at the same place, a button holds that value while it is down and then gives back what was. What you learn on page 8 for a
+  parameter of a stop always goes to the chosen stop.
+- A preset loaded before this version keeps its old pages; choose *Novation Launch Control XL 3* once more to get these.
 - **The screen** shows the stop or group, the parameter and its value in Rysum's own units.
 - **Encoders** always go on from where the parameter is, also after a patch or a move of the mouse.
   **Shift** makes them ten times finer.
