@@ -5663,7 +5663,8 @@ void RysumProcessor::startAutoLoad()
 void RysumProcessor::timerCallback()
 {
     hexTimer();
-    launchTimer();
+    if (wrapperType != wrapperType_Undefined) // (only the plugin and the standalone: not a listener, a film being made or a test)
+        launchTimer();
     {
         // Zeit als Entfernung: its memory, once it is wanted (for the channels and the rate in use)
         const int need = timeChannels.load();
