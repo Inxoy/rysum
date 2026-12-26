@@ -262,19 +262,19 @@ inline void midiMapTests(RysumProcessor &proc, juce::Component &content)
             thrown > 0.99f && std::abs(par("cloudMix4")->getValue() - 0.2f) < 0.005f);
 
         // learned like any other controller, on the free page
-        go(12);
+        go(13); // (12 is the Verlauf)
         const int slot = proc.learnMidiFor(proc.getParamIndex("air"));
         cc(16, 78, 65);
         const auto l = proc.getMidiMap(slot);
         cc(16, 78, 64 + 20);
-        say("learned: " + P::triggerName(l.cc, l.channel), l.cc == P::launchCode(12, 9) && proc.getLearningSlot() < 0 && text(14, 1) != "-");
+        say("learned: " + P::triggerName(l.cc, l.channel), l.cc == P::launchCode(13, 9) && proc.getLearningSlot() < 0 && text(14, 1) != "-");
         proc.clearMidiMap(slot);
         const int bs = proc.learnButton("@begehen/C Klatschen");
         cc(16, 79, 65); // (an encoder is no button)
         const bool waits = proc.getLearningButton() == bs;
         cc(1, 40, 127); cc(1, 40, 0);
         say("a button on screen learned: " + P::triggerName(proc.getButtonMap(bs).code, 0) + " " + P::buttonTargetName("@begehen/C Klatschen"),
-            waits && proc.getButtonMap(bs).code == P::launchCode(12, 35));
+            waits && proc.getButtonMap(bs).code == P::launchCode(13, 35));
         proc.clearButtonMap(bs);
         out.clear();
     }
