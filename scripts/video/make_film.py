@@ -100,6 +100,8 @@ def main():
     ap.add_argument("--draft", action="store_true")
     ap.add_argument("--stills")
     a = ap.parse_args()
+    if a.part is not None:
+        a.only = "picture"                                  # (one part alone: joined later with --only join)
 
     hits = [f for f in sorted(glob.glob(os.path.join(HERE, "filme", "[0-9]*.py"))) if os.path.basename(f).startswith(a.film)]
     if not hits:

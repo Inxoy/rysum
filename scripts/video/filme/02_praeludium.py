@@ -72,23 +72,23 @@ def compose():
     seconds = last + 7.5 + 7.5
     c = (9.7, 9.7)                                      # (the middle of the Rotunde)
     at = places(c, 2.5, 0.35, 1.7)
-    # the camera: half a round inside the ring of columns, then in between two bass pipes, and up
-    keys, steps = [], 60
-    soft = lambda x: (lambda u: u * u * u * (u * (6 * u - 15) + 10))(min(1.0, max(0.0, x)))
+    # the camera: once about the helix, inside the ring of columns, coming to rest with the last chord
+    keys, steps = [], 72
+    soft = lambda x: (lambda u: u * u * (3 - 2 * u))(min(1.0, max(0.0, x)))
     for i in range(steps + 1):
         u = i / steps
-        a = math.radians(120 + 180 * (0.35 * u / 0.74 + 0.65 * soft(u / 0.74) if u < 0.74 else 1.0))
-        go = soft((u - 0.66) / 0.31)
-        r = 4.75 - 4.3 * go
-        keys.append({"t": seconds * u, "eye": [c[0] + r * math.cos(a), c[1] + r * math.sin(a), 1.7 + 0.7 * soft(u / 0.6) - 1.3 * go],
-                     "at": [c[0], c[1], 3.9 + 0.5 * soft(u / 0.6) + 5.0 * go], "fov": 70 + 8 * go})
+        v = soft(u * seconds / (last + 5.0))
+        a = math.radians(120 + 250 * v)
+        r = 4.8 - 0.3 * v
+        keys.append({"t": seconds * u, "eye": [c[0] + r * math.cos(a), c[1] + r * math.sin(a), 1.5 + 1.5 * v],
+                     "at": [c[0], c[1], 3.9 + 0.3 * v], "fov": 70})
     score = {
         "title": "Praeludium", "room": "Rotunde", "seconds": round(seconds, 2), "fps": 24, "dark": True, "preroll": 14,
         "fade": [2.5, 5.0], "soundFade": [0.05, 5.0],
         "voices": [{"track": "Praeludium", "stops": ["praestant"]}],
         "set": {"motion0": 12, "rate0": 0, "depth0": 0, "lookPipeLight": 0.7, "lookPipeHue": 0.25, "lookPipeReach": 6.0,
                 "fxChestLevel": 0.08, "master": -8},
-        "auto": {"exposure": [[0, 0.17]], "glow": [[0, 0.9]]},
+        "auto": {"exposure": [[0, 0.2]], "glow": [[0, 1.4]]},
         "shots": [{"from": 0, "ease": "glide", "keys": keys}],
         "events": [{"t": -13.0, "arrange": {"stop": 0, "keys": [key_of(n) for n in at], "at": list(at.values())}}],
     }

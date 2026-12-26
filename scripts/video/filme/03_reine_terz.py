@@ -47,7 +47,7 @@ def compose():
                  "lookHour": [[0, 5.6], [final + 4, 6.5], [seconds, 6.6, "linear"]]},
         "shots": [{"from": 0, "ease": "smooth", "keys": [
             {"t": 0, "eye": [19.8, 22.5, 1.7], "at": [19.8, 60, 9.0], "fov": 62},
-            {"t": seconds, "eye": [19.8, 28.0, 3.4], "at": [19.8, 60, 10.5], "fov": 62}]}],
+            {"t": seconds, "eye": [19.8, 28.0, 3.4], "at": [19.8, 60, 8.0], "fov": 62}]}],
     }
     return [("Manual", notes), ("Pedal", bass)], score
 

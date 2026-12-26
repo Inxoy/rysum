@@ -14,12 +14,13 @@ the columns around it.
 | Time | Picture | Sound |
 |---|---|---|
 | 0:00–0:03 | Black, the first lamp | silence, the bass c |
-| bars 1–23 | One take. The camera goes half a round about the helix, inside the ring of columns, and rises a little | C major, G major, back towards C |
-| bars 24–31 | It goes in between two bass pipes | the pedal on G: one lamp that stays while the figures turn |
-| bars 32–35 | Under the helix, looking up the middle | the seventh over C, the long last run |
-| end | The last chord from below, the light dies with the sound | C major, 7½ s, and the dome |
+| bars 1–23 | One take. The camera sets out and goes about the helix, inside the ring of columns, rising a little | C major, G major, back towards C |
+| bars 24–31 | The same movement | the pedal on G: one lamp that stays while the figures turn |
+| bars 32–35 | It grows slower | the seventh over C, the long last run |
+| end | It has come to rest. The last chord is a figure one can look at; the light dies with the sound | C major, 7½ s, and the dome |
 
 First draft: the camera walked outside the columns, one of which filled the frame for eight seconds, the pipes that play most
 hung above the picture, and the walls were brighter than the lamps.
+A way in under the helix was tried too and given up: inside, there is only a ceiling to see.
 
 `py scripts/video/make_film.py 02`

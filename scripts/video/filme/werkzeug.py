@@ -16,14 +16,14 @@ PLANS = os.path.join(HERE, "..", "plans")
 PPQ = 960
 
 # the organ's keys, C to a'' with a short octave: MIDI notes, in the order of the pipes (index = the key)
-KEYS = [36, 38, 40, 41, 43] + list(range(45, 80)) + [81]
+KEYS = [36, 41, 38, 43, 40] + list(range(45, 80)) + [81]
 assert len(KEYS) == 41
 STOPS = {"praestant": 0, "gedackt": 1, "oktave4": 2, "oktave2": 3, "sesquialtera": 4, "mixtur": 5, "trompete": 6,
          "praestant16": 7}
 
 
 def key_of(note):
-    """the pipe's number (0 .. 40) of a MIDI note"""
+    """the pipe's number (0 .. 40) of a MIDI note: the keys' order from the left, short octave and all"""
     return KEYS.index(note)
 
 
