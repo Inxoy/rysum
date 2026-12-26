@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "TimelineDeck.h"
 
 #include <deque>
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -19,7 +20,9 @@ namespace rysum
       arriving at their ends together, so nothing jumps;
     - a button whose range has no width holds the parameters there while it is down and then gives back what was;
     - on a "stop page" everything belongs to one stop, chosen with the first row of buttons or Track;
-    - Shift and a button go straight to one of the pages.
+    - Shift and a button go straight to one of the pages;
+    - on a page for the Verlauf what is not assigned works the lanes over time (TimelineDeck), and Play and
+      Record work its clock and its recording on every page (RysumProcessor::deckTransport may take them).
     After Novation's "Launch Control XL 3 programmer's reference guide", version 1.0. */
 class LaunchLink : private juce::Timer, private juce::MidiInputCallback
 {
@@ -63,6 +66,8 @@ private:
         double pos2 = -1.0;      // where a fader was last (-1 = not known)
         bool caught = false;     // a fader has the parameter
         bool down = false;
+        bool touched = false;    // a finger is on the fader
+        bool deck = false;       // it works the Verlauf
         bool macro() const noexcept { return maps.size() > 1; }
         bool holds() const noexcept { return !maps.empty() && !maps[0].toggle && juce::exactlyEqual(maps[0].lo, maps[0].hi); }
     };
@@ -87,12 +92,16 @@ private:
     void turned(int i, int delta);
     void faded(int i, int value);
     void pressed(int i, bool down);
-    void setParam(int param, float norm);
+    void setParam(int param, float norm, int holdMs = 300, bool newLane = true);
     void sweep(Control &, double from, double to); // a macro goes from one place to another (0..1)
     void letGo();                                  // everything held on this page
     void setStop(int s);
     int stopOfButton(int i) const;                 // a stop page: the stop this button chooses, else -1
     float paramNorm(int param) const;
+    float seenNorm(int param) const; // ... or where its curve in the Verlauf has it now
+    void fingers(int i, bool on);    // a fader is touched / let go of
+    void showDeck(bool texts);       // the page "Verlauf": lights, and the texts of the screen
+    void say(const TimelineDeck::Say &s) { overlay(s.title, s.name, s.value); }
     void follow();                // parameters that moved: screen texts, lights, encoders' places
     void light(int i);
     void home();                  // what the screen shows at rest
@@ -114,6 +123,8 @@ private:
     std::array<Control, (size_t)kN> controls;
     int pageNow = 0, boundVersion = -1, stopNow = kDisplayOrder[0];
     bool shift = false;
+    TimelineDeck deck{proc};
+    int ticks = 0;
     double nextScan = 0.0, againAt = 0.0;
     juce::String homeShown;
 };

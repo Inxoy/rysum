@@ -221,6 +221,7 @@ set(RYSUM_PLUGIN_SOURCES
     source/ProcessorHex.cpp
     source/HexLink.cpp
     source/LaunchLink.cpp
+    source/TimelineDeck.cpp
     source/ProcessorMidi.cpp
     source/ProcessorAutomation.cpp
     source/Concert.cpp

@@ -11,6 +11,7 @@
 #include "ListenerView.h"
 #include "FieldView.h"
 #include "MidiMapTests.h"
+#include "TimelineTests.h"
 #include "VerlaufView.h"
 #include "RoomModels.h"
 #include "SpatialMeta.h"
@@ -4404,6 +4405,48 @@ public:
             proc->prepareToPlay(48000.0, 512);
             motorChecks();
             motorShots();
+            quit();
+            return;
+        }
+        if (std::getenv("RYSUM_ONLY_VERLAUF") != nullptr)
+        {
+            stopTimer();
+            proc->setRateAndBufferSizeDetails(48000.0, 256);
+            proc->prepareToPlay(48000.0, 256);
+            editor.reset(dynamic_cast<RysumEditor *>(proc->createEditor()));
+            editor->setSize(1280, 720);
+            if (auto *c = dynamic_cast<RysumContent *>(editor->getChildComponent(0)))
+            {
+                c->showView(9);
+                timelineTests(*proc, *c, [this] { return proc->midiMapState(); },
+                              [this](const juce::ValueTree &t) { proc->applyMidiMapState(t); });
+                // pictures: a piece, and recording into it with a chosen point
+                auto shot = [&](const juce::String &name)
+                {
+                    c->showView(9);
+                    c->tick();
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
+                    const auto img = c->createComponentSnapshot(c->getLocalBounds(), true, 1.0f);
+                    juce::FileOutputStream f(outDir.getChildFile(name));
+                    f.setPosition(0); f.truncate();
+                    juce::PNGImageFormat().writeImageToStream(img, f);
+                };
+                const juce::String tail = rysum::german() ? "_de.png" : "_en.png";
+                shot("verlauf_32" + tail);
+                proc->loadFactoryPiece(0);
+                proc->autoSeek(6.0);
+                juce::AudioBuffer<float> b(proc->getTotalNumOutputChannels(), 256);
+                juce::MidiBuffer none;
+                proc->processBlock(b, none);
+                shot("verlauf_piece" + tail);
+                proc->autoSel = {1, 1};
+                proc->setAutoRecord(true);
+                shot("verlauf_record" + tail);
+                proc->setAutoRecord(false);
+                proc->newPiece();
+                shot("verlauf_empty" + tail);
+            }
+            editor.reset();
             quit();
             return;
         }

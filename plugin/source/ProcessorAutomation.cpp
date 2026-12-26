@@ -1,5 +1,6 @@
 // Verlauf (automation over time) of RysumProcessor: handing the lanes to the audio thread,
 // applying them every slice, and recording a hand's movement into an armed lane
+#include "Lang.h"
 #include "PluginProcessor.h"
 
 using namespace rysum;
@@ -141,7 +142,7 @@ void RysumProcessor::applyAutomation(const EngineParams &p)
                 autoFifo.prepareToWrite(1, s1, n1, s2, n2);
                 if (n1 > 0)
                 {
-                    autoFifoData[(size_t)s1] = {L.index, autoLocalTime(L.lane, p.autoBeats),
+                    autoFifoData[(size_t)s1] = {L.param, autoLocalTime(L.lane, p.autoBeats),
                                                 prmList[t]->convertTo0to1(modVals[t])};
                     autoFifo.finishedWrite(1);
                 }
@@ -167,6 +168,28 @@ void RysumProcessor::applyAutomation(const EngineParams &p)
 void RysumProcessor::autoTick()
 {
     const auto now = juce::Time::getMillisecondCounter();
+    const bool writes = autoRec.load() && isAutoMoving();
+    // controllers that have been still for a while are let go of
+    for (size_t i = autoHands.size(); i-- > 0;)
+        if ((int)(now - autoHands[i].until) >= 0)
+        {
+            autoTouched[(size_t)autoHands[i].param].fetch_and((uint8_t)~heldByHand);
+            autoHands.erase(autoHands.begin() + (std::ptrdiff_t)i);
+        }
+    // latch: what is touched while it records stays held; until the clock or the recording stops
+    if (writes && autoSet.latch)
+    {
+        for (int i = 0; i < (int)prmList.size(); ++i)
+            if (autoTouched[(size_t)i].load(std::memory_order_relaxed) != 0)
+                autoLatchNow(i);
+    }
+    else if (autoLatched)
+    {
+        autoLatched = false;
+        for (int i = 0; i < (int)prmList.size(); ++i)
+            autoTouched[(size_t)i].fetch_and((uint8_t)~heldByLatch);
+        autoLaneHands.clear();
+    }
     // recording: a control that is touched and has no lane yet gets one (armed, starting where the
     // control stood) - so recording is: press Aufnahme, start the clock, move what should move
     if (autoRec.load())
@@ -184,6 +207,8 @@ void RysumProcessor::autoTick()
             if (autoLaneMade[(size_t)i] != 0)
                 continue;
             autoLaneMade[(size_t)i] = 1;
+            if (std::any_of(autoHands.begin(), autoHands.end(), [i](const AutoHand &h) { return h.param == i && !h.newLane; }))
+                continue; // (a macro moves many things: only those that have a lane are written)
             if (!isAutoTarget(i) || (int)autoSet.lanes.size() >= kMaxAutoLanes)
                 continue;
             const auto id = prmList[(size_t)i]->getParameterID();
@@ -199,6 +224,7 @@ void RysumProcessor::autoTick()
             if (autoSteps(i) >= 2)
                 a.shape = asStep;
             l.pts.push_back(a);
+            autoTakeStep();
             autoSet.lanes.push_back(std::move(l));
             added = true;
         }
@@ -206,23 +232,29 @@ void RysumProcessor::autoTick()
             autoChanged();
     }
     std::array<bool, kMaxAutoLanes> changed{};
-    const int ready = autoFifo.getNumReady();
-    if (ready > 0)
+    struct Sample
     {
-        int s1, n1, s2, n2;
-        autoFifo.prepareToRead(ready, s1, n1, s2, n2);
-        auto take = [&](const AutoRecSample &s)
+        int lane;
+        double t;
+        float v;
+    };
+    auto take = [&](const Sample &s)
         {
             if (s.lane < 0 || s.lane >= (int)autoSet.lanes.size() || s.lane >= kMaxAutoLanes)
                 return;
             auto &ps = autoPass[(size_t)s.lane];
+            if (ps.active && ps.id != autoSet.lanes[(size_t)s.lane].paramId)
+                ps.active = false; // (another lane has this place now)
             // a new pass: the first sample, or the time jumped (loop, seek)
             // (a lane read backwards runs backwards in its own time)
             const double dir = autoSet.lanes[(size_t)s.lane].reverse ? -1.0 : 1.0;
             const double step = (s.t - ps.tLast) * dir;
             if (!ps.active || step < -1.0e-6 || step > 4.0)
             {
+                if (!ps.active)
+                    autoTakeStep();
                 ps.active = true;
+                ps.id = autoSet.lanes[(size_t)s.lane].paramId;
                 ps.t0 = s.t;
                 ps.raw.clear();
                 ps.before = autoSet.lanes[(size_t)s.lane].pts;
@@ -238,11 +270,41 @@ void RysumProcessor::autoTick()
             ps.lastMs = now;
             changed[(size_t)s.lane] = true;
         };
+    if (const int ready = autoFifo.getNumReady(); ready > 0)
+    {
+        int s1, n1, s2, n2;
+        autoFifo.prepareToRead(ready, s1, n1, s2, n2);
+        int param = -1, lane = -1; // (mostly the same one again and again)
+        auto read = [&](const AutoRecSample &s)
+        {
+            if (s.param != param)
+                lane = autoLaneOf(param = s.param);
+            take({lane, s.t, s.v});
+        };
         for (int i = 0; i < n1; ++i)
-            take(autoFifoData[(size_t)(s1 + i)]);
+            read(autoFifoData[(size_t)(s1 + i)]);
         for (int i = 0; i < n2; ++i)
-            take(autoFifoData[(size_t)(s2 + i)]);
+            read(autoFifoData[(size_t)(s2 + i)]);
         autoFifo.finishedRead(n1 + n2);
+    }
+    // lanes that have no control of their own, held by a controller
+    for (size_t i = autoLaneHands.size(); i-- > 0;)
+    {
+        const auto &h = autoLaneHands[i];
+        if ((int)(now - h.until) >= 0 && !(writes && autoSet.latch))
+        {
+            autoLaneHands.erase(autoLaneHands.begin() + (std::ptrdiff_t)i);
+            continue;
+        }
+        if (writes)
+            for (int li = 0; li < (int)autoSet.lanes.size(); ++li)
+                if (const auto &l = autoSet.lanes[(size_t)li]; l.paramId == h.id && l.on && l.armed)
+                {
+                    take({li, autoLocalTime(l, getAutoNow()), h.v});
+                    if (autoSet.latch)
+                        autoLatched = true;
+                    break;
+                }
     }
     bool any = false;
     for (int li = 0; li < kMaxAutoLanes && li < (int)autoSet.lanes.size(); ++li)
@@ -254,16 +316,263 @@ void RysumProcessor::autoTick()
             lane.pts = ps.before;
             auto raw = ps.raw;
             std::stable_sort(raw.begin(), raw.end(), [](const AutoPoint &a, const AutoPoint &b) { return a.t < b.t; });
-            autoReplaceRange(lane, ps.t0, ps.tLast, autoThin(raw, 0.004f, 0.25));
+            std::vector<AutoPoint> with;
+            if (const int steps = autoSteps(getParamIndex(lane.paramId)); steps >= 2)
+            {
+                // a switch: a step wherever it changed
+                for (auto p : raw)
+                {
+                    p.v = autoQuantise(p.v, steps);
+                    p.shape = asStep;
+                    if (with.empty() || with.back().v != p.v)
+                        with.push_back(p);
+                }
+            }
+            else
+                with = autoThin(raw, 0.004f, 0.25);
+            autoReplaceKeeping(lane, ps.t0, ps.tLast, std::move(with));
+            autoTakeMs = now;
             any = true;
         }
         else if (ps.active && now - ps.lastMs > 300)
             ps.active = false; // the hand let go
     }
+    if (autoTakeOpen && now - autoTakeMs > 500 &&
+        std::none_of(autoPass.begin(), autoPass.end(), [](const AutoPass &p) { return p.active; }))
+        autoTakeOpen = false; // (the next movement is a take of its own)
     if (any)
         autoChanged();
     if (autoDirty)
         autoPublish();
+}
+
+// ---------------------------------------------------------------------------
+// hands on controllers, undo, names (message thread)
+// ---------------------------------------------------------------------------
+int RysumProcessor::autoLaneOf(int param) const
+{
+    if (param < 0 || param >= (int)prmList.size())
+        return -1;
+    const auto id = prmList[(size_t)param]->getParameterID();
+    for (int i = 0; i < (int)autoSet.lanes.size(); ++i)
+        if (autoSet.lanes[(size_t)i].paramId == id)
+            return i;
+    return -1;
+}
+
+void RysumProcessor::autoLatchNow(int param)
+{
+    if (!autoSet.latch || !autoRec.load() || !isAutoMoving())
+        return;
+    const int l = autoLaneOf(param);
+    if (l < 0 || !autoSet.lanes[(size_t)l].armed || !autoSet.lanes[(size_t)l].on)
+        return;
+    autoTouched[(size_t)param].fetch_or(heldByLatch);
+    autoLatched = true;
+}
+
+void RysumProcessor::autoHand(int param, bool newLane, int ms)
+{
+    if (param < 0 || param >= (int)prmList.size())
+        return;
+    const auto until = juce::Time::getMillisecondCounter() + (juce::uint32)ms;
+    const auto it = std::find_if(autoHands.begin(), autoHands.end(), [param](const AutoHand &h) { return h.param == param; });
+    if (it != autoHands.end())
+    {
+        it->until = until;
+        it->newLane = it->newLane || newLane;
+    }
+    else
+        autoHands.push_back({param, until, newLane});
+    autoTouched[(size_t)param].fetch_or(heldByHand);
+    autoLatchNow(param);
+}
+
+void RysumProcessor::autoHandOff(int param)
+{
+    for (auto &h : autoHands)
+        if (h.param == param)
+            h.until = juce::Time::getMillisecondCounter(); // (the next tick lets go)
+}
+
+void RysumProcessor::autoHandLane(int lane, float v, int ms)
+{
+    if (lane < 0 || lane >= (int)autoSet.lanes.size())
+        return;
+    const auto id = autoSet.lanes[(size_t)lane].paramId;
+    v = juce::jlimit(0.0f, 1.0f, v);
+    if (const int p = getParamIndex(id); p >= 0)
+    {
+        if (!isAutoTarget(p))
+            return;
+        auto *prm = prmList[(size_t)p];
+        autoHand(p, true, ms); // (first the hand, then the value: the curve does not come between)
+        if (std::abs(prm->getValue() - v) > 1.0e-6f)
+        {
+            prm->beginChangeGesture();
+            prm->setValueNotifyingHost(v);
+            prm->endChangeGesture();
+        }
+        return;
+    }
+    const auto until = juce::Time::getMillisecondCounter() + (juce::uint32)ms;
+    for (auto &h : autoLaneHands)
+        if (h.id == id)
+        {
+            h.v = v;
+            h.until = until;
+            return;
+        }
+    autoLaneHands.push_back({id, v, until});
+}
+
+void RysumProcessor::autoHandLaneOff(int lane)
+{
+    if (lane < 0 || lane >= (int)autoSet.lanes.size())
+        return;
+    const auto id = autoSet.lanes[(size_t)lane].paramId;
+    if (const int p = getParamIndex(id); p >= 0)
+        autoHandOff(p);
+    for (auto &h : autoLaneHands)
+        if (h.id == id)
+            h.until = juce::Time::getMillisecondCounter();
+}
+
+float RysumProcessor::autoLaneNow(int lane) const
+{
+    if (lane < 0 || lane >= (int)autoSet.lanes.size())
+        return 0.0f;
+    const auto &l = autoSet.lanes[(size_t)lane];
+    if (const int p = getParamIndex(l.paramId); p >= 0)
+    {
+        const float a = getAutomatedNorm(p);
+        return isAutoTouched(p) || std::isnan(a) ? prmList[(size_t)p]->getValue() : a;
+    }
+    for (const auto &h : autoLaneHands)
+        if (h.id == l.paramId && autoRec.load() && isAutoMoving())
+            return h.v;
+    const float v = autoValue(l, l.perNote ? getAutoSinceKey() : getAutoNow());
+    return std::isnan(v) ? 0.0f : v;
+}
+
+void RysumProcessor::setAutoRecord(bool on)
+{
+    // nothing armed: everything is, so that it is enough to press it and move something. Whoever
+    // wants to keep a lane from being written disarms it (what is armed is not saved)
+    if (on && !autoSet.lanes.empty() &&
+        std::none_of(autoSet.lanes.begin(), autoSet.lanes.end(), [](const AutoLane &l) { return l.armed; }))
+    {
+        const bool same = !isPieceChanged();
+        for (auto &l : autoSet.lanes)
+            l.armed = true;
+        autoChanged();
+        if (same)
+            pieceSavedVersion = autoVersion.load();
+    }
+    autoRec.store(on);
+}
+
+void RysumProcessor::autoTakeStep()
+{
+    autoTakeMs = juce::Time::getMillisecondCounter();
+    if (autoTakeOpen)
+        return;
+    autoTakeOpen = true;
+    autoPushUndo();
+}
+
+void RysumProcessor::autoPushUndo()
+{
+    autoUndoSteps.push_back(autoSet);
+    if (autoUndoSteps.size() > 100)
+        autoUndoSteps.erase(autoUndoSteps.begin());
+    autoRedoSteps.clear();
+}
+
+void RysumProcessor::autoForgetUndo()
+{
+    autoUndoSteps.clear();
+    autoRedoSteps.clear();
+    autoTakeOpen = false;
+    for (auto &p : autoPass)
+        p.active = false;
+}
+
+void RysumProcessor::autoRestore(const AutoSet &from)
+{
+    // the lanes and the clock come back; where one looks (zoom, scroll, grid) stays
+    const double vs = autoSet.viewStart, vl = autoSet.viewLen, gr = autoSet.grid;
+    autoSet = from;
+    autoSet.viewStart = vs;
+    autoSet.viewLen = vl;
+    autoSet.grid = gr;
+    // (a take that still runs goes on from here as a new one)
+    for (auto &p : autoPass)
+        p.active = false;
+    autoTakeOpen = false;
+    autoSel.lane = juce::jmin(autoSel.lane, (int)autoSet.lanes.size() - 1);
+    autoSel.point = -1;
+    autoChanged();
+}
+
+bool RysumProcessor::autoUndo()
+{
+    if (autoUndoSteps.empty())
+        return false;
+    autoRedoSteps.push_back(autoSet);
+    const auto s = std::move(autoUndoSteps.back());
+    autoUndoSteps.pop_back();
+    autoRestore(s);
+    return true;
+}
+
+bool RysumProcessor::autoRedo()
+{
+    if (autoRedoSteps.empty())
+        return false;
+    autoUndoSteps.push_back(autoSet);
+    const auto s = std::move(autoRedoSteps.back());
+    autoRedoSteps.pop_back();
+    autoRestore(s);
+    return true;
+}
+
+juce::String RysumProcessor::autoLaneName(int lane) const
+{
+    if (lane < 0 || lane >= (int)autoSet.lanes.size())
+        return {};
+    const auto &l = autoSet.lanes[(size_t)lane];
+    if (const int p = getParamIndex(l.paramId); isAutoTarget(p))
+        return rysum::trText(prmList[(size_t)p]->getName(64));
+    if (l.paramId == kAutoTempoId)
+        return rysum::tr("Tempo der eigenen Uhr");
+    if (const int t = autoPipeTarget(l.paramId); t >= 0)
+        return pipeTargetNames()[t] +
+               (l.stop >= 0 ? juce::String::fromUTF8(" \xc2\xb7 ") + rysum::tr(kStops[(size_t)l.stop].label) : juce::String());
+    if (const int s = autoPathStop(l.paramId); s >= 0)
+        return rysum::tr("Bahn: ") + rysum::tr(kStops[(size_t)s].label);
+    return l.paramId;
+}
+
+juce::String RysumProcessor::autoValueText(int lane, float v) const
+{
+    if (lane >= 0 && lane < (int)autoSet.lanes.size())
+    {
+        const auto &id = autoSet.lanes[(size_t)lane].paramId;
+        if (const int p = getParamIndex(id); isAutoTarget(p))
+            return rysum::trText(prmList[(size_t)p]->getText(autoQuantise(v, autoSteps(p)), 64));
+        if (id == kAutoTempoId)
+            return juce::String(autoTempoBpm(v), 1) + " BPM";
+        if (autoPipeTarget(id) >= 0)
+        {
+            // the offset the pipes get (like a routing: 100 % = the target's full swing)
+            const int o = juce::roundToInt(autoPipeOffset(v) * 100.0f);
+            return (o > 0 ? "+" : "") + juce::String(o) + " %";
+        }
+        if (autoPathStop(id) >= 0)
+            return juce::String(juce::roundToInt(v * 100.0f)) + rysum::tr(" % der Bahn");
+    }
+    return juce::String(juce::roundToInt(v * 100.0f)) + " %";
 }
 
 // ---------------------------------------------------------------------------
@@ -368,6 +677,8 @@ void RysumProcessor::applyPieceTree(const juce::ValueTree &t, const juce::String
     pieceName = name;
     pieceFile = file;
     setAutoRecord(false);
+    autoForgetUndo();
+    autoSel = {autoSet.lanes.empty() ? -1 : 0, -1};
     autoPlay(false);
     autoSeek(0.0);
     autoChanged();

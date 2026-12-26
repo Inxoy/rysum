@@ -10,6 +10,7 @@ double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
 constexpr int kLed = 0, kConfig = 1000, kText = 2000, kSetup = 9000;
 constexpr int kHome = 0x35, kOver = 0x36; // the screen at rest, the picture over it
 constexpr float kCatch = 3.0f / 127.0f;
+constexpr int kTouchMs = 1000; // how long a touched control stays held without being renewed
 // red, orange, yellow encoders, green and blue buttons
 constexpr int kColour[5][3]{{127, 6, 4}, {127, 45, 0}, {120, 110, 0}, {10, 127, 20}, {0, 80, 127}};
 int rowOf(int i) { return i < 8 ? -1 : (i - 8) / 8; }
@@ -203,7 +204,21 @@ juce::String LaunchLink::pageTitle() const
 
 void LaunchLink::home()
 {
-    const auto patch = plain(proc.getPatchName(), 24);
+    const bool time = proc.isLaunchTimePage(pageNow);
+    const auto patch = time ? plain(deck.clockLine(), 24) : plain(proc.getPatchName(), 24);
+    if (time)
+    {
+        const auto lane = plain(deck.laneLine(), 24);
+        const auto shown = juce::String(pageNow) + lane + "|" + patch;
+        if (shown == homeShown) return;
+        homeShown = shown;
+        sysex(kConfig + kHome, {0x04, kHome, 0x02});
+        sysex(kText + kHome * 4, {0x06, kHome, 0}, plain(pageTitle(), 24));
+        sysex(kText + kHome * 4 + 1, {0x06, kHome, 1}, lane);
+        sysex(kText + kHome * 4 + 2, {0x06, kHome, 2}, patch);
+        sysex(-1, {0x04, kHome, 0x7f}, {}, true);
+        return;
+    }
     const auto all = juce::String(pageNow) + pageTitle() + "|" + patch;
     if (all == homeShown) return;
     homeShown = all;
@@ -227,6 +242,12 @@ float LaunchLink::paramNorm(int param) const
 {
     auto *p = proc.getParamAt(param);
     return p != nullptr ? p->getValue() : 0.0f;
+}
+
+float LaunchLink::seenNorm(int param) const
+{
+    const float a = proc.getAutomatedNorm(param);
+    return std::isnan(a) || proc.isAutoTouched(param) ? paramNorm(param) : a;
 }
 
 juce::String LaunchLink::valueText(const Control &c, float norm) const
@@ -253,23 +274,30 @@ void LaunchLink::light(int i)
     const auto &c = controls[(size_t)i];
     const int row = rowOf(i), cc = ccOf(i);
     float on = 0.0f;
+    std::array<int, 3> own{};
     if (shift && row >= 3)
     {
         // while Shift is held the buttons are the pages
         const int p = i - kFaders - kEncoders;
         on = p == pageNow ? 1.0f : proc.getLaunchPageName(p).isNotEmpty() ? 0.3f : 0.0f;
     }
+    else if (c.deck)
+    {
+        const auto k = row < 3 ? deck.encoder(i - kFaders) : deck.button(i - kFaders - kEncoders);
+        on = !k.used ? 0.0f : row < 3 ? 0.10f + 0.90f * k.level : k.level;
+        own = k.rgb;
+    }
     else if (const int st = stopOfButton(i); st >= 0) on = st == stopNow ? 1.0f : 0.15f;
     else if (c.holds()) on = c.down ? 1.0f : 0.22f;
     else if (c.macro() && row < 3) on = 0.10f + 0.90f * (float)c.pos;
     else if (c.param >= 0)
     {
-        const float v = paramNorm(c.param), lo = c.map.lo, hi = c.map.hi;
+        const float v = seenNorm(c.param), lo = c.map.lo, hi = c.map.hi;
         if (row < 3) on = 0.10f + 0.90f * (std::abs(hi - lo) < 1e-6f ? 1.0f : juce::jlimit(0.0f, 1.0f, (v - lo) / (hi - lo)));
         else on = std::abs(v - hi) < std::abs(v - lo) ? 1.0f : 0.08f;
     }
     else if (!c.buttons.empty()) on = c.down ? 1.0f : 0.22f;
-    const auto &k = kColour[row];
+    const int *k = own[0] + own[1] + own[2] > 0 ? own.data() : kColour[row];
     auto part = [on](int v) { return v == 0 || on <= 0.0f ? 0 : juce::jmax(1, juce::roundToInt((float)v * on * on)); };
     sysex(kLed + cc, {0x01, 0x53, cc, part(k[0]), part(k[1]), part(k[2])});
 }
@@ -334,6 +362,8 @@ void LaunchLink::bind()
             }
         }
         else c.title = pageTitle();
+        c.touched = was.touched;
+        c.deck = proc.isLaunchTimePage(pageNow) && c.maps.empty() && c.buttons.empty();
         if (const auto n = proc.getLaunchName(RysumProcessor::launchCode(pageNow, i)); n.isNotEmpty())
         {
             c.title = pageTitle();
@@ -359,7 +389,7 @@ void LaunchLink::bind()
     {
         const auto &c = controls[(size_t)i];
         light(i);
-        if (i >= kFaders + kEncoders) continue;
+        if (i >= kFaders + kEncoders || c.deck) continue;
         const int t = ccOf(i);
         const bool used = c.param >= 0;
         // (the device brings this up by itself when the control moves or is touched with Shift held)
@@ -368,10 +398,41 @@ void LaunchLink::bind()
         sysex(kText + t * 4 + 1, {0x06, t, 1}, used ? plain(c.name, 24) : juce::String("-"));
         sysex(kText + t * 4 + 2, {0x06, t, 2}, used ? valueText(c, paramNorm(c.param)) : juce::String());
     }
-    for (int cc : {102, 103}) send(kLed + cc, juce::MidiMessage(0xb0, cc, proc.isLaunchStopPage(pageNow) ? 3 : 0)); // (Track: the stop)
+    const bool time = proc.isLaunchTimePage(pageNow);
+    if (time) showDeck(true);
+    else for (int cc : {65, 66}) send(kLed + cc, juce::MidiMessage(0xb0, cc, 0));
+    for (int cc : {102, 103}) send(kLed + cc, juce::MidiMessage(0xb0, cc, time || proc.isLaunchStopPage(pageNow) ? 3 : 0)); // (Track: the stop, the lane)
     // the Page buttons are lit where there is a page to go to
     send(kLed + 106, juce::MidiMessage(0xb0, 106, pageNow > 0 ? 3 : 0));
     send(kLed + 107, juce::MidiMessage(0xb0, 107, pageNow < RysumProcessor::kLaunchPages - 1 ? 3 : 0));
+}
+
+void LaunchLink::showDeck(bool texts)
+{
+    for (int i = 0; i < kN; ++i)
+    {
+        if (!controls[(size_t)i].deck) continue;
+        light(i);
+        if (!texts || i >= kFaders + kEncoders) continue;
+        const auto k = isFader(i) ? deck.fader(i) : deck.encoder(i - kFaders);
+        const int t = ccOf(i);
+        sysex(kConfig + t, {0x04, t, 0x62});
+        sysex(kText + t * 4, {0x06, t, 0}, plain(k.title, 24));
+        sysex(kText + t * 4 + 1, {0x06, t, 1}, plain(k.name, 24));
+        sysex(kText + t * 4 + 2, {0x06, t, 2}, plain(k.value, 22));
+    }
+    // (65 Solo/Arm, 66 Mute/Select: which of the two pairs the upper buttons are in)
+    const bool lower = deck.row() == TimelineDeck::Row::select || deck.row() == TimelineDeck::Row::mute;
+    for (int cc : {65, 66}) send(kLed + cc, juce::MidiMessage(0xb0, cc, (cc == 66) == lower ? 3 : 1));
+}
+
+void LaunchLink::fingers(int i, bool on)
+{
+    auto &c = controls[(size_t)i];
+    c.touched = on;
+    if (c.deck) deck.fingers(i, on);
+    else if (!on && c.caught)
+        for (const auto &m : c.maps) proc.autoHandOff(m.param);
 }
 
 void LaunchLink::setPage(int p)
@@ -389,6 +450,9 @@ void LaunchLink::letGo()
 {
     for (int i = 0; i < kN; ++i)
         if (controls[(size_t)i].down) pressed(i, false);
+    for (int i = 0; i < kFaders; ++i)
+        if (controls[(size_t)i].touched) fingers(i, false);
+    deck.letGo();
 }
 
 int LaunchLink::stopOfButton(int i) const
@@ -414,15 +478,15 @@ void LaunchLink::sweep(Control &c, double from, double to)
         {
             // a switch or a choice: over at the middle, and only from the one end to the other (what else is chosen stays)
             const float v = p->getValue();
-            if (from < 0.5 && to >= 0.5 && std::abs(v - m.lo) < 1e-3f) setParam(m.param, m.hi);
-            if (from >= 0.5 && to < 0.5 && std::abs(v - m.hi) < 1e-3f) setParam(m.param, m.lo);
+            if (from < 0.5 && to >= 0.5 && std::abs(v - m.lo) < 1e-3f) setParam(m.param, m.hi, 300, false);
+            if (from >= 0.5 && to < 0.5 && std::abs(v - m.hi) < 1e-3f) setParam(m.param, m.lo, 300, false);
             continue;
         }
         // the share of the way that is left: all of them arrive at the end together, from wherever they are
         const bool up = to > from;
         const double left = up ? 1.0 - from : from, f = left < 1e-6 ? 1.0 : juce::jlimit(0.0, 1.0, std::abs(to - from) / left);
         const float v = p->getValue(), end = up ? m.hi : m.lo;
-        setParam(m.param, to >= 1.0 ? m.hi : to <= 0.0 ? m.lo : v + (end - v) * (float)f);
+        setParam(m.param, to >= 1.0 ? m.hi : to <= 0.0 ? m.lo : v + (end - v) * (float)f, 300, false);
     }
     c.pos = to;
 }
@@ -433,7 +497,7 @@ void LaunchLink::follow()
     {
         auto &c = controls[(size_t)i];
         if (c.param < 0) continue;
-        const float v = paramNorm(c.param);
+        const float v = seenNorm(c.param);
         if (std::abs(v - c.set) > 1.0e-4f && !c.macro())
         {
             // moved from elsewhere (a patch, the mouse, automation)
@@ -443,6 +507,8 @@ void LaunchLink::follow()
             c.set = v;
         }
         if (juce::exactlyEqual(v, c.shown)) continue;
+        // (a curve of the Verlauf moves it all the time: every fourth look is enough for the eye)
+        if (ticks % 4 != 0 && !std::isnan(proc.getAutomatedNorm(c.param))) continue;
         c.shown = v;
         light(i);
         if (i < kFaders + kEncoders) sysex(kText + ccOf(i) * 4 + 2, {0x06, ccOf(i), 2}, valueText(c, v));
@@ -455,6 +521,7 @@ void LaunchLink::follow()
 void LaunchLink::handleIncomingMidiMessage(juce::MidiInput *, const juce::MidiMessage &m)
 {
     if (!m.isController()) return;
+    if (m.getControllerNumber() == 66 && m.getChannel() == 1) proc.launchSideMs = juce::Time::getMillisecondCounter();
     const juce::ScopedLock sl(inLock);
     if (incoming.size() < 4096) incoming.push_back(m);
 }
@@ -480,7 +547,38 @@ void LaunchLink::handle(const juce::MidiMessage &m)
         else if (cc >= 77 && cc <= 100) turned(cc - 77 + kFaders, v - 64);
         return;
     }
+    if (ch == 15)
+    {
+        // (touch: DAW mode's "continuous control touch events")
+        if (cc >= 5 && cc <= 12) fingers(cc - 5, v > 0);
+        return;
+    }
     if (ch != 1) return;
+    const bool time = proc.isLaunchTimePage(pageNow);
+    if (cc == 116 || cc == 118)
+    {
+        // Play and Record: the Verlauf's, unless somebody else takes them
+        if (v == 0) return;
+        if (!(proc.deckTransport.press && proc.deckTransport.press(cc == 118, shift, pageNow, time)))
+            say(deck.transport(cc == 118, shift));
+        else
+        {
+            const auto st = proc.recorder.state();
+            overlay(rysum::tr("Aufnahme"), proc.recorder.currentName(),
+                    st == Recorder::State::idle && proc.recorder.messageBad ? rysum::tr("geht nicht, siehe Rysum")
+                    : st == Recorder::State::idle ? rysum::tr("steht")
+                    : st == Recorder::State::playing ? rysum::tr("spielt")
+                    : st == Recorder::State::recording ? rysum::tr("nimmt auf") : rysum::tr("wartet"));
+        }
+        return;
+    }
+    if (time && (cc == 102 || cc == 103 || cc == 65 || cc == 66))
+    {
+        if (v == 0) return;
+        say(cc >= 102 ? deck.track(cc == 102 ? 1 : -1) : deck.rowMode(cc == 66));
+        showDeck(true);
+        return;
+    }
     if (cc == 106 || cc == 107) { if (v > 0) setPage(pageNow + (cc == 106 ? -1 : 1)); }
     else if ((cc == 102 || cc == 103) && v > 0 && proc.isLaunchStopPage(pageNow))
     {
@@ -494,8 +592,10 @@ void LaunchLink::handle(const juce::MidiMessage &m)
     }
 }
 
-void LaunchLink::setParam(int param, float norm)
+void LaunchLink::setParam(int param, float norm, int holdMs, bool newLane)
 {
+    // (a lane of the Verlauf on it gives way meanwhile, or records the movement)
+    proc.autoHand(param, newLane, holdMs);
     if (auto *p = proc.getParamAt(param))
         if (std::abs(p->getValue() - norm) > 1.0e-6f)
         {
@@ -510,6 +610,19 @@ void LaunchLink::turned(int i, int delta)
     if (delta == 0) return;
     if (proc.learnFromLaunch(RysumProcessor::launchCode(pageNow, i), false)) { bind(); }
     auto &c = controls[(size_t)i];
+    if (c.deck)
+    {
+        deck.turned(i - kFaders, delta, shift);
+        const auto k = deck.encoder(i - kFaders);
+        const int t = ccOf(i);
+        light(i);
+        if (k.used)
+        {
+            sysex(kText + t * 4 + 2, {0x06, t, 2}, plain(k.value, 22));
+            sysex(-1, {0x04, t, 0x7f}, {}, true);
+        }
+        return;
+    }
     if (c.param < 0) return;
     follow();
     auto *p = proc.getParamAt(c.param);
@@ -532,10 +645,18 @@ void LaunchLink::faded(int i, int value)
 {
     if (proc.learnFromLaunch(RysumProcessor::launchCode(pageNow, i), false)) bind();
     auto &c = controls[(size_t)i];
+    if (c.deck)
+    {
+        deck.faded(i, value);
+        const int t = ccOf(i);
+        sysex(kText + t * 4 + 2, {0x06, t, 2}, plain(deck.fader(i).value, 22));
+        sysex(-1, {0x04, t, 0x7f}, {}, true);
+        return;
+    }
     if (c.param < 0) return;
     follow();
     const float x = (float)value / 127.0f, span = c.map.hi - c.map.lo;
-    const float at = std::abs(span) < 1e-6f ? x : (paramNorm(c.param) - c.map.lo) / span;
+    const float at = std::abs(span) < 1e-6f ? x : (seenNorm(c.param) - c.map.lo) / span;
     const float was = (float)c.pos2;
     if (c.macro())
     {
@@ -555,7 +676,7 @@ void LaunchLink::faded(int i, int value)
         showValue(i, x < at ? "^ " : "v ");
         return;
     }
-    setParam(c.param, c.map.lo + (c.map.hi - c.map.lo) * x);
+    setParam(c.param, c.map.lo + (c.map.hi - c.map.lo) * x, c.touched ? kTouchMs : 300);
     c.set = c.shown = paramNorm(c.param);
     showValue(i);
 }
@@ -570,6 +691,11 @@ void LaunchLink::pressed(int i, bool down)
     auto &c = controls[(size_t)i];
     if (c.down == down) return;
     c.down = down;
+    if (c.deck)
+    {
+        if (down) { say(deck.pressed(i - kFaders - kEncoders)); showDeck(true); }
+        return;
+    }
     if (const int st = stopOfButton(i); st >= 0)
     {
         if (down) { setStop(st); overlay("Rysum", pageTitle(), {}); }
@@ -588,11 +714,11 @@ void LaunchLink::pressed(int i, bool down)
         {
             if (down) setParam(m.param, std::abs(cur - m.hi) < std::abs(cur - m.lo) ? m.lo : m.hi);
         }
-        else if (down || !juce::exactlyEqual(m.lo, m.hi)) setParam(m.param, down ? m.hi : m.lo);
+        else if (down || !juce::exactlyEqual(m.lo, m.hi)) setParam(m.param, down ? m.hi : m.lo, down && c.holds() ? kTouchMs : 300, !c.macro());
     }
     if (!down)
     {
-        for (const auto &h : c.held) setParam(h.first, h.second);
+        for (const auto &h : c.held) { proc.autoHandOff(h.first); setParam(h.first, h.second, 60, !c.macro()); }
         c.held.clear();
     }
     light(i);
@@ -636,8 +762,27 @@ void LaunchLink::step()
     }
     for (int cc : {0x45, 0x48, 0x49}) send(kSetup + cc, juce::MidiMessage(0xb6, cc, 0x7f)); // encoders without ends
     send(kSetup + 0x46, juce::MidiMessage(0xb6, 0x46, 0x00));                              // (the faders are caught here)
+    send(kSetup + 0x47, juce::MidiMessage(0xb6, 0x47, 0x7f)); // a finger on a fader is told
     if (boundVersion != proc.midiMapVersion.load()) bind();
+    ++ticks;
+    // what a finger is on stays held (renewed here: with the device gone nothing does)
+    if (ticks % 8 == 0)
+    {
+        deck.keep();
+        for (auto &c : controls)
+            if ((c.touched && c.caught) || (c.down && c.holds()))
+                for (const auto &m : c.maps) proc.autoHand(m.param, !c.macro(), kTouchMs);
+    }
     follow();
+    if (proc.isLaunchTimePage(pageNow) && ticks % 4 == 0) showDeck(ticks % 16 == 0);
+    {
+        // Play green while it runs; Record bright while it writes, dim while it waits for Play
+        bool playing = proc.isAutoMoving(), recording = proc.isAutoRecord();
+        if (!(proc.deckTransport.state && proc.deckTransport.state(pageNow, proc.isLaunchTimePage(pageNow), playing, recording)))
+            recording = recording && (playing || (ticks / 32) % 2 == 0);
+        sysex(kLed + 116, {0x01, 0x53, 116, 0, playing ? 127 : 8, 0});
+        sysex(kLed + 118, {0x01, 0x53, 118, recording ? 127 : 8, 0, 0});
+    }
     home();
 }
 } // namespace rysum

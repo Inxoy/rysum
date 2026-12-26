@@ -17,7 +17,7 @@ namespace rysum
 // plugin's own clock (its own tempo, 60 = one beat per second).
 // A lane takes the parameter over (like DAW automation); the modulation routings add on top.
 // ---------------------------------------------------------------------------
-constexpr int kMaxAutoLanes = 16;
+constexpr int kMaxAutoLanes = 32; // (EngineParams::autoNoteBase has as many)
 
 /** what a segment (from its point to the next) does */
 enum AutoShape
@@ -113,6 +113,9 @@ struct AutoSet
     // the own clock repeats a section: from cycleStart it runs to cycleEnd and back
     bool cycle = false;
     double cycleStart = 0.0, cycleEnd = 16.0;
+    // recording: false = "touch", a lane is written while its control is held; true = "latch", from
+    // the first touch on until the clock or the recording stops
+    bool latch = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -508,6 +511,114 @@ inline void autoReplaceRange(AutoLane &l, double t0, double t1, const std::vecto
     autoSort(l);
 }
 
+/** like autoReplaceRange, but the curve before t0 and after t1 stays as it was (what a hand did
+    changes only what was under it): where the new points do not meet the old curve, a point holds
+    the old one right beside them. After the last old point there is nothing to go back to: the new
+    value stays. */
+inline void autoReplaceKeeping(AutoLane &l, double t0, double t1, std::vector<AutoPoint> with)
+{
+    if (t1 < t0)
+        std::swap(t0, t1);
+    if (with.empty())
+        return;
+    constexpr double beside = 1.0e-3;
+    constexpr float same = 0.01f;
+    const auto old = l.pts;
+    // the old curve at a time, without the texture (wave, jitter) on top of it
+    auto lineAt = [&old](int i, double t)
+    {
+        auto a = old[(size_t)i];
+        if (a.shape == asWave || a.shape == asJitter)
+            a.shape = asCurve;
+        return autoSegment(a, i + 1 < (int)old.size() ? &old[(size_t)i + 1] : nullptr, t, i);
+    };
+    std::vector<AutoPoint> extra;
+    if (!old.empty())
+    {
+        const int i = autoFindSegment(old, t0 - 2.0 * beside);
+        const float was = i < 0 ? old.front().v : lineAt(i, t0);
+        // (a step holds by itself; a bent line cut short keeps its bend exactly)
+        const bool holds = i >= 0 && old[(size_t)i].shape == asStep;
+        if (!holds && std::abs(was - with.front().v) > same)
+        {
+            AutoPoint p;
+            p.t = t0 - beside;
+            p.v = was;
+            p.shape = asStep;
+            extra.push_back(p);
+        }
+        if (old.back().t > t1 + 2.0 * beside)
+        {
+            const int j = autoFindSegment(old, t1);
+            AutoPoint p;
+            float now = old.front().v;
+            if (j >= 0)
+            {
+                p = old[(size_t)j];
+                now = lineAt(j, t1);
+                const auto &b = old[(size_t)j + 1];
+                if (p.shape != asStep && std::abs(p.bend) > 1.0e-3f && std::abs(b.v - now) > 1.0e-4f)
+                {
+                    // the rest of a bent line: the bend that meets the old one half way
+                    const float mid = (lineAt(j, 0.5 * (t1 + b.t)) - now) / (b.v - now);
+                    if (mid > 1.0e-6f && mid < 1.0f - 1.0e-6f)
+                        p.bend = juce::jlimit(-1.0f, 1.0f, -std::log2(std::log(mid) / std::log(0.5f)) / 3.0f);
+                }
+                p.vary = 0.0f;
+            }
+            if (std::abs(now - with.back().v) <= same)
+            {
+                // it meets the old curve: its last point goes on in the old one's shape
+                const float v = with.back().v;
+                const double t = with.back().t;
+                with.back() = p;
+                with.back().v = v;
+                with.back().t = t;
+            }
+            else
+            {
+                p.t = t1 + beside;
+                p.v = now;
+                extra.push_back(p);
+            }
+        }
+    }
+    autoReplaceRange(l, t0 - beside, t1 + beside, with);
+    l.pts.insert(l.pts.end(), extra.begin(), extra.end());
+    autoSort(l);
+}
+
+/** a clock time as bar.beat (4/4, both from 1): "5" for a whole bar, "5.3", "5.3.50" between */
+inline juce::String autoBarText(double beats)
+{
+    const double b = juce::jmax(0.0, beats);
+    const int bar = (int)std::floor(b / 4.0 + 1.0e-9) + 1;
+    const double inBar = juce::jmax(0.0, b - (bar - 1) * 4.0);
+    const double beat = std::floor(inBar + 1.0e-9);
+    const double frac = juce::jmax(0.0, inBar - beat);
+    if (beat < 0.5 && frac < 1.0e-6)
+        return juce::String(bar);
+    juce::String t = juce::String(bar) + "." + juce::String((int)beat + 1);
+    if (frac > 1.0e-6)
+        t << "." << juce::String(juce::jmin(99, juce::roundToInt(frac * 100.0))).paddedLeft('0', 2);
+    return t;
+}
+/** the other way: "5", "5.3", "5.3.50" (also "5 3 50") -> beats; negative: not a time */
+inline double autoBarBeats(const juce::String &text)
+{
+    juce::StringArray f;
+    f.addTokens(text.trim().replaceCharacter(',', '.'), ". ", "");
+    f.removeEmptyStrings();
+    if (f.isEmpty() || f.size() > 3 || !text.containsOnly("0123456789., ") || f[0].getIntValue() < 1)
+        return -1.0;
+    double b = (f[0].getIntValue() - 1) * 4.0;
+    if (f.size() > 1)
+        b += juce::jlimit(0, 3, f[1].getIntValue() - 1);
+    if (f.size() > 2)
+        b += juce::jlimit(0.0, 0.999, ("0." + f[2]).getDoubleValue());
+    return b;
+}
+
 // ---------------------------------------------------------------------------
 // saving (project state)
 // ---------------------------------------------------------------------------
@@ -525,6 +636,8 @@ inline juce::ValueTree autoToTree(const AutoSet &s)
     t.setProperty("cycle", s.cycle, nullptr);
     t.setProperty("cycleStart", s.cycleStart, nullptr);
     t.setProperty("cycleEnd", s.cycleEnd, nullptr);
+    if (s.latch)
+        t.setProperty("latch", true, nullptr);
     for (auto &m : s.markers)
     {
         juce::ValueTree mt("MARKER");
@@ -590,6 +703,7 @@ inline AutoSet autoFromTree(const juce::ValueTree &t)
     s.cycle = (bool)t.getProperty("cycle", false);
     s.cycleStart = juce::jmax(0.0, (double)t.getProperty("cycleStart", 0.0));
     s.cycleEnd = juce::jmax(s.cycleStart + 0.25, (double)t.getProperty("cycleEnd", 16.0));
+    s.latch = (bool)t.getProperty("latch", false);
     for (const auto &mt : t)
         if (mt.hasType("MARKER"))
             s.markers.push_back({juce::jmax(0.0, (double)mt.getProperty("beat", 0.0)), mt["name"].toString()});

@@ -3716,11 +3716,11 @@ assignments of its first page (\enquote{LC1} is the page, then row and column).}
 \paragraph{Launch Control XL 3.} Rysum opens the device's second MIDI interface, switches on the mode Novation describes for DAWs
 \citep{lcxl3guide} and leaves it again at the end. The device then has sixteen pages in Rysum (its \ui{Page} buttons, or Shift and a button), and each of its 48 controls is a
 trigger of its own on every page, with codes above those of controllers and notes; so they stand in the same list, are learned in the same way and are part of the
-same presets. Twelve pages are filled. Columns are stops, and on ten pages the faders are the stops' wind. Seven pages give three things of each stop to
+same presets. Thirteen pages are filled. Columns are stops, and on ten pages the faders are the stops' wind. Seven pages give three things of each stop to
 the three rows of encoders (volume, grain cloud and speed; breath, leak and tremulant; amount, width and size of the grains; their density, scatter and random pitch;
 speech, overtones and repetition; figure, speed and depth of the motion; distance, height and extent). One page holds 34~parameters of a single stop,
 chosen on the device: its assignments are written for one stop and redirected to the same parameter of the chosen one. Three pages
-are sound and room, glitches, and the 3D view; one is for macros. These properties follow from the two-way link:
+are sound and room, glitches, and the 3D view; one is for macros, and one works the \ui{Verlauf} (\S\ref{sec:verlauf-hands}). These properties follow from the two-way link:
 \begin{itemize}
   \item The encoders are switched to relative steps. Rysum keeps their position and starts from the parameter's present value, so no encoder
         jumps after a patch; one step is $1/127$ of the assigned range, with Shift a tenth of that, and for a list of $n<24$ entries $1/(5(n-1))$.
@@ -3962,7 +3962,7 @@ front, and the chosen section (\ui{Abschnitt}) with its shape and its variation 
 \end{figure}
 
 \subsection{Lanes, points and shapes}
-A lane belongs to one control (up to 16 lanes): any slider, and of the switches those that act within a block -- the stops, the motion of each stop and its
+A lane belongs to one control (up to 32 lanes): any slider, and of the switches those that act within a block -- the stops, the motion of each stop and its
 \ui{harte Sprünge}, \ui{Freeze}, the tremulant and the wind model. The controls of the \ui{Saal}, the Lucier mode, the tuning and the IR switches have
 no lanes, because they are read once per block or rebuilt in the background. A lane \emph{takes its control over} while it is on: the slider follows the
 curve, modulation is added on top as it is on the slider, and grabbing the slider makes the lane give way for as long as one holds it. A lane is a list
@@ -3992,10 +3992,21 @@ Points are set with a click on the grid and dragged; a click on the line chooses
 (the line is thinned to the points that matter) and \ui{Treppe} one step per grid cell. Several points are chosen with a frame, moved together,
 copied and pasted. The lane's menu transforms a selection (stretch, squeeze, reverse, mirror, towards the middle, apart, onto the grid, a little off at
 random), fills the loop with a pattern (a wave, a random walk, random steps, ramps, Euclidean rhythms such as 3 of 8 or 5 of 16), copies the curve to
-another control, and sets a lane \emph{solo}. With \ui{Aufnahme} on, an armed lane records the hand: the movement of its slider is written while the
-clock runs (only where it was moved, also into a lane that runs backwards) and thinned to a few points; a control without a lane gets one, armed, the
-moment it is touched. A line of hints under the lanes always says what the mouse can do where it is, and a small readout shows the time and value under
-the mouse. Undo and redo keep zoom and grid as they are.
+another control, and sets a lane \emph{solo}. Value and time of a point can be typed, and the arrow keys move what is chosen. A line of hints under the lanes always says what the mouse can do where it is, and a small readout shows the time and value under
+the mouse. Undo and redo keep zoom and grid as they are. The curves are drawn into a picture once; the running clock redraws only the two strips it
+leaves and enters.
+
+\subsection{Recording a hand}
+\label{sec:verlauf-hands}
+With \ui{Aufnahme} on, an armed lane records the hand while the clock runs, also a lane that runs backwards; a control without a lane gets one, armed,
+the moment it is touched. The movement is thinned to a few points. Only the stretch under the hand changes: where the new points do not meet the old
+curve, a point beside them holds the old value, and a bent section cut short gets the bend that meets the rest of the old one half way. In the mode
+\emph{touch} a control writes for as long as it is held, with \ui{Latch} from the first touch on until the clock or the recording stops. Every take is
+one step of undo. A MIDI controller does not say when it is let go of, so it counts as a hand until \SI{0.3}{s} after its last movement.
+
+One page of the Launch Control XL~3 (\S\ref{sec:control}) belongs to the \ui{Verlauf}. Its faders are eight lanes; a fader takes over where it meets the
+curve, and writes the lane while a finger is on it (the device reports touch). The three rows of encoders are the clock, the chosen point and the chosen
+lane; the buttons choose, mute, arm and solo lanes, set and delete points and go from marker to marker. \ui{Play} and \ui{Record} work the \ui{Verlauf} on this page, and the recorder of the page \ui{Aufnahme} on all the others. This follows Novation's guide \citep{lcxl3guide} and has been tested with a pretended device only.
 
 \subsection{Variation from pass to pass}
 In a looping lane each section can vary between the passes of the loop: \ui{Chance} -- in that share of the passes the section moves, in the others it
@@ -4049,6 +4060,9 @@ that makes a lane give way and is recorded, an LFO on top of a curve ($0.3\dots0
 (one second at 120 BPM is 2.005 beats), A--B, solo, chance (50\,\% moves in 100 of 200 passes), every third pass and \ui{Streuung}, the spreading
 fronts (near pipes reached before far ones, inwards the other way round), a timetable, saving and reloading the project, a slider following its curve in
 a real window, and that all six pieces load and drive real controls, \ui{Fahrt} brings its path, a saved piece loads back the same and a new one is empty.
+With the pretended Launch Control: a fader held at 0.90 for \SI{1.5}{s} writes 0.90 there and leaves the curve before and after it within 0.02 of what it
+was, also in a lane per pipe; two takes are two steps back; with \ui{Latch} the value is written until Stop. In software on the test computer, 32 lanes with 60
+points in most of them take \SI{17}{ms} to draw whole (the former cost of every step of the clock) and about \SI{1.5}{ms} for one strip.
 
 \subsection{Recording and export (\ui{Aufnahme})}
 \label{sec:aufnahme}
@@ -4668,7 +4682,7 @@ run); the \ui{Verlauf} in hosts other than the standalone and the test tool.
         never fires on real material, so a key repeated quickly becomes one note, and octave folding shifts bass lines up. The network knows one organ and
         one room; it was trained on the plug-in's renderings, not on new recordings, and on pipes and registrations only. Listening tests in a host, and the
         tuning of its default level and tracker settings, are still to be done \citep{neuralrysum2}.
-  \item \textbf{The \ui{Verlauf}.} It is built for performing rather than for complete pieces: up to 16 lanes, the controls of the \ui{Saal}, the Lucier
+  \item \textbf{The \ui{Verlauf}.} It is built for performing rather than for complete pieces: up to 32 lanes, no editing of a stretch of time across all lanes; the controls of the \ui{Saal}, the Lucier
         mode and the tuning have no lanes, and switches (stop knobs, buttons) sound as their lane says but do not move on screen.
   \item \textbf{Distribution.} The plug-in is currently passed to testers as a standalone executable with
         the sample folder and patches, and listeners get \emph{Rysum Konzert} as a zip with the samples; in both the samples are plain files that anyone

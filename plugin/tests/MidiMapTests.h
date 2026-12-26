@@ -276,26 +276,35 @@ inline void midiMapTests(RysumProcessor &proc, juce::Component &content)
             };
             const float before = par("wind")->getValue();
             par("wind")->setValueNotifyingHost(0.25f);
-            const float fader = played(16, 11, 100), pedal = played(1, 11, 100);
+            const float touch = played(15, 11, 127), fader = juce::jmax(touch, played(16, 11, 100)), pedal = played(1, 11, 100);
             par("wind")->setValueNotifyingHost(before);
+            par("freeze")->setValueNotifyingHost(0.0f);
+            proc.launchSideMs = juce::Time::getMillisecondCounter();
+            played(1, 66, 127);
+            const bool side = par("freeze")->getValue() > 0.5f;
+            spin(150);
+            played(1, 66, 127);
+            const bool sostenuto = par("freeze")->getValue() > 0.5f;
+            par("freeze")->setValueNotifyingHost(0.0f);
+            say("the device's side button is no sostenuto pedal, a pedal is one", !side && sostenuto);
             say("the seventh fader leaves the global wind alone: " + juce::String(fader, 2) + ", a pedal moves it: " + juce::String(pedal, 2),
-                std::abs(fader - 0.25f) < 0.01f && std::abs(pedal - 100.0f / 127.0f) < 0.01f);
+                std::abs(touch - 0.25f) < 0.01f && std::abs(fader - 0.25f) < 0.01f && std::abs(pedal - 100.0f / 127.0f) < 0.01f);
         }
 
         // learned like any other controller, on the free page
-        go(12);
+        go(13); // (12 is the Verlauf)
         const int slot = proc.learnMidiFor(proc.getParamIndex("air"));
         cc(16, 78, 65);
         const auto l = proc.getMidiMap(slot);
         cc(16, 78, 64 + 20);
-        say("learned: " + P::triggerName(l.cc, l.channel), l.cc == P::launchCode(12, 9) && proc.getLearningSlot() < 0 && text(14, 1) != "-");
+        say("learned: " + P::triggerName(l.cc, l.channel), l.cc == P::launchCode(13, 9) && proc.getLearningSlot() < 0 && text(14, 1) != "-");
         proc.clearMidiMap(slot);
         const int bs = proc.learnButton("@begehen/C Klatschen");
         cc(16, 79, 65); // (an encoder is no button)
         const bool waits = proc.getLearningButton() == bs;
         cc(1, 40, 127); cc(1, 40, 0);
         say("a button on screen learned: " + P::triggerName(proc.getButtonMap(bs).code, 0) + " " + P::buttonTargetName("@begehen/C Klatschen"),
-            waits && proc.getButtonMap(bs).code == P::launchCode(12, 35));
+            waits && proc.getButtonMap(bs).code == P::launchCode(13, 35));
         proc.clearButtonMap(bs);
         out.clear();
     }

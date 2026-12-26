@@ -49,6 +49,8 @@ const char *const kSwitches[8]{"freeze", "tremOn", "windOn", "simOn", "motionSyn
 int stopAt(int column) { return kDisplayOrder[(size_t)column]; }
 
 // ---- the pages of the Launch Control XL 3
+const char *const kTimePageName = "Verlauf";
+constexpr int kTimePage = 12;
 /** one thing of each stop, in the order of the columns */
 juce::String ofStop(const char *base, int column) { return base + juce::String(stopAt(column)); }
 
@@ -221,7 +223,12 @@ juce::ValueTree novation()
     T.map(low(6), "fieldOn", true);
     T.button(low(7), "@begehen/L Licht aus");
     T.t.setProperty("launch", true, nullptr);
-    return T.t; // (13 to 16 are free)
+
+    // 13: the Verlauf (TimelineDeck: nothing of it is an assignment, so all of it can still be learned over)
+    ++page;
+    title(kTimePageName);
+    T.t.setProperty("timePages", 1 << page, nullptr);
+    return T.t; // (14 to 16 are free)
 }
 
 /** any controller of eight columns: faders, up to three rows of knobs, rows of buttons (-1 = none) */
@@ -387,6 +394,57 @@ void RysumProcessor::launchTimer()
     if (launchOn == (launchLinkPtr != nullptr)) return;
     if (launchOn) launchLinkPtr = std::make_unique<LaunchLink>(*this);
     else launchLinkPtr.reset();
+}
+
+void RysumProcessor::deckToRecorder()
+{
+    // Record: a new recording, again: it ends. Shift+Record plays along to the chosen one. Play: plays it, again: stops;
+    // Shift+Play goes to its start. The page Verlauf (13) keeps both for its own clock.
+    deckTransport.press = [this](bool record, bool shift, int, bool timeline)
+    {
+        if (timeline)
+            return false;
+        juce::String error;
+        if (recorder.isRecording())
+            recorder.stop();
+        else if (record)
+            recorder.record(shift, error);
+        else if (shift)
+            recorder.seek(recorder.current() != nullptr ? recorder.current()->from : 0);
+        else if (recorder.busy())
+            recorder.stop();
+        else
+            recorder.play(error);
+        if (error.isNotEmpty())
+            recorder.say(error, true);
+        return true;
+    };
+    deckTransport.state = [this](int, bool timeline, bool &playing, bool &recording)
+    {
+        if (timeline)
+            return false;
+        const auto s = recorder.state();
+        playing = s == rysum::Recorder::State::playing || (recorder.isOverdub() && s == rysum::Recorder::State::recording);
+        recording = s == rysum::Recorder::State::recording ||
+                    (recorder.isRecording() && (juce::Time::getMillisecondCounter() / 250) % 2 == 0); // (waiting, counting in: it blinks)
+        return true;
+    };
+}
+
+void RysumProcessor::launchPageForOldTable(const juce::ValueTree &t)
+{
+    // the built-in preset had its 13th page empty: a table made of it gets the Verlauf there, unless the user has put
+    // something on that page
+    if (mapPresetOwn || mapPreset != juce::String::fromUTF8(kFactory[0].name) || launchPageName[(size_t)kTimePage].isNotEmpty())
+        return;
+    for (auto e : t)
+    {
+        const int code = (int)e[e.hasType("MAP") ? "cc" : "code"];
+        if (code >= launchCode(kTimePage, 0) && code < launchCode(kTimePage + 1, 0))
+            return;
+    }
+    launchTimePages = 1 << kTimePage;
+    launchPageName[(size_t)kTimePage] = kTimePageName;
 }
 
 int RysumProcessor::paramOfStop(int param, int stop) const
