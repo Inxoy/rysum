@@ -71,6 +71,9 @@ public:
     int contentHeight() const;
     int laneHeight(int lane) const;
     static constexpr int kMinLaneH = 30, kMaxLaneH = 400;
+    /** the clock moved: only the strips it left and entered and the values in the heads are drawn */
+    void clockMoved();
+    void showLane(int lane); // rolls it into view
 
 private:
     friend class VerlaufView;
@@ -100,6 +103,7 @@ private:
     int dragLane = -1, dragPoint = -1;
     float bendStart = 0.0f;
     bool dragMoved = false, undoPushed = false;
+    bool justChosen = false; // this press chose the lane: a mere click sets no point
     juce::Point<float> downPos;
     std::vector<AutoPoint> dragOrig; // the lane's points when a move began
     std::vector<int> boxBase;        // selection before the frame (Shift: the frame adds to it)
@@ -130,8 +134,35 @@ private:
     juce::Point<float> hover{-1.0f, -1.0f};
     int hoverLane = -1, hoverPoint = -1;
 
+    // what only an edit changes is drawn into a picture once; over it, at every move of the clock
+    // or the mouse, only what moves
+    struct LayerKey
+    {
+        int version = -1, lane = -1, point = -1, scroll = 0, tool = 0, w = 0, h = 0;
+        float scale = 0.0f;
+        double start = 0.0, len = 0.0, grid = 0.0;
+        bool host = false, german = false;
+        std::vector<int> points;
+        bool operator==(const LayerKey &o) const
+        {
+            return version == o.version && lane == o.lane && point == o.point && scroll == o.scroll && tool == o.tool &&
+                   w == o.w && h == o.h && juce::exactlyEqual(scale, o.scale) && juce::exactlyEqual(start, o.start) &&
+                   juce::exactlyEqual(len, o.len) && juce::exactlyEqual(grid, o.grid) && host == o.host &&
+                   german == o.german && points == o.points;
+        }
+    };
+    LayerKey layerKey;
+    juce::Image layer;
+    float drawnX = -1.0f;
+    LayerKey keyNow(float scale) const;
+    void paintLayer(juce::Graphics &);
+    void repaintHover(); // the lanes (or the ruler) the mouse is on and was on
+    int hoverShown = -2;
+    juce::Rectangle<int> valueBox(juce::Rectangle<int> lane) const;
+    bool runsPerPipe(const AutoLane &) const;
     void paintRuler(juce::Graphics &, juce::Rectangle<int>);
     void paintLane(juce::Graphics &, int lane, juce::Rectangle<int>);
+    void paintLaneLive(juce::Graphics &, int lane, juce::Rectangle<int>);
     // header buttons of a lane: on, armed, menu
     juce::Rectangle<int> headerButton(juce::Rectangle<int> lane, int which) const;
     juce::Rectangle<int> curveArea(juce::Rectangle<int> lane) const;
@@ -170,7 +201,6 @@ private:
     void timerCallback() override;
     void changed(); // after an edit: to the audio, redraw
     void pushUndo();
-    void restore(const AutoSet &from);
     void undo();
     void redo();
     void syncControls();
@@ -204,7 +234,19 @@ private:
         toolStairs
     };
     int tool = toolPoints;
-    int selLane = -1, selPoint = -1;
+    int &selLane = proc.autoSel.lane, &selPoint = proc.autoSel.point; // (a Launch Control chooses too)
+    int shownLane = -2, shownPoint = -2;
+    bool followOff = false, wasMoving = false; // the view was moved away from the running clock
+    void viewMoved();
+    /** the chosen points by so much time and value; the arrow keys (one undo step for a run of them) */
+    void nudge(double beats, float value);
+    juce::uint32 nudgeMs = 0;
+    std::vector<int> chosenPoints() const;
+    static void movePoints(std::vector<AutoPoint> &pts, const std::vector<AutoPoint> &from, const std::vector<int> &which,
+                           double dt, float dv, int steps);
+    void pasteAt(double laneTime, const std::vector<AutoPoint> &points);
+    void duplicateSelection();
+    void typePoint(int lane, int point); // value and time as numbers
     // several points of the chosen lane (frame, Shift + click, Ctrl + A): moved, copied, deleted
     // together
     std::vector<int> selPts;
@@ -244,7 +286,6 @@ private:
     {
         repaint(hintBox);
     }
-    std::vector<AutoSet> undoStack, redoStack;
     int shownVersion = -1;
     double shownNow = -1.0, shownSinceKey = -1.0;
     bool updating = false;
@@ -267,6 +308,10 @@ public:
     {
         fillLane(kind);
     }
+    void testTick()
+    {
+        timerCallback();
+    }
 
 private:
     juce::Rectangle<int> titleBox, laneBox, segBox;
@@ -275,7 +320,7 @@ private:
         playButton{juce::String::fromUTF8("\xe2\x96\xb6")},
         stopButton{juce::String::fromUTF8("\xe2\x96\xa0")},
         homeButton{juce::String::fromUTF8("|\xe2\x97\x80")}, keyStart{"Start mit Taste"},
-        recButton{juce::String::fromUTF8("\xe2\x97\x8f Aufnahme")}, toolPts{"Punkte"},
+        recButton{juce::String::fromUTF8("\xe2\x97\x8f Aufnahme")}, latchButton{"Latch"}, toolPts{"Punkte"},
         toolPen{"Stift"}, toolStair{"Treppe"}, zoomIn{"+"}, zoomOut{juce::String::fromUTF8("\xe2\x88\x92")},
         zoomAll{"Alles"}, undoButton{juce::String::fromUTF8("Zur\xc3\xbc"
                                                             "ck")},

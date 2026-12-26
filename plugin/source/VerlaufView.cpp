@@ -18,21 +18,6 @@ juce::String beatsText(double b)
         return juce::String((int)std::round(b));
     return juce::String(b, b < 1.0 ? 3 : 2);
 }
-/** a clock time as bar.beat (4/4, both from 1): "5" for a whole bar, "5.3", "5.3.50" between */
-juce::String barText(double beats)
-{
-    const double b = juce::jmax(0.0, beats);
-    const int bar = (int)std::floor(b / 4.0 + 1.0e-9) + 1;
-    const double inBar = juce::jmax(0.0, b - (bar - 1) * 4.0);
-    const double beat = std::floor(inBar + 1.0e-9);
-    const double frac = juce::jmax(0.0, inBar - beat);
-    if (beat < 0.5 && frac < 1.0e-6)
-        return juce::String(bar);
-    juce::String t = juce::String(bar) + "." + juce::String((int)beat + 1);
-    if (frac > 1.0e-6)
-        t << "." << juce::String(juce::roundToInt(frac * 100.0)).paddedLeft('0', 2);
-    return t;
-}
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -109,11 +94,13 @@ double VerlaufTimeline::beatOfX(float x) const
 
 int VerlaufTimeline::laneHeight(int lane) const
 {
-    // a height of its own (its lower edge dragged), else taller while chosen
+    // a height of its own (its lower edge dragged)
     if (owner.validLane(lane))
         if (const int h = owner.proc.getAuto().lanes[(size_t)lane].height; h > 0)
             return juce::jlimit(kMinLaneH, kMaxLaneH, h);
-    return lane == owner.selLane ? 128 : 64;
+    // all alike, as high as there is room: choosing a lane moves nothing under the mouse
+    const int n = juce::jmax(1, (int)owner.proc.getAuto().lanes.size());
+    return juce::jlimit(64, 150, (getHeight() - kRulerH) / n);
 }
 
 juce::Rectangle<int> VerlaufTimeline::laneRect(int lane) const
@@ -254,7 +241,130 @@ double VerlaufTimeline::snap(double beat, bool fine) const
 // ---------------------------------------------------------------------------
 // timeline painting
 // ---------------------------------------------------------------------------
+VerlaufTimeline::LayerKey VerlaufTimeline::keyNow(float scale) const
+{
+    const auto &s = owner.proc.getAuto();
+    LayerKey k;
+    k.version = owner.proc.getAutoVersion();
+    k.lane = owner.selLane;
+    k.point = owner.selPoint;
+    k.scroll = scrollY;
+    k.tool = owner.tool;
+    k.w = getWidth();
+    k.h = getHeight();
+    k.scale = scale;
+    k.start = s.viewStart;
+    k.len = s.viewLen;
+    k.grid = s.grid;
+    k.host = owner.proc.isAutoHostClock();
+    k.german = rysum::german();
+    k.points = owner.selPts;
+    return k;
+}
+
 void VerlaufTimeline::paint(juce::Graphics &g)
+{
+    const float scale = juce::jlimit(1.0f, 3.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    if (getWidth() < 1 || getHeight() < 1)
+        return;
+    if (auto k = keyNow(scale); layer.isNull() || !(k == layerKey))
+    {
+        const int w = juce::roundToInt((float)getWidth() * scale), h = juce::roundToInt((float)getHeight() * scale);
+        if (layer.getWidth() != w || layer.getHeight() != h)
+            layer = juce::Image(juce::Image::ARGB, w, h, true);
+        else
+            layer.clear(layer.getBounds());
+        layerKey = std::move(k);
+        juce::Graphics lg(layer);
+        lg.addTransform(juce::AffineTransform::scale(scale));
+        paintLayer(lg);
+    }
+    g.drawImage(layer, getLocalBounds().toFloat());
+    const auto &s = owner.proc.getAuto();
+    {
+        juce::Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(0, kRulerH, getWidth(), getHeight() - kRulerH);
+        const auto clip = g.getClipBounds();
+        for (int l = 0; l < (int)s.lanes.size(); ++l)
+            if (const auto r = laneRect(l); r.intersects(clip))
+                paintLaneLive(g, l, r);
+    }
+    // the marker under the mouse
+    if (const int i = drag == Drag::marker ? dragMarker
+                      : drag == Drag::none && hover.y >= 0.0f && hover.y < (float)kMarkH ? markerAt(hover.x) : -1;
+        i >= 0 && i < (int)s.markers.size())
+    {
+        juce::Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(kHeaderW, 0, getWidth() - kHeaderW, kMarkH);
+        const auto f = markerFlag(i);
+        g.setColour(col::rubric.brighter(0.4f));
+        g.fillRect(f);
+        g.setColour(col::white);
+        g.setFont(Assets::get().monoFont(9.5f));
+        g.drawText(rysum::tr(s.markers[(size_t)i].name), f.withTrimmedLeft(4.0f), juce::Justification::centredLeft, false);
+    }
+    // playhead
+    const float px = xOfBeat(owner.proc.getAutoNow());
+    drawnX = px;
+    if (px >= (float)kHeaderW && px <= (float)getWidth())
+    {
+        const bool rec = owner.proc.isAutoRecord() && owner.proc.isAutoMoving();
+        g.setColour(rec ? col::rubric.brighter(0.3f) : col::white.withAlpha(0.85f));
+        g.fillRect(px - 0.5f, 0.0f, 1.5f, (float)getHeight());
+        juce::Path tri;
+        tri.addTriangle(px - 5.0f, 0.0f, px + 5.0f, 0.0f, px, 7.0f);
+        g.fillPath(tri);
+    }
+}
+
+juce::Rectangle<int> VerlaufTimeline::valueBox(juce::Rectangle<int> lane) const
+{
+    // (a low lane has no room for its value)
+    return lane.getHeight() < 56 ? juce::Rectangle<int>() : lane.withWidth(kHeaderW).reduced(12, 7).withTrimmedTop(32).withHeight(14);
+}
+
+void VerlaufTimeline::clockMoved()
+{
+    const float x = xOfBeat(owner.proc.getAutoNow());
+    for (const float at : {drawnX, x})
+        if (at > (float)kHeaderW - 8.0f)
+            repaint(juce::Rectangle<float>(at - 6.0f, 0.0f, 12.0f, (float)getHeight()).toNearestInt());
+    const auto &lanes = owner.proc.getAuto().lanes;
+    for (int l = 0; l < (int)lanes.size(); ++l)
+        if (const auto r = laneRect(l); r.getBottom() > kRulerH && r.getY() < getHeight())
+        {
+            if (lanes[(size_t)l].perNote)
+                repaint(r); // (the mark of the last key moves in it)
+            else if (const auto v = valueBox(r); !v.isEmpty())
+                repaint(v);
+        }
+}
+
+void VerlaufTimeline::repaintHover()
+{
+    // -1: the ruler; the box beside the mouse stays inside its lane
+    const int at = hover.y < 0.0f ? -2 : hover.y < (float)kRulerH ? -1 : hoverLane >= 0 ? hoverLane : -2;
+    for (const int l : {hoverShown, at})
+        if (l == -1)
+            repaint(0, 0, getWidth(), kRulerH);
+        else if (l >= 0)
+            repaint(laneRect(l).expanded(0, 1));
+    hoverShown = at;
+}
+
+void VerlaufTimeline::showLane(int lane)
+{
+    if (!owner.validLane(lane))
+        return;
+    const auto r = laneRect(lane);
+    if (r.getY() < kRulerH)
+        scrollY += r.getY() - kRulerH;
+    else if (r.getBottom() > getHeight())
+        scrollY += juce::jmin(r.getBottom() - getHeight(), r.getY() - kRulerH);
+    scrollY = juce::jmax(0, scrollY);
+}
+
+void VerlaufTimeline::paintLayer(juce::Graphics &g)
 {
     auto &A = Assets::get();
     const auto &s = owner.proc.getAuto();
@@ -328,18 +438,6 @@ void VerlaufTimeline::paint(juce::Graphics &g)
 
     paintRuler(g, {0, 0, getWidth(), kRulerH});
 
-    // playhead
-    const double now = owner.proc.getAutoNow();
-    const float px = xOfBeat(now);
-    if (px >= (float)kHeaderW && px <= (float)getWidth())
-    {
-        const bool rec = owner.proc.isAutoRecord() && owner.proc.isAutoMoving();
-        g.setColour(rec ? col::rubric.brighter(0.3f) : col::white.withAlpha(0.85f));
-        g.fillRect(px - 0.5f, 0.0f, 1.5f, (float)getHeight());
-        juce::Path tri;
-        tri.addTriangle(px - 5.0f, 0.0f, px + 5.0f, 0.0f, px, 7.0f);
-        g.fillPath(tri);
-    }
     // the header column's edge
     g.setColour(col::border);
     g.fillRect((float)kHeaderW - 1.0f, 0.0f, 1.0f, (float)getHeight());
@@ -375,9 +473,7 @@ void VerlaufTimeline::paintRuler(juce::Graphics &g, juce::Rectangle<int> r)
         for (int i = 0; i < (int)s.markers.size(); ++i)
         {
             const auto f = markerFlag(i);
-            const bool hot = (drag == Drag::marker && dragMarker == i) ||
-                             (drag == Drag::none && hover.y >= 0.0f && hover.y < (float)kMarkH && markerAt(hover.x) == i);
-            g.setColour(hot ? col::rubric.brighter(0.4f) : col::rubric.withAlpha(0.85f));
+            g.setColour(col::rubric.withAlpha(0.85f));
             g.fillRect(f);
             g.setColour(col::white);
             g.drawText(rysum::tr(s.markers[(size_t)i].name), f.withTrimmedLeft(4.0f), juce::Justification::centredLeft, false);
@@ -403,7 +499,7 @@ void VerlaufTimeline::paintRuler(juce::Graphics &g, juce::Rectangle<int> r)
         g.fillRect(x, (float)r.getBottom() - (bar ? 8.0f : 5.0f), 1.0f, bar ? 7.0f : 4.0f);
         g.setColour(bar ? col::ink.withAlpha(0.8f) : col::dim);
         g.setFont(A.monoFont(10.0f));
-        const auto lbl = barText(b);
+        const auto lbl = autoBarText(b);
         const float y0 = (float)r.getY() + (float)kMarkH;
         g.drawText(lbl, juce::Rectangle<float>(x + 3.0f, y0 + 2.0f, 60.0f, 13.0f),
                    juce::Justification::centredLeft);
@@ -481,10 +577,7 @@ void VerlaufTimeline::paintLane(juce::Graphics &g, int li, juce::Rectangle<int> 
     else if (anySolo && !tempoL)
         info = rysum::tr("stumm (Solo) \xc2\xb7 ") + info;
     // (per note: a per-pipe lane, a timed path and a stop's control with a per-pipe target run for every key on its own)
-    int mapT = -1, mapS = -1;
-    bool mapLog = false;
-    float mapScale = 1.0f;
-    const bool perPipeNote = l.perNote && (pipeT >= 0 || pathS >= 0 || autoNoteMapping(l.paramId, mapT, mapS, mapLog, mapScale));
+    const bool perPipeNote = runsPerPipe(l);
     if (l.perNote && !tempoL)
         info << (perPipeNote ? rysum::tr(" \xc2\xb7 je Anschlag neu, jede Taste f\xc3\xbcr sich")
                              : rysum::tr(" \xc2\xb7 je Anschlag neu"));
@@ -496,39 +589,19 @@ void VerlaufTimeline::paintLane(juce::Graphics &g, int li, juce::Rectangle<int> 
     if (std::abs(l.speed - 1.0f) > 1.0e-3f)
         info << juce::String::fromUTF8(" \xc2\xb7 \xc3\x97") << juce::String(l.speed, 2);
     g.drawText(info, ht.removeFromTop(14), juce::Justification::centredLeft, true);
-    // the value right now
-    if (param >= 0 && ! (perPipeNote && live))
-    {
-        const float an = P.getAutomatedNorm(param);
-        const bool touched = P.isAutoTouched(param);
-        g.setColour(touched ? col::rubric.brighter(0.4f) : col::dim);
-        const juce::String vt =
-            touched ? juce::String("Hand") : (std::isnan(an) ? juce::String("-") : owner.valueText(li, an));
-        g.drawText(vt, ht.removeFromTop(14), juce::Justification::centredLeft, true);
-    }
-    else if (live)
-    {
-        // per-pipe and path lanes: the curve at the clock (at the origin, for a spreading one; per
-        // note: since the last key)
-        const float v = autoValue(l, l.perNote ? P.getAutoSinceKey() : P.getAutoNow());
-        g.setColour(col::dim);
-        g.drawText(std::isnan(v) ? juce::String("-") : owner.valueText(li, v), ht.removeFromTop(14),
-                   juce::Justification::centredLeft, true);
-    }
     // header buttons: on / off (says which), armed for recording, the lane's menu
     for (int b = 0; b < 3; ++b)
     {
         const auto br = headerButton(r, b);
         const bool active = b == 0 ? l.on : (b == 1 ? l.armed : false);
-        const bool over = hoverLane == li && br.contains(hover.toInt());
         if (active)
         {
             g.setColour(b == 1 ? col::rubric : col::ink.withAlpha(0.85f));
             g.fillRect(br);
         }
-        g.setColour(over ? col::white : col::border);
+        g.setColour(col::border);
         g.drawRect(br, 1);
-        g.setColour(active ? (b == 1 ? col::white : col::bg) : (over ? col::white : col::dim));
+        g.setColour(active ? (b == 1 ? col::white : col::bg) : col::dim);
         const juce::String label = b == 0   ? juce::String(l.on ? rysum::tr("an") : rysum::tr("aus"))
                                    : b == 1 ? juce::String::fromUTF8("\xe2\x97\x8f")
                                             : juce::String::fromUTF8("\xe2\x80\xa6");
@@ -543,23 +616,6 @@ void VerlaufTimeline::paintLane(juce::Graphics &g, int li, juce::Rectangle<int> 
     const auto c = curveArea(r);
     juce::Graphics::ScopedSaveState ss(g);
     g.reduceClipRegion(r.withTrimmedLeft(kHeaderW));
-    if (l.perNote && !tempoL)
-    {
-        // "je Anschlag neu": the ruler's 0 is the key press; a mark where the last key has got to
-        const double since = P.getAutoSinceKey();
-        const float xs = xOfBeat(since);
-        if (since >= 0.0 && since < 1.0e6 && xs > (float)kHeaderW && xs < (float)getWidth())
-        {
-            g.setColour(col::rubric.withAlpha(0.55f));
-            g.fillRect(juce::Rectangle<float>(xs - 0.5f, (float)r.getY() + 2.0f, 1.5f, (float)r.getHeight() - 4.0f));
-            if (r.getHeight() >= 40)
-            {
-                g.setFont(A.monoFont(9.0f));
-                g.drawText(rysum::tr("letzte Taste"), juce::Rectangle<float>(xs + 3.0f, (float)r.getBottom() - 13.0f, 60.0f, 11.0f),
-                           juce::Justification::centredLeft);
-            }
-        }
-    }
     // the lane's region: where its points are (darker beyond it when it loops)
     if (l.loop || l.reverse || std::abs(l.speed - 1.0f) > 1.0e-3f)
     {
@@ -708,16 +764,6 @@ void VerlaufTimeline::paintLane(juce::Graphics &g, int li, juce::Rectangle<int> 
                 g.strokePath(segPath, juce::PathStrokeType(2.2f));
             }
         }
-        // the section under the mouse (a click chooses it)
-        if (hoverLane == li && drag == Drag::none && hoverPoint < 0 && owner.tool == VerlaufView::toolPoints)
-            if (const int hs = lineAt(li, hover); hs >= 0 && !(sel && hs == owner.selPoint))
-            {
-                const float xa = xOfBeat(VerlaufView::beatOfLocal(l, l.pts[(size_t)hs].t)),
-                            xb = xOfBeat(VerlaufView::beatOfLocal(l, l.pts[(size_t)hs + 1].t));
-                g.setColour(col::white.withAlpha(0.05f));
-                g.fillRect(juce::Rectangle<float>(juce::jmin(xa, xb), (float)c.getY(),
-                                                  juce::jmax(2.0f, std::abs(xb - xa)), (float)c.getHeight()));
-            }
         // the points (first pass)
         for (int i = 0; i < (int)l.pts.size(); ++i)
         {
@@ -725,10 +771,9 @@ void VerlaufTimeline::paintLane(juce::Graphics &g, int li, juce::Rectangle<int> 
             const float x = xOfBeat(VerlaufView::beatOfLocal(l, pt.t)), y = yOfValue(c, pt.v);
             if (x < (float)kHeaderW - 6.0f || x > (float)getWidth() + 6.0f)
                 continue;
-            const bool hot = (hoverLane == li && hoverPoint == i) || (dragLane == li && dragPoint == i);
             const bool selected = sel && (i == owner.selPoint || owner.isSelected(i));
-            g.setColour(selected ? col::rubric.brighter(0.3f) : (hot ? col::white : col::ink));
-            drawLozenge(g, {x, y}, hot || selected ? 4.5f : 3.5f, hot || selected ? 6.0f : 5.0f);
+            g.setColour(selected ? col::rubric.brighter(0.3f) : col::ink);
+            drawLozenge(g, {x, y}, selected ? 4.5f : 3.5f, selected ? 6.0f : 5.0f);
             // the section's shape and its variation, beside its first point
             juce::String tag = pt.shape != asCurve ? rysum::tr(autoShapeNames()[pt.shape]) : juce::String();
             if (pt.chance < 1.0f)
@@ -745,6 +790,109 @@ void VerlaufTimeline::paintLane(juce::Graphics &g, int li, juce::Rectangle<int> 
                 g.drawText(tag, juce::Rectangle<float>(x + 6.0f, (float)c.getY(), 140.0f, 12.0f),
                            juce::Justification::centredLeft);
             }
+        }
+    }
+}
+
+bool VerlaufTimeline::runsPerPipe(const AutoLane &l) const
+{
+    int t = -1, s = -1;
+    bool log = false;
+    float scale = 1.0f;
+    return l.perNote && (autoPipeTarget(l.paramId) >= 0 || autoPathStop(l.paramId) >= 0 || autoNoteMapping(l.paramId, t, s, log, scale));
+}
+
+/** what moves: the value now, what the mouse is on, what it draws */
+void VerlaufTimeline::paintLaneLive(juce::Graphics &g, int li, juce::Rectangle<int> r)
+{
+    auto &A = Assets::get();
+    auto &P = owner.proc;
+    const auto &s = P.getAuto();
+    const auto &l = s.lanes[(size_t)li];
+    const bool sel = li == owner.selLane;
+    const int param = owner.laneParam(li);
+    const int steps = P.autoSteps(param);
+    const bool tempoL = l.paramId == kAutoTempoId;
+    const bool anySolo = std::any_of(s.lanes.begin(), s.lanes.end(), [](const AutoLane &x) { return x.on && x.solo; });
+    const bool live = s.on && l.on && (!anySolo || l.solo || tempoL);
+    if (const auto box = valueBox(r); !box.isEmpty())
+    {
+        g.setFont(A.monoFont(10.0f));
+        juce::String vt;
+        bool hand = false;
+        if (param >= 0 && !(runsPerPipe(l) && live))
+        {
+            const float an = P.getAutomatedNorm(param);
+            hand = P.isAutoTouched(param);
+            if (hand)
+            {
+                // the hand has it: what it gives, and whether that is written
+                vt = owner.valueText(li, P.getParamAt(param)->getValue()) + juce::String::fromUTF8(" \xc2\xb7 ") +
+                     (!P.isAutoRecord() ? juce::String("Hand")
+                      : !l.armed        ? rysum::tr("Hand, \xe2\x97\x8f aus: schreibt nicht")
+                      : P.isAutoMoving() ? rysum::tr("schreibt")
+                                         : rysum::tr("wartet auf \xe2\x96\xb6"));
+            }
+            else
+                vt = std::isnan(an) ? juce::String("-") : owner.valueText(li, an);
+        }
+        else if (live)
+        {
+            // per-pipe and path lanes: the curve at the clock (at the origin, for a spreading one; per
+            // note: since the last key)
+            const float v = autoValue(l, l.perNote ? P.getAutoSinceKey() : P.getAutoNow());
+            vt = std::isnan(v) ? juce::String("-") : owner.valueText(li, v);
+        }
+        g.setColour(hand ? col::rubric.brighter(0.4f) : col::dim);
+        g.drawText(vt, box, juce::Justification::centredLeft, true);
+    }
+    if (hoverLane == li)
+        for (int b = 0; b < 3; ++b)
+            if (const auto br = headerButton(r, b); br.contains(hover.toInt()))
+            {
+                g.setColour(col::white);
+                g.drawRect(br, 1);
+            }
+    const auto c = curveArea(r);
+    juce::Graphics::ScopedSaveState ss(g);
+    g.reduceClipRegion(r.withTrimmedLeft(kHeaderW));
+    if (l.perNote && !tempoL)
+    {
+        // "je Anschlag neu": the ruler's 0 is the key press; a mark where the last key has got to
+        const double since = P.getAutoSinceKey();
+        const float xs = xOfBeat(since);
+        if (since >= 0.0 && since < 1.0e6 && xs > (float)kHeaderW && xs < (float)getWidth())
+        {
+            g.setColour(col::rubric.withAlpha(0.55f));
+            g.fillRect(juce::Rectangle<float>(xs - 0.5f, (float)r.getY() + 2.0f, 1.5f, (float)r.getHeight() - 4.0f));
+            if (r.getHeight() >= 40)
+            {
+                g.setFont(A.monoFont(9.0f));
+                g.drawText(rysum::tr("letzte Taste"), juce::Rectangle<float>(xs + 3.0f, (float)r.getBottom() - 13.0f, 60.0f, 11.0f),
+                           juce::Justification::centredLeft);
+            }
+        }
+    }
+    if (!l.pts.empty())
+    {
+        // the section under the mouse (a click chooses it)
+        if (hoverLane == li && drag == Drag::none && hoverPoint < 0 && owner.tool == VerlaufView::toolPoints)
+            if (const int hs = lineAt(li, hover); hs >= 0 && !(sel && hs == owner.selPoint))
+            {
+                const float xa = xOfBeat(VerlaufView::beatOfLocal(l, l.pts[(size_t)hs].t)),
+                            xb = xOfBeat(VerlaufView::beatOfLocal(l, l.pts[(size_t)hs + 1].t));
+                g.setColour(col::white.withAlpha(0.05f));
+                g.fillRect(juce::Rectangle<float>(juce::jmin(xa, xb), (float)c.getY(),
+                                                  juce::jmax(2.0f, std::abs(xb - xa)), (float)c.getHeight()));
+            }
+        // the point the mouse is on or moves
+        const int hot = dragLane == li && dragPoint >= 0 ? dragPoint : hoverLane == li ? hoverPoint : -1;
+        if (hot >= 0 && hot < (int)l.pts.size())
+        {
+            const auto &pt = l.pts[(size_t)hot];
+            const bool selected = sel && (hot == owner.selPoint || owner.isSelected(hot));
+            g.setColour(selected ? col::rubric.brighter(0.6f) : col::white);
+            drawLozenge(g, {xOfBeat(VerlaufView::beatOfLocal(l, pt.t)), yOfValue(c, pt.v)}, 5.0f, 6.5f);
         }
     }
     // the pencil stroke being drawn
@@ -885,7 +1033,7 @@ juce::String VerlaufTimeline::hintText() const
     switch (drag)
     {
     case Drag::point:
-        return rysum::tr("Ziehen: Zeit und Wert") + sep + rysum::tr("Umschalt: ohne Raster") + sep + rysum::tr("Strg: nur der Wert") +
+        return rysum::tr("Ziehen: Zeit und Wert") + sep + rysum::tr("Umschalt: ohne Raster") + sep + rysum::tr("Strg: nur der Wert") + sep + rysum::tr("Alt: nur die Zeit") +
                (owner.selPts.size() > 1 ? sep + rysum::tr("alle gew\xc3\xa4hlten Punkte gehen mit") : juce::String());
     case Drag::box:
         return rysum::tr("Rahmen: die Punkte darin w\xc3\xa4hlen") + sep + rysum::tr("Umschalt: zur Auswahl dazu");
@@ -918,8 +1066,7 @@ juce::String VerlaufTimeline::hintText() const
                   rysum::tr(" Punkte gew\xc3\xa4hlt: ziehen verschiebt alle, Entf l\xc3\xb6scht, Strg+C / Strg+V "
                     "kopiert, Esc hebt auf");
     const auto hk = hoverKind();
-    if ((hk == Hover::point || hk == Hover::line || hk == Hover::empty) && hoverLane != owner.selLane &&
-        owner.proc.getAuto().lanes[(size_t)hoverLane].height <= 0)
+    if (hk == Hover::empty && hoverLane != owner.selLane && owner.tool == VerlaufView::toolPoints)
         return rysum::tr("Klicken w\xc3\xa4hlt diese Spur") + sep + rysum::tr("dann: Punkte setzen, ziehen, zeichnen");
     switch (hk)
     {
@@ -951,7 +1098,7 @@ juce::String VerlaufTimeline::hintText() const
         return rysum::tr("Unteren Rand ziehen: die H\xc3\xb6he der Spur") + sep + rysum::tr("Doppelklick: wieder automatisch");
     case Hover::point:
         return rysum::tr("Punkt: ziehen verschiebt") + sep + rysum::tr("Doppelklick l\xc3\xb6scht") + sep +
-               rysum::tr("Umschalt + Klick: zur Auswahl") + sep + rysum::tr("Rechtsklick: Form") + selTail;
+               rysum::tr("Pfeiltasten schieben") + sep + rysum::tr("Rechtsklick: Form, Zahlen eingeben") + selTail;
     case Hover::line:
         return rysum::tr("Linie: klicken w\xc3\xa4hlt den Abschnitt (seine Form unten rechts)") + sep +
                rysum::tr("ziehen biegt ihn") + sep + rysum::tr("Alt + Klick: hier einen Punkt setzen") + selTail;
@@ -967,9 +1114,11 @@ juce::String VerlaufTimeline::hintText() const
     default:
         break;
     }
+    if (owner.followOff && owner.proc.isAutoMoving())
+        return rysum::tr("Die Ansicht steht, die Uhr l\xc3\xa4uft au\xc3\x9f" "erhalb") + sep + rysum::tr("F: ihr wieder folgen");
     return rysum::tr("Leertaste: eigene Uhr starten / anhalten") + sep + rysum::tr("Strg+Z / Strg+Y: zur\xc3\xbc"
                                                                    "ck / wieder") +
-           sep + rysum::tr("Strg+A: alle Punkte der Spur") + selTail;
+           sep + rysum::tr("R: Aufnahme") + sep + rysum::tr("Strg+A: alle Punkte der Spur") + selTail;
 }
 
 juce::String VerlaufTimeline::getTooltip()
@@ -1004,7 +1153,7 @@ void VerlaufTimeline::mouseMove(const juce::MouseEvent &e)
                    : k == Hover::line || k == Hover::headerButton                  ? juce::MouseCursor::PointingHandCursor
                    : k == Hover::empty && owner.tool != VerlaufView::toolPoints    ? juce::MouseCursor::CrosshairCursor
                                                                                    : juce::MouseCursor::NormalCursor);
-    repaint();
+    repaintHover();
     owner.hintChanged();
 }
 
@@ -1012,7 +1161,7 @@ void VerlaufTimeline::mouseExit(const juce::MouseEvent &)
 {
     hover = {-1.0f, -1.0f};
     hoverLane = hoverPoint = -1;
-    repaint();
+    repaintHover();
     owner.hintChanged();
 }
 
@@ -1054,7 +1203,7 @@ void VerlaufTimeline::mouseDown(const juce::MouseEvent &e)
     auto &s = owner.set();
     drag = Drag::none;
     dragLane = dragPoint = -1;
-    dragMoved = undoPushed = false;
+    dragMoved = undoPushed = justChosen = false;
     downPos = hover = e.position;
     owner.grabKeyboardFocus();
     if (e.y < kMarkH && e.x > kHeaderW)
@@ -1087,7 +1236,7 @@ void VerlaufTimeline::mouseDown(const juce::MouseEvent &e)
         {
             // the ruler: the own clock jumps there (the host's position is the host's)
             drag = Drag::seek;
-            owner.proc.autoSeek(juce::jmax(0.0, snap(beatOfX((float)e.x), e.mods.isAltDown())));
+            owner.proc.autoSeek(juce::jmax(0.0, snap(beatOfX((float)e.x), e.mods.isShiftDown() || e.mods.isAltDown())));
         }
         owner.hintChanged();
         return;
@@ -1163,17 +1312,7 @@ void VerlaufTimeline::mouseDown(const juce::MouseEvent &e)
     {
         owner.selPoint = -1;
         owner.clearSelection();
-        const auto before = laneRect(li);
-        owner.selLane = li;
-        if (laneRect(li) != before && !e.mods.isPopupMenu())
-        {
-            // the chosen lane grows (or the one before it shrinks): this click only chooses it -
-            // a point set now would land somewhere else than under the mouse
-            owner.syncControls();
-            repaint();
-            owner.hintChanged();
-            return;
-        }
+        justChosen = true;
     }
     owner.selLane = li;
     auto &l = s.lanes[(size_t)li];
@@ -1282,7 +1421,7 @@ void VerlaufTimeline::mouseDrag(const juce::MouseEvent &e)
     }
     if (drag == Drag::seek)
     {
-        owner.proc.autoSeek(juce::jmax(0.0, snap(beatOfX((float)e.x), e.mods.isAltDown())));
+        owner.proc.autoSeek(juce::jmax(0.0, snap(beatOfX((float)e.x), e.mods.isShiftDown() || e.mods.isAltDown())));
         return;
     }
     if (drag == Drag::marker || drag == Drag::cycleA || drag == Drag::cycleB || drag == Drag::cycleNew)
@@ -1312,6 +1451,7 @@ void VerlaufTimeline::mouseDrag(const juce::MouseEvent &e)
     {
         const double perPx = s.viewLen / juce::jmax(1, getWidth() - kHeaderW);
         s.viewStart = juce::jmax(0.0, panStart - e.getDistanceFromDragStartX() * perPx);
+        owner.viewMoved();
         repaint();
         return;
     }
@@ -1338,44 +1478,17 @@ void VerlaufTimeline::mouseDrag(const juce::MouseEvent &e)
         // distance to it, all of them between the points that are not chosen
         const auto &anchor = dragOrig[(size_t)dragPoint];
         double t = VerlaufView::localOf(l, snap(beatOfX(e.position.x), e.mods.isShiftDown()));
-        if (e.mods.isCommandDown())
-            t = anchor.t; // Ctrl: only the value
+        // Ctrl: only the value (and a drag straight up or down leaves a point that is off the grid
+        // where it is)
+        if (e.mods.isCommandDown() || std::abs(e.position.x - downPos.x) < 4.0f)
+            t = anchor.t;
         double dt = t - anchor.t;
         // (the value moves by as much as the mouse did: grabbing a point does not make it jump)
-        float dv = valueOfY(c, e.position.y) - valueOfY(c, downPos.y);
+        float dv = e.mods.isAltDown() ? 0.0f : valueOfY(c, e.position.y) - valueOfY(c, downPos.y);
         std::vector<int> moving = owner.selPts;
         if (std::find(moving.begin(), moving.end(), dragPoint) == moving.end())
             moving = {dragPoint};
-        auto chosen = [&](int i) { return std::find(moving.begin(), moving.end(), i) != moving.end(); };
-        const int n = (int)dragOrig.size();
-        double lo = -1.0e18, hi = 1.0e18;
-        float vlo = -1.0f, vhi = 1.0f;
-        for (int i : moving)
-        {
-            int p = i - 1;
-            while (p >= 0 && chosen(p))
-                --p;
-            if (p >= 0)
-                lo = juce::jmax(lo, dragOrig[(size_t)p].t - dragOrig[(size_t)i].t + 1.0e-4);
-            int q = i + 1;
-            while (q < n && chosen(q))
-                ++q;
-            if (q < n)
-                hi = juce::jmin(hi, dragOrig[(size_t)q].t - dragOrig[(size_t)i].t - 1.0e-4);
-            vlo = juce::jmax(vlo, -dragOrig[(size_t)i].v);
-            vhi = juce::jmin(vhi, 1.0f - dragOrig[(size_t)i].v);
-        }
-        dt = juce::jlimit(lo, juce::jmax(lo, hi), dt);
-        dv = juce::jlimit(vlo, juce::jmax(vlo, vhi), dv);
-        l.pts = dragOrig;
-        for (int i : moving)
-        {
-            auto &pt = l.pts[(size_t)i];
-            pt.t += dt;
-            pt.v = juce::jlimit(0.0f, 1.0f, pt.v + dv);
-            if (steps >= 2)
-                pt.v = autoQuantise(pt.v, steps);
-        }
+        VerlaufView::movePoints(l.pts, dragOrig, moving, dt, dv, steps);
         owner.changed();
         return;
     }
@@ -1480,12 +1593,12 @@ void VerlaufTimeline::mouseUp(const juce::MouseEvent &e)
                 p.v = autoQuantise(p.v, steps);
                 p.shape = asStep;
             }
-        autoReplaceRange(l, stroke.front().t, stroke.back().t, thin);
+        autoReplaceKeeping(l, stroke.front().t, stroke.back().t, thin); // (only what is under the stroke)
         owner.selPoint = -1;
         owner.clearSelection();
         owner.changed();
     }
-    else if (drag == Drag::box && !dragMoved && owner.validLane(dragLane))
+    else if (drag == Drag::box && !dragMoved && !justChosen && owner.validLane(dragLane))
         addPointAt(dragLane, downPos, e.mods.isShiftDown()); // a click on empty space: a point
     stroke.clear();
     drag = Drag::none;
@@ -1553,6 +1666,7 @@ void VerlaufTimeline::mouseWheelMove(const juce::MouseEvent &e, const juce::Mous
         const int maxScroll = juce::jmax(0, contentHeight() - (getHeight() - kRulerH));
         scrollY = juce::jlimit(0, maxScroll, scrollY - juce::roundToInt(d * 120.0f));
     }
+    owner.viewMoved();
     repaint();
 }
 
@@ -1630,15 +1744,22 @@ VerlaufView::VerlaufView(RysumProcessor &p) : proc(p)
         changed();
     };
     toggle(recButton, rysum::tr("Aufnahme: bewegt man w\xc3\xa4hrend die Uhr l\xc3\xa4uft einen Regler, "
-                                             "wird die Bewegung in seine Spur geschrieben (Spuren mit \xe2\x97\x8f im "
-                                             "Kopf). Ein Regler ohne Spur bekommt beim Anfassen eine. Ohne Aufnahme "
-                                             "gibt die Spur nach, solange man den Regler h\xc3\xa4lt."));
+                                             "wird die Bewegung in seine Spur geschrieben, auch von einem MIDI-Regler. Ein "
+                                             "Regler ohne Spur bekommt beim Anfassen eine. \xe2\x97\x8f im Kopf einer Spur aus: sie ist "
+                                             "gesch\xc3\xbctzt. Ohne Aufnahme gibt die Spur nach, solange man den Regler h\xc3\xa4lt. (R)"));
     recButton.setClickingTogglesState(true);
     recButton.onClick = [this]
     {
-        if (recButton.getToggleState())
-            pushUndo();
-        proc.setAutoRecord(recButton.getToggleState());
+        proc.setAutoRecord(recButton.getToggleState()); // (each take is an undo step of its own)
+        repaint(titleBox);
+    };
+    toggle(latchButton, rysum::tr("Latch: ein Regler, der bei der Aufnahme einmal bewegt wurde, schreibt weiter, bis die Uhr oder die "
+                                  "Aufnahme h\xc3\xa4lt. Aus (Touch): er schreibt nur, solange man ihn h\xc3\xa4lt, danach gilt wieder die Kurve."));
+    latchButton.setClickingTogglesState(true);
+    latchButton.onClick = [this]
+    {
+        set().latch = latchButton.getToggleState();
+        changed();
     };
     toggle(toolPts, rysum::tr("Punkte: klicken setzt, ziehen verschiebt, ein Rahmen w\xc3\xa4hlt mehrere, "
                                            "Klick auf die Linie w\xc3\xa4hlt den Abschnitt (ziehen biegt ihn), "
@@ -1657,9 +1778,12 @@ VerlaufView::VerlaufView(RysumProcessor &p) : proc(p)
     auto zoom = [this](double k)
     {
         auto &s = set();
-        const double mid = s.viewStart + s.viewLen * 0.5;
-        s.viewLen = juce::jlimit(1.0, 4096.0, s.viewLen * k);
-        s.viewStart = juce::jmax(0.0, mid - s.viewLen * 0.5);
+        // (around the clock while it is in view, else around the middle)
+        const double c = proc.getAutoNow();
+        const double at = c >= s.viewStart && c <= s.viewStart + s.viewLen ? c : s.viewStart + s.viewLen * 0.5;
+        const double len = juce::jlimit(1.0, 4096.0, s.viewLen * k);
+        s.viewStart = juce::jmax(0.0, at - (at - s.viewStart) * len / s.viewLen);
+        s.viewLen = len;
         timeline.repaint();
     };
     zoomIn.onClick = [zoom] { zoom(0.5); };
@@ -1925,58 +2049,15 @@ int VerlaufView::laneParam(int lane) const
     return proc.isAutoTarget(p) ? p : -1;
 }
 
-juce::String VerlaufView::laneName(int lane) const
-{
-    const int p = laneParam(lane);
-    if (p < 0)
-    {
-        if (!validLane(lane))
-            return {};
-        const auto &id = proc.getAuto().lanes[(size_t)lane].paramId;
-        if (id == kAutoTempoId)
-            return rysum::tr("Tempo der eigenen Uhr");
-        if (const int t = autoPipeTarget(id); t >= 0)
-        {
-            const int st = proc.getAuto().lanes[(size_t)lane].stop;
-            return pipeTargetNames()[t] +
-                   (st >= 0 ? juce::String::fromUTF8(" \xc2\xb7 ") + rysum::tr(kStops[(size_t)st].label) : juce::String());
-        }
-        if (const int s = autoPathStop(id); s >= 0)
-            return rysum::tr("Bahn: ") + rysum::tr(kStops[(size_t)s].label);
-        return id;
-    }
-    return rysum::trText(proc.getParamAt(p)->getName(64));
-}
-
-juce::String VerlaufView::valueText(int lane, float v) const
-{
-    const int p = laneParam(lane);
-    if (p < 0 && validLane(lane))
-    {
-        const auto &id = proc.getAuto().lanes[(size_t)lane].paramId;
-        if (id == kAutoTempoId)
-            return juce::String(autoTempoBpm(v), 1) + " BPM";
-        if (autoPipeTarget(id) >= 0)
-        {
-            // the offset the pipes get (like a routing: 100 % = the target's full swing)
-            const int o = juce::roundToInt(autoPipeOffset(v) * 100.0f);
-            return (o > 0 ? "+" : "") + juce::String(o) + " %";
-        }
-        if (autoPathStop(id) >= 0)
-            return juce::String(juce::roundToInt(v * 100.0f)) + rysum::tr(" % der Bahn");
-    }
-    if (p < 0)
-        return juce::String(juce::roundToInt(v * 100.0f)) + " %";
-    auto *prm = proc.getParamAt(p);
-    return rysum::trText(prm->getText(autoQuantise(v, proc.autoSteps(p)), 64));
-}
+juce::String VerlaufView::laneName(int lane) const { return proc.autoLaneName(lane); }
+juce::String VerlaufView::valueText(int lane, float v) const { return proc.autoValueText(lane, v); }
 
 juce::String VerlaufView::timeText(double beats) const
 {
     // bar.beat (the unit of the lane settings); with the own clock also the time in seconds
     if (proc.isAutoHostClock())
         return clockText(proc, beats);
-    return barText(beats) + juce::String::fromUTF8(" \xc2\xb7 ") + secondsText(beats);
+    return autoBarText(beats) + juce::String::fromUTF8(" \xc2\xb7 ") + secondsText(beats);
 }
 
 juce::String VerlaufView::clockText(const RysumProcessor &proc, double beats)
@@ -2007,51 +2088,169 @@ void VerlaufView::changed()
     repaint(titleBox);
 }
 
-void VerlaufView::pushUndo()
-{
-    undoStack.push_back(set());
-    if (undoStack.size() > 100)
-        undoStack.erase(undoStack.begin());
-    redoStack.clear();
-}
-
-void VerlaufView::restore(const AutoSet &from)
-{
-    // the lanes and the clock come back; where one looks (zoom, scroll, grid) stays
-    auto &s = set();
-    const double vs = s.viewStart, vl = s.viewLen, gr = s.grid;
-    s = from;
-    s.viewStart = vs;
-    s.viewLen = vl;
-    s.grid = gr;
-}
+void VerlaufView::pushUndo() { proc.autoPushUndo(); }
 
 void VerlaufView::undo()
 {
-    if (undoStack.empty())
+    if (!proc.autoUndo())
         return;
-    redoStack.push_back(set());
-    restore(undoStack.back());
-    undoStack.pop_back();
-    if (!validLane(selLane))
-        selLane = (int)set().lanes.size() - 1;
-    selPoint = -1;
     selPts.clear();
     changed();
 }
 
 void VerlaufView::redo()
 {
-    if (redoStack.empty())
+    if (!proc.autoRedo())
         return;
-    undoStack.push_back(set());
-    restore(redoStack.back());
-    redoStack.pop_back();
-    if (!validLane(selLane))
-        selLane = (int)set().lanes.size() - 1;
-    selPoint = -1;
     selPts.clear();
     changed();
+}
+
+void VerlaufView::viewMoved()
+{
+    // moved away from the running clock: the view stays there (it jumped back at once before), until
+    // the clock comes into it, starts anew, or F
+    const auto &s = set();
+    const double now = proc.getAutoNow();
+    followOff = proc.isAutoMoving() && (now < s.viewStart || now > s.viewStart + s.viewLen);
+    hintChanged();
+}
+
+std::vector<int> VerlaufView::chosenPoints() const
+{
+    if (!validLane(selLane))
+        return {};
+    const int n = (int)proc.getAuto().lanes[(size_t)selLane].pts.size();
+    std::vector<int> which = selPts;
+    if (which.empty() && selPoint >= 0)
+        which = {selPoint};
+    which.erase(std::remove_if(which.begin(), which.end(), [n](int i) { return i < 0 || i >= n; }), which.end());
+    std::sort(which.begin(), which.end());
+    return which;
+}
+
+void VerlaufView::movePoints(std::vector<AutoPoint> &pts, const std::vector<AutoPoint> &from, const std::vector<int> &moving,
+                             double dt, float dv, int steps)
+{
+    auto chosen = [&](int i) { return std::find(moving.begin(), moving.end(), i) != moving.end(); };
+    const int n = (int)from.size();
+    double lo = -1.0e18, hi = 1.0e18;
+    float vlo = -1.0f, vhi = 1.0f;
+    for (int i : moving)
+    {
+        int p = i - 1;
+        while (p >= 0 && chosen(p))
+            --p;
+        if (p >= 0)
+            lo = juce::jmax(lo, from[(size_t)p].t - from[(size_t)i].t + 1.0e-4);
+        int q = i + 1;
+        while (q < n && chosen(q))
+            ++q;
+        if (q < n)
+            hi = juce::jmin(hi, from[(size_t)q].t - from[(size_t)i].t - 1.0e-4);
+        vlo = juce::jmax(vlo, -from[(size_t)i].v);
+        vhi = juce::jmin(vhi, 1.0f - from[(size_t)i].v);
+    }
+    dt = juce::jlimit(lo, juce::jmax(lo, hi), dt);
+    dv = juce::jlimit(vlo, juce::jmax(vlo, vhi), dv);
+    pts = from;
+    for (int i : moving)
+    {
+        auto &pt = pts[(size_t)i];
+        pt.t += dt;
+        pt.v = juce::jlimit(0.0f, 1.0f, pt.v + dv);
+        if (steps >= 2)
+            pt.v = autoQuantise(pt.v, steps);
+    }
+}
+
+void VerlaufView::nudge(double beats, float value)
+{
+    const auto which = chosenPoints();
+    if (which.empty())
+        return;
+    const auto now = juce::Time::getMillisecondCounter();
+    if (now - nudgeMs > 1000)
+        pushUndo();
+    nudgeMs = now;
+    auto &l = set().lanes[(size_t)selLane];
+    const int steps = proc.autoSteps(laneParam(selLane));
+    if (steps >= 2 && value != 0.0f)
+        value = (value > 0.0f ? 1.0f : -1.0f) / (float)(steps - 1);
+    const auto from = l.pts;
+    movePoints(l.pts, from, which, beats * (double)l.speed * (l.reverse ? -1.0 : 1.0), value, steps);
+    changed();
+}
+
+void VerlaufView::duplicateSelection()
+{
+    const auto which = chosenPoints();
+    if (which.empty())
+        return;
+    const auto &l = set().lanes[(size_t)selLane];
+    std::vector<AutoPoint> pts;
+    for (int i : which)
+        pts.push_back(l.pts[(size_t)i]);
+    // right behind: as long as the points span, in whole grid steps
+    const double g = (set().grid > 0.0 ? set().grid : 0.25) * (double)l.speed, t0 = pts.front().t;
+    const double len = juce::jmax(g, std::ceil((pts.back().t - t0) / g - 1.0e-6) * g);
+    for (auto &p : pts)
+        p.t -= t0;
+    pasteAt(t0 + len, pts);
+}
+
+void VerlaufView::typePoint(int lane, int point)
+{
+    if (!validLane(lane) || point < 0 || point >= (int)set().lanes[(size_t)lane].pts.size())
+        return;
+    const auto &l = set().lanes[(size_t)lane];
+    const auto &p = l.pts[(size_t)point];
+    auto *w = new juce::AlertWindow(rysum::tr("Punkt"), laneName(lane), juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor("value", valueText(lane, p.v), rysum::tr("Wert"));
+    w->addTextEditor("time", autoBarText(beatOfLocal(l, p.t)), rysum::tr("Zeit (Takt.Schlag)"));
+    w->addButton("OK", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    w->addButton(rysum::tr("Abbrechen"), 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    const auto valueWas = w->getTextEditorContents("value"), timeWas = w->getTextEditorContents("time");
+    juce::Component::SafePointer<VerlaufView> safe(this);
+    w->enterModalState(true,
+                       juce::ModalCallbackFunction::create(
+                           [safe, w, lane, point, valueWas, timeWas](int r)
+                           {
+                               if (safe == nullptr || r != 1 || !safe->validLane(lane) ||
+                                   point >= (int)safe->set().lanes[(size_t)lane].pts.size())
+                                   return;
+                               auto &v = *safe;
+                               auto &q = v.set().lanes[(size_t)lane];
+                               const auto vt = w->getTextEditorContents("value").trim(), tt = w->getTextEditorContents("time").trim();
+                               const double beat = tt == timeWas ? -1.0 : autoBarBeats(tt);
+                               if (vt == valueWas && beat < 0.0)
+                                   return;
+                               v.pushUndo();
+                               auto &pt = q.pts[(size_t)point];
+                               const int prm = v.laneParam(lane);
+                               if (vt != valueWas && vt.isNotEmpty())
+                               {
+                                   const float number = vt.replaceCharacter(',', '.').retainCharacters("+-.0123456789").getFloatValue();
+                                   if (prm >= 0)
+                                   {
+                                       auto *pp = v.proc.getParamAt(prm);
+                                       pt.v = autoQuantise(juce::jlimit(0.0f, 1.0f, pp->convertTo0to1(parseValueText(*pp, vt))), v.proc.autoSteps(prm));
+                                   }
+                                   else if (q.paramId == kAutoTempoId)
+                                       pt.v = autoTempoNorm(number);
+                                   else if (autoPipeTarget(q.paramId) >= 0)
+                                       pt.v = juce::jlimit(0.0f, 1.0f, 0.5f + number / 200.0f);
+                                   else
+                                       pt.v = juce::jlimit(0.0f, 1.0f, number / 100.0f);
+                               }
+                               if (beat >= 0.0)
+                               {
+                                   const auto from = q.pts;
+                                   movePoints(q.pts, from, {point}, localOf(q, beat) - from[(size_t)point].t, 0.0f, 0);
+                               }
+                               v.changed();
+                           }),
+                       true);
 }
 
 bool VerlaufView::keyPressed(const juce::KeyPress &k)
@@ -2123,6 +2322,8 @@ bool VerlaufView::keyPressed(const juce::KeyPress &k)
     if (k == juce::KeyPress::escapeKey)
     {
         selPts.clear();
+        selPoint = -1; // (the arrows are the clock's again)
+        syncControls();
         timeline.repaint();
         hintChanged();
         return true;
@@ -2131,6 +2332,63 @@ bool VerlaufView::keyPressed(const juce::KeyPress &k)
     {
         proc.autoPlay(!proc.isAutoOwnRunning());
         return true;
+    }
+    if (k == juce::KeyPress('d', juce::ModifierKeys::commandModifier, 0))
+    {
+        duplicateSelection();
+        return true;
+    }
+    // (the same keys as on the page Aufnahme)
+    if (k == juce::KeyPress('r') || k == juce::KeyPress('R'))
+    {
+        recButton.triggerClick();
+        return true;
+    }
+    if (k == juce::KeyPress::homeKey)
+    {
+        proc.autoSeek(0.0);
+        return true;
+    }
+    if (k == juce::KeyPress('f') || k == juce::KeyPress('F'))
+    {
+        // to the clock, and with it from here on
+        followOff = false;
+        auto &s = set();
+        if (const double now = proc.getAutoNow(); now < s.viewStart || now > s.viewStart + s.viewLen)
+            s.viewStart = juce::jmax(0.0, now - s.viewLen * 0.1);
+        timeline.repaint();
+        hintChanged();
+        return true;
+    }
+    if (const auto m = k.getModifiers(); !m.isCommandDown() && !m.isAltDown())
+    {
+        // the arrows: the chosen points; with none chosen the clock and the lane
+        const bool fine = m.isShiftDown(), any = !chosenPoints().empty();
+        const int c = k.getKeyCode();
+        const double g = set().grid > 0.0 ? set().grid : 0.25, dt = fine ? 1.0 / 32.0 : g;
+        if (c == juce::KeyPress::leftKey || c == juce::KeyPress::rightKey)
+        {
+            const double d = c == juce::KeyPress::rightKey ? dt : -dt;
+            if (any)
+                nudge(d, 0.0f);
+            else
+                proc.autoSeek(juce::jmax(0.0, fine ? proc.getAutoNow() + d : (std::round(proc.getAutoNow() / g) * g + d)));
+            return true;
+        }
+        if (c == juce::KeyPress::upKey || c == juce::KeyPress::downKey)
+        {
+            const int up = c == juce::KeyPress::upKey ? 1 : -1;
+            if (any)
+                nudge(0.0, (fine ? 0.001f : 0.01f) * (float)up);
+            else if (validLane(selLane - up))
+            {
+                selLane -= up;
+                timeline.showLane(selLane);
+                syncControls();
+                timeline.repaint();
+            }
+            return true;
+        }
     }
     return false;
 }
@@ -2185,15 +2443,23 @@ void VerlaufView::paste()
 {
     if (clip.empty() || !validLane(selLane))
         return;
-    auto &l = set().lanes[(size_t)selLane];
+    const auto &l = set().lanes[(size_t)selLane];
     // where: under the mouse when it is over the curves, else at the clock (on the grid)
     const auto m = timeline.getMouseXYRelative();
     const bool overCurves = timeline.isMouseOver() && m.x > VerlaufTimeline::kHeaderW && m.y > VerlaufTimeline::kRulerH;
     const double at = timeline.snap(overCurves ? timeline.beatOfX((float)m.x) : proc.getAutoNow(), false);
     const double t0 = localOf(l, at);
+    pasteAt(t0, clip);
+}
+
+void VerlaufView::pasteAt(double t0, const std::vector<AutoPoint> &points)
+{
+    if (points.empty() || !validLane(selLane))
+        return;
+    auto &l = set().lanes[(size_t)selLane];
     const int steps = proc.autoSteps(laneParam(selLane));
     std::vector<AutoPoint> with;
-    for (auto p : clip)
+    for (auto p : points)
     {
         p.t += t0;
         if (steps >= 2)
@@ -2652,8 +2918,7 @@ void VerlaufView::pieceError(const juce::String &message)
 
 void VerlaufView::pieceLoaded()
 {
-    undoStack.clear();
-    redoStack.clear();
+    proc.autoForgetUndo();
     selLane = set().lanes.empty() ? -1 : 0;
     selPoint = -1;
     selPts.clear();
@@ -2860,6 +3125,7 @@ void VerlaufView::addLaneFor(const juce::String &paramId)
         pushUndo();
         AutoLane l;
         l.paramId = paramId;
+        l.armed = true;
         if (paramId == kAutoTempoId)
         {
             // the tempo as it is now, at the start (the own clock follows the lane from here on)
@@ -2882,8 +3148,7 @@ void VerlaufView::addLaneFor(const juce::String &paramId)
         selLane = (int)s.lanes.size() - 1;
         selPoint = 0;
         changed();
-        timeline.scrollY =
-            juce::jmax(0, timeline.contentHeight() - (timeline.getHeight() - VerlaufTimeline::kRulerH));
+        timeline.showLane(selLane);
         return;
     }
     const int p = proc.getParamIndex(paramId);
@@ -2899,18 +3164,25 @@ void VerlaufView::addLaneFor(const juce::String &paramId)
     if (proc.autoSteps(p) >= 2)
         a.shape = asStep;
     l.pts.push_back(a);
+    l.armed = true; // (ready to be recorded; the dot in its head protects it)
     s.lanes.push_back(std::move(l));
     selLane = (int)s.lanes.size() - 1;
     selPoint = 0;
     changed();
     // the new lane in view
-    timeline.scrollY = juce::jmax(0, timeline.contentHeight() - (timeline.getHeight() - VerlaufTimeline::kRulerH));
+    timeline.showLane(selLane);
 }
 
 void VerlaufView::showAddMenu()
 {
     juce::PopupMenu menu;
     const int base = 1;
+    // the control moved last: the shortest way from a knob to its lane
+    if (const int last = proc.getAutoLastTouched(); proc.isAutoTarget(last))
+    {
+        menu.addSectionHeader(rysum::tr("Zuletzt bewegt"));
+        menu.addItem(7001, rysum::trText(proc.getParamAt(last)->getName(64)));
+    }
     menu.addSectionHeader(rysum::tr("Uhr"));
     menu.addItem(7000, rysum::tr("Tempo der eigenen Uhr"), true, tempoLane() != nullptr);
     menu.addSectionHeader(rysum::tr("Im Raum"));
@@ -2947,14 +3219,19 @@ void VerlaufView::showAddMenu()
     if ((int)set().lanes.size() >= kMaxAutoLanes)
     {
         menu.clear();
-        menu.addItem(-1, rysum::tr("Alle 16 Spuren belegt"), false);
+        menu.addItem(-1, rysum::tr("Alle Spuren belegt: ") + juce::String(kMaxAutoLanes), false);
     }
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&addButton),
                        [safe = juce::Component::SafePointer<VerlaufView>(this), base](int r)
                        {
                            if (safe == nullptr || r < base)
                                return;
-                           if (r == 7000)
+                           if (r == 7001)
+                           {
+                               if (auto *prm = safe->proc.getParamAt(safe->proc.getAutoLastTouched()))
+                                   safe->addLaneFor(prm->getParameterID());
+                           }
+                           else if (r == 7000)
                                safe->addLaneFor(kAutoTempoId);
                            else if (r >= 6000 && r < 6000 + kNumStops)
                                safe->addLaneFor(autoPathLaneId(r - 6000));
@@ -3114,6 +3391,7 @@ void VerlaufView::showPointMenu(int lane, int point)
         m.addSubMenu(juce::String((int)selPts.size()) + rysum::tr(" gew\xc3\xa4hlte Punkte"), tr);
     }
     m.addSeparator();
+    m.addItem(2, rysum::tr("Wert und Zeit eingeben \xe2\x80\xa6"));
     m.addItem(1, rysum::tr("Punkt l\xc3\xb6schen"));
     m.showMenuAsync(juce::PopupMenu::Options(),
                     [safe = juce::Component::SafePointer<VerlaufView>(this), lane, point](int r)
@@ -3128,6 +3406,11 @@ void VerlaufView::showPointMenu(int lane, int point)
                         auto &l = safe->set().lanes[(size_t)lane];
                         if (point >= (int)l.pts.size())
                             return;
+                        if (r == 2)
+                        {
+                            safe->typePoint(lane, point);
+                            return;
+                        }
                         safe->pushUndo();
                         if (r == 1)
                         {
@@ -3159,7 +3442,11 @@ void VerlaufView::syncControls()
     gridBox.setSelectedItemIndex(gi, juce::dontSendNotification);
     tempoRow.slider.setValue(s.tempo, juce::dontSendNotification);
     tempoRow.repaint();
-    undoButton.setEnabled(!undoStack.empty());
+    undoButton.setEnabled(proc.canAutoUndo());
+    latchButton.setToggleState(s.latch, juce::dontSendNotification);
+    recButton.setToggleState(proc.isAutoRecord(), juce::dontSendNotification);
+    shownLane = selLane;
+    shownPoint = selPoint;
 
     const bool lane = validLane(selLane);
     for (juce::Component *c : {(juce::Component *)&lenRow, (juce::Component *)&speedRow,
@@ -3265,16 +3552,43 @@ void VerlaufView::timerCallback()
         syncControls();
         timeline.repaint();
     }
+    if (selLane != shownLane || selPoint != shownPoint)
+    {
+        // (chosen on a Launch Control)
+        if (validLane(selLane))
+            timeline.showLane(selLane);
+        if (!isSelected(selPoint))
+            selPts.clear();
+        syncControls();
+        timeline.repaint();
+    }
     const double now = proc.getAutoNow();
+    const bool moving = proc.isAutoMoving();
+    if (moving != wasMoving)
+    {
+        wasMoving = moving;
+        followOff = false;
+        timeline.repaint();
+        repaint(titleBox);
+        hintChanged();
+    }
     if (std::abs(now - shownNow) > 1.0e-9)
     {
         shownNow = now;
         auto &s = set();
         // the view follows the playhead while it moves
-        if (proc.isAutoMoving() && timeline.drag == VerlaufTimeline::Drag::none &&
-            (now > s.viewStart + s.viewLen || now < s.viewStart))
+        const bool inside = now >= s.viewStart && now <= s.viewStart + s.viewLen;
+        if (inside && followOff)
+        {
+            followOff = false;
+            hintChanged();
+        }
+        if (moving && !inside && !followOff && timeline.drag == VerlaufTimeline::Drag::none)
+        {
             s.viewStart = juce::jmax(0.0, now - s.viewLen * 0.1);
-        timeline.repaint();
+            timeline.repaint();
+        }
+        timeline.clockMoved();
         repaint(titleBox);
         if (originPad.isVisible())
             originPad.repaint();
@@ -3286,12 +3600,18 @@ void VerlaufView::timerCallback()
             std::any_of(set().lanes.begin(), set().lanes.end(), [](const AutoLane &l) { return l.perNote; }))
         {
             shownSinceKey = since;
-            timeline.repaint();
+            timeline.clockMoved();
         }
     }
     const bool rec = proc.isAutoRecord();
     if (recButton.getToggleState() != rec)
+    {
         recButton.setToggleState(rec, juce::dontSendNotification);
+        repaint(titleBox);
+    }
+    // (a hand's value moves while the clock stands)
+    if (!moving)
+        timeline.clockMoved();
     const bool own = !proc.isAutoHostClock();
     playButton.setEnabled(own);
     stopButton.setEnabled(own);
@@ -3318,7 +3638,7 @@ void VerlaufView::paint(juce::Graphics &g)
     right << juce::String::fromUTF8("  \xc2\xb7  ") << timeText(proc.getAutoNow());
     right << (host ? rysum::tr("  \xc2\xb7  folgt dem Host") : rysum::tr("  \xc2\xb7  eigene Uhr"));
     if (proc.isAutoRecord())
-        right << rysum::tr("  \xc2\xb7  Aufnahme");
+        right << (proc.isAutoMoving() ? rysum::tr("  \xc2\xb7  Aufnahme") : rysum::tr("  \xc2\xb7  Aufnahme wartet auf \xe2\x96\xb6"));
     drawSectionTitle(g, titleBox, rysum::tr("Verlauf"), right);
     drawSectionTitle(g, laneBox, rysum::tr("Spur"),
                      validLane(selLane) ? laneName(selLane) : rysum::tr("keine gew\xc3\xa4hlt"));
@@ -3379,34 +3699,35 @@ void VerlaufView::resized()
         barSeps.add(bar.getRight() - 7);
         bar.removeFromRight(13);
     };
-    place(pieceButton, 64, 6);
+    place(pieceButton, 60, 4);
     place(onButton, 74, 0);
     sepL();
-    place(clockHost, 54, 2);
-    place(clockOwn, 70, 6);
+    place(clockHost, 44, 2);
+    place(clockOwn, 70, 4);
     place(playButton, 28, 2);
     place(stopButton, 28, 2);
-    place(homeButton, 28, 4);
-    place(cycleButton, 38, 6);
-    place(keyStart, 88, 6);
-    tempoRow.setBounds(bar.removeFromLeft(92).withTrimmedTop(-4));
+    place(homeButton, 28, 2);
+    place(cycleButton, 38, 4);
+    place(keyStart, 88, 4);
+    tempoRow.setBounds(bar.removeFromLeft(88).withTrimmedTop(-4));
     sepL();
-    place(recButton, 86, 0);
+    place(recButton, 80, 2);
+    place(latchButton, 42, 0);
     sepL();
-    place(toolPts, 54, 2);
-    place(toolPen, 44, 2);
-    place(toolStair, 54, 6);
+    place(toolPts, 50, 2);
+    place(toolPen, 38, 2);
+    place(toolStair, 50, 4);
     place(gridBox, 84, 0);
     // right end: view (zoom), then edit (undo, add)
     addButton.setBounds(bar.removeFromRight(66));
-    bar.removeFromRight(6);
+    bar.removeFromRight(4);
     undoButton.setBounds(bar.removeFromRight(60));
     sepR();
     zoomAll.setBounds(bar.removeFromRight(44));
     bar.removeFromRight(2);
-    zoomIn.setBounds(bar.removeFromRight(26));
+    zoomIn.setBounds(bar.removeFromRight(24));
     bar.removeFromRight(2);
-    zoomOut.setBounds(bar.removeFromRight(26));
+    zoomOut.setBounds(bar.removeFromRight(24));
 
     r.removeFromTop(10);
     auto bottom = r.removeFromBottom(152);
