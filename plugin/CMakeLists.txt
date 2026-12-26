@@ -211,6 +211,7 @@ set(RYSUM_PLUGIN_SOURCES
     source/PluginProcessor.cpp
     source/PluginChain.cpp
     source/Take.cpp
+    source/Recorder.cpp source/RecordExport.cpp
     source/Pano360.cpp
     source/PanoGpu.cpp
     source/SpatialMeta.cpp
@@ -253,7 +254,8 @@ set(RYSUM_PLUGIN_SOURCES
     source/WalkArrange.cpp
     source/WalkHands.cpp
     source/ModView.cpp
-    source/VerlaufView.cpp)
+    source/VerlaufView.cpp
+    source/RecorderView.cpp)
 
 function(rysum_setup_plugin target)
     target_sources(${target} PRIVATE ${RYSUM_PLUGIN_SOURCES})
