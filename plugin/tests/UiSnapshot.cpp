@@ -395,6 +395,210 @@ public:
     }
 
     /** RYSUM_ONLY_UNDO: undo / redo and the patch browser */
+    /** The motor's knob (RYSUM_ONLY_MOTOR alone; RYSUM_PATCH_DIR = a folder of the tests' own for the factory
+        patches): saved sounds from when it also made the wind gust, the patches that want the gusts, every output */
+    void motorChecks()
+    {
+        using namespace rysum;
+        auto say = [](const juce::String &what, bool ok) { std::cout << (ok ? "ok   " : "FAIL ") << what << std::endl; };
+        auto val = [&](const char *id) { return proc->apvts.getParameter(id)->getValue(); };
+        auto near3 = [](float a, float b) { return std::abs(a - b) < 0.003f; };
+        juce::MemoryBlock keepAll;
+        proc->getStateInformation(keepAll);
+
+        // a state as a version before 12/2026 wrote it: no "windUnruhe"
+        auto oldState = [&](float knob, const juce::String &patch, const juce::String &sceneValues = {})
+        {
+            auto t = proc->makeState(false).createCopy();
+            t.removeChild(t.getChildWithProperty("id", "windUnruhe"), nullptr);
+            t.getChildWithProperty("id", "wind").setProperty("value", knob, nullptr);
+            auto extra = t.getChildWithName("EXTRA");
+            extra.setProperty("patch", patch, nullptr);
+            extra.removeChild(extra.getChildWithName("SCENES"), nullptr);
+            extra.removeChild(extra.getChildWithName("VERLAUF"), nullptr);
+            if (sceneValues.isNotEmpty())
+            {
+                juce::ValueTree scs("SCENES"), sc("SCENE");
+                sc.setProperty("slot", 0, nullptr);
+                sc.setProperty("values", sceneValues, nullptr);
+                scs.appendChild(sc, nullptr);
+                extra.appendChild(scs, nullptr);
+            }
+            return t;
+        };
+        auto asProject = [&](const juce::ValueTree &t)
+        {
+            juce::MemoryBlock mb;
+            juce::AudioProcessor::copyXmlToBinary(*t.createXml(), mb);
+            proc->setStateInformation(mb.getData(), (int)mb.getSize());
+        };
+        auto inScene = [&](int child, const char *id)
+        {
+            const auto v = ";" + proc->scenesState().getChild(child)["values"].toString();
+            return v.fromFirstOccurrenceOf(";" + juce::String(id) + "=", false, false).getFloatValue();
+        };
+        asProject(oldState(0.6f, "Mein Klang"));
+        say("motor: an old project, the knob at 60 %: the motor as loud as it was (" + juce::String(val("wind"), 3) + "), the wind steady",
+            std::abs(motorGainFor(val("wind")) - 1.2f) < 0.02f && juce::exactlyEqual(val("windUnruhe"), 0.0f));
+        asProject(oldState(1.0f, "28 Gefrorener Sturm"));
+        say("motor: an old project with the patch Gefrorener Sturm keeps its gusts", near3(val("windUnruhe"), 1.0f) && near3(val("wind"), 0.289f));
+        asProject(oldState(0.6f, "", "wind=0.100000;air=0.5"));
+        const bool quietScene = juce::exactlyEqual(val("windUnruhe"), 0.0f);
+        asProject(oldState(0.6f, "", "wind=0.700000;air=0.5"));
+        say("motor: an old scene keeps motor and gusts (" + juce::String(inScene(0, "wind"), 3) + ", " + juce::String(inScene(0, "windUnruhe"), 3) + ")",
+            quietScene && near3(inScene(0, "wind"), 0.242f) && near3(inScene(0, "windUnruhe"), 0.538f) && near3(val("windUnruhe"), 0.385f));
+        {
+            const auto f = juce::File::createTempFile(".rysum");
+            oldState(0.6f, "Eigener Sturm").createXml()->writeTo(f);
+            const bool in = proc->loadPatch(f);
+            f.deleteFile();
+            say("motor: an old patch of one's own keeps its gusts", in && near3(val("wind"), 0.224f) && near3(val("windUnruhe"), 0.385f));
+        }
+        {
+            // what this version saves comes back as it was
+            proc->apvts.getParameter("wind")->setValueNotifyingHost(0.9f);
+            proc->apvts.getParameter("windUnruhe")->setValueNotifyingHost(0.0f);
+            juce::MemoryBlock mb;
+            proc->getStateInformation(mb);
+            proc->apvts.getParameter("wind")->setValueNotifyingHost(0.1f);
+            proc->setStateInformation(mb.getData(), (int)mb.getSize());
+            say("motor: a project of this version comes back unchanged", near3(val("wind"), 0.9f) && juce::exactlyEqual(val("windUnruhe"), 0.0f));
+        }
+        {
+            AutoSet s;
+            AutoLane l;
+            l.paramId = "wind";
+            l.pts = {{0.0, 0.1f}, {8.0, 0.8f}};
+            s.lanes.push_back(l);
+            auto t = autoToTree(s);
+            const auto same = autoFromTree(t);
+            t.removeProperty("motor", nullptr);
+            const auto old = autoFromTree(t);
+            bool ok = same.lanes.size() == 1 && near3(same.lanes[0].pts[1].v, 0.8f) && old.lanes.size() == 2;
+            for (const auto &q : old.lanes)
+                ok = ok && (q.paramId == "wind" ? near3(q.pts[1].v, 0.258f)
+                                                : q.paramId == "windUnruhe" && near3(q.pts[0].v, 0.0f) && near3(q.pts[1].v, 0.692f));
+            say("motor: an old curve of the knob becomes one of the motor and one of the gusts", ok);
+        }
+        if (std::getenv("RYSUM_PATCH_DIR") != nullptr)
+        {
+            // the factory patches with motor or gusts (scene >= 0: in that scene), from this version's files or
+            // older ones alike
+            struct Want
+            {
+                const char *name;
+                float motor, gusts;
+                int scene;
+            };
+            for (const auto &w : {Want{"13 Sterbende Orgel", 0.214f, 0.308f, -1}, Want{"26 16\xe2\x80\xb2 Erdbeben", 0.281f, 0.923f, -1},
+                                  Want{"28 Gefrorener Sturm", 0.289f, 1.0f, -1}, Want{"47 Geisterorgel", 0.183f, 0.077f, -1},
+                                  Want{"39 Undichte Lade", 0.171f, 0.0f, -1}, Want{"148 Kalkant \xe2\x80\x93 Der Atem geht aus", 0.091f, 0.0f, -1},
+                                  Want{"231 Tutti in der Kathedrale", 0.112f, 0.0f, -1},
+                                  Want{"71 Szenen \xe2\x80\x93 Verfall in vier Stufen", 0.242f, 0.538f, 3},
+                                  Want{"228 Vom Solo zum Sturm (Modrad)", 0.258f, 0.692f, 3}})
+            {
+                const auto name = juce::String::fromUTF8(w.name) + ".rysum";
+                auto f = RysumProcessor::getPatchFolder().getChildFile(name);
+                if (!f.existsAsFile())
+                    f = RysumProcessor::getPatchArchive().getChildFile(name);
+                const bool in = f.existsAsFile() && proc->loadPatch(f);
+                const float m = w.scene < 0 ? val("wind") : inScene(w.scene, "wind"),
+                            g = w.scene < 0 ? val("windUnruhe") : inScene(w.scene, "windUnruhe");
+                say("motor: patch " + name + (in ? "" : " (no file)") + ": motor " + juce::String(m, 3) + ", gusts " + juce::String(g, 3),
+                    in && near3(m, w.motor) && near3(g, w.gusts));
+            }
+        }
+        // every output format, no stops: the motor is there, and about as loud as in the others
+        if (const auto f = RysumProcessor::getPatchFolder().getChildFile("01 Init.rysum"); f.existsAsFile())
+            proc->loadPatch(f);
+        for (int s = 0; s < kNumStops; ++s)
+            proc->apvts.getParameter(RysumProcessor::stopParamId(s))->setValueNotifyingHost(0.0f);
+        for (const char *id : {"stopPull", "windUnruhe", "voxOn", "glkOn", "lucOn"})
+            proc->apvts.getParameter(id)->setValueNotifyingHost(0.0f);
+        auto *out = dynamic_cast<juce::AudioParameterChoice *>(proc->apvts.getParameter("output"));
+        juce::AudioBuffer<float> buf(proc->getTotalNumOutputChannels(), 512);
+        juce::MidiBuffer none;
+        float lo = 0.0f, hi = -200.0f;
+        for (int mode = 0; mode < out->choices.size(); ++mode)
+        {
+            out->setValueNotifyingHost(out->convertTo0to1((float)mode));
+            const bool ambi = out->choices[mode].startsWith("AmbiX"), speakers = out->choices[mode] == "Lautsprecher";
+            // (AmbiX: W; the loudspeakers: their sum - all play the same low noise, which adds up in amplitude at
+            // the listener; else both ears)
+            const int nch = ambi ? 1 : speakers ? buf.getNumChannels() : juce::jmin(2, buf.getNumChannels());
+            float level[2]{};
+            for (int half = 0; half < 2; ++half)
+            {
+                proc->apvts.getParameter("wind")->setValueNotifyingHost(half == 0 ? 0.0f : 0.5f);
+                double acc = 0.0;
+                for (int b = 0; b < 400; ++b)
+                {
+                    if (b % 20 == 0 && b < 200)
+                        juce::MessageManager::getInstance()->runDispatchLoopUntil(20); // (the decoders are made there)
+                    buf.clear(), proc->processBlock(buf, none);
+                    for (int i = 0; i < 512 && b >= 200; ++i)
+                    {
+                        double sum = 0.0;
+                        for (int c = 0; c < nch; ++c)
+                        {
+                            const double x = buf.getSample(c, i);
+                            sum += x;
+                            acc += speakers ? 0.0 : x * x;
+                        }
+                        acc += speakers ? sum * sum : 0.0;
+                    }
+                }
+                level[half] = juce::Decibels::gainToDecibels((float)std::sqrt(acc / (200.0 * 512.0)), -200.0f);
+            }
+            say("motor in " + out->choices[mode] + ": " + juce::String(level[1], 1) + " dB at 50 %, " + juce::String(level[0], 1) + " dB at 0 %",
+                level[1] > -52.0f && level[0] < -120.0f);
+            lo = juce::jmin(lo, level[1]);
+            hi = juce::jmax(hi, level[1]);
+        }
+        say("motor: all formats within " + juce::String(hi - lo, 1) + " dB", hi - lo < 9.0f);
+        proc->setStateInformation(keepAll.getData(), (int)keepAll.getSize());
+    }
+
+    /** ... and the pages it is on, in the language of RYSUM_LANG */
+    void motorShots()
+    {
+        editor.reset(dynamic_cast<RysumEditor *>(proc->createEditor()));
+        editor->setSize(1280, 820);
+        auto shot = [&](const juce::String &name)
+        {
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(300);
+            const auto img = editor->createComponentSnapshot(editor->getLocalBounds(), true, 1.0f);
+            const auto f = outDir.getChildFile(name + "_" + juce::String(std::getenv("RYSUM_LANG")) + ".png");
+            f.deleteFile();
+            juce::FileOutputStream os(f);
+            juce::PNGImageFormat().writeImageToStream(img, os);
+        };
+        std::function<juce::TextButton *(juce::Component &)> tabButton = [&](juce::Component &at) -> juce::TextButton *
+        {
+            for (auto *k : at.getChildren())
+            {
+                if (auto *b = dynamic_cast<juce::TextButton *>(k); b != nullptr && (b->getButtonText() == "Lebendige Orgel" || b->getButtonText() == rysum::tr("Lebendige Orgel")))
+                    return b;
+                if (auto *b = tabButton(*k))
+                    return b;
+            }
+            return nullptr;
+        };
+        if (auto *c = dynamic_cast<RysumContent *>(editor->getChildComponent(0)))
+        {
+            proc->apvts.getParameter("wind")->setValueNotifyingHost(0.5f);
+            c->showView(0);
+            shot("motor_spieltisch");
+            c->showView(3);
+            shot("motor_klang");
+            c->showView(4);
+            if (auto *b = tabButton(*c))
+                b->triggerClick();
+            shot("motor_lebendige_orgel");
+        }
+        editor.reset();
+    }
+
     void undoAndBrowserChecks()
     {
         using namespace rysum;
@@ -4163,6 +4367,16 @@ public:
             quit();
             return;
         }
+        if (std::getenv("RYSUM_ONLY_MOTOR") != nullptr)
+        {
+            stopTimer();
+            proc->setRateAndBufferSizeDetails(48000.0, 512);
+            proc->prepareToPlay(48000.0, 512);
+            motorChecks();
+            motorShots();
+            quit();
+            return;
+        }
         if (std::getenv("RYSUM_ONLY_MIDI") != nullptr)
         {
             stopTimer();
@@ -4530,6 +4744,8 @@ public:
                       << std::endl;
             w->setValueNotifyingHost(0.0f);
         }
+
+        motorChecks();
 
         // every factory patch: play a chord through it (with the test room loaded), report the
         // level

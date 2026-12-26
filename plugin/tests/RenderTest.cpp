@@ -4012,6 +4012,189 @@ static void testActionNoises(std::shared_ptr<const SampleLibrary> lib, const juc
     where the organ has no pipe, and in a free tuning), MPE bend, brighter when struck harder, rings
     out and frees its voices; a demo of the five materials; the cost of a dense arpeggio */
 // ---------------------------------------------------------------------------
+// "Motor" (the console's knob, EngineParams::wind) is the blower's loudness and nothing else: with a chord held the
+// output at any setting is the output at 0 plus the motor alone, sample for sample
+static void testMotor(std::shared_ptr<const SampleLibrary> lib, const juce::File &outDir)
+{
+    constexpr double sr = 48000.0;
+    constexpr int bs = 512;
+    struct Setup
+    {
+        float motor = 0.0f, unrest = 0.0f;
+        int order = 0;
+        bool pipes = true, round = false, trem = false, starve = false;
+        double off = -1.0, secs = 3.0; // the wind switched off at
+        bool soft = false;             // one Gedackt pipe after two seconds instead of the chord
+    };
+    auto render = [&](const Setup &u)
+    {
+        OrganEngine e;
+        e.prepare(sr, bs);
+        e.setLibrary(lib);
+        EngineParams p;
+        p.stopOn = {};
+        p.stopOn[0] = u.pipes && !u.soft;
+        p.stopOn[1] = u.pipes;
+        if (u.starve)
+        {
+            p.stopWind[1] = 0.3f;
+            p.windModel = 1;
+        }
+        p.outputMode = u.order;
+        p.wind = u.motor;
+        p.windUnrest = u.unrest;
+        p.fx.windRound = u.round;
+        p.tremOn = u.trem;
+        p.tremDepth = 0.6f;
+        const int nch = u.order == 0 ? 2 : (u.order + 1) * (u.order + 1), total = (int)(u.secs * sr) / bs * bs;
+        juce::AudioBuffer<float> all(nch, total), b(nch, bs);
+        for (int pos = 0; pos < total; pos += bs)
+        {
+            juce::MidiBuffer mb;
+            if (u.pipes && !u.soft && pos == 0)
+                for (int m : {48, 60, 64, 67})
+                    mb.addEvent(juce::MidiMessage::noteOn(1, m, (juce::uint8)100), 0);
+            if (u.soft && pos / bs == 187)
+                mb.addEvent(juce::MidiMessage::noteOn(1, 60, (juce::uint8)100), 0);
+            p.live.windSupply = u.off < 0.0 || pos < (int)(u.off * sr);
+            b.clear();
+            e.process(b, mb, p);
+            for (int c = 0; c < nch; ++c)
+                all.copyFrom(c, pos, b, c, 0, bs);
+        }
+        return all;
+    };
+    auto db = [&](const juce::AudioBuffer<float> &b, double t0, double t1)
+    { return juce::Decibels::gainToDecibels(b.getRMSLevel(0, (int)(t0 * sr), (int)((t1 - t0) * sr)), -200.0f); };
+    // the biggest difference between two outputs, or between one and the sum of two others
+    auto apart = [](const juce::AudioBuffer<float> &a, const juce::AudioBuffer<float> &b, const juce::AudioBuffer<float> *plus = nullptr)
+    {
+        float worst = 0.0f;
+        for (int c = 0; c < a.getNumChannels(); ++c)
+            for (int i = 0; i < a.getNumSamples(); ++i)
+                worst = juce::jmax(worst, std::abs(a.getSample(c, i) - b.getSample(c, i) - (plus != nullptr ? plus->getSample(c, i) : 0.0f)));
+        return worst;
+    };
+    auto pipesMoved = [&](const Setup &u)
+    {
+        auto alone = u, without = u;
+        alone.pipes = false;
+        without.motor = 0.0f;
+        const auto motor = render(alone);
+        return apart(render(u), render(without), &motor);
+    };
+    float worst = 0.0f;
+    for (float m : {0.3f, 0.6f, 1.0f})
+    {
+        Setup u;
+        u.motor = m;
+        worst = juce::jmax(worst, pipesMoved(u));
+        u.trem = u.starve = true;
+        worst = juce::jmax(worst, pipesMoved(u));
+        u.order = 3;
+        u.round = true;
+        worst = juce::jmax(worst, pipesMoved(u));
+    }
+    std::cout << "        motor: the pipes differ by at most " << worst << " with the knob anywhere" << std::endl;
+    check(worst < 1.0e-6f, "Motor: the knob leaves the pipes exactly as they are (stereo, 3rd order; tremulant, little wind)");
+
+    Setup only;
+    only.pipes = false;
+    const auto silent = render(only);
+    check(juce::exactlyEqual(silent.getMagnitude(0, silent.getNumSamples()), 0.0f), "Motor at 0: silent");
+    float before = -200.0f, peak = 0.0f;
+    bool rises = true;
+    std::cout << "        motor level:";
+    for (float m : {0.05f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f})
+    {
+        only.motor = m;
+        const auto a = render(only);
+        const float now = db(a, 1.0, 3.0);
+        std::cout << " " << juce::roundToInt(100 * m) << " % " << juce::String(now, 1);
+        rises = rises && now > before + 0.5f;
+        before = now;
+        peak = a.getMagnitude(0, a.getNumSamples());
+    }
+    std::cout << " dB, peak at the top " << juce::Decibels::gainToDecibels(peak) << " dB" << std::endl;
+    check(rises, "Motor: louder all the way up");
+    check(before > -42.0f && peak < 0.4f, "Motor at 100 %: loud, far from clipping");
+
+    only.motor = 0.6f;
+    {
+        auto t = only;
+        t.trem = true;
+        check(juce::exactlyEqual(apart(render(only), render(t)), 0.0f), "Motor: steady under a tremulant");
+    }
+    {
+        // the same loudness in every format: W carries what both stereo channels carry together
+        std::cout << "        motor at 60 % by format (power of L+R, or of W):";
+        float lo = 0.0f, hi = -200.0f;
+        for (int order : {0, 1, 3, 5, 7})
+            for (bool round : {false, true})
+            {
+                auto t = only;
+                t.order = order;
+                t.round = round;
+                const float now = db(render(t), 0.5, 3.0) + (order == 0 ? 3.01f : 0.0f);
+                std::cout << " " << order << (round ? "r " : " ") << juce::String(now, 1);
+                lo = juce::jmin(lo, now);
+                hi = juce::jmax(hi, now);
+            }
+        std::cout << std::endl;
+        check(hi - lo < 3.0f, "Motor: as loud in stereo as in every Ambisonics order, ringsum or not");
+    }
+    {
+        auto t = only;
+        t.off = 1.0;
+        t.secs = 20.0;
+        const auto a = render(t);
+        writeWav(outDir.getChildFile("93_motor_off.wav"), a, sr);
+        const float on = db(a, 0.4, 1.0), five = db(a, 5.0, 7.0), gone = db(a, 18.0, 19.5);
+        std::cout << "        motor switched off: " << on << " dB, after 5 s " << five << ", after 17 s " << gone << std::endl;
+        check(five < on - 2.0f && five > on - 12.0f && gone < -100.0f, "Motor: with the wind off it runs down to silence");
+    }
+    {
+        // the loop does not come round: no likeness with itself one loop later
+        auto t = only;
+        t.secs = 16.0;
+        const auto a = render(t);
+        writeWav(outDir.getChildFile("93_motor_60.wav"), a, sr);
+        const auto &w = *lib->wind.front();
+        const int lag = juce::roundToInt((double)(w.size() - 2) * sr / w.sampleRate), from = (int)sr, n = a.getNumSamples() - lag - from;
+        double xy = 0, xx = 0, yy = 0;
+        for (int i = from; i < from + n; ++i)
+        {
+            const double x = a.getSample(0, i), y = a.getSample(0, i + lag);
+            xy += x * y, xx += x * x, yy += y * y;
+        }
+        const double like = xy / std::sqrt(xx * yy);
+        std::cout << "        motor against itself one loop (" << (double)lag / sr << " s) later: " << like << std::endl;
+        check(std::abs(like) < 0.5, "Motor: the recording's loop is not heard coming round");
+    }
+    {
+        // Windunruhe: the gusts, without the motor; at 0 none
+        Setup u;
+        const auto still = render(u);
+        u.unrest = 0.7f;
+        const auto gusty = render(u);
+        u.pipes = false;
+        const auto none = render(u);
+        check(apart(still, gusty) > 0.02f && juce::exactlyEqual(none.getMagnitude(0, none.getNumSamples()), 0.0f),
+              "Windunruhe: shakes the pipes, makes no noise of its own");
+        writeWav(outDir.getChildFile("93_windunruhe_70.wav"), gusty, sr);
+    }
+    // for the ear: the motor alone, then a soft pipe above it
+    for (float m : {0.0f, 0.3f, 0.5f, 0.7f, 1.0f})
+    {
+        Setup u;
+        u.motor = m;
+        u.soft = true;
+        u.secs = 6.0;
+        writeWav(outDir.getChildFile("93_gedackt_c1_motor_" + juce::String(juce::roundToInt(100 * m)) + ".wav"), render(u), sr);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Wind (console): the wind supply off - the reservoir holds for a while, then the pipes starve, each
 // at its own moment (the big ones first); on again, the organ comes back
 static void testWindSupply(std::shared_ptr<const SampleLibrary> lib, const juce::File &outDir)
@@ -4608,6 +4791,12 @@ int main(int argc, char **argv)
               "the scrambled sample archive gives the same library, read in memory (no audio visible in the file)");
         dir.deleteRecursively();
     }
+    testMotor(lib, outDir);
+    if (std::getenv("RYSUM_ONLY_MOTOR") != nullptr)
+    {
+        std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures)) << std::endl;
+        return failures;
+    }
     testWindSupply(lib, outDir);
     if (std::getenv("RYSUM_ONLY_WIND") != nullptr)
     {
@@ -4863,7 +5052,7 @@ int main(int argc, char **argv)
         };
         scenes.push_back(s);
     }
-    { // 8. global wind 0 -> 100 %
+    { // 8. the motor 0 -> 100 %, and gusts in the wind with it
         Scene s{"08_global_wind_ramp_stereo", 0, 2, nullptr, {}, 14.0};
         for (int m : {48, 55, 60, 64})
             note(s.midiAll, m, 0.2, 13.0);
@@ -4872,6 +5061,7 @@ int main(int argc, char **argv)
             p.stopOn = {};
             p.stopOn[0] = p.stopOn[2] = true;
             p.wind = (float)juce::jlimit(0.0, 1.0, t / 12.0);
+            p.windUnrest = juce::jmax(0.0f, (p.wind - 0.35f) / 0.65f);
         };
         scenes.push_back(s);
     }
