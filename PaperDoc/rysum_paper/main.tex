@@ -581,7 +581,9 @@ attack and the release rise above the steady air. A mixture is analysed on its k
 which all its ranks are harmonics. As a check the tone plus noise shaped to the steady bands is compared with the
 sample's band spectrum; pipes whose pitch is not where it was measured, whose partials leak into the residual or
 whose steady part is mostly noise are flagged. Everything goes to \fn{rysum\_model.json} next to the sample
-description.
+description. A library evened out in loudness afterwards needs its model evened out too, or an attack from the model
+would jump by up to \SI{10}{dB} against the recording that follows: \fn{scripts/model\_to\_library.py} gives every
+attack tone and every built pipe its pipe's own gain.
 
 Over all 287 pipes the tone plus shaped noise matches the sample within a median \SI{0.7}{dB} per band. Nine
 pipes are flagged: Gedackt $f\sharp$, whose pitch wanders between 177 and \SI{222}{Hz}; three more whose loop is
