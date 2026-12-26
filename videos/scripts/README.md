@@ -11,7 +11,7 @@ for social media.
 | 01 | [Tenebrae](film-01-tenebrae.md) | Fifteen pipes are fifteen candles. They go out one by one, and with them a chord and a room | own, one fifteen-note chord | Krypta, only the pipes give light | 2:09 |
 | 02 | [Praeludium](film-02-praeludium.md) | Harmony has a shape: the pipes on a helix, an octave to a turn | Bach, BWV 846 | Rotunde, only the pipes give light | 1:48 |
 | 03 | [Reine Terz](film-03-reine-terz.md) | A beating chord comes to rest while the sun comes up | own, nine chords | Kathedrale, dawn | 1:58 |
-| 04 | [Kanon der Wände](film-04-kanon-der-waende.md) | An echo is a canon sung by a wall | own, a three-part canon | Kapelle as *Klangfeld* | 1:41 |
+| 04 | [Kanon der Wände](film-04-kanon-der-waende.md) | An echo is a canon sung by a wall | own, a three-part canon | Kapelle as *Klangfeld* | 1:36 |
 | 05 | [Was bleibt](film-05-was-bleibt.md) | The chord stays, the world round it changes when it resolves | own, a chain of suspensions | six rooms, morning | 1:41 |
 | 06 | [Hinter dem Rücken](film-06-hinter-dem-ruecken.md) | The camera turns; the pipes move only while nobody looks | own, a small passacaglia | Rotunde | 1:47 |
 
