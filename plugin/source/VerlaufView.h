@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AutoSection.h"
 #include "PluginProcessor.h"
 #include "Theme.h"
 
@@ -245,6 +246,26 @@ private:
     static void movePoints(std::vector<AutoPoint> &pts, const std::vector<AutoPoint> &from, const std::vector<int> &which,
                            double dt, float dv, int steps);
     void pasteAt(double laneTime, const std::vector<AutoPoint> &points);
+    // the section A-B of all lanes at once (AutoSection.h)
+  public:
+    enum SectionDo
+    {
+        secCopy = 1,
+        secCut,       // copied, and the gap closes
+        secInsert,    // pasted, what follows moves back
+        secOver,      // pasted over what is there
+        secDouble,
+        secClear,
+        secTime,      // empty time as long as the section, before it
+        secRemove     // the section goes, the gap closes
+    };
+
+  private:
+    void sectionMenu(juce::PopupMenu &m, int base) const;
+    void showSectionMenu();
+    juce::TextButton sectionButton{juce::String::fromUTF8("\xe2\x96\xbe")};
+    juce::String said; // what the last one did, in the hint line for some seconds
+    juce::uint32 saidMs = 0;
     void duplicateSelection();
     void typePoint(int lane, int point); // value and time as numbers
     // several points of the chosen lane (frame, Shift + click, Ctrl + A): moved, copied, deleted
@@ -304,6 +325,8 @@ private:
     void pieceError(const juce::String &message);
 
 public:
+    /** what the section's menu does; 'at' (pasting only): the place, negative = the clock's, on the grid */
+    void sectionDo(int what, double at = -1.0);
     void testFill(int kind)
     {
         fillLane(kind);

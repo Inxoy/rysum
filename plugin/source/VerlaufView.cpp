@@ -423,6 +423,23 @@ void VerlaufTimeline::paintLayer(juce::Graphics &g)
         }
     }
 
+    // the section A-B: its edges down through the lanes
+    if (!s.lanes.empty())
+    {
+        const float xa = juce::jmax((float)kHeaderW, xOfBeat(s.cycleStart)), xb = juce::jmin((float)getWidth(), xOfBeat(s.cycleEnd));
+        if (xb > xa)
+        {
+            const float h = (float)(getHeight() - kRulerH);
+            g.setColour(col::ink.withAlpha(0.028f));
+            g.fillRect(xa, (float)kRulerH, xb - xa, h);
+            g.setColour(col::ink.withAlpha(0.16f));
+            if (xOfBeat(s.cycleStart) >= (float)kHeaderW)
+                g.fillRect(xa, (float)kRulerH, 1.0f, h);
+            if (xOfBeat(s.cycleEnd) <= (float)getWidth())
+                g.fillRect(xb - 1.0f, (float)kRulerH, 1.0f, h);
+        }
+    }
+
     // the markers: a thin line down through the lanes
     {
         const auto &s2 = owner.proc.getAuto();
@@ -1728,6 +1745,9 @@ VerlaufView::VerlaufView(RysumProcessor &p) : proc(p)
                                                "ber dem Lineal (dort ziehen, oder Rechtsklick auf eine Marke: "
                                                "bis zur n\xc3\xa4"
                                                "chsten wiederholen)"));
+    toggle(sectionButton, rysum::tr("Der Abschnitt A\xe2\x80\x93" "B in allen Spuren zugleich: kopieren, ausschneiden, einf\xc3\xbcgen, verdoppeln, leeren "
+                                    "(Rechtsklick in das Band \xc3\xbc" "ber dem Lineal zeigt dasselbe Men\xc3\xbc)"));
+    sectionButton.onClick = [this] { showSectionMenu(); };
     cycleButton.setClickingTogglesState(true);
     cycleButton.onClick = [this]
     {
@@ -2304,6 +2324,18 @@ bool VerlaufView::keyPressed(const juce::KeyPress &k)
         hintChanged();
         return true;
     }
+    if (const auto m = k.getModifiers(); m.isCommandDown() && m.isShiftDown() && !m.isAltDown())
+    {
+        // the section A-B of all lanes
+        const int c = juce::CharacterFunctions::toLowerCase((juce::juce_wchar)k.getKeyCode());
+        const int what = c == 'c' ? secCopy : c == 'x' ? secCut : c == 'v' ? secInsert : c == 'd' ? secDouble
+                         : k.getKeyCode() == juce::KeyPress::deleteKey || k.getKeyCode() == juce::KeyPress::backspaceKey ? secClear : 0;
+        if (what != 0)
+        {
+            sectionDo(what);
+            return true;
+        }
+    }
     if (k == juce::KeyPress('c', juce::ModifierKeys::commandModifier, 0))
     {
         copySelection(false);
@@ -2483,6 +2515,133 @@ void VerlaufView::pasteAt(double t0, const std::vector<AutoPoint> &points)
 }
 
 // ---------------------------------------------------------------------------
+// the section A-B of all lanes
+// ---------------------------------------------------------------------------
+namespace
+{
+/** what was copied last; it outlives the page, a piece and a language */
+AutoClip &sectionClip()
+{
+    static AutoClip c;
+    return c;
+}
+} // namespace
+
+void VerlaufView::sectionMenu(juce::PopupMenu &m, int base) const
+{
+    const auto &s = proc.getAuto();
+    const auto &c = sectionClip();
+    auto item = [&](int what, const juce::String &text, const juce::String &key, bool on)
+    {
+        juce::PopupMenu::Item i(text);
+        i.itemID = base + what;
+        i.isEnabled = on;
+        i.shortcutKeyDescription = key;
+        m.addItem(i);
+    };
+    const bool any = std::any_of(s.lanes.begin(), s.lanes.end(), [](const AutoLane &l) { return !l.pts.empty() && !autoLaneFloats(l); });
+    const auto ctrl = rysum::tr("Strg+Umschalt+");
+    m.addSectionHeader(rysum::tr("Alle Spuren, ") + clockText(proc, s.cycleStart) + juce::String::fromUTF8(" \xe2\x80\x93 ") + clockText(proc, s.cycleEnd));
+    item(secCopy, rysum::tr("Abschnitt kopieren"), ctrl + "C", any);
+    item(secCut, rysum::tr("Ausschneiden (die L\xc3\xbc" "cke schlie\xc3\x9ft sich)"), ctrl + "X", any);
+    item(secDouble, rysum::tr("Verdoppeln (der Rest r\xc3\xbc" "ckt nach hinten)"), ctrl + "D", any);
+    item(secClear, rysum::tr("Leeren (gerade von A nach B)"), ctrl + rysum::tr("Entf"), any);
+    item(secRemove, rysum::tr("L\xc3\xb6schen (die L\xc3\xbc" "cke schlie\xc3\x9ft sich)"), {}, any);
+    item(secTime, rysum::tr("Leere Zeit davor einf\xc3\xbcgen"), {}, any);
+    m.addSeparator();
+    const auto where = base > 0 ? rysum::tr("hier") : rysum::tr("an der Uhr");
+    item(secInsert, rysum::tr("Einf\xc3\xbcgen, ") + where + rysum::tr(" (der Rest r\xc3\xbc" "ckt nach hinten)"), ctrl + "V", c.valid());
+    item(secOver, rysum::tr("Dar\xc3\xbc" "berlegen, ") + where, {}, c.valid());
+}
+
+void VerlaufView::showSectionMenu()
+{
+    juce::PopupMenu m;
+    sectionMenu(m, 0);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&sectionButton),
+                    [safe = juce::Component::SafePointer<VerlaufView>(this)](int r)
+                    {
+                        if (safe != nullptr && r > 0)
+                            safe->sectionDo(r);
+                    });
+}
+
+void VerlaufView::sectionDo(int what, double at)
+{
+    auto &s = set();
+    const double a = s.cycleStart, b = s.cycleEnd, len = b - a;
+    AutoSectionResult r;
+    juce::String done;
+    auto selectAt = [&](double from, double length)
+    {
+        s.cycleStart = from;
+        s.cycleEnd = from + length;
+    };
+    if (what == secCopy || what == secCut)
+    {
+        auto c = autoSectionCopy(s, a, b, &r);
+        if (c.items.empty())
+            return;
+        sectionClip() = std::move(c);
+        done = rysum::tr("Abschnitt kopiert");
+    }
+    if (what == secCut || what == secRemove)
+    {
+        pushUndo();
+        r = autoSectionRemove(s, a, b);
+        done = what == secCut ? rysum::tr("Abschnitt ausgeschnitten") : rysum::tr("Abschnitt gel\xc3\xb6scht");
+    }
+    else if (what == secClear)
+    {
+        pushUndo();
+        r = autoSectionClear(s, a, b);
+        done = rysum::tr("Abschnitt geleert");
+    }
+    else if (what == secDouble)
+    {
+        pushUndo();
+        r = autoSectionPaste(s, autoSectionCopy(s, a, b), b, true);
+        selectAt(b, len); // (once more doubles the copy)
+        done = rysum::tr("Abschnitt verdoppelt");
+    }
+    else if (what == secTime)
+    {
+        pushUndo();
+        AutoClip empty;
+        empty.length = len;
+        r = autoSectionPaste(s, empty, a, true);
+        done = rysum::tr("Leere Zeit eingef\xc3\xbcgt");
+    }
+    else if (what == secInsert || what == secOver)
+    {
+        const auto &c = sectionClip();
+        if (!c.valid())
+            return;
+        const double to = juce::jmax(0.0, at >= 0.0 ? at : timeline.snap(proc.getAutoNow(), false));
+        pushUndo();
+        r = autoSectionPaste(s, c, to, what == secInsert);
+        selectAt(to, c.length);
+        done = what == secInsert ? rysum::tr("Abschnitt eingef\xc3\xbcgt") : rysum::tr("Abschnitt dar\xc3\xbc" "bergelegt");
+    }
+    if (done.isEmpty())
+        return;
+    const auto sep = juce::String::fromUTF8("  \xc2\xb7  ");
+    said = done + sep + juce::String(r.lanes) + (r.lanes == 1 ? rysum::tr(" Spur dabei") : rysum::tr(" Spuren dabei"));
+    if (r.fixed > 0)
+        said << sep << r.fixed << rysum::tr(" unver\xc3\xa4ndert (Schleife, r\xc3\xbc" "ckw\xc3\xa4rts oder je Anschlag)");
+    if (r.noRoom > 0)
+        said << sep << r.noRoom << rysum::tr(" ohne Platz (h\xc3\xb6" "chstens 32 Spuren)");
+    saidMs = juce::Time::getMillisecondCounter();
+    if (what != secCopy)
+    {
+        selPts.clear();
+        selPoint = -1;
+        changed();
+    }
+    hintChanged();
+}
+
+// ---------------------------------------------------------------------------
 // markers and the repeated section
 // ---------------------------------------------------------------------------
 void VerlaufView::sortMarkers()
@@ -2557,6 +2716,8 @@ void VerlaufView::showMarkerMenu(int i, double beat)
         m.addItem(12, rysum::tr("Wiederholung beginnt hier (A)"));
         m.addItem(13, rysum::tr("Wiederholung endet hier (B)"));
         m.addItem(14, rysum::tr("Wiederholung an"), true, s.cycle);
+        m.addSeparator();
+        sectionMenu(m, 100);
     }
     juce::Component::SafePointer<VerlaufView> safe(this);
     m.showMenuAsync(juce::PopupMenu::Options(),
@@ -2588,7 +2749,9 @@ void VerlaufView::showMarkerMenu(int i, double beat)
                             }
                             return;
                         }
-                        if (r == 10)
+                        if (r > 100)
+                            safe->sectionDo(r - 100, r - 100 == secInsert || r - 100 == secOver ? beat : -1.0);
+                        else if (r == 10)
                             safe->addMarkerAt(beat);
                         else if (r == 11)
                             safe->addMarkerAt(juce::jmax(0.0, safe->proc.getAutoNow()));
@@ -3672,7 +3835,8 @@ void VerlaufView::paint(juce::Graphics &g)
     {
         g.setColour(col::faint);
         g.setFont(A.monoFont(10.0f));
-        g.drawText(timeline.hintText(), hintBox, juce::Justification::centredLeft, true);
+        const bool news = said.isNotEmpty() && juce::Time::getMillisecondCounter() - saidMs < 6000;
+        g.drawText(news ? said : timeline.hintText(), hintBox, juce::Justification::centredLeft, true);
     }
 }
 
@@ -3707,7 +3871,8 @@ void VerlaufView::resized()
     place(playButton, 28, 2);
     place(stopButton, 28, 2);
     place(homeButton, 28, 2);
-    place(cycleButton, 38, 4);
+    place(cycleButton, 38, 1);
+    place(sectionButton, 19, 4);
     place(keyStart, 88, 4);
     tempoRow.setBounds(bar.removeFromLeft(88).withTrimmedTop(-4));
     sepL();

@@ -4034,6 +4034,15 @@ The ruler counts bars and beats with either clock.
 A band above the ruler holds named markers (set with a double-click or \textbf{M}, jumped to with a click or \textbf{Bild auf/ab}), and dragging in it
 lays a repeated section A--B: while \ui{A--B} is on, the own clock runs from A to B and round again.
 
+The same stretch can be edited as a \emph{section} of all lanes at once (\fn{AutoSection.h}): copied, cut (the gap closes), pasted (what
+follows moves back, or gives way), doubled, cleared or deleted, together with its markers, in one step of undo. For that every curve is
+divided at A and at B without changing it. A line takes a point on itself; a wave or a jitter also keeps the beats it has already run and
+the number its dice are thrown with, so it goes on in the same phase and with the same values; a staircase becomes its own steps. Only the
+rest of a bent line is no bent line itself: it is replaced by up to four that agree with it at their ends and middles. The pieces are
+then put together, with a point \num{1e-3} beats before a joint where the value jumps, and points that were needed only for the division
+are taken out again where they change nothing. A lane that loops, runs in reverse or starts with every key has no single place on the clock
+for its curve and is left alone, which the hint line says.
+
 \subsection{Writing the curves}
 Points are set with a click on the grid and dragged; a click on the line chooses its section and dragging the line bends it; \ui{Stift} draws freehand
 (the line is thinned to the points that matter) and \ui{Treppe} one step per grid cell. Several points are chosen with a frame, moved together,
@@ -4107,6 +4116,8 @@ that makes a lane give way and is recorded, an LFO on top of a curve ($0.3\dots0
 (one second at 120 BPM is 2.005 beats), A--B, solo, chance (50\,\% moves in 100 of 200 passes), every third pass and \ui{Streuung}, the spreading
 fronts (near pipes reached before far ones, inwards the other way round), a timetable, saving and reloading the project, a slider following its curve in
 a real window, and that all six pieces load and drive real controls, \ui{Fahrt} brings its path, a saved piece loads back the same and a new one is empty.
+For the sections, 400 random sets of lanes (all shapes, bends, stretches and offsets) are cut, pasted, cleared, and cut and put back:
+the curve inside and around the section then differs from the one it came from by at most 0.007 of the control's range, in the rests of strongly bent lines.
 With the pretended Launch Control: a fader held at 0.90 for \SI{1.5}{s} writes 0.90 there and leaves the curve before and after it within 0.02 of what it
 was, also in a lane per pipe; two takes are two steps back; with \ui{Latch} the value is written until Stop. In software on the test computer, 32 lanes with 60
 points in most of them take \SI{17}{ms} to draw whole (the former cost of every step of the clock) and about \SI{1.5}{ms} for one strip.
@@ -4125,7 +4136,9 @@ registration, another room, another tuning of the same performance. Controllers 
 are therefore left out unless asked for, while those that belong to the playing (pedal, bend, pressure, the MPE slide) always
 play. Starting in the middle first sends what a player would be holding there. When playback stops or a loop returns, every note it
 struck is let go, and those of the player's own hands are not touched. Playing along to a recording gives a new one with a
-further track; notes can be moved towards a grid with their lengths kept, and a part can be chosen without cutting
+further track. Whoever plays along hears the recording later than it is computed, and each key waits for its block, so the new notes would
+arrive late by the output latency plus one block (\SI{21}{ms} already with 512 samples at \SI{48}{kHz} and nothing else on the way). They
+are written that much earlier, by the latency the audio device reports or a value set by hand; the recorded sound stays as it was heard. Notes can be moved towards a grid with their lengths kept, and a part can be chosen without cutting
 anything.
 
 The audio thread only copies into ring buffers; a thread of its own writes a 32-bit float file and brings its header
@@ -4741,8 +4754,9 @@ run); the \ui{Verlauf} in hosts other than the standalone and the test tool.
   \item \textbf{The audience.} Plain HTTP on the local network, without any login: anyone on the network can join, which suits a concert
         hall's own network and not a public one. Windows' firewall and guest networks that isolate their devices are the usual obstacles
         (\S\ref{sec:audience}).
-  \item \textbf{Recording.} It has been tested offline, not yet for hours, with real audio devices or in a host. An overdub is not corrected for the
-        delay of the audio device, and quantising moves notes but not the bends and slides that belong to them. MP3 exists only where
+  \item \textbf{Recording.} It has been tested offline, not yet for hours, with real audio devices or in a host. The delay of the audio device that an overdub is
+        corrected for is what the driver reports, which a Bluetooth headphone does not include, and in a host it is not known at all (both can be
+        set by hand); quantising moves notes but not the bends and slides that belong to them. MP3 exists only where
         Windows brings its encoder.
   \item \textbf{The concert.} \ui{Konzert} runs over plain TCP: the password keeps strangers out, but nothing is encrypted, so the relay and anyone
         on the way can read the playing (and the voices). The player sends every listener its own copy (through a relay too), so the player's upload

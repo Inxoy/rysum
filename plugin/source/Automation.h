@@ -48,6 +48,10 @@ struct AutoPoint
     float chance = 1.0f; // how likely the segment moves in a pass; else it holds its start value
     int every = 1;       // the segment moves only in every n-th pass (1 = every pass)
     float vary = 0.0f;   // the point's value wanders by up to this much (0..0.5) from pass to pass
+    // a segment cut out of a longer one (AutoSection.h) goes on where that one was: beats of its wave or jitter that
+    // lie before the point, and the dice it was drawn with (-1 = by its place in the lane)
+    double phase = 0.0;
+    int salt = -1;
 };
 
 /** a named place on the clock (beats) */
@@ -199,12 +203,12 @@ inline float autoSegment(const AutoPoint &a, const AutoPoint *b, double tau, int
     {
         const float line = a.v + (b->v - a.v) * autoBend(u, a.bend);
         return line + a.depth * 0.5f *
-                          std::sin((float)(juce::MathConstants<double>::twoPi * a.rate * local));
+                          std::sin((float)(juce::MathConstants<double>::twoPi * a.rate * (local + a.phase)));
     }
     case asJitter:
     {
         const float line = a.v + (b->v - a.v) * autoBend(u, a.bend);
-        return line + a.depth * 0.5f * autoNoise(local * a.rate, (uint32_t)segIndex * 977u + 13u);
+        return line + a.depth * 0.5f * autoNoise((local + a.phase) * a.rate, (uint32_t)(a.salt >= 0 ? a.salt : segIndex) * 977u + 13u);
     }
     default:
         return a.v + (b->v - a.v) * autoBend(u, a.bend);
@@ -235,7 +239,7 @@ inline float autoPointValue(const AutoLane &l, int i, int pass) noexcept
     const auto &p = l.pts[(size_t)i];
     if (pass < -999999 || p.vary <= 0.0f)
         return p.v;
-    return juce::jlimit(0.0f, 1.0f, p.v + p.vary * (2.0f * autoDice(l, pass, i, 0x51a7u) - 1.0f));
+    return juce::jlimit(0.0f, 1.0f, p.v + p.vary * (2.0f * autoDice(l, pass, p.salt >= 0 ? p.salt : i, 0x51a7u) - 1.0f));
 }
 
 /** does the segment from point i move in this pass (its chance, every n-th pass)? */
@@ -248,7 +252,7 @@ inline bool autoSegmentMoves(const AutoLane &l, int i, int pass) noexcept
         if (m != p.every - 1)
             return false;
     }
-    return p.chance >= 1.0f || autoDice(l, pass, i, 0xc4a2u) < p.chance;
+    return p.chance >= 1.0f || autoDice(l, pass, p.salt >= 0 ? p.salt : i, 0xc4a2u) < p.chance;
 }
 
 constexpr int kAutoNoPass = -1000000; // "as drawn": no variation
@@ -671,15 +675,18 @@ inline juce::ValueTree autoToTree(const AutoSet &s)
             lt.setProperty("perNote", true, nullptr);
         if (l.stop >= 0)
             lt.setProperty("stop", l.stop, nullptr);
-        // points as text: t v bend shape rate depth [chance every vary]; ...
+        // points as text: t v bend shape rate depth [chance every vary [phase salt]]; ...
         juce::String pts;
         for (auto &p : l.pts)
         {
             pts << juce::String(p.t, 5) << ' ' << juce::String(p.v, 5) << ' '
                 << juce::String(p.bend, 3) << ' ' << p.shape << ' ' << juce::String(p.rate, 3)
                 << ' ' << juce::String(p.depth, 3);
-            if (p.chance < 1.0f || p.every > 1 || p.vary > 0.0f)
+            const bool cut = p.phase != 0.0 || p.salt >= 0;
+            if (p.chance < 1.0f || p.every > 1 || p.vary > 0.0f || cut)
                 pts << ' ' << juce::String(p.chance, 3) << ' ' << p.every << ' ' << juce::String(p.vary, 3);
+            if (cut)
+                pts << ' ' << juce::String(p.phase, 5) << ' ' << p.salt;
             pts << ';';
         }
         lt.setProperty("pts", pts, nullptr);
@@ -756,6 +763,11 @@ inline AutoSet autoFromTree(const juce::ValueTree &t)
                 p.chance = juce::jlimit(0.0f, 1.0f, f[6].getFloatValue());
                 p.every = juce::jlimit(1, 64, f[7].getIntValue());
                 p.vary = juce::jlimit(0.0f, 0.5f, f[8].getFloatValue());
+            }
+            if (f.size() >= 11)
+            {
+                p.phase = f[9].getDoubleValue();
+                p.salt = juce::jmax(-1, f[10].getIntValue());
             }
             l.pts.push_back(p);
         }

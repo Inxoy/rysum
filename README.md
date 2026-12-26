@@ -685,6 +685,13 @@ loops of different lengths running against each other.
   previous / next one. Drag in the band to lay the repeated section; *A–B* in the bar turns it on,
   and the own clock then runs from A to B and round again (a marker's menu: *bis zur nächsten Marke
   wiederholen*). A jump past B stays there.
+- **A section of all lanes at once**: the stretch *A–B* (shaded over the lanes; the repeat need not be
+  on) can be copied, cut, pasted, doubled, cleared or deleted in every lane together, with its
+  markers: *▾* beside *A–B*, a right click into the band, or Ctrl+Shift+C / X / V / D and
+  Ctrl+Shift+Del. Cutting closes the gap, pasting and doubling move the rest back (*Darüberlegen*
+  replaces what is there instead). The curves on both sides stay exactly as they were. Lanes that
+  loop, run backwards or start with every key have no single place on the clock and stay as they
+  are; the hint line says how many. Each step is one undo.
 - **Tempo lane** (*+ Spur → Tempo der eigenen Uhr*): 20–300 BPM, drives the own clock –
   accelerandi, ritardandi, a sudden half time. The ruler's seconds follow it. (With the host's
   clock it rests: the host has its own tempo.)

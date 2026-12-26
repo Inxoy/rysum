@@ -13,6 +13,7 @@
 #include "MidiMapTests.h"
 #include "TimelineTests.h"
 #include "WindowTests.h"
+#include "SectionTests.h"
 #include "VerlaufView.h"
 #include "RoomModels.h"
 #include "SpatialMeta.h"
@@ -4422,6 +4423,13 @@ public:
                 c->showView(9);
                 timelineTests(*proc, *c, [this] { return proc->midiMapState(); },
                               [this](const juce::ValueTree &t) { proc->applyMidiMapState(t); });
+                {
+                    juce::Component *page = nullptr;
+                    for (auto *ch : c->getChildren())
+                        if (dynamic_cast<rysum::ui::VerlaufView *>(ch) != nullptr)
+                            page = ch;
+                    sectionTests(*proc, page);
+                }
                 // pictures: a piece, and recording into it with a chosen point
                 auto shot = [&](const juce::String &name)
                 {
