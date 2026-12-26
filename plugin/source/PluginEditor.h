@@ -7,6 +7,7 @@
 #include "HoerschuleView.h"
 #include "ModView.h"
 #include "OrganView.h"
+#include "PageWindows.h"
 #include "PatchBrowser.h"
 #include "PluginProcessor.h"
 #include "SaalView.h"
@@ -60,8 +61,8 @@ public:
         g.setColour((over || down ? rysum::ui::col::dim : rysum::ui::col::border).withAlpha(0.45f));
         g.drawRect(r.reduced(2.5f), 0.6f);
         // corner marks
-        auto c = r.reduced(8.0f);
-        const float L = c.getWidth() * 0.38f;
+        auto c = r.withSizeKeepingCentre(juce::jmin(12.0f, r.getWidth() - 8.0f), juce::jmin(12.0f, r.getHeight() - 9.0f));
+        const float L = c.getHeight() * 0.38f;
         g.setColour(over ? rysum::ui::col::white : rysum::ui::col::ink);
         juce::Path p;
         auto corner = [&](juce::Point<float> at, float dx, float dy)
@@ -86,6 +87,49 @@ public:
         corner(c.getBottomLeft(), 1.0f, -1.0f);
         corner(c.getBottomRight(), -1.0f, -1.0f);
         g.strokePath(p, juce::PathStrokeType(1.4f));
+    }
+};
+
+/** further windows, for other pages and other screens: two frames, one before the other */
+class WindowsButton : public juce::Button
+{
+public:
+    WindowsButton() : juce::Button("Fenster") {}
+    void paintButton(juce::Graphics &g, bool over, bool down) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced(0.5f);
+        g.setColour(over || down ? rysum::ui::col::dim : rysum::ui::col::border);
+        g.drawRect(r, 1.0f);
+        g.setColour(over ? rysum::ui::col::white : rysum::ui::col::ink);
+        const auto c = r.getCentre();
+        const juce::Rectangle<float> front(c.x - 7.0f, c.y - 2.0f, 9.0f, 6.0f), back(c.x - 2.0f, c.y - 5.0f, 9.0f, 6.0f);
+        g.drawRect(front, 1.2f);
+        juce::Path p;
+        p.startNewSubPath(back.getX(), front.getY() - 1.0f);
+        p.lineTo(back.getTopLeft());
+        p.lineTo(back.getTopRight());
+        p.lineTo(back.getBottomRight());
+        p.lineTo(front.getRight() + 1.0f, back.getBottom());
+        g.strokePath(p, juce::PathStrokeType(1.2f));
+    }
+};
+
+/** a page's tab: a right click opens the page in a window of its own */
+class PageTab : public juce::TextButton
+{
+public:
+    std::function<void()> onOwnWindow;
+    void mouseDown(const juce::MouseEvent &e) override
+    {
+        if (!e.mods.isPopupMenu())
+            juce::TextButton::mouseDown(e);
+        else if (onOwnWindow)
+            onOwnWindow();
+    }
+    void mouseUp(const juce::MouseEvent &e) override
+    {
+        if (!e.mods.isPopupMenu())
+            juce::TextButton::mouseUp(e);
     }
 };
 
@@ -249,7 +293,8 @@ public:
         }
         return cc;
     }
-    explicit RysumContent(RysumProcessor &);
+    /** 'further': in a window beside the main one (it leaves the MIDI buttons to the main interface) */
+    explicit RysumContent(RysumProcessor &, bool further = false);
     void paint(juce::Graphics &) override;
     void paintOverChildren(juce::Graphics &) override;
     void resized() override;
@@ -291,6 +336,16 @@ public:
     std::function<void()> onToggleFullscreen;
     /** set by the editor: the language was switched (the editor builds the interface anew) */
     std::function<void()> onLanguageChanged;
+    /** set by the editor: the windows beside the main one */
+    rysum::ui::PageWindows *pageWindows = nullptr;
+    /** the 3D view, over everything, without buttons or pointer */
+    void beImmersive()
+    {
+        showView(8);
+        if (!walk.isImmersive())
+            walk.toggleImmersive();
+    }
+    bool isImmersive() const { return walk.isImmersive(); }
     /** the page on screen (for showView) */
     int currentView() const
     {
@@ -347,12 +402,15 @@ private:
     {
         return tab < 6 ? tab : 9;
     }
-    std::array<juce::TextButton, kNumTabs> tabs;
+    std::array<PageTab, kNumTabs> tabs;
     juce::TextButton keysButton{"Tastatur"}, latchButton{"Halten"};
     std::array<int, 18> keyNoteDown{}; // MIDI note each computer key is playing (-1 = up)
     int keysVelocity = 100;
     void updatePlayButtons();
     FullscreenButton fullButton;
+    WindowsButton windowsButton;
+    const bool further;
+    int headTicks = 0;
     RecordPageButton recPageButton;
     int viewBeforeRec = 0;
     LanguageButton langButton;
@@ -405,6 +463,11 @@ public:
             toggleFullscreen();
     }
     void toggleFullscreen();
+    /** the windows beside this one */
+    rysum::ui::PageWindows &pageWindows()
+    {
+        return *windows;
+    }
     bool isFullscreen() const
     {
         return fullscreen != nullptr;
@@ -428,28 +491,6 @@ private:
     void rebuildContent();
 
     /** the interface on a whole screen: a borderless window the content moves into (and back) */
-    class FullscreenWindow : public juce::Component
-    {
-    public:
-        explicit FullscreenWindow(RysumEditor &e) : editor(e)
-        {
-            setOpaque(true);
-            setWantsKeyboardFocus(true);
-        }
-        void paint(juce::Graphics &g) override
-        {
-            g.fillAll(juce::Colours::black);
-        }
-        void resized() override;
-        bool keyPressed(const juce::KeyPress &k) override;
-        void userTriedToCloseWindow() override
-        {
-            editor.toggleFullscreen();
-        }
-
-    private:
-        RysumEditor &editor;
-        juce::TooltipWindow tips{this, 600};
-    };
-    std::unique_ptr<FullscreenWindow> fullscreen;
+    std::unique_ptr<rysum::ui::ScreenWindow> fullscreen;
+    std::unique_ptr<rysum::ui::PageWindows> windows; // (gone before the content and the assets)
 };

@@ -12,6 +12,7 @@
 #include "FieldView.h"
 #include "MidiMapTests.h"
 #include "TimelineTests.h"
+#include "WindowTests.h"
 #include "VerlaufView.h"
 #include "RoomModels.h"
 #include "SpatialMeta.h"
@@ -4446,6 +4447,19 @@ public:
                 proc->newPiece();
                 shot("verlauf_empty" + tail);
             }
+            editor.reset();
+            quit();
+            return;
+        }
+        if (std::getenv("RYSUM_ONLY_FENSTER") != nullptr)
+        {
+            stopTimer();
+            proc->setRateAndBufferSizeDetails(48000.0, 512);
+            proc->prepareToPlay(48000.0, 512);
+            editor.reset(dynamic_cast<RysumEditor *>(proc->createEditor()));
+            editor->setSize(1280, 720);
+            if (auto *c = dynamic_cast<RysumContent *>(editor->getChildComponent(0)))
+                pageWindowTests(*proc, *editor, *c, outDir);
             editor.reset();
             quit();
             return;

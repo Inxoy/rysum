@@ -341,6 +341,14 @@ with *Lautsprecher* this plays a speaker array directly. (Build without it: conf
   where it went; clicking it also brings the interface back. This works the same in Reaper, Ableton
   and the standalone app. The interface is 16:9 (1280 x 720), so on a full-HD screen it fills the
   whole screen at 1.5x.
+- **Several windows** (the button under it, two small frames; or a right click on a page's tab): any page in a
+  window of its own, on any screen. *Show all pages* gives every page a window and spreads them over the screens the
+  main window is not on (with one screen: over that one). *3D Saal immersive on screen n* puts the 3D view alone on a
+  screen while you work in the other windows: `Esc` gives the mouse back and the picture stays, a click into it goes on
+  walking, a second `Esc` leaves it. Every window can also go full screen (`F11`). The 3D view, the timeline, the
+  recordings and the hexagonal keyboard are open in one window at a time: asking for them elsewhere brings that window
+  to the front. The standalone program opens the windows again at its next start (switched off in the same menu); in a
+  DAW they belong to the plugin window and close with it. Every window costs some drawing.
 - **Window size**: the first time, the plugin window opens about as large as the screen allows
   (on a 1920 x 1080 screen roughly 1.3x). Drag the corner to change it (half to twice the size); the
   size you leave it at is remembered for every new instance (`Documents/Rysum/Fenster.xml`;

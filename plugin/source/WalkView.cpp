@@ -471,8 +471,9 @@ WalkView::~WalkView()
 {
     markStop = true;                       // (a video being marked: stopped, its half-written copy removed)
     if (markThread.joinable()) markThread.join();
-    proc.pano360.stop();                   // (a 360 recording ends with the view: the frames are drawn on their own)
+    if (isVisible()) proc.pano360.stop();  // (a 360 recording ends with the view: the frames are drawn on their own)
     gpu.reset();
+    if (! isVisible()) return;             // (a window that does not show the 3D view closes: another one may)
     proc.engine.viewWalkOn = false; proc.engine.viewZ = 0.0f;
     proc.engine.grabStop = -1; proc.engine.actFreeze = false;
 }
@@ -1111,6 +1112,7 @@ void WalkView::timerCallback()
     {
         // without the keyboard the mouse is let go at once, and the view is left a moment later
         if (hasKeyboardFocus (false)) { unfocused = 0; pollLockedMouse(); }
+        else if (staysWhenAway && staysWhenAway()) freePointer (true);
         else if (++unfocused > 3) setImmersive (false);
     }
     const auto pad = readVrPad();               // (VR: the controllers, with or without the keyboard)
@@ -1369,7 +1371,8 @@ bool WalkView::keyPressed (const juce::KeyPress& k)
     if (k == juce::KeyPress::escapeKey)
     {
         if (selectedCount() > 0) { clearSelection(); say (rysum::tr("Auswahl leer")); return true; }
-        if (immersive) setImmersive (false);
+        if (immersive && ! mouseFree && staysWhenAway && staysWhenAway()) freePointer (true);
+        else if (immersive) setImmersive (false);
         else if (onBack) onBack();
         return true;
     }
@@ -1473,6 +1476,7 @@ void WalkView::setImmersive (bool on)
     if (on && ! isShowing() && ! testMode) return;      // (never on a page that is not shown: its controls would stay hidden)
     immersive = on;
     looking = false;
+    mouseFree = swallowUp = false;
     for (auto* c : getChildren()) c->setVisible (! on);
     setMouseCursor (on && ! testMode ? juce::MouseCursor::NoCursor : juce::MouseCursor::CrosshairCursor);
     lockFresh = true;
@@ -1483,9 +1487,21 @@ void WalkView::setImmersive (bool on)
     repaint();
 }
 
+void WalkView::freePointer (bool on)
+{
+    if (on == mouseFree || ! immersive) return;
+    mouseFree = on;
+    lockFresh = true;
+    unfocused = 0;
+    setMouseCursor (on || testMode ? juce::MouseCursor::NormalCursor : juce::MouseCursor::NoCursor);
+    if (on && hasKeyboardFocus (false))
+        say (rysum::tr("Maus frei f\xc3\xbcr die anderen Fenster  \xc2\xb7  Klick: weiter im Saal, Esc: Vollbild beenden"), 3000.0);
+    repaint();
+}
+
 void WalkView::pollLockedMouse()
 {
-    if (! immersive || testMode || ! hasKeyboardFocus (false)) return;
+    if (mouseFree || ! immersive || testMode || ! hasKeyboardFocus (false)) return;
     // the pointer's way since the last look, on the screen (so the full screen's enlargement does not change the
     // speed); it is hidden, and put back to the middle before it could leave the view
     auto mouse = juce::Desktop::getInstance().getMainMouseSource();
@@ -1515,6 +1531,12 @@ void WalkView::mouseMove (const juce::MouseEvent&) { pollLockedMouse(); }
 void WalkView::mouseDown (const juce::MouseEvent& e)
 {
     grabKeyboardFocus();
+    if (immersive && mouseFree)
+    {
+        freePointer (false);        // (this click only takes the pointer back)
+        swallowUp = true;
+        return;
+    }
     const bool guestHand = isSpectator() && handsMay (1) && e.mods.isLeftButtonDown() && ! e.mods.isCtrlDown() && ! e.mods.isCommandDown();
     if (isSpectator() && ! guestHand)
     {
@@ -1612,6 +1634,7 @@ void WalkView::mouseDrag (const juce::MouseEvent& e)
 void WalkView::mouseUp (const juce::MouseEvent& e)
 {
     bowArmed = false;
+    if (std::exchange (swallowUp, false)) return;
     if (isSpectator() && ! (handsMay (1) && ! e.mods.isPopupMenu() && ! e.mods.isMiddleButtonDown()))
     {
         if (looking) e.source.enableUnboundedMouseMovement (false);
@@ -4412,6 +4435,15 @@ void WalkView::drawOver (juce::Graphics& g)
     drawAudience (g, area);     // (also in the immersive view: it is what the room is shown)
     drawArranging (g, area);
     drawMoreHands (g, area);
+    if (immersive && mouseFree && juce::Time::getMillisecondCounterHiRes() < statusUntil)
+    {
+        const auto line = area.withTrimmedTop (area.getHeight() - 56).withSizeKeepingCentre (560, 26);
+        g.setColour (juce::Colours::black.withAlpha (0.6f));
+        g.fillRect (line);
+        g.setColour (col::ink);
+        g.setFont (juce::FontOptions (14.0f));
+        g.drawText (status, line, juce::Justification::centred);
+    }
     if (immersive) { if (helpHeld) drawHelp (g, area); return; }      // (only the picture and the cross)
 
     // heading, hints, status (on dark bands, so they stay readable over a bright model)

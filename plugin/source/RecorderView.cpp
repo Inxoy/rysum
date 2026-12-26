@@ -703,7 +703,8 @@ RecorderView::RecorderView(RysumProcessor &p) : proc(p), tempoRow(p.apvts, "temp
 
 RecorderView::~RecorderView()
 {
-    proc.exporter.done = nullptr; // (an export goes on without the page)
+    if (isVisible())
+        proc.exporter.done = nullptr; // (an export goes on without the page; a window that does not show it leaves it alone)
     listBox.setModel(nullptr);
 }
 

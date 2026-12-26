@@ -226,6 +226,7 @@ set(RYSUM_PLUGIN_SOURCES
     source/ProcessorAutomation.cpp
     source/Concert.cpp
     source/PluginEditor.cpp
+    source/PageWindows.cpp
     source/ConsoleView.cpp
     source/SpaceView.cpp
     source/SpaceGlitchView.cpp

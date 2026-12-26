@@ -7,8 +7,8 @@ static constexpr int kW = 1280, kH = 720, kHeader = 56; // 16:9 - fills a full-H
 static constexpr int kOutX = kW - 206, kOutW = 100;     // output format combo in the header
 static constexpr int kFullX = kW - 56;                  // full-screen button (28 x 28)
 
-RysumContent::RysumContent(RysumProcessor &p)
-    : proc(p), console(p), space(p), klang(p), mod(p), fx(p), saal(p)
+RysumContent::RysumContent(RysumProcessor &p, bool isFurther)
+    : further(isFurther), proc(p), console(p), space(p), klang(p), mod(p), fx(p), saal(p)
 {
     addAndMakeVisible(console);
     addChildComponent(organ);
@@ -49,6 +49,8 @@ RysumContent::RysumContent(RysumProcessor &p)
         onToggleFullscreen();
         return true;
     };
+    // (with other windows open the picture stays while one of them is worked in)
+    walk.staysWhenAway = [this] { return pageWindows != nullptr && pageWindows->count() > 0; };
     walk.onImmersive = [this](bool on) { immersiveChanged(on, walk); };
     outInfoButton.setTooltip(rysum::tr("Lautsprecher einrichten (AllRAD)"));
     outInfoButton.setAlpha(0.0f);
@@ -92,6 +94,15 @@ RysumContent::RysumContent(RysumProcessor &p)
     {
         tabs[(size_t)i].setButtonText(rysum::tr(names[i]).toUpperCase());
         tabs[(size_t)i].onClick = [this, i] { showView(tabView(i)); };
+        tabs[(size_t)i].onOwnWindow = [this, i]
+        {
+            if (pageWindows == nullptr)
+                return;
+            rysum::ui::PageWindows::Place place;
+            place.page = tabView(i);
+            pageWindows->open(place);
+        };
+        tabs[(size_t)i].setTooltip(rysum::tr("Rechtsklick: in eigenem Fenster"));
         addAndMakeVisible(tabs[(size_t)i]);
     }
     showView(0);
@@ -169,6 +180,13 @@ RysumContent::RysumContent(RysumProcessor &p)
     };
     setFullscreenShown(false);
     addAndMakeVisible(fullButton);
+    windowsButton.setTooltip(rysum::tr("Weitere Fenster: jede Seite in ihrem eigenen, auch auf anderen Bildschirmen; der 3D-Saal immersiv auf einem davon"));
+    windowsButton.onClick = [this]
+    {
+        if (pageWindows != nullptr)
+            pageWindows->showMenu(windowsButton, this);
+    };
+    addAndMakeVisible(windowsButton);
     langButton.setTooltip("Sprache: Deutsch / English (Klick wechselt)");
     langButton.onClick = [this]
     {
@@ -210,7 +228,7 @@ RysumContent::RysumContent(RysumProcessor &p)
             {&klang, "klang"},         {&fx, "effekte"},         {&mod, "modulation"}, {&verlauf, "verlauf"},
             {&organ, "orgel"},         {&speakers, "lautsprecher"}, {&walk, "begehen"},
             {&outInfoButton, "ausgabe-info"}, {&logoButton, "logo"}, {&diceButton, "zufall"},
-            {&keysButton, "tastatur"}, {&latchButton, "halten"}, {&fullButton, "vollbild"},
+            {&keysButton, "tastatur"}, {&latchButton, "halten"}, {&fullButton, "vollbild"}, {&windowsButton, "fenster"},
             {&langButton, "sprache"}, {&recordings, "aufnahme"}, {&recPageButton, "aufnahme-seite"},
             {&outputChoice, "ausgabe"}, {&patchPrev, "patch-zurueck"}, {&patchNext, "patch-vor"},
             {&patchName, "patch"},     {&patchSave, "patch-speichern"}, {&learnOverlay, "midi-tasten"},
@@ -233,6 +251,7 @@ RysumContent::RysumContent(RysumProcessor &p)
     addChildComponent(browser);
     learnOverlay.onClose = [this] { stopButtonLearn(); };
     addChildComponent(learnOverlay);
+    if (!further)
     {
         // presses that came in while no window was open are not made up for
         int slot = 0;
@@ -594,6 +613,9 @@ void RysumContent::showView(int v)
             prm->setValueNotifyingHost(1.0f);
         v = 8;
     }
+    // (a page that runs only once, open in another window: that one comes to the front)
+    if (v != current && pageWindows != nullptr && pageWindows->raiseOther(v, this))
+        return;
     if ((v == 6 || v == 7) && current != 6 && current != 7 && current != 8)
         viewBeforeOrgan = current;
     if (v == 8 && current != 8)
@@ -672,7 +694,8 @@ void RysumContent::resized()
         x += tw[i] + 2;
     }
     outputChoice.setBounds(kOutX, 14, kOutW, 28);
-    fullButton.setBounds(kFullX, 14, 28, 28);
+    fullButton.setBounds(kFullX, 9, 28, 18);
+    windowsButton.setBounds(kFullX, 29, 28, 18);
     langButton.setBounds(kFullX + 31, 14, 22, 28);
 }
 
@@ -935,7 +958,13 @@ void RysumContent::tickBody()
     updateUndoButtons();
     if (browser.isVisible())
         browser.refresh();
-    // MIDI buttons mapped to buttons on screen
+    // MIDI buttons mapped to buttons on screen (the main interface takes them, for every window)
+    if (further)
+    {
+        if (learnOverlay.isVisible())
+            learnOverlay.refresh();
+    }
+    else
     {
         int slot = 0;
         bool down = false;
@@ -943,7 +972,15 @@ void RysumContent::tickBody()
         {
             // (while assigning nothing is operated - but what is held is still let go)
             const bool assigning = learnOverlay.isVisible();
-            auto *b = rysum::ui::findButton(*this, proc.getButtonMap(slot).target);
+            const auto target = proc.getButtonMap(slot).target;
+            auto *b = rysum::ui::findButton(*this, target);
+            if (pageWindows != nullptr && (b == nullptr || !b->isShowing()))
+                if (auto *other = pageWindows->shownButton(target))
+                {
+                    if (auto *h = dynamic_cast<rysum::ui::HoldButton *>(b); h != nullptr && !down)
+                        h->midiHeld = false; // (held here before the page went to the other window)
+                    b = other;
+                }
             if (b == nullptr)
                 continue;
             if (auto *h = dynamic_cast<rysum::ui::HoldButton *>(b))
@@ -984,7 +1021,8 @@ void RysumContent::tickBody()
         const auto n = proc.getPatchName();
         patchName.setButtonText(n.isEmpty() ? rysum::tr("\xe2\x80\x93 kein Patch \xe2\x80\x93") : n);
     }
-    repaint(0, 0, kW, kHeader);
+    if (!further || ++headTicks % 4 == 0) // (the readout of voices: seldom is enough beside the main window)
+        repaint(0, 0, kW, kHeader);
 }
 
 void RysumContent::showPatchMenu()
@@ -1812,8 +1850,23 @@ RysumEditor::RysumEditor(RysumProcessor &p)
     setLookAndFeel(&lnf.get());
     juce::LookAndFeel::setDefaultLookAndFeel(
         &lnf.get()); // right-click menus and dialogs have no parent: they use the default
+    windows = std::make_unique<rysum::ui::PageWindows>(
+        p, [this] { return content.get(); },
+        [this]() -> juce::Component *
+        {
+            if (fullscreen != nullptr)
+                return fullscreen.get();
+            return getTopLevelComponent();
+        });
     connectContent();
     addAndMakeVisible(*content);
+    // the windows that were open when the program was closed
+    juce::Timer::callAfterDelay(600,
+                                [safe = juce::Component::SafePointer<RysumEditor>(this)]
+                                {
+                                    if (safe != nullptr && safe->isShowing())
+                                        safe->windows->restoreAtStart();
+                                });
     setResizable(true, true);
     setResizeLimits(kW / 2, kH / 2, kW * 2, kH * 2);
     if (auto *c = getConstrainer())
@@ -1888,6 +1941,7 @@ RysumEditor::RysumEditor(RysumProcessor &p)
 void RysumEditor::connectContent()
 {
     content->setLookAndFeel(&lnf.get());
+    content->pageWindows = windows.get();
     // deferred: the click / key that asked for it is still being handled by a component that moves
     // (the safe pointer is made here, outside the nested lambda: MSVC reads 'this' there
     // differently)
@@ -1932,12 +1986,15 @@ void RysumEditor::rebuildContent()
     content->setBounds(0, 0, kW, kH);
     content->setFullscreenShown(fullscreen != nullptr);
     content->showView(view);
+    windows->rebuild();
     content->grabKeyboardFocus();
     repaint();
 }
 
 RysumEditor::~RysumEditor()
 {
+    content->pageWindows = nullptr;
+    windows.reset();
     if (fullscreen != nullptr)
     {
         if (juce::Desktop::getInstance().getKioskModeComponent() == fullscreen.get())
@@ -1993,7 +2050,16 @@ void RysumEditor::toggleFullscreen()
         if (display == nullptr)
             return;
         content->releaseComputerKeys();
-        fullscreen = std::make_unique<FullscreenWindow>(*this);
+        fullscreen = std::make_unique<ScreenWindow>(
+            [safe = juce::Component::SafePointer<RysumEditor>(this)]
+            {
+                juce::MessageManager::callAsync(
+                    [safe]
+                    {
+                        if (safe != nullptr && safe->fullscreen != nullptr)
+                            safe->toggleFullscreen();
+                    });
+            });
         fullscreen->setLookAndFeel(&lnf.get());
         fullscreen->setName("Rysum");
         fullscreen->addAndMakeVisible(*content);
@@ -2021,33 +2087,6 @@ void RysumEditor::toggleFullscreen()
         content->grabKeyboardFocus();
     }
     repaint();
-}
-
-void RysumEditor::FullscreenWindow::resized()
-{
-    // the 1280 x 720 design as large as the screen allows, centred (black bars where the shape
-    // differs)
-    auto &c = *editor.content;
-    const float s = juce::jmin((float)getWidth() / (float)kW, (float)getHeight() / (float)kH);
-    const float ox = 0.5f * ((float)getWidth() - s * (float)kW),
-                oy = 0.5f * ((float)getHeight() - s * (float)kH);
-    c.setTransform(juce::AffineTransform::scale(s).translated(ox, oy));
-    c.setBounds(0, 0, kW, kH);
-}
-
-bool RysumEditor::FullscreenWindow::keyPressed(const juce::KeyPress &k)
-{
-    if (k == juce::KeyPress::escapeKey || k.getKeyCode() == juce::KeyPress::F11Key)
-    {
-        juce::MessageManager::callAsync(
-            [safe = juce::Component::SafePointer<RysumEditor>(&editor)]
-            {
-                if (safe != nullptr)
-                    safe->toggleFullscreen();
-            });
-        return true;
-    }
-    return false;
 }
 
 void RysumEditor::sitOutCrash()
@@ -2094,6 +2133,7 @@ void RysumEditor::timerCallback(int id)
     {
         sitOutCrash();
         content->tick();
+        windows->tick();
         return;
     }
     stopTimer(1);

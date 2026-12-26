@@ -2740,7 +2740,9 @@ added on 11~December; built, not yet tried in a headset.
 \paragraph{Immersive view.} \ui{Immersiv} (button or \textbf{I}) leaves nothing but the picture: the window goes to full screen and comes back
 afterwards, buttons, writing and map disappear, and only the small cross in the middle stays. The mouse looks around without a button
 held: the pointer is hidden and kept inside the view. A click knocks on the pipe under the cross, and all the hands below act at the cross.
-\textbf{Esc} or \textbf{I} goes back, and so does switching to another program, which also frees the pointer at once. Pressed from another page
+\textbf{Esc} or \textbf{I} goes back, and so does switching to another program, which also frees the pointer at once. With further windows open
+(\S\ref{sec:windows}) the picture stays while one of them, or another program, has the keyboard: \textbf{Esc} first only frees the pointer, a click
+into the picture takes it again, and a second \textbf{Esc} goes back. Pressed from another page
 (for instance by a MIDI button) it does nothing.
 
 \paragraph{Controls of this computer.} \ui{Steuerung \dots} sets how fast the mouse looks around ($\times0.25$ to $\times3$), a mouse upside down
@@ -4417,6 +4419,17 @@ assigns any button to MIDI (\S\ref{sec:control}). The interface is redrawn 60 ti
 interface thread falls behind, the renderer -- Direct2D or software -- and the pixel scale) and appends it once a second to
 \fn{Documents/Rysum/paint-stats.txt}; \textbf{Ctrl+Shift+R} switches the renderer for comparison. The pages no longer repaint every row every frame, only
 when something in them changed. Figures~\ref{fig:ui1}--\ref{fig:ui3} show the six main pages of version 12 (the \ui{Verlauf} is in Figure~\ref{fig:verlauf}); Figures~\ref{fig:uisaal}--\ref{fig:uiorgel} show the \ui{Saal} page with the Lucier controls, the audio input and the organ page.
+
+\paragraph{Several windows.}\label{sec:windows} The button with two small frames in the top bar, or a right click on a page's tab, opens a page in a
+window of its own, on any screen. A further window is not a cut-out of the first: it holds the whole interface once more, on its own page, and
+all of them show and move the one processor. \ui{Alle Seiten zeigen} gives every page a window and spreads them over the screens the main window
+is not on, in cells as large as 16:9 allows; with one screen they lie over that one. The menu also puts the 3D view alone and immersive on a
+chosen screen. Pages that must not run twice are open in one window at a time -- the 3D view, since there is one listener and one pair of hands,
+the \ui{Verlauf}, the recordings, the ear training and the hexagonal keyboard --, and asking for them elsewhere brings that window to the front. A
+MIDI button assigned to a button on screen reaches it in whichever window shows its page. The further window in use is refreshed 30 times a second, the others the more seldom the more
+there are, each in its turn. On a laptop screen the main window alone was drawn 38 times a second, 37 times beside one other and 26 times beside
+eight, the 3D view among them (11 before they took turns). The standalone program notes which windows are open and where, and opens them again at its next start, unless the screen is gone;
+in a host they belong to the plugin window and close with it.
 
 \paragraph{Undo, and the patch browser.}\label{sec:undo} The two arrows in the top bar (\code{Ctrl+Z}, \code{Ctrl+Y}) take back and repeat what was
 changed by hand, up to 80 steps; their tooltips name the step. A step is one move: it is closed \SI{350}{ms} after the last touch, with no button

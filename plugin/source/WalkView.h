@@ -61,6 +61,11 @@ public:
     /** set by the editor: makes room before the immersive view starts (the full screen); true = the window
         changed, the view starts a moment later */
     std::function<bool()> prepareImmersive;
+    /** set by the editor: true = other windows are open, the immersive view stays when the keyboard goes to one of
+        them. Esc then first gives the pointer back (a click takes it again), a second Esc leaves the view. */
+    std::function<bool()> staysWhenAway;
+    bool pointerFree() const noexcept { return mouseFree; }
+    void freePointer (bool on);
     /** set by the editor: the immersive view went on / off (it fills the whole window while on) */
     std::function<void (bool)> onImmersive;
     /** for the tests: one step of the walk without a timer (dt in seconds, keys as if held) */
@@ -663,7 +668,7 @@ private:
     std::vector<Raster::Lamp> lamps;
     void setDark (bool on);
     juce::Rectangle<int> handsArea;
-    bool immersive = false, lockFresh = false;
+    bool immersive = false, lockFresh = false, mouseFree = false, swallowUp = false;
     int unfocused = 0;
     juce::Point<float> lockRef;
     void pollLockedMouse();
