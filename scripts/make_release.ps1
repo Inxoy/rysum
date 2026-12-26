@@ -26,12 +26,13 @@ if (-not (Test-Path (Join-Path $build "CMakeCache.txt"))) {
     cmake -S (Join-Path $root "plugin") -B $build -G "Visual Studio 17 2022" -A x64 -DRYSUM_DEV=OFF -DRYSUM_ASIO=OFF -DRYSUM_BUILD_TESTS=OFF -DRYSUM_COMPILE_JOBS=4
     if ($LASTEXITCODE -ne 0) { throw "configure failed" }
 }
-cmake --build $build --config Release --target Rysum_VST3 Rysum_Standalone RysumKonzert RysumKonzertPlugin_VST3 RysumPack
+cmake --build $build --config Release --target Rysum_VST3 Rysum_Standalone RysumVideo RysumKonzert RysumKonzertPlugin_VST3 RysumPack
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
 
 $art = Join-Path $build "Rysum_artefacts\Release"
 $konz = Join-Path $build "RysumKonzert_artefacts\Release"
 $konzVst = Join-Path $build "RysumKonzertPlugin_artefacts\Release\VST3\Rysum Konzert.vst3"
+$video = Join-Path $build "RysumVideo_artefacts\Release\RysumVideo.exe"
 $pack = Join-Path $build "RysumPack_artefacts\Release\RysumPack.exe"
 
 if (Test-Path $Out) { Remove-Item -Recurse -Force $Out }
@@ -50,6 +51,8 @@ Rysum $Tag - the organ of Rysum (East Frisia) as a spatial instrument
 Contents
   Rysum.vst3            the plugin (VST3, 64-bit)
   Rysum.exe             the same as a standalone program
+  RysumVideo.exe        draws the films of recordings (page "Recording", button "Film");
+                        keep it next to Rysum.exe
   rysum-samples.rysum   the organ's samples (packed; the program reads them itself)
 
 Install
@@ -116,5 +119,5 @@ function New-Zip($name, $files, $readme) {
     Write-Host "wrote $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB)"
 }
 
-New-Zip "Rysum-$Tag-win64" @((Join-Path $art "VST3\Rysum.vst3"), (Join-Path $art "Standalone\Rysum.exe"), $arc) $readmePlugin
+New-Zip "Rysum-$Tag-win64" @((Join-Path $art "VST3\Rysum.vst3"), (Join-Path $art "Standalone\Rysum.exe"), $video, $arc) $readmePlugin
 New-Zip "Rysum-Konzert-$Tag-win64" @((Join-Path $konz "Rysum Konzert.exe"), $konzVst, $arc) $readmeKonzert

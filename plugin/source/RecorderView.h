@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "FilmPanel.h"
 #include "Theme.h"
 
 namespace rysum::ui
@@ -75,6 +76,8 @@ class RecorderView : public juce::Component, private juce::Timer, private juce::
     void visibilityChanged() override;
     /** (the snapshot tool) the page as it is right now */
     void refreshNow() { timerCallback(); }
+    void openFilm(bool open);
+    FilmPanel &filmPanel() { return filmBox; }
     ExportSpec spec() const;
 
   private:
@@ -122,8 +125,10 @@ class RecorderView : public juce::Component, private juce::Timer, private juce::
     juce::ComboBox startBox, beatsBox, gridBox, strengthBox;
     juce::TextButton quantButton{"Quantisieren"};
     juce::ComboBox sourceBox, formatBox, rateBox, levelBox;
-    juce::TextButton partButton{"Nur Auswahl"}, exportButton{juce::String::fromUTF8("Exportieren \xe2\x80\xa6")};
+    juce::TextButton partButton{"Nur Auswahl"}, exportButton{juce::String::fromUTF8("Exportieren \xe2\x80\xa6")}, filmButton{juce::String::fromUTF8("Film \xe2\x80\xa6")};
     ParamRow tempoRow;
+    FilmPanel filmBox{proc};
+    bool filmWas = false;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::File lastExportFolder;
     juce::String exportMessage;

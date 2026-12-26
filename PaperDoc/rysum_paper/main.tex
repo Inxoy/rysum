@@ -4320,6 +4320,19 @@ rendered in parts: what lies before a part is played and not drawn. The sound of
 $-18$\,LUFS and at most $-1.2$\,dBTP, without compression. The series \emph{Filme f\"ur eine Orgel} in the repository
 (six scripts, each with its music and its score as a short Python program) is made this way.
 
+\paragraph{Films of a recording.} A player who has just recorded something (\S\ref{sec:aufnahme}) has no score and no wish to write one. The
+button \ui{Film} on the page \ui{Aufnahme} asks for a manner of filming, a room, a kind of picture and a sound, and hands a job to
+\fn{RysumVideo}, which runs beside the program at a lower priority with an organ of its own, so one can go on playing. The camera is
+composed from the notes (\fn{AutoFilm.h}). Every onset gets a weight: the rest before it, the time since the last onset, the number of
+notes that begin together, and a bass. A shot should last about ten seconds, and the cut falls on the onset within 40\,\% of that whose
+weight, less a penalty for its distance, is greatest, \SI{80}{ms} early. Close shots go with a pipe that sounds in them, the one held longest and
+not the one shown before. All other places are laid around the pipes at an angle from the listener's side, at the distance at which the
+field of view just holds them. From there a search over angles and distances takes the place from which most of the row can be seen past the
+columns of the room model, with half a metre free on every side. The way from it to the shot's end, and the arc of a walk around the pipes, must be
+free as well. With cuts the ears stay at the
+listener's place; on one long way they go along. The film is written by the H.264 and AAC encoders that come with Windows, first the pictures,
+then, once the sound is known to its end and has its level, both together with the pictures taken over unchanged.
+
 The text on screen is set in the plugin's own type and colours: Rysum Fell and UnifrakturMaguntia, the \texttt{col::}
 palette with rubric initials, and title cards on the near-black ground with a seeded grain. A style file holds
 these values, and the script turns them into ASS subtitle styles. An edit plan can also break the picture on

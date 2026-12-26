@@ -211,7 +211,7 @@ set(RYSUM_PLUGIN_SOURCES
     source/PluginProcessor.cpp
     source/PluginChain.cpp
     source/Take.cpp
-    source/Recorder.cpp source/RecordExport.cpp source/DeviceDelay.cpp
+    source/Recorder.cpp source/RecordExport.cpp source/DeviceDelay.cpp source/RecordFilm.cpp source/FilmPanel.cpp
     source/Pano360.cpp
     source/PanoGpu.cpp
     source/SpatialMeta.cpp
@@ -537,6 +537,13 @@ if(RYSUM_BUILD_TESTS)
         target_compile_options(RysumVoxRender PRIVATE ${RYSUM_MP} /utf-8)
     endif()
 
+endif()
+
+# ---------------------------------------------------------------------------
+# The program that draws films: beside the standalone it makes the films of recordings (page "Aufnahme", source/RecordFilm.h)
+# ---------------------------------------------------------------------------
+option(RYSUM_BUILD_VIDEO "Build the film program 'RysumVideo'" ON)
+if(RYSUM_BUILD_VIDEO)
     # short films of the plugin, rendered offline frame by frame (scripts/make-video.ps1):
     #   RysumVideo --samples <folder> --out <folder> [--midi f.mid] [--besetzung f.json] [--camera orbit] ...
     # a console program (it pipes the frames into ffmpeg) with the plugin's whole UI, drawn off screen

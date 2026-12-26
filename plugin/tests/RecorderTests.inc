@@ -423,6 +423,72 @@
             pump(blocksOf(1.0));
         }
 
+        // ---- a film of it (RYSUM_VIDEO_EXE: the program that draws; a small picture)
+        {
+            FilmSpec s;
+            s.width = 320;
+            s.height = 180;
+            auto &F = P.film;
+            juce::String said;
+            bool ended = false, ok = false;
+            F.done = [&](bool o, const juce::String &m) { ended = true; ok = o; said = m; };
+            auto make = [&](const juce::File &f, double cancelAt)
+            {
+                ended = ok = false;
+                juce::String e;
+                if (!F.start(*rec1, s, f, e))
+                {
+                    said = e;
+                    return -1.0;
+                }
+                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                float before = 0.0f;
+                bool rises = true;
+                while (!ended && juce::Time::getMillisecondCounterHiRes() - t0 < 500000.0)
+                {
+                    spin(50);
+                    rises = rises && (ended || F.progress() >= before);
+                    before = ended ? 1.0f : F.progress();
+                    if (cancelAt >= 0.0 && before > cancelAt)
+                        F.cancel();
+                }
+                return rises ? 0.001 * (juce::Time::getMillisecondCounterHiRes() - t0) : -2.0;
+            };
+            const auto temps = []
+            { return juce::File::getSpecialLocation(juce::File::tempDirectory).getNumberOfChildFiles(juce::File::findDirectories, "rysum-film-*"); };
+            const int left = temps();
+            const auto f1 = files.getChildFile(juce::String::fromUTF8("Film \xc3\xbc" "ber alles.mp4"));
+            if (RecordFilm::tool() == juce::File())
+                say("film: without its program it says so", make(f1, -1.0) == -1.0 && said.isNotEmpty() && !F.busy());
+            else
+            {
+                const int from = (int)rec1->from, to = (int)rec1->to;
+                rec1->from = (int64_t)(1.0 * sr);
+                rec1->to = (int64_t)(4.0 * sr);
+                s.title = juce::String::fromUTF8("Pr\xc3\xbc" "fung");
+                const double t = make(f1, -1.0);
+                say("film: made in " + juce::String(t, 1) + " s, " + juce::String(f1.getSize() / 1000) + " kB: " + said, t > 0.0 && ok && f1.getSize() > 20000);
+                s.sound = FilmSpec::recorded;
+                s.look = "field";
+                s.camera = "ruhig";
+                const auto f2 = files.getChildFile("Film 2.mp4");
+                const double t2 = make(f2, -1.0);
+                say("film: with the recorded sound, as the Klangfeld, in " + juce::String(t2, 1) + " s: " + said, t2 > 0.0 && ok && f2.getSize() > 10000);
+                const auto f3 = files.getChildFile("Film 3.mp4");
+                make(f3, 0.1);
+                say("film: called off, nothing left behind: " + said, ended && !ok && !f3.exists() && !F.busy());
+                rec1->from = from;
+                rec1->to = to;
+                if (const auto keep = juce::SystemStats::getEnvironmentVariable("RYSUM_KEEP_FILMS", {}); keep.isNotEmpty())
+                {
+                    f1.copyFileTo(juce::File(keep).getChildFile("test1.mp4"));
+                    f2.copyFileTo(juce::File(keep).getChildFile("test2.mp4"));
+                }
+            }
+            say("film: its working folders are gone", temps() == left);
+            F.done = nullptr;
+        }
+
         // ---- edited
         {
             R.select(rec1);
@@ -892,7 +958,7 @@
             return say("page: there", false);
         std::set<std::string> auditSeen;
         const juce::String lang = german() ? "_de" : "";
-        auto shot = [&](const juce::String &name, float scale = 1.0f)
+        auto shot = [&](const juce::String &name, float scale = 1.0f, juce::Component *only = nullptr)
         {
             juce::MessageManager::getInstance()->runDispatchLoopUntil(120);
             const auto img = c->createComponentSnapshot(c->getLocalBounds(), true, scale);
@@ -901,7 +967,7 @@
             f.truncate();
             juce::PNGImageFormat().writeImageToStream(img, f);
             int found = 0;
-            auditLayout(c, name, auditSeen, found);
+            auditLayout(only != nullptr ? only : c, name, auditSeen, found);
             if (name != "rec_header") // (the bar as such: the same on every page)
                 say("layout of " + name + ": " + juce::String(found) + " findings", found == 0);
         };
@@ -919,6 +985,10 @@
         R.setPart((int64_t)(1.25 * 48000), (int64_t)(5.0 * 48000));
         R.seek((int64_t)(2.6 * 48000));
         shot("rec_part");
+        c->recorderPage().openFilm(true);
+        spin(50);
+        shot("rec_film", 1.0f, &c->recorderPage().filmPanel()); // (it covers the page on purpose)
+        c->recorderPage().openFilm(false);
         juce::String err;
         pump(2);
         say("page: records " + err, R.record(false, err));

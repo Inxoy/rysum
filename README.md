@@ -735,6 +735,13 @@ samples) are replaced by the neighbouring pipe, pitch-shifted to the exact
 meantone pitch. Noise samples you delete from `samples\noise` are simply skipped. Your own sounds live in
 `samples\noise\eigene` (see Effekte); the preprocessing never touches that folder.
 
+### Aufnahme – recordings, and films of them
+
+● in the bar at the top records what you play, as notes and as sound. The page *Aufnahme* plays recordings back,
+overdubs, quantises and exports them (WAV, FLAC, MP3, MIDI). *Film …* makes a video (MP4) of one: choose a camera, a
+room and a kind of picture, and the notes play the organ again while the camera moves through the 3D Saal. It is drawn
+by `RysumVideo.exe`, which has to stay next to `Rysum.exe`. Everything about the page is in `plugin/README.md`.
+
 ### Patches
 
 The bar at the top left: ◀ / ▶ step through the patches, the name opens the list,

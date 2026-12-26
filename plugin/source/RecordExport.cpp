@@ -346,7 +346,7 @@ bool convertSound(const ConvertJob &j, std::atomic<float> &progress, const std::
         return false;
     }
     const int inCh = (int)rd->numChannels;
-    const int outCh = mp3 ? 2 : inCh;
+    const int outCh = mp3 || j.twoChannels ? 2 : inCh;
     const bool mix = outCh != inCh;
 
     // the mixdown for an MP3: an AmbiX scene through the headphone decoder, everything else by a matrix

@@ -1751,6 +1751,16 @@ goes out, to the sample at the same time. The dot blinks while something is reco
   With AmbiX or a loudspeaker layout as the output a WAV keeps all channels; MP3 has only two, so AmbiX becomes the
   headphone mix (binaural) and loudspeakers a stereo mix. MP3 uses the encoder that Windows brings along; on other
   systems, and on editions of Windows without it, the MP3 entries are greyed out.
+- **Film …** makes a finished video (MP4 with sound) of the chosen recording: the notes play the organ again while a camera
+  moves through the 3D Saal. *Kamera*: a concert film with cuts where the music breathes and close shots of pipes that are
+  sounding, one long way without a cut, around the pipes, close to them, or from the listener's place. *Raum*: as set, or one
+  of the built-in rooms. *Bild*: photoreal, the engraving, the Klangfeld. *Orgel*: as it is set now, or as it was then.
+  *Ton*: played anew for headphones or in stereo, or the recorded sound. *Format*: wide, tall for phones, square, or a small
+  draft to look at first. Every picture is drawn on its own: in 1920 x 1080 a film takes about four times its length on a laptop with built-in graphics; the page
+  says how long it still takes, you can go on playing meanwhile, and closing Rysum ends it. Films are drawn by
+  `RysumVideo.exe`, which has to lie next to `Rysum.exe` (it does in the download), and written by the encoders of Windows.
+  It needs about 2.5 GB of free memory. In a DAW, open the recording in the standalone program instead: the recordings are
+  the same.
 - In a **Konzert** the organ is recorded, the voices of the listeners are not, and the page says so.
 - The sound is written while you play, so a long recording does not fill the memory. If the program or the computer
   crashes, all but the last second or so is there, and the list marks it as rescued. When the disk is nearly full the
@@ -2312,6 +2322,10 @@ fields (`room`, `voices` …) and:
   Pipes fly straight and bump into walls. In a room whose columns stand where the organ is, gather them in another
   room during the `preroll` and change the room then (`scripts\video\filme\06_hinter_dem_ruecken.py`).
 - `titles`: a line in the plugin's Fell type. `fade`, `soundFade`, `preroll` (played before the film begins).
+
+A film from a recording needs no score: `RysumVideo --film job.json` is what the button *Film …* on the page *Aufnahme*
+starts. `source/RecordFilm.h` describes the job, `tools/video/AutoFilm.h` composes the camera, `tools/video/Mp4Writer.h`
+writes the MP4 without ffmpeg (`--stills 5,30` with a job draws single moments).
 
 Everything is described at the top of `tools/video/FilmScore.h`. `--stills 5,30` draws single moments,
 `--sound-only` and `--part 0-40` render a long film in pieces (what lies before a part is played, not drawn),

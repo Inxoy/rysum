@@ -25,6 +25,7 @@
 #include "Walk3D.h"
 #include "Pano360.h"
 #include "RecordExport.h"
+#include "RecordFilm.h"
 #include <map>
 
 // the effect version ("Rysum FX", for audio tracks) is the same code built with IsSynth = 0
@@ -898,6 +899,7 @@ public:
     // ---- Aufnahme (Recorder.h): notes and sound recorded together, played back, exported (RecordExport.h)
     rysum::Recorder recorder{*this};
     rysum::RecordExporter exporter{*this};
+    rysum::RecordFilm film{*this}; // (a film of a recording, drawn by another program)
     /** (an export playing notes again) this block's notes, taken in where the recorder's come in */
     juce::MidiBuffer *playedMidi = nullptr;
     /** a second organ with this one's pipes and the given state, without devices, links or files of its own: for

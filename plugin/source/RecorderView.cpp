@@ -700,6 +700,10 @@ RecorderView::RecorderView(RysumProcessor &p) : proc(p), tempoRow(p.apvts, "temp
         else
             askExport();
     };
+    add(filmButton, tr("Aus der Aufnahme einen Film machen: die Kamera geht durch den 3D-Saal, die Pfeifen spielen. Fertig als MP4 mit Ton."));
+    filmButton.onClick = [this] { openFilm(true); };
+    filmBox.onClose = [this] { openFilm(false); };
+    addChildComponent(filmBox);
     for (auto *b : {&sourceBox, &formatBox, &rateBox})
         b->onChange = [this] { sync(); };
     sync();
@@ -731,6 +735,16 @@ void RecorderView::showDelayMenu()
                         if (safe != nullptr && r > 0)
                             safe->rec().overdubMs = r == 1 ? -1.0 : r == 2 ? 0.0 : (double)(r - 100);
                     });
+}
+
+void RecorderView::openFilm(bool open)
+{
+    filmBox.setVisible(open);
+    if (open)
+        filmBox.toFront(true);
+    else if (isShowing())
+        grabKeyboardFocus();
+    repaint(infoBox);
 }
 
 juce::String RecorderView::timeText(double s, bool tenths)
@@ -892,7 +906,12 @@ void RecorderView::paint(juce::Graphics &g)
     else
     {
         g.setColour(exportBad ? col::rubric.brighter(0.5f) : exportMessage.isNotEmpty() ? col::ink : col::mute);
-        g.drawFittedText(exportMessage.isNotEmpty() ? exportMessage : describeExport(), line, juce::Justification::centredLeft, 2, 0.85f);
+        // (a film that is being made behind the closed panel says how far it is)
+        const bool film = proc.film.busy();
+        if (film)
+            g.setColour(col::ink);
+        g.drawFittedText(film ? FilmPanel::progressText(proc) : exportMessage.isNotEmpty() ? exportMessage : describeExport(), line,
+                         juce::Justification::centredLeft, 2, 0.85f);
     }
 }
 
@@ -991,12 +1010,15 @@ void RecorderView::resized()
         rateBox.setBounds(row);
         b.removeFromTop(8);
         row = b.removeFromTop(26);
-        levelBox.setBounds(row.removeFromLeft(136));
+        levelBox.setBounds(row.removeFromLeft(128));
         row.removeFromLeft(4);
-        partButton.setBounds(row.removeFromLeft(100));
-        exportButton.setBounds(row.removeFromRight(126));
+        partButton.setBounds(row.removeFromLeft(92));
+        exportButton.setBounds(row.removeFromRight(116));
+        row.removeFromRight(4);
+        filmButton.setBounds(row.removeFromRight(64));
         infoBox = row.reduced(10, -3);
     }
+    filmBox.setBounds(getLocalBounds());
 }
 
 void RecorderView::visibilityChanged()
@@ -1042,7 +1064,8 @@ void RecorderView::sync()
     levelBox.setEnabled(!midi);
     exportButton.setButtonText(busy ? "Abbrechen" : u8("Exportieren \xe2\x80\xa6"));
     exportButton.setEnabled(busy || (!on && have));
-    for (auto *b : {&overButton, &playButton, &homeButton, &renameButton, &deleteButton, &stateButton, &quantButton, &undoButton, &exportButton})
+    filmButton.setEnabled((!on && have) || proc.film.busy());
+    for (auto *b : {&overButton, &playButton, &homeButton, &renameButton, &deleteButton, &stateButton, &quantButton, &undoButton, &exportButton, &filmButton})
         b->setAlpha(b->isEnabled() ? 1.0f : 0.45f);
     repaint(infoBox);
 }
@@ -1050,6 +1073,16 @@ void RecorderView::sync()
 void RecorderView::timerCallback()
 {
     auto &q = rec();
+    if (const bool film = proc.film.busy(); film || film != filmWas)
+    {
+        if (filmWas && !film)
+        {
+            exportMessage = filmBox.message;
+            exportBad = filmBox.bad;
+        }
+        filmWas = film;
+        repaint(infoBox);
+    }
     const auto r = q.shown();
     if (shownRecording.lock() != r)
     {

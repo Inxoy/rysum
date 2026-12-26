@@ -70,6 +70,7 @@ struct ConvertJob
     RecFormat format = RecFormat::stereo;
     juce::String speakers;
     ExportSpec spec;
+    bool twoChannels = false;               // a WAV too: mixed down to stereo
     bool fadeIn = false, fadeOut = false; // a part cut out of the middle: 5 ms at its ends
 };
 bool convertSound(const ConvertJob &job, std::atomic<float> &progress, const std::atomic<bool> &cancel, juce::String &error,

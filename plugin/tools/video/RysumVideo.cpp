@@ -52,6 +52,10 @@
 //                              sound: long films in pieces, put together afterwards
 //     --sound-only             no pictures, only the sound
 //     --stills <s,s,...>       only these moments, as PNG files (to try a camera or a light)
+//   RysumVideo --film <job.json>: a film from a recording of the page Aufnahme, finished (one .mp4 with its sound, by
+//     Windows' own encoders, no ffmpeg) - what the program itself starts for its button "Film" (source/RecordFilm.h
+//     describes the job). The camera is composed from the notes and the room (AutoFilm.h). "progress 0.42" lines tell
+//     how far it is; it ends by itself when the program that started it is gone.
 //   RysumVideo --params <text> --samples <folder>: the parameters whose id or name contains the text (all = every one), with
 //     their ranges and defaults, and stop
 //   RysumVideo --overlay <spec.json> --out <folder> [--formats ...] [--name base] [--style f] [--png <s>]:
@@ -69,6 +73,9 @@
 #include "Take.h"
 #include "FilmStyle.h"
 #include "FilmScore.h"
+#include "AutoFilm.h"
+#include "Mp4Writer.h"
+#include "RecordExport.h"
 #include "WalkView.h"
 
 #include <cstdio>
@@ -831,9 +838,112 @@ int renderOverlay(const Args &args)
     return 0;
 }
 
+/** a film from a recording: what the program asked for, and what is needed on the way */
+struct FilmJob
+{
+    juce::var v;
+    rysum::Recording rec;
+    juce::MemoryBlock state;
+    juce::File out, work, sound; // sound: the recorded one, ready made (none: as the organ plays it now)
+    rysum::film::AutoFilm camera;
+    rysum::mp4::Video video;
+    double from = 0, length = 0, autoBeats = -1.0; // seconds of the recording; the Verlauf's own clock at the start
+#if JUCE_WINDOWS
+    HANDLE parent = nullptr;
+#endif
+    juce::File pictures() const { return work.getChildFile("bilder.mp4"); }
+
+    bool load(const juce::File &f, juce::String &err)
+    {
+        v = juce::JSON::parse(f.loadFileAsString());
+        work = f.getParentDirectory();
+        out = juce::File(v["out"].toString());
+        if (!v.isObject() || !rysum::Recording::load(juce::File(v["recording"].toString()), rec))
+        {
+            err = "the recording cannot be read";
+            return false;
+        }
+        if (!juce::File(v["state"].toString()).loadFileAsData(state))
+        {
+            err = "the organ's settings cannot be read";
+            return false;
+        }
+        if (v["wav"].toString().isNotEmpty())
+            sound = juce::File(v["wav"].toString());
+        const bool part = (bool)v["part"] && rec.partChosen();
+        from = part ? (double)rec.from / rec.rate : 0.0;
+        length = (double)(part ? rec.end() - rec.from : rec.length()) / rec.rate;
+#if JUCE_WINDOWS
+        SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); // (what is played meanwhile comes first)
+        if (const int pid = (int)v["parent"]; pid > 0)
+            parent = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid);
+#endif
+        return true;
+    }
+    /** nobody waits for the film any more */
+    bool orphaned() const
+    {
+#if JUCE_WINDOWS
+        return parent != nullptr && WaitForSingleObject(parent, 0) == WAIT_OBJECT_0;
+#else
+        return false;
+#endif
+    }
+    void tell(double p) const { std::cout << "progress " << juce::String(p, 4) << std::endl; }
+
+    /** the recording's messages, from the film's start; what moved the registration then only when it is asked for */
+    std::vector<TimedMidi> notes(const RysumProcessor &proc) const
+    {
+        const bool all = (bool)v["controls"];
+        auto ev = rysum::mergedEvents(rec, [&](const juce::MidiMessage &m)
+                                      {
+                                          return !m.isController() || all || (rysum::isPlayingController(m.getControllerNumber()) &&
+                                                                              !proc.isControllerMapped(m.getControllerNumber(), m.getChannel()));
+                                      });
+        ev = rysum::cutEvents(ev, std::llround(from * rec.rate), std::llround((from + length) * rec.rate));
+        std::vector<TimedMidi> o;
+        for (const auto &e : ev)
+            o.push_back({(double)e.t / rec.rate, e.m});
+        return o;
+    }
+    /** the notes as the camera wants them: each with a pipe that sounds for it */
+    void readNotes(const std::vector<TimedMidi> &piece, RysumProcessor &proc)
+    {
+        int general = 0;
+        for (int s = 0; s < rysum::kNumStops; ++s)
+            if (auto *q = proc.apvts.getRawParameterValue(RysumProcessor::stopParamId(s)); q != nullptr && q->load() > 0.5f)
+                general |= 1 << s;
+        std::map<int, size_t> held;
+        auto &n = camera.notes;
+        for (const auto &e : piece)
+        {
+            const int id = e.m.getChannel() * 128 + e.m.getNoteNumber();
+            if (e.m.isNoteOn())
+            {
+                const int own = proc.getChanStops(e.m.getChannel()), mask = own != 0 ? own : general;
+                std::vector<int> stops;
+                for (int s = 0; s < rysum::kNumStops; ++s)
+                    if ((mask >> s) & 1)
+                        stops.push_back(s);
+                const int key = rysum::keyIndexForMidi(foldNote(e.m.getNoteNumber()));
+                if (stops.empty() || key < 0)
+                    continue;
+                held[id] = n.size();
+                n.push_back({e.t, length, e.m.getNoteNumber(), stops[n.size() % stops.size()], key});
+            }
+            else if (e.m.isNoteOff())
+                if (const auto it = held.find(id); it != held.end())
+                {
+                    n[it->second].off = e.t;
+                    held.erase(it);
+                }
+        }
+    }
+};
+
 /** a film from its score: the plugin is ready (patch, room, stops, first values), the notes are read */
-int renderScore(const Args &args, const rysum::film::Score &score, RysumProcessor &proc, Film &film, const std::vector<TimedMidi> &piece,
-                const juce::String &base, const juce::File &outDir, int fps, const Besetzung &bes)
+int renderScore(const Args &args, rysum::film::Score &score, RysumProcessor &proc, Film &film, const std::vector<TimedMidi> &piece,
+                const juce::String &base, const juce::File &outDir, int fps, const Besetzung &bes, FilmJob *job)
 {
     using namespace rysum::film;
     juce::ignoreUnused(bes);
@@ -881,6 +991,33 @@ int renderScore(const Args &args, const rysum::film::Score &score, RysumProcesso
                   << juce::String(hi.x, 1) << " / " << juce::String(hi.y, 1) << " / " << juce::String(hi.z, 1) << std::endl;
     };
     findStage();
+    if (job != nullptr)
+    {
+        // the camera: from the notes, the pipes and what one can see here
+        auto &c = job->camera;
+        const auto r = walk.filmRoom();
+        c.st.room = {r.W(), r.L(), r.H()};
+        c.st.listener = base0;
+        c.st.lo = organ - V3{2, 2, 1};
+        c.st.hi = organ + V3{2, 2, 1};
+        walk.filmPipeBounds(c.st.lo, c.st.hi);
+        if (const auto ac = proc.getWalkAcoustics())
+            c.st.sees = [ac](V3 a, V3 b) { return !ac->blocked({a.x, a.y, a.z}, {b.x, b.y, b.z}); };
+        c.aspect = (float)film.fmt.w / (float)film.fmt.h;
+        c.seconds = score.seconds;
+        score.shots = c.compose();
+        std::cout << "camera: " << c.manner << ", " << (int)score.shots.size() << " shots, " << (int)c.notes.size() << " notes" << std::endl;
+        for (const auto &q : score.shots)
+        {
+            std::cout << "  " << juce::String(q.from, 2) << " s ";
+            for (const auto &k : q.keys)
+                if (k.eye.stop >= 0)
+                    std::cout << " pipe " << k.eye.stop << "/" << k.eye.key;
+                else
+                    std::cout << " " << juce::String(k.eye.p.x, 1) << "/" << juce::String(k.eye.p.y, 1) << "/" << juce::String(k.eye.p.z, 1);
+            std::cout << std::endl;
+        }
+    }
 
     // the score's events
     size_t nextEvent = 0;
@@ -962,6 +1099,11 @@ int renderScore(const Args &args, const rysum::film::Score &score, RysumProcesso
         {
             const int n = (int)juce::jmin((int64_t)kBlock, upto - done);
             const double t = (double)done / 48000.0, tEnd = (double)(done + n) / 48000.0;
+            if (job != nullptr && done == 0 && job->autoBeats >= 0.0)
+            {
+                proc.autoSeek(job->autoBeats);
+                proc.autoPlay(true);
+            }
             while (nextEvent < score.events.size() && score.events[nextEvent].t < tEnd)
                 doEvent(score.events[nextEvent++]);
             for (const auto &[id, l] : score.lines)
@@ -979,7 +1121,16 @@ int renderScore(const Args &args, const rysum::film::Score &score, RysumProcesso
             }
             juce::AudioBuffer<float> blk(buf.getArrayOfWritePointers(), buf.getNumChannels(), n);
             blk.clear();
-            proc.processBlock(blk, mb);
+            if (job != nullptr)
+            {
+                // (as the program plays a recording: not through its MIDI assignments again)
+                juce::MidiBuffer none;
+                proc.playedMidi = &mb;
+                proc.processBlock(blk, none);
+                proc.playedMidi = nullptr;
+            }
+            else
+                proc.processBlock(blk, mb);
             const int64_t a = juce::jmax((int64_t)0, done), b = juce::jmin((int64_t)(total + latency), done + n);
             for (int c = 0; c < 2 && a < b; ++c)
                 audio.copyFrom(c, (int)a, blk, c, (int)(a - done), (int)(b - a));
@@ -1054,10 +1205,20 @@ int renderScore(const Args &args, const rysum::film::Score &score, RysumProcesso
         juce::String why;
         if (any && !photo.open(w, h, (float)juce::jlimit(1.0, 3.0, args.num("over", 1.0)), why))
         {
-            std::cout << "the photograph cannot be drawn here: " << why << std::endl;
+            std::cout << "error the photograph cannot be drawn here: " << why << std::endl;
             return 2;
         }
-        if (stills.empty())
+        if (stills.empty() && job != nullptr)
+        {
+            // (what a photograph with grain and dark corners needs; more for larger and quicker pictures)
+            const int kbps = juce::jlimit(3000, 60000, (int)(0.32 * w * h * fps / 1000.0));
+            if (!job->video.open(job->pictures(), w, h, fps, kbps, why))
+            {
+                std::cout << "error " << why << std::endl;
+                return 2;
+            }
+        }
+        else if (stills.empty())
         {
             film.file = outDir.getChildFile(base + (part ? "_" + args.get("part") : juce::String()) + "_film.video.mp4");
             film.file.deleteFile();
@@ -1143,14 +1304,29 @@ int renderScore(const Args &args, const rysum::film::Score &score, RysumProcesso
                 else
                 {
                     juce::Image::BitmapData bd(film.frame, juce::Image::BitmapData::readOnly);
-                    for (int y = 0; y < h; ++y)
-                        std::fwrite(bd.getLinePointer(y), 4, (size_t)w, film.pipe);
+                    if (job != nullptr)
+                    {
+                        if (!job->video.frame(bd))
+                        {
+                            std::cout << "error the pictures cannot be written (disk full?)" << std::endl;
+                            return 2;
+                        }
+                    }
+                    else
+                        for (int y = 0; y < h; ++y)
+                            std::fwrite(bd.getLinePointer(y), 4, (size_t)w, film.pipe);
                 }
             }
             picMs += juce::Time::getMillisecondCounterHiRes() - p0;
             ++drawn;
         }
         advance((int64_t)(fr + 1) * spf);
+        if (job != nullptr && fr % 6 == 0)
+        {
+            job->tell(0.98 * fr / last);
+            if (job->orphaned())
+                return 3;
+        }
         if (fr % (fps * 5) == 0)
             std::cout << "  " << juce::String(t, 1) << " s of " << juce::String((double)last / fps, 1) << "  ("
                       << juce::String((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0, 0) << " s so far, "
@@ -1162,12 +1338,30 @@ int renderScore(const Args &args, const rysum::film::Score &score, RysumProcesso
         film.pipe = nullptr;
         std::cout << "video: " << film.file.getFullPathName() << "  " << w << "x" << h << ", " << last - first << " frames at " << fps << " fps" << std::endl;
     }
+    if (job != nullptr && stills.empty() && !job->video.close())
+    {
+        std::cout << "error the pictures cannot be finished (disk full?)" << std::endl;
+        return 2;
+    }
     if (!part && stills.empty())
     {
         advance(total + latency);
         if (latency > 0)
             for (int c = 0; c < 2; ++c)
                 std::memmove(audio.getWritePointer(c), audio.getReadPointer(c) + latency, sizeof(float) * (size_t)total);
+        if (job != nullptr && job->sound != juce::File())
+        {
+            // the recorded sound, from its own start
+            juce::WavAudioFormat wf;
+            std::unique_ptr<juce::AudioFormatReader> rd(wf.createReaderFor(job->sound.createInputStream().release(), true));
+            if (rd == nullptr || std::abs(rd->sampleRate - 48000.0) > 0.5)
+            {
+                std::cout << "error the recorded sound cannot be read" << std::endl;
+                return 2;
+            }
+            audio.clear();
+            rd->read(&audio, 0, (int)juce::jmin((juce::int64)total, rd->lengthInSamples), 0, true, true);
+        }
         const int fi = juce::jmin(total, (int)(score.soundIn * 48000.0)), fo = juce::jmin(total, (int)(score.soundOut * 48000.0));
         for (int c = 0; c < 2; ++c)
         {
@@ -1184,6 +1378,19 @@ int renderScore(const Args &args, const rysum::film::Score &score, RysumProcesso
             audio.applyGain((float)juce::Decibels::decibelsToGain(want) / raw);
         const auto wavFile = outDir.getChildFile(base + ".wav");
         writeWav(wavFile, audio, total, 48000.0);
+        if (job != nullptr)
+        {
+            juce::String why;
+            const auto made = job->work.getChildFile("film.mp4");
+            job->tell(0.985);
+            if (!rysum::mp4::join(job->pictures(), wavFile, made, why) || !(job->out.getParentDirectory().createDirectory().wasOk() && made.moveFileTo(job->out)))
+            {
+                std::cout << "error " << (why.isNotEmpty() ? why : juce::String("the finished film cannot be put there")) << std::endl;
+                return 2;
+            }
+            job->tell(1.0);
+            std::cout << "film: " << job->out.getFullPathName() << std::endl;
+        }
         std::cout << "sound: " << wavFile.getFullPathName() << "  (the plugin's peak " << juce::String(juce::Decibels::gainToDecibels(raw), 1) << " dBFS)" << std::endl;
     }
     std::cout << "took " << juce::String((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0, 1) << " s" << std::endl;
@@ -1191,7 +1398,7 @@ int renderScore(const Args &args, const rysum::film::Score &score, RysumProcesso
     return 0;
 }
 
-int run(const Args &args)
+int run(Args args)
 {
     const auto cwd = juce::File::getCurrentWorkingDirectory();
     if (args.has("test-take"))
@@ -1245,6 +1452,25 @@ int run(const Args &args)
             return 0;
         }
     }
+    std::unique_ptr<FilmJob> job;
+    if (args.has("film"))
+    {
+        job = std::make_unique<FilmJob>();
+        juce::String err;
+        if (!job->load(cwd.getChildFile(args.get("film")), err))
+        {
+            std::cout << "error " << err << std::endl;
+            return 2;
+        }
+        const auto &v = job->v;
+        for (const auto *k : {"samples", "size", "room"})
+            if (!args.has(k) && v[k].toString().isNotEmpty())
+                args.kv[k] = v[k].toString();
+        args.kv["output"] = v["output"].toString() == "stereo" ? "stereo" : "binaural";
+        if (!args.has("out"))
+            args.kv["out"] = job->work.getFullPathName();
+        args.kv["name"] = "film";
+    }
     if (!args.has("samples") || !args.has("out"))
     {
         std::cout << "usage: RysumVideo --samples <folder> --out <folder> [--midi f.mid] [--besetzung f.json] [--list]\n"
@@ -1270,9 +1496,32 @@ int run(const Args &args)
             return 2;
         }
     }
+    if (job != nullptr)
+    {
+        // (its shots are made when the stage is known)
+        const auto &v = job->v;
+        score = std::make_unique<rysum::film::Score>();
+        auto *o = new juce::DynamicObject();
+        score->v = juce::var(o);
+        score->fps = juce::jlimit(1, 60, (int)v.getProperty("fps", 24));
+        const double tail = job->sound != juce::File() ? 1.0 : 6.0; // (the room's own end; the sound file has its own)
+        score->seconds = std::ceil((job->length + tail) * score->fps) / score->fps;
+        score->preroll = 2.0;
+        score->fadeIn = juce::jmin(1.5, 0.1 * score->seconds);
+        score->fadeOut = score->soundOut = juce::jmin(tail > 2.0 ? 3.5 : 1.0, 0.2 * score->seconds);
+        score->soundIn = 0.02;
+        auto &c = job->camera;
+        c.manner = v.getProperty("camera", "konzert").toString();
+        c.look = v.getProperty("look", "photo").toString();
+        // (ears that jump with every cut are no pleasure: they stay at the listener's place; one long way takes them along)
+        const bool cuts = c.manner == "konzert" || c.manner == "nah";
+        o->setProperty("ears", v.getProperty("ears", cuts ? "fixed" : "camera"));
+        if (const auto text = v["title"].toString().trim(); text.isNotEmpty() && score->seconds > 6.0)
+            score->titles.push_back({text, 0.8, juce::jmin(6.0, 0.5 * score->seconds), 0.05f, 0.5f, 0.86f, 1.2f, true});
+    }
     // the piece and its Besetzung
     Besetzung bes;
-    if (args.has("besetzung") || score != nullptr)
+    if (args.has("besetzung") || (score != nullptr && job == nullptr))
     {
         juce::String err;
         if (!readBesetzung(cwd.getChildFile(args.get("besetzung", args.get("score"))), bes, err))
@@ -1290,6 +1539,8 @@ int run(const Args &args)
     const juce::File midiFile = args.has("midi") ? cwd.getChildFile(args.get("midi")) : juce::File();
     if (take != nullptr)
         pieceEnd = take->seconds();
+    else if (job != nullptr)
+        pieceEnd = job->length; // (the notes when the organ stands: its assignments decide what is one)
     else if (args.has("midi"))
     {
         piece = loadPiece(midiFile, bes, args.has("list"), pieceEnd);
@@ -1373,6 +1624,16 @@ int run(const Args &args)
         player = std::make_unique<rysum::TakePlayer>(*take, *proc, [&](const juce::String &id) { return proc->apvts.getRawParameterValue(id); });
         std::cout << "take: " << juce::String(take->seconds(), 2) << " s at " << take->sampleRate << " Hz, " << take->blocks.size()
                   << " blocks, " << take->keys.size() << " keyframes, " << (int)take->header["notes"] << " notes" << std::endl;
+    }
+    if (job != nullptr)
+    {
+        proc->setStateInformation(job->state.getData(), (int)job->state.getSize());
+        pump(400);
+        piece = job->notes(*proc);
+        job->readNotes(piece, *proc);
+        if (job->rec.autoBeats >= 0.0)
+            job->autoBeats = job->rec.autoBeats + job->from * proc->getAuto().tempo / 60.0;
+        job->tell(0.0);
     }
     if (patchName.isNotEmpty())
     {
@@ -1653,7 +1914,7 @@ int run(const Args &args)
                 fixPitch = proc->engine.viewPitch;
 
     if (score != nullptr)
-        return renderScore(args, *score, *proc, films.front(), piece, base, outDir, fps, bes);
+        return renderScore(args, *score, *proc, films.front(), piece, base, outDir, fps, bes, job.get());
 
     // the encoders
     const juce::String ffmpeg = args.get("ffmpeg", "ffmpeg");
