@@ -16,6 +16,16 @@
 #include "SpatialMeta.h"
 #include <set>
 #include <typeinfo>
+#if JUCE_WINDOWS
+#ifndef NOMINMAX
+#define NOMINMAX 1
+#endif
+#include <windows.h>
+#include <psapi.h>
+#undef near
+#undef far
+#undef small
+#endif
 
 namespace rysum
 {
@@ -184,6 +194,10 @@ public:
             setenv("RYSUM_MIDI_DIR", dir.getFullPathName().toRawUTF8(), 1);
 #endif
         }
+        // the recordings too
+        if (std::getenv("RYSUM_REC_DIR") == nullptr)
+            setRecordingFolder(juce::File::getSpecialLocation(juce::File::tempDirectory)
+                                   .getChildFile("rysum-aufnahmen-" + juce::String::toHexString(juce::Random::getSystemRandom().nextInt())));
         auto args = juce::StringArray::fromTokens(cmd, true);
         if (args.size() < 2)
         {
@@ -394,6 +408,15 @@ public:
         proc->autoPublish();
     }
 
+    static void setRecordingFolder(const juce::File &f)
+    {
+#if JUCE_WINDOWS
+        _putenv_s("RYSUM_REC_DIR", f.getFullPathName().toRawUTF8());
+#else
+        setenv("RYSUM_REC_DIR", f.getFullPathName().toRawUTF8(), 1);
+#endif
+    }
+#include "RecorderTests.inc"
     /** RYSUM_ONLY_UNDO: undo / redo and the patch browser */
     void undoAndBrowserChecks()
     {
@@ -4148,6 +4171,13 @@ public:
         {
             stopTimer();
             perNoteChecks();
+            quit();
+            return;
+        }
+        if (std::getenv("RYSUM_ONLY_REC") != nullptr)
+        {
+            stopTimer();
+            testRecorder();
             quit();
             return;
         }
@@ -9207,6 +9237,35 @@ private:
             f.deleteFile();
             juce::FileOutputStream os(f);
             juce::PNGImageFormat().writeImageToStream(img, os);
+        }
+        {
+            // Aufnahme: what the listener says is heard at the player, but not in the player's recording
+            juce::String err;
+            const bool began = A.recorder.record(false, err);
+            A.concert.testResetLoud();
+            run(1.2);
+            A.recorder.stop();
+            const auto r = A.recorder.current();
+            std::unique_ptr<juce::AudioFormatReader> rd(r != nullptr ? rysum::openWav(r->audioFile()) : nullptr);
+            double level = 1.0;
+            int n = 0;
+            if (rd != nullptr)
+            {
+                juce::AudioBuffer<float> b((int)rd->numChannels, (int)rd->lengthInSamples);
+                rd->read(&b, 0, b.getNumSamples(), 0, true, true);
+                n = b.getNumSamples();
+                double re = 0, im = 0;
+                for (int i = 0; i < n; ++i)
+                {
+                    const double w = 2.0 * juce::MathConstants<double>::pi * 300.0 * i / sr;
+                    re += std::cos(w) * b.getSample(0, i);
+                    im += std::sin(w) * b.getSample(0, i);
+                }
+                level = 2.0 * std::sqrt(re * re + im * im) / juce::jmax(1, n);
+            }
+            say("voices: heard at the player (" + juce::String(A.concert.testGuestPeak(), 3) + "), not in the player's recording (" + juce::String(n / sr, 2) +
+                    " s, the voice's tone at " + juce::String(level, 5) + "), and the recording says so " + err,
+                began && A.concert.testGuestPeak() > 0.3f && n > 24000 && level < 0.01 && r->concert && A.recorder.message.isNotEmpty());
         }
         // both at once
         C->concert.setTalking(true);
