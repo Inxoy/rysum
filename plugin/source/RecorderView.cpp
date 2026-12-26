@@ -1,4 +1,5 @@
 #include "RecorderView.h"
+#include "DeviceDelay.h"
 
 namespace rysum::ui
 {
@@ -549,6 +550,9 @@ RecorderView::RecorderView(RysumProcessor &p) : proc(p), tempoRow(p.apvts, "temp
                       "Probe genau zusammen. Nochmal dr\xc3\xbc" "cken: Ende. Taste R."));
     add(overButton, tr("Die gew\xc3\xa4hlte Aufnahme spielt durch die Orgel, dazu wird gespielt: es entsteht eine neue Aufnahme mit einer Spur mehr, die alte "
                        "bleibt."));
+    add(delayButton, tr("Verz\xc3\xb6gerung beim Dazuspielen: man h\xc3\xb6rt die Aufnahme etwas sp\xc3\xa4ter, als sie berechnet wird, und spielt danach. Die neuen "
+                        "Noten werden um so viel fr\xc3\xbcher geschrieben."));
+    delayButton.onClick = [this] { showDelayMenu(); };
     add(homeButton, tr("Zur\xc3\xbc" "ck an den Anfang"));
     add(playButton, tr("Abspielen / anhalten (Leertaste)"));
     add(stopButton, tr("Anhalten"));
@@ -706,6 +710,27 @@ RecorderView::~RecorderView()
     if (isVisible())
         proc.exporter.done = nullptr; // (an export goes on without the page; a window that does not show it leaves it alone)
     listBox.setModel(nullptr);
+}
+
+void RecorderView::showDelayMenu()
+{
+    const double dev = deviceDelaySeconds(), own = rec().overdubMs;
+    juce::PopupMenu m;
+    m.addSectionHeader(tr("Beim Dazuspielen gespielte Noten vorziehen um"));
+    m.addItem(1, dev >= 0.0 ? tr("die Verz\xc3\xb6gerung des Audioger\xc3\xa4ts: ") + juce::String(juce::roundToInt(1000.0 * dev)) + " ms"
+                            : tr("die Verz\xc3\xb6gerung des Audioger\xc3\xa4ts (hier nicht bekannt: 0 ms)"),
+              true, own < 0.0);
+    m.addItem(2, tr("nichts"), true, own == 0.0);
+    m.addSeparator();
+    static constexpr int steps[]{10, 20, 30, 40, 60, 80, 100, 150, 200, 250, 300};
+    for (const int s : steps)
+        m.addItem(100 + s, juce::String(s) + " ms" + (s == 200 ? tr("  (etwa Bluetooth)") : juce::String()), true, std::abs(own - s) < 0.5);
+    m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&delayButton),
+                    [safe = juce::Component::SafePointer<RecorderView>(this)](int r)
+                    {
+                        if (safe != nullptr && r > 0)
+                            safe->rec().overdubMs = r == 1 ? -1.0 : r == 2 ? 0.0 : (double)(r - 100);
+                    });
 }
 
 juce::String RecorderView::timeText(double s, bool tenths)
@@ -888,7 +913,8 @@ void RecorderView::resized()
         bar.removeFromLeft(13);
     };
     place(recButton, 98);
-    place(overButton, 104, 0);
+    place(overButton, 104, 1);
+    place(delayButton, 19, 0);
     sep();
     place(homeButton, 28, 2);
     place(playButton, 34, 2);
@@ -896,10 +922,10 @@ void RecorderView::resized()
     place(loopButton, 66, 6);
     clockBox = bar.removeFromLeft(138);
     sep();
-    place(startBox, 156);
+    place(startBox, 146);
     place(metroButton, 80);
-    place(beatsBox, 58, 8);
-    tempoRow.setBounds(bar.removeFromLeft(144).withTrimmedTop(-2));
+    place(beatsBox, 58, 6);
+    tempoRow.setBounds(bar.removeFromLeft(136).withTrimmedTop(-2));
     undoButton.setBounds(bar.removeFromRight(82));
     barSeps.add(bar.getRight() - 7);
     bar.removeFromRight(13);
@@ -993,6 +1019,7 @@ void RecorderView::sync()
     recButton.setToggleState(on, juce::dontSendNotification);
     recButton.setColour(juce::TextButton::buttonOnColourId, col::rubric);
     overButton.setEnabled(!on && have && cur->notes() > 0);
+    delayButton.setEnabled(!on);
     playButton.setToggleState(playing, juce::dontSendNotification);
     playButton.setEnabled(!on && have);
     homeButton.setEnabled(!on && have);

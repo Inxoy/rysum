@@ -6176,6 +6176,8 @@ juce::ValueTree RysumProcessor::makeState(bool forPatch)
         extra.setProperty("pieceName", pieceName, nullptr);
         extra.setProperty("pieceFile", pieceFile.getFullPathName(), nullptr);
         extra.setProperty("pieceChanged", isPieceChanged(), nullptr);
+        if (recorder.overdubMs >= 0.0)
+            extra.setProperty("overdubMs", recorder.overdubMs, nullptr); // (the delay set by hand)
         if (recorder.currentName().isNotEmpty())
             extra.setProperty("recording", recorder.currentName(), nullptr); // (the one chosen on the page Aufnahme)
     }
@@ -6735,6 +6737,7 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
             autoSet = rysum::autoFromTree(extra.getChildWithName("VERLAUF"));
             autoForgetUndo(); // (its steps would bring back another project's lanes)
             ++autoVersion;
+            recorder.overdubMs = extra.hasProperty("overdubMs") ? juce::jlimit(0.0, 1000.0, (double)extra["overdubMs"]) : -1.0;
             if (extra.hasProperty("recording"))
                 recorder.selectByName(extra["recording"].toString());
             pieceName = extra["pieceName"].toString();

@@ -96,6 +96,7 @@ class RecorderView : public juce::Component, private juce::Timer, private juce::
     std::shared_ptr<Recording> rowRecording(int row);
 
     void startRecording(bool overdub);
+    void showDelayMenu();
     void askRename();
     void askTrackName(int track);
     void removeCurrent();
@@ -111,7 +112,7 @@ class RecorderView : public juce::Component, private juce::Timer, private juce::
     juce::ListBox listBox;
     juce::Rectangle<int> titleBox, listTitle, clockBox, playBox, notesBox, exportBox, hintBox, infoBox;
     juce::Array<int> barSeps;
-    juce::TextButton recButton, overButton{"+ Dazuspielen"}, homeButton{juce::String::fromUTF8("|\xe2\x97\x80")},
+    juce::TextButton recButton, overButton{"+ Dazuspielen"}, delayButton{juce::String::fromUTF8("\xe2\x96\xbe")}, homeButton{juce::String::fromUTF8("|\xe2\x97\x80")},
         playButton{juce::String::fromUTF8("\xe2\x96\xb6")}, stopButton{juce::String::fromUTF8("\xe2\x96\xa0")}, loopButton{"Schleife"},
         metroButton{"Metronom"}, undoButton{juce::String::fromUTF8("R\xc3\xbc" "ckg\xc3\xa4ngig")}, zoomIn{"+"},
         zoomOut{juce::String::fromUTF8("\xe2\x88\x92")}, zoomAll{"Alles"};

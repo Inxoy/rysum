@@ -1,3 +1,4 @@
+#include "DeviceDelay.h"
 #include "Recorder.h"
 #include "PluginProcessor.h"
 #include "RecordExport.h"
@@ -800,6 +801,7 @@ struct RecRun
     std::unique_ptr<RecFeed> feed;
     // audio thread
     int64_t pos = 0; // of the block's first sample; negative while counting in
+    int64_t shift = 0; // what is played now is written this much earlier (overdub)
     bool wait = false, begun = false, fedOnce = false, snapped = false, ending = false, chased = false;
     int click = -1;
     bool clickOne = false;
@@ -927,7 +929,7 @@ void Recorder::blockMidi(juce::MidiBuffer &midi, juce::MidiKeyboardState &keys) 
             {
                 if (!r->snapped)
                     snapshot();
-                r->writer->midi(t, meta.data, meta.numBytes);
+                r->writer->midi(juce::jmax((int64_t)0, t - r->shift), meta.data, meta.numBytes);
             }
         }
         if (meta.numBytes <= 3)
@@ -1380,6 +1382,11 @@ bool Recorder::audioRuns() const
     return devRate.load() > 0.0 && juce::Time::getMillisecondCounter() - lastBlockMs.load() < 1500;
 }
 
+double Recorder::overdubDelay() const
+{
+    return juce::jlimit(0.0, 1.0, overdubMs >= 0.0 ? 0.001 * overdubMs : deviceDelaySeconds());
+}
+
 bool Recorder::record(bool overdub, juce::String &error)
 {
     if (!listRead)
@@ -1451,6 +1458,7 @@ bool Recorder::record(bool overdub, juce::String &error)
     auto q = overdub ? makePlayback(*cur, 0, rate, true) : std::make_shared<RecRun>();
     q->rec = true;
     q->overdub = overdub;
+    q->shift = overdub ? std::llround(overdubDelay() * rate) : 0;
     q->target = r;
     q->writer = std::move(writer);
     q->format = r->format;
@@ -1573,6 +1581,7 @@ void Recorder::finishRun()
         say(tr("Das Ausgabeformat hat w\xc3\xa4hrend der Aufnahme gewechselt: der Ton passt nur bis dahin zum Format."), true);
     else
         say(tr("Gesichert: ") + r->name() + " (" + secs + ", " + juce::String(r->notes()) + tr(" Noten") + ")" +
+            (q->shift > 0 ? tr(", die neuen Noten um ") + juce::String(juce::roundToInt(1000.0 * (double)q->shift / r->rate)) + tr(" ms vorgezogen") : juce::String()) +
             (r->concert ? tr(". Die Stimmen der Zuh\xc3\xb6rer sind nicht darin.") : juce::String()));
 }
 

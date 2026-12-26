@@ -191,6 +191,12 @@ class Recorder : private juce::Timer
     bool loop = false;
     bool playSound = false;    // play the recorded sound instead of the notes
     bool playControls = false; // the notes' controllers too that move the registration
+    /** Played along to a recording: one hears it later than it is computed, and a key waits for its block - the new notes
+        come that much too late and are written that much earlier. Milliseconds, or -1: as the audio device says (nothing
+        where that is not known, in a host). */
+    double overdubMs = -1.0;
+    /** what it comes to now, in seconds (0 .. 1) */
+    double overdubDelay() const;
     /** they changed while something plays: it goes on from where it is with the new ones */
     void settingsChanged();
 

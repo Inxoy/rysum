@@ -395,6 +395,34 @@
                                                                                           same(again.tracks[1].ev, over->tracks[1].ev));
         }
 
+        // ---- the way through the audio device taken off
+        {
+            say("no audio device of its own here: nothing is shifted", R.overdubMs < 0.0 && R.overdubDelay() == 0.0);
+            R.select(rec1);
+            pump(blocksOf(2.0));
+            R.overdubMs = 50.0;
+            const int64_t d = std::llround(0.05 * sr);
+            R.record(true, err);
+            const auto s0 = clock;
+            const std::vector<RecEvent> ev{{500, juce::MidiMessage::noteOn(5, 84, (juce::uint8)99)}, {20000, juce::MidiMessage::noteOff(5, 84)},
+                                           {30000, juce::MidiMessage::noteOn(5, 86, (juce::uint8)99)}, {90000, juce::MidiMessage::noteOff(5, 86)}};
+            pump(blocksOf(3.0), ev, s0);
+            R.stop();
+            const auto late = R.current();
+            const auto n = notesOf(late->tracks.back().ev);
+            juce::MemoryBlock st;
+            proc->getStateInformation(st);
+            R.overdubMs = -1.0;
+            proc->setStateInformation(st.getData(), (int)st.getSize());
+            const bool kept = R.overdubMs == 50.0;
+            R.overdubMs = -1.0;
+            say("overdub with 50 ms taken off: the new notes lie " + juce::String(n.size() == 4 ? (double)(30000 - n[2].t) / sr * 1000.0 : -1.0, 1) +
+                    " ms earlier, none before the start, the old track where it was; kept in the project: " + juce::String((int)kept),
+                n.size() == 4 && n[0].t == 0 && n[1].t == 20000 - d && n[2].t == 30000 - d && n[3].t == 90000 - d && same(late->tracks[0].ev, piece) && kept);
+            R.select(rec1);
+            pump(blocksOf(1.0));
+        }
+
         // ---- edited
         {
             R.select(rec1);

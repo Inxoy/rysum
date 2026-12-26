@@ -211,7 +211,7 @@ set(RYSUM_PLUGIN_SOURCES
     source/PluginProcessor.cpp
     source/PluginChain.cpp
     source/Take.cpp
-    source/Recorder.cpp source/RecordExport.cpp
+    source/Recorder.cpp source/RecordExport.cpp source/DeviceDelay.cpp
     source/Pano360.cpp
     source/PanoGpu.cpp
     source/SpatialMeta.cpp

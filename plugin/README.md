@@ -1733,7 +1733,10 @@ goes out, to the sample at the same time. The dot blinks while something is reco
   Controllers that moved stops, wind or assigned controls stay out unless *Regler mitspielen* is on; pedal, bends and MPE
   always play. *Klang von damals* sets the organ as it was when the recording began (undo takes it back).
 - *+ Dazuspielen*: the chosen recording plays while you play along. The result is a new recording with one more track; the
-  old one stays. Tracks can be switched off, renamed and deleted.
+  old one stays. Tracks can be switched off, renamed and deleted. You hear the recording a little later than it is
+  computed and play to that, so the new notes are written that much earlier: by the delay of the audio device (*▾* beside
+  the button shows it), or by a value of your own – Bluetooth headphones add 150 to 250 ms the device does not tell.
+  The recorded *sound* stays as you heard it.
 - **The timeline**: the sound as a waveform, under it the notes of each track. Click: go there. Mouse wheel: closer or
   wider, with Shift along. In the band above the ruler drag the part that is played, looped and exported (Shift: to the
   beat, double-click: everything). The recording itself is never cut. *Quantisieren* moves the part's notes to the grid by
@@ -1752,8 +1755,8 @@ goes out, to the sample at the same time. The dot blinks while something is reco
 - The sound is written while you play, so a long recording does not fill the memory. If the program or the computer
   crashes, all but the last second or so is there, and the list marks it as rescued. When the disk is nearly full the
   recording ends and is saved. Closing the program finishes a running recording.
-- In a DAW the plugin can do all this too, but it only runs while the host processes audio. An overdub is not shifted by the
-  delay of your audio device: with a large buffer the new notes lie a little late.
+- In a DAW the plugin can do all this too, but it only runs while the host processes audio. The host does not
+  tell the delay of its audio device, so set the one for overdubs by hand there (*▾* beside *+ Dazuspielen*).
 
 ### Patches
 
