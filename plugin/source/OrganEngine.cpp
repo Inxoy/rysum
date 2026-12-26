@@ -468,6 +468,7 @@ void OrganEngine::setLibrary(std::shared_ptr<const SampleLibrary> lib)
     }
     library = std::move(lib);
     windPos = 0.0;
+    windHold = windFadeLeft = 0;
     numScheduled = 0; // (audio thread: no allocation here)
 }
 
@@ -2931,9 +2932,8 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
     if (n <= 0)
         return;
     // (Verfall / Windschwankung per pipe: see the voice loop - they can be modulated pipe by pipe)
-    // global wind: above ~35 % the wind supply starts to shake – shared by all pipes (same wind
-    // chest)
-    const float turbLin = juce::jlimit(0.0f, 1.0f, (p.wind - 0.35f) / 0.65f);
+    // Windunruhe: the wind supply shakes – shared by all pipes (same wind chest)
+    const float turbLin = juce::jlimit(0.0f, 1.0f, p.windUnrest);
     const float turb = turbLin * turbLin;
     const float turbCents = 190.0f * turb, turbAmp = 0.75f * turb;
     const double dt = 1.0 / sr;
@@ -3952,64 +3952,82 @@ void OrganEngine::renderRange(juce::AudioBuffer<float> &out, int start, int end,
         }
     }
 
-    // wind: omnidirectional (W) in Ambisonics, centre in stereo
+    // the motor: omnidirectional (W) in Ambisonics, centre in stereo. A machine beside the pipes: only its
+    // own knob, the wind switch and (where set) the gusts of the Windunruhe touch it, no tremulant
     if (library != nullptr && !library->wind.empty())
     {
         const auto &w = *library->wind.front();
         const int wl = w.size();
-        const float target = p.wind * 2.0f * motorRun; // (the blower runs down when the wind is off)
-        const double wr = w.sampleRate / sr;
-        if (wl > 4 && (target > 0.0001f || windGain > 0.0001f) && p.fx.windRound)
+        const float target = motorGainFor(p.wind) * motorRun; // (the blower runs down when the wind is off)
+        if (wl > 4 && (target > 0.0001f || windGain > 0.0001f))
         {
-            // four uncorrelated parts of the recording from four directions (tetrahedron): the
+            const double span = (double)(wl - 2), wr = w.sampleRate / sr;
+            const int fadeLen = juce::jmax(1, (int)(0.25 * sr));
+            const bool round = p.fx.windRound;
+            // ringsum: four uncorrelated parts of the recording from four directions (tetrahedron), the
             // blower is all around
             static const float dirs[4][2]{
                 {45.0f, 35.0f}, {135.0f, -35.0f}, {-135.0f, 35.0f}, {-45.0f, -35.0f}};
             std::array<std::array<float, kMaxAmbiChannels>, 4> wg{};
-            for (int d = 0; d < 4; ++d)
-                gainsFor({dirs[d][0], dirs[d][1], kRefDist}, wg[(size_t)d].data());
-            const double quarter = (double)(wl - 2) / 4.0;
-            for (int i = 0; i < n; ++i)
-            {
-                windGain += 0.0005f * (target - windGain);
-                const float gst = turb > 0.0f ? gust[(size_t)(i >> 4)] : 0.0f;
-                const float tr = p.tremOn ? 0.5f * p.tremDepth * trem[(size_t)(i >> 4)] : 0.0f;
-                const float g =
-                    0.5f * windGain * juce::jmax(0.0f, 1.0f + 1.6f * turb * gst + 1.5f * turb + tr);
+            if (round)
                 for (int d = 0; d < 4; ++d)
-                {
-                    double ps = windPos + quarter * d;
-                    if (ps >= wl - 2)
-                        ps -= (wl - 2);
-                    const float x = readSample(w.data.data(), wl, ps) * g;
-                    for (int c = 0; c < usedChannels; ++c)
-                        out.getWritePointer(c)[start + i] += x * wg[(size_t)d][(size_t)c];
-                }
-                windPos += wr;
-                if (windPos >= wl - 2)
-                    windPos -= (wl - 2);
-            }
-        }
-        else if (wl > 4 && (target > 0.0001f || windGain > 0.0001f))
-        {
+                    gainsFor({dirs[d][0], dirs[d][1], kRefDist}, wg[(size_t)d].data());
+            auto wrap = [span](double x) { return x >= span ? x - span : x; };
             for (int i = 0; i < n; ++i)
             {
                 windGain += 0.0005f * (target - windGain);
                 const float gst = turb > 0.0f ? gust[(size_t)(i >> 4)] : 0.0f;
-                const float tr = p.tremOn ? 0.5f * p.tremDepth * trem[(size_t)(i >> 4)] : 0.0f;
-                float x = readSample(w.data.data(), wl, windPos) * windGain *
-                          juce::jmax(0.0f, 1.0f + 1.6f * turb * gst + 1.5f * turb + tr);
-                windPos += wr;
-                if (windPos >= wl - 2)
-                    windPos -= (wl - 2);
-                if (order == 0)
+                const float g = windGain * juce::jmax(0.0f, 1.0f + 1.6f * turb * gst + 1.5f * turb);
+                // the wandering playhead: equal power, the two places are uncorrelated
+                float ga = 1.0f, gb = 0.0f;
+                if (windFadeLeft > 0)
                 {
-                    out.getWritePointer(0)[start + i] += x * 0.7071f;
+                    const float x = juce::MathConstants<float>::halfPi * (float)windFadeLeft / (float)fadeLen;
+                    ga = std::sin(x);
+                    gb = std::cos(x);
+                }
+                auto read = [&](double offset)
+                {
+                    float x = ga * readSample(w.data.data(), wl, wrap(windPos + offset));
+                    if (windFadeLeft > 0)
+                        x += gb * readSample(w.data.data(), wl, wrap(windNext + offset));
+                    return x;
+                };
+                if (round)
+                {
+                    for (int d = 0; d < 4; ++d)
+                    {
+                        const float x = 0.5f * g * read(0.25 * span * d);
+                        for (int c = 0; c < usedChannels; ++c)
+                            out.getWritePointer(c)[start + i] += x * wg[(size_t)d][(size_t)c];
+                    }
+                }
+                else if (order == 0)
+                {
+                    const float x = 0.7071f * g * read(0.0);
+                    out.getWritePointer(0)[start + i] += x;
                     if (usedChannels > 1)
-                        out.getWritePointer(1)[start + i] += x * 0.7071f;
+                        out.getWritePointer(1)[start + i] += x;
                 }
                 else
-                    out.getWritePointer(0)[start + i] += x;
+                    out.getWritePointer(0)[start + i] += g * read(0.0);
+
+                windPos = wrap(windPos + wr);
+                if (windFadeLeft > 0)
+                {
+                    windNext = wrap(windNext + wr);
+                    if (--windFadeLeft == 0)
+                    {
+                        windPos = windNext;
+                        windHold = (int)((0.5 + 1.0 * windRng.uni()) * sr);
+                    }
+                }
+                else if (--windHold <= 0)
+                {
+                    // (never right beside where it is: that would sound like an echo of itself)
+                    windNext = wrap(windPos + span * (0.15 + 0.7 * windRng.uni()));
+                    windFadeLeft = fadeLen;
+                }
             }
         }
     }

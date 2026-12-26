@@ -243,7 +243,8 @@ struct EngineParams
         0.45f; // 0 = clicks at the console, 1 = clicks at the pipes (into the attack)
     float releaseClick = 0.4f; // key-up click
     float stopPull = 0.7f;     // stop pull / push sound
-    float wind = 0.15f; // global wind: blower noise, above ~35 % increasingly unstable (gusts)
+    float wind = 0.15f; // "Motor": how loud the blower is heard (motorGainFor) - nothing else
+    float windUnrest = 0.0f; // "Windunruhe": gusts in the wind of all pipes (0 = a steady wind)
     float consoleAz = 0.0f, consoleEl = -10.0f;
     DegradeParams deg;
     SpaceDegParams space;                       // "Raumverfall": degradation of the spatial image
@@ -1960,7 +1961,11 @@ private:
     float consoleAzNow = 0.0f, consoleElNow = -10.0f;
 
     // wind + tremulant (shared by all pipes: one wind chest)
-    double windPos = 0.0;
+    // the blower's recording is a loop of a few seconds: heard on its own it would repeat audibly, so the
+    // playhead wanders - every second or so it fades over to another place of the loop
+    double windPos = 0.0, windNext = 0.0;
+    int windHold = 0, windFadeLeft = 0; // samples until the next change of place / of the crossfade left
+    XorShift windRng{0x6d6f746fu};      // (its own: the pipes' random numbers do not depend on the motor)
     float windGain = 0.0f;
     double gustPhase = 0.0, tremPhase = 0.0;
     std::vector<float> gust, trem; // one value per 16 samples

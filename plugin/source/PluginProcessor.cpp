@@ -186,7 +186,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
                                                 NormalisableRange<float>(0, 1), 0.2f, pct));
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"stopPull", 1}, "Registerzug",
                                                 NormalisableRange<float>(0, 1), 0.70f, pct));
-    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"wind", 1}, "Wind",
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"wind", 1}, "Motor",
                                                 NormalisableRange<float>(0, 1), 0.0f, pct));
 
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"degAmount", 1}, "Verfall Menge",
@@ -1958,6 +1958,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout RysumProcessor::createLayout
     // the 3D Saal as a photograph (the graphics card draws it: PhotoGpu)
     l.add(std::make_unique<AudioParameterFloat>(ParameterID{"lookPhoto", 1}, "3D-Saal fotoreal",
                                                 NormalisableRange<float>(0, 1), 0.0f));
+    // the gusts that the knob "wind" (now "Motor": the blower's loudness alone) used to add from 35 % up
+    l.add(std::make_unique<AudioParameterFloat>(ParameterID{"windUnruhe", 1}, "Windunruhe",
+                                                NormalisableRange<float>(0, 1), 0.0f, pct));
     return l;
 }
 
@@ -2211,6 +2214,7 @@ RysumProcessor::RysumProcessor()
     ix.releaseClick = I("releaseClick");
     ix.stopPull = I("stopPull");
     ix.wind = I("wind");
+    ix.windUnrest = I("windUnruhe");
     ix.degAmount = I("degAmount");
     ix.degGrain = I("degGrain");
     ix.degBits = I("degBits");
@@ -2637,6 +2641,7 @@ EngineParams RysumProcessor::readParams(const float *vals) const
     p.releaseClick = V(ix.releaseClick);
     p.stopPull = V(ix.stopPull);
     p.wind = V(ix.wind);
+    p.windUnrest = V(ix.windUnrest);
     p.deg.amount = V(ix.degAmount);
     p.deg.grain = V(ix.degGrain);
     p.deg.bits = V(ix.degBits);
@@ -6353,10 +6358,54 @@ void RysumProcessor::applyWalkState(const juce::ValueTree &wk, bool withPose)
     }
 }
 
+/** A state from before the parameter "windUnruhe" (12/2026): the knob "wind" was the blower's noise and, from 35 % up,
+    gusts in the wind of every pipe. Now it is the blower's loudness alone. The blower stays as loud as it was saved.
+    The gusts go to their own parameter where they belong to a sound: in patches, in scenes, and in projects that hold
+    one of the factory patches made with them. A project whose knob was simply turned up - it asked for the motor - gets
+    a steady wind. */
+static void migrateWind(juce::ValueTree &state, bool forPatch)
+{
+    const auto knob = state.getChildWithProperty("id", "wind");
+    if (!knob.isValid() || !knob.hasProperty("value") || state.getChildWithProperty("id", "windUnruhe").isValid())
+        return;
+    state = state.createCopy();
+    const float old = (float)state.getChildWithProperty("id", "wind")["value"];
+    const auto extra = state.getChildWithName("EXTRA");
+    auto scenesTree = extra.getChildWithName("SCENES");
+    bool keep = forPatch;
+    for (auto sc : scenesTree)
+        keep = keep || (";" + sc["values"].toString()).fromFirstOccurrenceOf(";wind=", false, false).getFloatValue() > 0.35f;
+    static const std::pair<const char *, float> gusty[]{{"13 Sterbende Orgel", 0.55f},
+                                                        {"26 16\xe2\x80\xb2 Erdbeben", 0.95f},
+                                                        {"28 Gefrorener Sturm", 1.0f},
+                                                        {"47 Geisterorgel", 0.4f}};
+    for (const auto &[name, value] : gusty)
+        keep = keep || (extra["patch"].toString() == juce::String::fromUTF8(name) && std::abs(old - value) < 0.002f);
+    state.getChildWithProperty("id", "wind").setProperty("value", motorKnobFromOld(old), nullptr);
+    juce::ValueTree gusts("PARAM");
+    gusts.setProperty("id", "windUnruhe", nullptr);
+    gusts.setProperty("value", keep ? windUnrestFromOld(old) : 0.0f, nullptr);
+    state.appendChild(gusts, nullptr);
+    for (auto sc : scenesTree)
+    {
+        juce::StringArray kv;
+        kv.addTokens(sc["values"].toString(), ";", {});
+        for (int i = 0, n = kv.size(); i < n; ++i)
+            if (kv[i].startsWith("wind="))
+            {
+                const float v = kv[i].fromFirstOccurrenceOf("=", false, false).getFloatValue();
+                kv.set(i, "wind=" + juce::String(motorKnobFromOld(v), 6));
+                kv.add("windUnruhe=" + juce::String(windUnrestFromOld(v), 6));
+            }
+        sc.setProperty("values", kv.joinIntoString(";"), nullptr);
+    }
+}
+
 void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
 {
     if (!state.hasType(apvts.state.getType()))
         return;
+    migrateWind(state, forPatch);
     // undo: a patch is a step (all of it), a project begins anew
     if (!forPatch)
         undoReset = true;
@@ -7232,6 +7281,9 @@ void RysumProcessor::saveMidiMapDefault()
 // ---------------------------------------------------------------------------
 juce::File RysumProcessor::getPatchFolder()
 {
+    // (RYSUM_PATCH_DIR: the tests' own folder instead of the user's)
+    if (const auto dir = juce::SystemStats::getEnvironmentVariable("RYSUM_PATCH_DIR", {}); dir.isNotEmpty())
+        return juce::File(dir);
     return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
         .getChildFile("Rysum")
         .getChildFile("Patches");
@@ -7411,9 +7463,15 @@ std::vector<RysumProcessor::PatchGroup> RysumProcessor::getPatchGroups()
 /** is this file still what the factory wrote? (values it does not have came later and do not count) */
 static bool sameFactoryPatch(const juce::File &file, const juce::XmlElement &factory)
 {
-    const auto xml = juce::XmlDocument::parse(file);
+    auto xml = juce::XmlDocument::parse(file);
     if (xml == nullptr)
         return false;
+    // (one from before the motor had a knob of its own: as it would load now)
+    if (auto tree = juce::ValueTree::fromXml(*xml); tree.isValid())
+    {
+        migrateWind(tree, true);
+        xml = tree.createXml();
+    }
     std::map<juce::String, double> want;
     for (auto *e : factory.getChildWithTagNameIterator("PARAM"))
         want[e->getStringAttribute("id")] = e->getDoubleAttribute("value");
@@ -7725,7 +7783,7 @@ void RysumProcessor::writeFactoryPatches()
          {{"stop0", 1},
           {"stop1", 1},
           {"stop2", 1},
-          {"wind", 0.55f},
+          {"wind", 0.214f}, {"windUnruhe", 0.308f},
           {"degAmount", 0.35f},
           {"degWobble", 0.5f},
           {"lfo4Shape", (float)shSmooth},
@@ -7904,7 +7962,7 @@ void RysumProcessor::writeFactoryPatches()
          {{"stop7", 1},
           {"stop6", 1},
           {"vol7", 4.0f},
-          {"wind", 0.95f},
+          {"wind", 0.281f}, {"windUnruhe", 0.923f},
           {"lfo1Rate", 7.0f},
           {"lfo1Spread", 1.0f},
           {"lfo1SpreadMode", 1}},
@@ -7934,7 +7992,7 @@ void RysumProcessor::writeFactoryPatches()
           {"freeze", 1},
           {"freezeSmear", 1.0f},
           {"freezeRelease", 10.0f},
-          {"wind", 1.0f},
+          {"wind", 0.289f}, {"windUnruhe", 1.0f},
           {"motion1", 5},
           {"motion3", 5},
           {"motion5", 5},
@@ -8039,7 +8097,7 @@ void RysumProcessor::writeFactoryPatches()
     make("35 Werkstatt der Orgelbauer",
          {{"stop1", 1},
           {"stop2", 1},
-          {"wind", 0.2f},
+          {"wind", 0.129f},
           {"fxCustLevel", 0.6f},
           {"fxCustPlace", 1},
           {"fxCustScatter", 0.6f},
@@ -8090,7 +8148,7 @@ void RysumProcessor::writeFactoryPatches()
          {{"stop0", 1},
           {"stop1", 1},
           {"swind0", 0.85f},
-          {"wind", 0.35f},
+          {"wind", 0.171f},
           {"fxWindRound", 1},
           {"fxLeakLevel", 0.7f},
           {"fxLeakCount", 6},
@@ -8100,7 +8158,7 @@ void RysumProcessor::writeFactoryPatches()
     make("40 Schlangengrube",
          {{"stop4", 1},
           {"stop1", 1},
-          {"wind", 0.2f},
+          {"wind", 0.129f},
           {"fxWindRound", 1},
           {"fxLeakLevel", 1.0f},
           {"fxLeakCount", 8},
@@ -8176,7 +8234,7 @@ void RysumProcessor::writeFactoryPatches()
          {});
     make("47 Geisterorgel",
          {{"stop1", 1},
-          {"wind", 0.4f},
+          {"wind", 0.183f}, {"windUnruhe", 0.077f},
           {"fxWindRound", 1},
           {"fxPathLevel", 0.4f},
           {"fxPathTime", 0.6f},
@@ -8492,13 +8550,13 @@ void RysumProcessor::writeFactoryPatches()
               {{"degAmount", 0.6f},
                {"degBits", 6.0f},
                {"degRate", 8000.0f},
-               {"wind", 0.4f},
+               {"wind", 0.183f}, {"windUnruhe", 0.077f},
                {"degWobble", 0.4f}},
               {{"degAmount", 0.9f},
                {"degDropouts", 0.5f},
                {"degBits", 4.0f},
                {"degRate", 3000.0f},
-               {"wind", 0.7f},
+               {"wind", 0.242f}, {"windUnruhe", 0.538f},
                {"degWobble", 0.6f},
                {"windModel", 1}}},
              false);
@@ -9906,7 +9964,7 @@ void RysumProcessor::writeFactoryPatches()
               {"lvTreadRate", 15.0f},
               {"lvTreadNoise", 0.5f},
               {"windModel", 1},
-              {"wind", 0.1f}},
+              {"wind", 0.091f}},
              {});
         // a blower that is too small for the plenum: every pipe more makes all of them flatter; the
         // starving organ crackles
@@ -11460,7 +11518,7 @@ void RysumProcessor::writeFactoryPatches()
                  {{},
                   {{"vol0", 0.0f}, {"vol2", -10.0f}},
                   {{"vol0", 0.0f}, {"vol2", 0.0f}, {"vol3", -3.0f}, {"vol5", -4.0f}, {"tremDepth", 0.0f}},
-                  {{"vol0", 0.0f}, {"vol2", 0.0f}, {"vol3", 0.0f}, {"vol5", -2.0f}, {"wind", 0.8f}, {"fxPartSpread", 140.0f},
+                  {{"vol0", 0.0f}, {"vol2", 0.0f}, {"vol3", 0.0f}, {"vol5", -2.0f}, {"wind", 0.258f}, {"windUnruhe", 0.692f}, {"fxPartSpread", 140.0f},
                    {"fxPartTurn", 0.6f}, {"fxExpoMix", 0.35f}, {"cloudMix3", 0.6f}, {"cloudMix5", 0.6f}, {"cloudRoom3", 0.7f},
                    {"cloudRoom5", 0.7f}}},
                  false);
@@ -11481,7 +11539,7 @@ void RysumProcessor::writeFactoryPatches()
         // everything the organ has, in its largest room; velocity gives the weight, the mod wheel shuts the reeds and mixture
         makeFull(u8("231 Tutti in der Kathedrale"),
                  {{"master", -20.0f}, {"stop0", 1}, {"stop1", 1}, {"stop2", 1}, {"stop3", 1}, {"stop4", 1}, {"stop5", 1},
-                  {"stop6", 1}, {"stop7", 1}, {"simOn", 1}, {"vol5", -3.0f}, {"vol6", -2.0f}, {"wind", 0.15f},
+                  {"stop6", 1}, {"stop7", 1}, {"simOn", 1}, {"vol5", -3.0f}, {"vol6", -2.0f}, {"wind", 0.112f},
                   {"temperament", 2}, {"fxGhostLevel", -18.0f}, {"lookDay", 1.0f}, {"lookHour", 10.0f}, {"lookRays", 0.6f}},
                  {{srcModWheel, "vol5", span("vol5", -3.0f, -40.0f)}, {srcModWheel, "vol6", span("vol6", -2.0f, -40.0f)},
                   {srcVelocity, pipe(tgtLevel), 0.2f}, bend}, {}, false, {}, "rysum_kathedrale.obj", 0);

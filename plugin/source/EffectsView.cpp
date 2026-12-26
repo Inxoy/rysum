@@ -136,7 +136,7 @@ EffectsView::EffectsView(RysumProcessor &p) : proc(p)
     chestTone->setTooltip(rysum::tr("Die Farbe des Windladen-Rauschens: von einem tiefen Grollen zu einem luftigen Zischen."));
     windRound = &toggle("fxWindRound", rysum::tr("Gebl\xc3\xa4se ringsum"));
     windRound->setTooltip(
-        rysum::tr("Das Gebl\xc3\xa4serauschen (Wind) kommt von allen Seiten statt als ein Signal."));
+        rysum::tr("Das Gebl\xc3\xa4serauschen (Motor) kommt von allen Seiten statt als ein Signal."));
 
     // ---- upper partials
     partRows = {&row("fxPartSpread", rysum::tr("Versatz der Obert\xc3\xb6ne")),
@@ -225,12 +225,14 @@ EffectsView::EffectsView(RysumProcessor &p) : proc(p)
                                            "e des Balgs")),
                    treadRate,
                    &row("lvTreadNoise", rysum::tr("Trittger\xc3\xa4usch")),
-                   nullptr,
+                   &row("windUnruhe", rysum::tr("Windunruhe")),
                    nullptr};
     bellowsRows[0]->setTooltip(rysum::tr("0 % = unendlich viel Wind (wie bisher). Dar\xc3\xbc"
                                  "ber teilen sich alle klingenden Pfeifen einen Vorrat: "
                                  "tiefe Pfeifen und viele Register verbrauchen am meisten. Fehlt "
                                  "Wind, werden alle Pfeifen tiefer, leiser, dumpfer und unruhig."));
+    bellowsRows[4]->setTooltip(rysum::tr("B\xc3\xb6" "en im Wind: alle Pfeifen schwanken gemeinsam in Tonh\xc3\xb6he und "
+                                         "Lautst\xc3\xa4rke, je weiter, desto wilder. 0 % = ruhiger Wind."));
     palletSrc = &combo("lvPalletSrc");
     palletRows = {&row("lvPallet", rysum::tr("Wie weit das Ventil geschlossen bleibt")),
                   nullptr,
@@ -539,7 +541,8 @@ void EffectsView::resized()
         auto t = b.removeFromTop(kRow).withTrimmedBottom(2);
         treadRate->setBounds(t);
         treadDiv->setBounds(t.withTrimmedTop(3).withTrimmedBottom(1));
-        bellowsRows[3]->setBounds(b.removeFromTop(kRow).withTrimmedBottom(2));
+        for (int i = 3; i < 5; ++i)
+            bellowsRows[(size_t)i]->setBounds(b.removeFromTop(kRow).withTrimmedBottom(2));
         b.removeFromTop(10);
         bellowsMeter = b.removeFromTop(30);
         b.removeFromTop(8);
@@ -1049,7 +1052,7 @@ void EffectsView::paint(juce::Graphics &g)
                     "Nach dem Loslassen verklingt das Knistern in einer halben Sekunde."));
     note(leakNote,
          rysum::tr("Undichte Stellen im Windsystem zischen ungleichm\xc3\xa4\xc3\x9fig von festen Orten. "
-         "Wie laut das Gebl\xc3\xa4se selbst rauscht, stellt \xe2\x80\x9eWind\xe2\x80\x9c auf dem "
+         "Wie laut das Gebl\xc3\xa4se selbst rauscht, stellt \xe2\x80\x9eMotor\xe2\x80\x9c auf dem "
          "Spieltisch ein."));
     note(partNote, rysum::tr("Oberhalb der Trennung wandert der Klang jeder Pfeife zur Seite "
                    "(zuf\xc3\xa4llig links oder rechts); "

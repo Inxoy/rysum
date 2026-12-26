@@ -457,7 +457,7 @@ void RysumProcessor::loadFactoryPiece(int index)
         s.lanes.push_back(lane(windParamId(0), {pt(0, 1.0f, asCurve, 0.5f), pt(8, 0.35f, asCurve, -0.5f), pt(16, 1.0f)}, 16.0));
         s.lanes.push_back(lane(windParamId(1), {pt(0, 0.4f, asCurve, 0.5f), pt(6, 1.0f, asCurve, -0.4f), pt(12, 0.4f)}, 12.0));
         s.lanes.push_back(lane(windParamId(2), {pt(0, 0.8f), pt(10, 0.3f, asCurve, 0.3f), pt(20, 0.8f)}, 20.0));
-        s.lanes.push_back(lane("wind", {pt(0, 0.08f, asJitter, 0.0f, 0.5f, 0.06f), pt(32, 0.22f, asJitter, 0.0f, 0.5f, 0.06f), pt(64, 0.08f)}, 64.0));
+        s.lanes.push_back(lane("wind", {pt(0, 0.085f, asJitter, 0.0f, 0.5f, 0.03f), pt(32, 0.135f, asJitter, 0.0f, 0.5f, 0.03f), pt(64, 0.085f)}, 64.0));
         break;
     case 1:
     {
@@ -500,7 +500,8 @@ void RysumProcessor::loadFactoryPiece(int index)
         // tune, the wind gets unsteady; then it stays there
         s.lanes.push_back(lane("degAmount", {pt(0, 0.0f, asCurve, -0.6f), pt(48, 0.75f, asJitter, 0.0f, 0.25f, 0.08f), pt(64, 0.8f)}));
         s.lanes.push_back(lane("detune", {pt(0, nv("detune", 0.0f), asCurve, -0.5f), pt(64, nv("detune", 28.0f))}));
-        s.lanes.push_back(lane("wind", {pt(0, 0.0f), pt(32, 0.2f, asCurve, -0.3f), pt(64, 0.55f)}));
+        s.lanes.push_back(lane("wind", {pt(0, 0.0f), pt(32, 0.13f, asCurve, -0.3f), pt(64, 0.21f)}));
+        s.lanes.push_back(lane("windUnruhe", {pt(0, 0.0f), pt(44, 0.0f), pt(64, 0.31f)}));
         s.lanes.push_back(lane(windParamId(0), {pt(0, 1.0f), pt(40, 0.95f, asJitter, 0.0f, 0.6f, 0.15f), pt(64, 0.6f)}));
         s.viewLen = 68.0;
         break;
