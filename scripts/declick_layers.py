@@ -20,8 +20,8 @@ sound is taken apart first, and only the layer the click is in is turned down:
 Nothing is synthesised and no gain is ever above 1. Loop points, lengths and metadata stay; a loop without a tick
 stays bit for bit.
 Key-down, key-up and loop of each pipe are then compared with a reference version of it, if one is given (--ref,
-e.g. the library declicked before): the new one is only taken where the measured clicks are not louder (see faults(),
-which knows nothing of the method), else the layers on top of the reference, else the reference as it is.
+e.g. the library declicked before): the new one is only taken where the measured clicks are not louder (see faults()
+and cracks()), else the layers on top of the reference, else the reference as it is.
 
     python scripts/declick_layers.py --lib rysum-samples --out samples_declicked2 --ref samples_declicked_loudnorm
 
@@ -43,7 +43,7 @@ import numpy as np
 import soundfile as sf
 from scipy.fft import irfft, next_fast_len, rfft
 from scipy.ndimage import maximum_filter1d, minimum_filter1d, uniform_filter1d
-from scipy.signal import find_peaks
+from scipy.signal import butter, find_peaks, sosfiltfilt
 
 SR = 48000
 LOOP_GUARD = 2048               # samples before the loop left alone (the loop's crossfade reads up to 1440 there)
@@ -319,6 +319,19 @@ def faults(y, p):
     return tuple(round(float(10 * np.log10(v / held + 1e-9)), 1) for v in (on, up, loop))
 
 
+def cracks(y, p):
+    """(key-down, key-up): the loudest 1 ms above 2 kHz that stands 8 dB out of the 41 ms around it (the old score's
+    spike), dB against the held tone; -50 = none that loud"""
+    from declick_pipes import FRAME, OVER_DB, SPLIT_HZ, spikes
+    ls, le = p.get('loop_start') or p['attack_end'], p.get('loop_end') or p['release']
+    sos = butter(4, SPLIT_HZ / (SR / 2), 'highpass', output='sos')
+    n = int(FRAME * SR)
+    over = spikes(y, SR, sos)
+    h = sosfiltfilt(sos, y)[:len(over) * n].reshape(-1, n)
+    e = np.where(over > OVER_DB, 10 * np.log10(np.mean(h ** 2, 1) / np.mean(y[ls:le] ** 2) + 1e-12), -120.0)
+    return tuple(round(max(-50.0, float(v.max())) if len(v) else -50.0, 1) for v in (e[:ls // n], e[le // n + 1:]))
+
+
 # ---------------------------------------------------------------- files
 def read(path):
     y, sr = sf.read(path, dtype='float64', always_2d=True)
@@ -427,6 +440,7 @@ def one_pipe(job):
     else:
         y, info = declick(x, q)
         fr, fo, fn = faults(x, q), faults(old, q), faults(y, q)
+        co, cn = cracks(old, q), cracks(y, q)
         row.update(info, recorded=fr, reference=fo, layers=fn)
         ls, a, z = q.get('loop_start'), max(0, (q.get('loop_start') or q['release']) - LOOP_GUARD), q.get('loop_end') or q['release']
         parts = (slice(0, a), slice(z, None), slice(a, z))
@@ -436,17 +450,27 @@ def one_pipe(job):
             # has, the layers on top of the reference; and where that is no better, the reference as it is.
             # (Bumps under -45 dB(A) are nothing to choose by)
             y2 = None
-            worse = lambda f, i: max(f[i], -45.0) > max(fo[i], -45.0) + 0.5
+            worse = lambda f, c, i: max(f[i], -45.0) > max(fo[i], -45.0) + 0.5 or c[i] > co[i] + 0.5
             for i in (0, 1):
-                if worse(fn, i):
+                if worse(fn, cn, i):
                     if y2 is None:
                         y2 = declick(old, q)[0]
-                        f2 = faults(y2, q)
-                    y[parts[i]], taken[i] = (old[parts[i]], 'reference') if worse(f2, i) else (y2[parts[i]], 'both')
+                        f2, c2 = faults(y2, q), cracks(y2, q)
+                    if not worse(f2, c2, i):
+                        y[parts[i]], taken[i] = y2[parts[i]], 'both'
+                    else:
+                        # a loud knock hides the little crack in it: a crack uncovered is fine if the louder of the
+                        # two is still 6 dB under what the reference has
+                        left, how, z2 = min(((max(f[i], c[i]), h, z) for f, c, h, z in ((fn, cn, 'layers', y), (f2, c2, 'both', y2))),
+                                            key=lambda t: t[0])
+                        if left > max(fo[i], co[i]) - 6.0:
+                            how, z2 = 'reference', old
+                        y[parts[i]], taken[i] = z2[parts[i]], how
         if fn[2] > max(fo[2], -50.0) - 3.0 or not ls:
             y[parts[2]], taken[2] = (old if not always else x)[parts[2]], 'untouched'   # (no tick to speak of)
         row['taken'] = dict(zip(PARTS, taken))
         fn = row['new'] = faults(y, q)
+        row['cracks'] = dict(reference=co, new=cracks(y, q))
         row['loop_changed'] = int(np.sum(np.abs(y - old)[a:z] > 0.5 / 32768))   # (samples)
         row['level_db'] = round(float(10 * np.log10(np.sum(y[a:z] ** 2) / np.sum(old[a:z] ** 2))), 3)
         if any(t in ('layers', 'both') for t in taken):
