@@ -49,6 +49,10 @@ public:
     void render (double dt, const Drive&, bool toCard);
     rysum::FieldGpuFrame& cardFrame() noexcept { return cardOut; }
     const juce::Image& picture() const noexcept { return pic; }
+    /** films: the light gathered so many pixels wide (0 = as usual), with as many more points as the picture is larger */
+    void setFilmWidth (int w) noexcept { filmW = w; }
+    /** films: the light in the picture, more or less than usual */
+    void setFilmGain (float g) noexcept { filmGain = g; }
     float frameMs() const noexcept { return lastMs; }
 
     /** the controls (id, German name, tooltip) - shown by the 3D Saal in its Atmosphaere panel */
@@ -104,6 +108,9 @@ private:
     void gather (const EngineParams& params, double now, const Look& lk);
 
     // the picture: float light (r, g, b per pixel) that feeds back into itself, and the 8-bit picture shown
+    int filmW = 0;
+    float filmGain = 1.0f;
+    float fine() const noexcept { return filmW > 0 ? juce::jmax (1.0f, (float) filmW / 640.0f) : 1.0f; }    // (how much finer than the usual picture)
     int bw = 0, bh = 0, viewW = 800, viewH = 500;
     std::vector<float> acc, prev;
     juce::Image pic;

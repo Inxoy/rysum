@@ -44,6 +44,8 @@ struct PhotoFrame
     float rippleAmt = 0.0f;
     float shadows = 1.0f;
     float relief = 1.0f;                         // how deep the surfaces' relief goes (1 = as their materials have it)
+    float exposure = 0.0f;                       // 0 = it adapts like an eye; else fixed (films: a light that goes stays gone)
+    float glow = 0.0f, air = 1.0f;               // films: a sounding pipe's own brightness in the picture (0 = as it is), the air's thickness
     float focusInv = 0.2f, focus = 0.0f, unsharp = 0.0f;
     uint32_t frameNo = 0;
 };

@@ -222,6 +222,18 @@ public:
     void toggleTake();
     /** (RysumVideo, takes) the performer seen from outside: its figure where it stood (offsets as above) */
     void setFilmFigure (bool on, float px = 0.0f, float py = 0.0f, float pz = 0.0f, float yawDeg = 0.0f);
+    /** filming (RysumVideo --score): the frame as "Fotoreal" gives it to the graphics card, with its rays and trails
+        (air); focus > 0: the sharp distance in metres, else what the middle of the view shows */
+    const PhotoFrame& filmPhoto (LightFrame& air, float focus);
+    /** filming: one frame of the Klangfeld, its light gathered 'width' pixels wide, 'gain' times as bright */
+    const juce::Image& filmField (double dt, int width, float gain = 1.0f);
+    /** filming: where a pipe was in the last frame (false: not drawn) */
+    bool filmPipe (int stop, int key, V3& at) const
+    {
+        const auto& sh = shown[(size_t) stop][(size_t) key];
+        at = sh.c;
+        return sh.on;
+    }
     /** filming: the Saal now, and where the pipes drawn in the last frame are (false: none drawn) */
     RoomParams filmRoom() const { return roomNow(); }
     bool filmPipeBounds (V3& lo, V3& hi) const

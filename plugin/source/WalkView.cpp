@@ -668,6 +668,32 @@ void WalkView::setFilmPose (float x, float y, float z, float yawDeg, float pitch
     pushPose();
 }
 
+const PhotoFrame& WalkView::filmPhoto (LightFrame& air, float focus)
+{
+    if (focus > 0.0f) focusNow = focus;
+    photoTest = true;
+    buildScene (1.0f);
+    photoTest = false;
+    if (focus > 0.0f) focusNow = focus;
+    auto& f = gpuFrame.photo;
+    f.focusInv = 1.0f / juce::jmax (0.2f, focusNow);
+    f.focus = lookNow.focus;
+    f.unsharp = rast.unsharpNow();
+    air = airNow;
+    if (! air.empty()) rast.depthsFor (air);
+    return f;
+}
+
+const juce::Image& WalkView::filmField (double dt, int width, float gain)
+{
+    syncField();
+    buildScene (1.0f);
+    fieldR->setFilmWidth (width);
+    fieldR->setFilmGain (gain);
+    renderField (dt);
+    return fieldR->picture();
+}
+
 void WalkView::toggleTake()
 {
     juce::String err;
@@ -4122,7 +4148,7 @@ void WalkView::buildScene (float phys)
                 sum += lamps.back().power;
             }
             const float cap = dark ? 3.0f * (1.0f + pl) : 2.5f * pl;
-            if (sum > cap)
+            if (sum > cap && ! (photoNow && filmMode))        // (a photographed film: every pipe keeps its own light, one is darker than ten)
                 for (auto& l : lamps) l.power *= cap / sum;
         }
         if (testStep == 11 || testStep == 12)
@@ -4275,7 +4301,8 @@ void WalkView::buildScene (float phys)
     }
     else
     {
-        rast.finish();
+        if (photoNow && filmMode) rast.finishDepth();       // (a film draws the photograph on the card: no print)
+        else rast.finish();
         buildLight (airNow, rast, (float) juce::jmax (1, getWidth()), gpuFrame.photo.on && ! gpuFrame.photo.dark);
         if (! photoNow) rast.addLight (airNow);
     }

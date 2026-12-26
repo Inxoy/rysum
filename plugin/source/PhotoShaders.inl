@@ -177,6 +177,7 @@ uniform float uFloorOn;
 uniform vec4 uLamp[24];
 uniform vec4 uLampC[24];    // colour, 1 / reach^2
 uniform int uLampN;
+uniform float uGlow;        // a film: how bright a sounding pipe is (1 = as it is)
 uniform vec4 uAir;          // wear, the size of a dissolving surface's pieces, ripples, the light is off
 uniform vec4 uRip[4];
 uniform float uRipS[4];
@@ -599,7 +600,7 @@ R"(    // ---- the windows: cut into the wall, half a metre deep
     if (vMat.z > 0.0 && kind != 16)
     {
         float at = kind == 10 ? 0.35 + 1.6 * exp (-pow ((vUV.y - 0.2) * 7.0, 2.0)) : 0.7;
-        c += vec3 (1.0, 0.66, 0.34) * (vMat.z * at * mix (0.9, 0.35, uAir.w));
+        c += vec3 (1.0, 0.66, 0.34) * (vMat.z * at * mix (0.9, 0.35, uAir.w) * (uProbing > 0.5 ? 1.0 : uGlow));
     }
     for (int i = 0; i < 4; ++i)
         if (uRipS[i] > 0.0)
@@ -772,6 +773,7 @@ uniform sampler2D uImg, uAirT, uBloom, uLum, uDepth;
 uniform vec4 uHaze;
 uniform vec4 uFocus;        // 1 / the sharp distance, amount, the widest blur (pixels), "Bild unscharf"
 uniform vec2 uProj, uSize;
+uniform float uEv;          // a fixed exposure (0 = as the eye adapts)
 out vec4 colour;
 float hash21 (vec2 p) { vec3 q = fract (vec3 (p.xyx) * 0.1031); q += dot (q, q.yzx + 33.33); return fract ((q.x + q.y) * q.z); }
 vec3 film (vec3 c)
@@ -812,7 +814,7 @@ void main()
     float lum = textureLod (uLum, vec2 (0.5), 12.0).r;
     float key = mix (0.17, 0.085, uHaze.w);
     float ev = key / max (0.02, exp2 (lum * 0.8 - 0.35));
-    c *= clamp (ev, 0.12, mix (2.2, 4.0, uHaze.w));
+    c *= uEv > 0.0 ? uEv : clamp (ev, 0.12, mix (2.2, 4.0, uHaze.w));
     c *= 1.0 - 0.30 * dot (vQ, vQ) * 0.5;
     c = film (c * 1.75);
     c = mix (c * 12.92, 1.055 * pow (max (c, vec3 (1.0e-5)), vec3 (1.0 / 2.4)) - 0.055, step (0.0031308, c));

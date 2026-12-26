@@ -255,7 +255,7 @@ void FieldView::gather (const EngineParams& params, double now, const Look& lk)
 
 void FieldView::ensureBuffers()
 {
-    const int w = testMode ? 640 : 560;
+    const int w = filmW > 0 ? filmW : testMode ? 640 : 560;
     const int h = juce::jmax (120, juce::roundToInt ((float) w * (float) viewH / (float) viewW));
     if (w == bw && h == bh) return;
     bw = w; bh = h;
@@ -295,7 +295,7 @@ void FieldView::splat (float x, float y, float r, float g, float b)
 
 void FieldView::blob (float x, float y, float rad, float r, float g, float b)
 {
-    rad = juce::jlimit (1.0f, 60.0f, rad);
+    rad = juce::jlimit (1.0f, 60.0f * fine(), rad);
     if (toCard)
     {
         if (x + rad < 0.0f || y + rad < 0.0f || x - rad > (float) bw || y - rad > (float) bh) return;
@@ -416,7 +416,7 @@ void FieldView::frame (double dt, const Drive* drive)
         const float decay = std::pow (0.45f + 0.52f * lk.trails, (float) dt * 60.0f);
         const float zoomFb = 1.0f + (0.002f + 0.01f * lk.drift) * (float) dt * 60.0f;
         const float rot = (0.0015f + 0.004f * lk.drift) * std::sin ((float) clock * 0.23f) * (float) dt * 60.0f;
-        const float rise = (0.2f + 0.8f * lk.drift) * (float) dt * 60.0f;
+        const float rise = (0.2f + 0.8f * lk.drift) * (float) dt * 60.0f * fine();
         if (toCard)
         {
             eachEye ([&]
@@ -543,7 +543,8 @@ void FieldView::frame (double dt, const Drive* drive)
                 if (rnd() < 0.012f) return;
             }
         };
-        const size_t n = toCard ? (inside ? 16000u : 9000u) : (inside ? 6000u : 3600u);
+        const float more = fine() * fine();
+        const size_t n = toCard ? (inside ? 16000u : 9000u) : (size_t) ((inside ? 6000.0f : 3600.0f) * more);
         // (another room, other materials: all of them anew)
         double sig = inside ? 1.0 : 2.0;
         auto mixIn = [&] (double v) { sig = std::fmod (sig * 31.7 + v * 7.13 + 1.0, 1.0e6); };
@@ -575,7 +576,7 @@ void FieldView::frame (double dt, const Drive* drive)
         auto edge = [&] (V3 a, V3 b)
         {
             const float len = std::sqrt (dot (b - a, b - a));
-            const int steps = juce::jmax (2, (int) (len / 0.12f));
+            const int steps = juce::jmax (2, (int) (len * more / 0.12f));
             for (int i = 0; i <= steps; ++i)
             {
                 const V3 p = a + (b - a) * ((float) i / (float) steps) + V3 { (rnd() - 0.5f) * 0.05f, (rnd() - 0.5f) * 0.05f, (rnd() - 0.5f) * 0.05f };
@@ -593,7 +594,7 @@ void FieldView::frame (double dt, const Drive* drive)
     // ---- the plane at ear height: the field as waves that cross, cancel and add up
     if (lk.waves > 0.0f && ! sources.empty())
     {
-        const int g = 104;
+        const int g = juce::roundToInt (104.0f * fine());
         const float step = juce::jmax (W, L) / (float) g;
         // (inside, a plane at the height of the eyes would be seen edge on: it lies a little lower, under the gaze)
         const float planeZ = inside ? juce::jmax (0.2f, listener.z - 0.9f) : listener.z;
@@ -631,6 +632,7 @@ void FieldView::frame (double dt, const Drive* drive)
             const float a = s.amp * lk.shells * std::exp (-R / (0.45f * diag)) / (1.0f + 0.15f * R) * fresh * 1.6f;
             if (a < 0.003f) continue;
             const float jitter = 0.04f + 0.02f * R;
+            for (int again = juce::roundToInt (fine() * fine()); --again >= 0;)
             for (const auto& d : dirs)
             {
                 const V3 p = s.c + d * (R + (rnd() - 0.5f) * jitter);
@@ -652,7 +654,7 @@ void FieldView::frame (double dt, const Drive* drive)
             m.p = { std::fmod (p.x / W + 1.0f, 1.0f), std::fmod (p.y / L + 1.0f, 1.0f), std::fmod (p.z / H + 1.0f, 1.0f) };
             if (! insideRoom (p)) continue;
             const float tw = 0.5f + 0.5f * std::sin (tt * 2.0f + m.seed * 13.0f);
-            const float a = tailLin * 0.35f * tw * fresh;
+            const float a = tailLin * 0.35f * tw * fresh * fine();
             point (p, mix[0] * a, mix[1] * a, mix[2] * a);
         }
     }
@@ -669,7 +671,7 @@ void FieldView::frame (double dt, const Drive* drive)
         const float core = inside ? juce::jmin (size * 0.5f, 0.012f * (float) bw) : size * 0.5f;
         const float h = inside ? 0.12f : 0.25f;
         blob (x, y, halo, s.rgb[0] * a * h, s.rgb[1] * a * h, s.rgb[2] * a * h);
-        blob (x, y, juce::jmax (1.5f, core), s.rgb[0] * a * 0.9f, s.rgb[1] * a * 0.9f, s.rgb[2] * a * 0.9f);
+        blob (x, y, juce::jmax (1.5f * fine(), core), s.rgb[0] * a * 0.9f, s.rgb[1] * a * 0.9f, s.rgb[2] * a * 0.9f);
     }
     for (const auto& s : images)
     {
@@ -726,7 +728,7 @@ void FieldView::frame (double dt, const Drive* drive)
         juce::Image::BitmapData bd (pic, juce::Image::BitmapData::writeOnly);
         const float mono = juce::jlimit (0.0f, 1.0f, lk.mono);
         const float cx = 0.5f * (float) bw, cy = 0.5f * (float) bh;
-        const float fringe = (0.8f + 3.5f * lk.grain) * (0.5f + 0.5f * lk.colour);
+        const float fringe = (0.8f + 3.5f * lk.grain) * (0.5f + 0.5f * lk.colour) * fine();
         const float grainAmt = 0.03f + 0.16f * lk.grain;
         const uint32_t seed = (uint32_t) (clock * 997.0) * 2654435761u;
         auto at = [&] (int x, int y, int ch)
@@ -754,7 +756,7 @@ void FieldView::frame (double dt, const Drive* drive)
                 const float vig = 1.0f - 0.6f * (nx * nx * 0.7f + ny * ny);
                 for (int c = 0; c < 3; ++c)
                 {
-                    float o = 1.0f - std::exp (-1.5f * v[c]);
+                    float o = 1.0f - std::exp (-1.5f * filmGain * v[c]);
                     o = o * vig + grainAmt * n * (0.35f + 0.65f * o) + 0.012f;
                     v[c] = juce::jlimit (0.0f, 1.0f, o);
                 }

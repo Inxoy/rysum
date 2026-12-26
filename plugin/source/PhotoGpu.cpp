@@ -505,6 +505,7 @@ void PhotoGpu::draw (const PhotoFrame& f, int w, int h, int eyeNo, int eyes)
     s.v3 ("uProbeAt", f.probeAt);
     s.f ("uReliefAmt", f.relief);
     s.f ("uProbeLod", std::log2 ((float) kProbe));
+    s.f ("uGlow", f.glow > 0.0f ? f.glow / (0.35f * juce::jmax (0.02f, f.exposure > 0.0f ? f.exposure : 1.0f)) : 1.0f);
     s.f4 ("uAir", f.wear, f.cell, f.rippleAmt, f.dark ? 1.0f : 0.0f);
     {
         float rp[16] {}, rs[4] {};
@@ -584,7 +585,7 @@ void PhotoGpu::draw (const PhotoFrame& f, int w, int h, int eyeNo, int eyes)
         glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
         glViewport (0, 0, ww, hh);
     };
-    const float density = f.dark ? 0.02f + 0.16f * f.fog : 0.006f + 0.020f * f.shafts + 0.13f * f.fog;
+    const float density = f.air * (f.dark ? 0.02f + 0.16f * f.fog : 0.006f + 0.020f * f.shafts + 0.13f * f.fog);
     const auto haze = [&] (Prog& p) { p.f4 ("uHaze", density, I.sunOn || f.sunCol[0] > 0.0f ? 0.5f + f.shafts : 0.0f, (float) (f.frameNo % 97u), f.dark ? 1.0f : 0.0f); };
     bindTex (uDepthT, GL_TEXTURE_2D, I.depth);
     {
@@ -656,6 +657,7 @@ void PhotoGpu::draw (const PhotoFrame& f, int w, int h, int eyeNo, int eyes)
     glUseProgram (I.film.id);
     haze (I.film);
     I.film.f2 ("uProj", px, py);
+    I.film.f ("uEv", f.exposure);
     I.film.f2 ("uSize", (float) w, (float) h);
     I.film.f4 ("uFocus", f.focusInv, f.focus, juce::jmax (1.0f, maxR), f.unsharp);
     bindTex (uImgT, GL_TEXTURE_2D, I.col);
