@@ -898,7 +898,7 @@ void RecorderView::resized()
     place(startBox, 156);
     place(metroButton, 80);
     place(beatsBox, 58, 8);
-    tempoRow.setBounds(bar.removeFromLeft(116).withTrimmedTop(-2));
+    tempoRow.setBounds(bar.removeFromLeft(144).withTrimmedTop(-2));
     undoButton.setBounds(bar.removeFromRight(82));
     barSeps.add(bar.getRight() - 7);
     bar.removeFromRight(13);
