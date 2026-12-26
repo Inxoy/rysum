@@ -3031,6 +3031,7 @@ static void testKalkantPatch(std::shared_ptr<const SampleLibrary> lib, const juc
                              {"triad C5", {72, 76, 79}}};
         int fine = 0, runs = 0;
         float worstHigh = 0.0f, worstBack = 0.0f;
+        bool heard = true;
         for (const auto &ch : chords)
             for (int k = 0; k < 4; ++k)
             {
@@ -3041,7 +3042,10 @@ static void testKalkantPatch(std::shared_ptr<const SampleLibrary> lib, const juc
                 patch(p);
                 const bool quietTread = k == 1; // one run per chord without the thump
                 if (quietTread)
+                {
                     p.live.treadNoise = 0.0f;
+                    p.wind = 0.0f; // (the pipes alone: the motor's hiss is no steady tone to compare an edge with)
+                }
                 const double pre = 1.0 * k; // silence before the chord: its place in the cycle
                 const int total = (int)((pre + 13.0) * sr), start = (int)(pre * sr);
                 juce::AudioBuffer<float> keep(2, total), b(2, B);
@@ -3120,10 +3124,32 @@ static void testKalkantPatch(std::shared_ptr<const SampleLibrary> lib, const juc
                         const float back = d2max(at, at + (int)(0.4 * sr));
                         const int backAt = where;
                         const float steady = d2max(at + (int)(0.5 * sr), at + (int)(1.0 * sr));
-                        worstBack = juce::jmax(worstBack, back / steady);
+                        const float struck = d2max(start, start + (int)(0.4 * sr)); // (the chord's own beginning)
+                        // (a pipe that speaks again is sharper for some 100 ms, rising and falling: a click is
+                        // one 20 ms step standing out of the steps on both its sides)
+                        auto lone = [&]
+                        {
+                            const int n = (int)(0.02 * sr);
+                            float most = 0.0f;
+                            for (int i = at; i < at + (int)(0.4 * sr); i += n / 2)
+                                most = juce::jmax(most, d2max(i, i + n) / juce::jmax(1.0e-5f, d2max(i - n, i), d2max(i + n, i + 2 * n)));
+                            return most;
+                        };
+                        const float alone = lone();
+                        if (back >= 1.5f * steady)
+                            worstBack = juce::jmax(worstBack, alone);
+                        // the measure hears a click: a small step (a third of the chord's level) put into the return
+                        const int hit = at + (int)(0.1 * sr);
+                        const auto before = keep;
+                        const float step = 0.3f * keep.getMagnitude(at, (int)(0.4 * sr));
+                        for (int c = 0; c < 2; ++c)
+                            for (int i = hit; i < juce::jmin(total, hit + (int)(0.005 * sr)); ++i)
+                                keep.addSample(c, i, step * (1.0f - (float)(i - hit) / (float)(0.005 * sr)));
+                        heard = heard && d2max(at, at + (int)(0.4 * sr)) >= 1.5f * steady && lone() >= 2.0f;
+                        keep = before;
                         std::cout << "  (" << ch.name << ", tread " << t << ": pipes coming back, sharpest edge "
                                   << back << " at +" << backAt * 1000.0 / sr << " ms / steady " << steady
-                                  << ")" << std::endl;
+                                  << " / struck " << struck << ", stands out " << alone << " times)" << std::endl;
                     }
                 worstHigh = juce::jmax(worstHigh, high);
                 fine += ok ? 1 : 0;
@@ -3136,6 +3162,8 @@ static void testKalkantPatch(std::shared_ptr<const SampleLibrary> lib, const juc
                 for (double l : lasts)
                     std::cout << " " << l;
                 std::cout << std::endl;
+                if (quietTread)
+                    writeWav(outDir.getChildFile(juce::String("84_kalkant_still_") + juce::String(ch.name).replaceCharacter(' ', '_') + ".wav"), keep, sr);
                 if (k == 0)
                     writeWav(outDir.getChildFile(juce::String("84_kalkant_") +
                                                  juce::String(ch.name).replaceCharacter(' ', '_') +
@@ -3144,9 +3172,10 @@ static void testKalkantPatch(std::shared_ptr<const SampleLibrary> lib, const juc
             }
         std::cout << "Kalkant patch: the wind ran out before every tread in " << fine << " of "
                   << runs << " runs (highest low " << worstHigh
-                  << "); pipes coming back, sharpest edge / steady " << worstBack << std::endl;
+                  << "); pipes coming back, an edge sharper than the tone stands out " << worstBack << " times" << std::endl;
         check(fine == runs, "Kalkant: a held chord runs out of wind before every tread");
-        check(worstBack < 1.5f, "Kalkant: the pipes come back with the tread without a click");
+        check(worstBack < 2.0f, "Kalkant: the pipes come back with the tread without a click");
+        check(heard, "Kalkant: (the measure hears a click put into the return)");
     }
 }
 
@@ -4879,9 +4908,11 @@ int main(int argc, char **argv)
         SampleArchive::archiveFor(stand).loadFileAsData(head);
         // (no WAV header to be found anywhere in it)
         bool riff = false;
-        for (size_t i = 0; i + 4 < head.getSize() && !riff; ++i)
-            riff = std::memcmp(static_cast<const char *>(head.getData()) + i, "RIFF", 4) == 0 ||
-                   std::memcmp(static_cast<const char *>(head.getData()) + i, "fLaC", 4) == 0;
+        // (eight known bytes: four alone turn up by chance in every fortieth archive)
+        const auto *raw = static_cast<const char *>(head.getData());
+        for (size_t i = 0; i + 12 < head.getSize() && !riff; ++i)
+            riff = (std::memcmp(raw + i, "RIFF", 4) == 0 && std::memcmp(raw + i + 8, "WAVE", 4) == 0) ||
+                   (std::memcmp(raw + i, "fLaC", 4) == 0 && std::memcmp(raw + i + 5, "\0\0\x22", 3) == 0);
         std::unique_ptr<SampleLibrary> fromArc(packed ? SampleLibrary::load(stand, err2).release() : nullptr);
         int same = 0, differ = 0;
         if (fromArc != nullptr)
