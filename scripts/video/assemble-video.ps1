@@ -140,7 +140,7 @@ function Ass-Text([string] $s) { return $s.Replace('\', '/').Replace('{', '(').R
 # ---------------------------------------------------------------------------------------------------------
 # the plans to make
 $plans = @()
-if ($All) { $plans = Get-ChildItem $planDir -Filter '*.json' | Sort-Object Name | ForEach-Object { $_.FullName } }
+if ($All) { $plans = Get-ChildItem $planDir -Filter '*.json' | Where-Object { $_.Name -notlike 'film-*' } | Sort-Object Name | ForEach-Object { $_.FullName } }
 elseif ($Plan) {
     if (Test-Path $Plan) { $plans = @((Resolve-Path $Plan).Path) }
     else {

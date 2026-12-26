@@ -1,0 +1,32 @@
+{
+  "title": "Reine Terz",
+  "room": "Kathedrale",
+  "seconds": 118.0,
+  "fps": 24,
+  "preroll": 4,
+  "fade": [5.0, 6.0],
+  "soundFade": [0.05, 5.0],
+  "ears": "fixed",
+  "voices": [
+    {"track": "Manual", "stops": ["praestant", "gedackt"]},
+    {"track": "Pedal", "stops": ["praestant16"]}
+  ],
+  "set": {
+    "lookDay": 1,
+    "lookRays": 0.8,
+    "lookDust": 0.0,
+    "lookFog": 0.0,
+    "temperament": 6,
+    "lvPureTime": 3.5,
+    "master": -12
+  },
+  "auto": {
+    "exposure": [[0, 0.22]],
+    "air": [[0, 0.25]],
+    "lvPure": [[0, 0], [34.0, 0], [90.0, 1]],
+    "lookHour": [[0, 5.7], [93.0, 8.4], [118.0, 8.7, "linear"]]
+  },
+  "shots": [
+    {"from": 0, "ease": "smooth", "keys": [{"t": 0, "eye": [20, 24, 1.7], "at": [20, 60, 9.0], "fov": 62}, {"t": 118.0, "eye": [20, 44, 2.6], "at": [20, 80, 11.0], "fov": 62}]}
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "title": "Was bleibt",
+  "room": "Krypta",
+  "seconds": 100.5,
+  "fps": 24,
+  "preroll": 4,
+  "fade": [3.0, 5.0],
+  "soundFade": [0.05, 5.0],
+  "voices": [
+    {"track": "Sopran", "stops": ["praestant"]},
+    {"track": "Alt", "stops": ["praestant"]},
+    {"track": "Tenor", "stops": ["praestant"]},
+    {"track": "Bass", "stops": ["praestant"]}
+  ],
+  "set": {
+    "lookDay": 1,
+    "lookHour": 9.5,
+    "lookRays": 0.6,
+    "master": -10
+  },
+  "auto": {
+    "air": [[0, 0.2]]
+  },
+  "shots": [
+    {"from": 0.0, "space": "stage", "keys": [{"t": 0.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]},
+    {"from": 18.0, "space": "stage", "keys": [{"t": 18.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]},
+    {"from": 29.0, "space": "stage", "keys": [{"t": 29.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]},
+    {"from": 40.0, "space": "stage", "keys": [{"t": 40.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]},
+    {"from": 51.0, "space": "stage", "keys": [{"t": 51.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]},
+    {"from": 62.0, "space": "stage", "keys": [{"t": 62.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]},
+    {"from": 73.0, "space": "stage", "keys": [{"t": 73.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]}
+  ],
+  "events": [
+    {"t": 17.958, "room": "Kapelle"},
+    {"t": 28.958, "room": "Kreuzgang"},
+    {"t": 39.958, "room": "Hallenkirche"},
+    {"t": 50.958, "room": "Rotunde"},
+    {"t": 61.958, "room": "Kathedrale"},
+    {"t": 72.958, "room": "Krypta"}
+  ]
+}
