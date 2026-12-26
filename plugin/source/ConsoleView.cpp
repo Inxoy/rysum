@@ -777,13 +777,15 @@ ConsoleView::ConsoleView(RysumProcessor &p)
         {"releaseClick", "Loslassklick"},
         {"clickSrc", "Klicks aus"},
         {"stopPull", "Registerzug"},
-        {"wind", "Wind (global)"}};
+        {"wind", "Motor"}};
     for (auto &n : noise)
     {
         noiseRows.push_back(std::make_unique<ParamRow>(
             proc.apvts, n.first, juce::String(juce::CharPointer_UTF8(n.second))));
         addAndMakeVisible(*noiseRows.back());
     }
+    noiseRows.back()->setTooltip(rysum::tr("Wie laut der Motor der Orgel zu h\xc3\xb6ren ist, das Gebl\xc3\xa4se hinter den "
+                                           "Pfeifen: 0 % = gar nicht. Nur seine Lautst\xc3\xa4rke, die Pfeifen bleiben, wie sie sind."));
     if (auto *choice =
             dynamic_cast<juce::AudioParameterChoice *>(proc.apvts.getParameter("noteSpread")))
         spreadChoice.addItemList(choice->choices, 1);

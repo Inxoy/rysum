@@ -399,6 +399,26 @@ struct XorShift
     } // -1..1
 };
 
+/** "Motor" (the console's knob, parameter "wind"): 0..1 -> the gain of the blower's recording. The recording is as
+    quiet as it was beside the organ (-50 dBFS, most of it below 80 Hz), so the knob's upper half lifts it well above
+    that: half way it lies about 10 dB(A) under
+    one soft pipe, at the top it is a little louder than that. The square makes the way there even for the ear. */
+constexpr float kMotorTop = 24.0f;
+inline float motorGainFor(float knob) noexcept
+{
+    const float k = juce::jlimit(0.0f, 1.0f, knob);
+    return kMotorTop * k * k;
+}
+/** the knob for a gain (what the knob meant until 12/2026, gain = 2 x knob, becomes today's position) */
+inline float motorKnobFor(float gain) noexcept
+{
+    return std::sqrt(juce::jlimit(0.0f, 1.0f, gain / kMotorTop));
+}
+/** What the knob did until 12/2026, for saved sounds: it was the blower's gain / 2, and from 35 % up it also made the
+    wind of all pipes gust ("Windunruhe", its own parameter now) */
+inline float motorKnobFromOld(float old) noexcept { return motorKnobFor(2.0f * old); }
+inline float windUnrestFromOld(float old) noexcept { return juce::jlimit(0.0f, 1.0f, (old - 0.35f) / 0.65f); }
+
 /** UTF-8 literal -> juce::String */
 inline juce::String u8(const char *s)
 {

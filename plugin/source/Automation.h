@@ -514,6 +514,7 @@ inline void autoReplaceRange(AutoLane &l, double t0, double t1, const std::vecto
 inline juce::ValueTree autoToTree(const AutoSet &s)
 {
     juce::ValueTree t("VERLAUF");
+    t.setProperty("motor", true, nullptr); // (its "wind" lanes are the motor's loudness, see autoFromTree)
     t.setProperty("on", s.on, nullptr);
     t.setProperty("clock", s.clock, nullptr);
     t.setProperty("tempo", s.tempo, nullptr);
@@ -645,6 +646,25 @@ inline AutoSet autoFromTree(const juce::ValueTree &t)
             l.pts.push_back(p);
         }
         autoSort(l);
+        if (l.paramId == "wind" && !t.hasProperty("motor"))
+        {
+            // drawn when the knob was blower and gusts in one: the motor as loud as it was, and where the
+            // curve went into the gusts, those as a lane of their own
+            AutoLane gusts = l;
+            gusts.paramId = "windUnruhe";
+            bool any = false;
+            for (size_t i = 0; i < l.pts.size(); ++i)
+            {
+                const float v = l.pts[i].v, top = juce::jmin(1.0f, v + l.pts[i].depth);
+                l.pts[i].v = motorKnobFromOld(v);
+                l.pts[i].depth = motorKnobFromOld(top) - l.pts[i].v;
+                gusts.pts[i].v = windUnrestFromOld(v);
+                gusts.pts[i].depth = windUnrestFromOld(top) - gusts.pts[i].v;
+                any = any || v > 0.35f;
+            }
+            if (any && (int)s.lanes.size() + 1 < kMaxAutoLanes)
+                s.lanes.push_back(std::move(gusts));
+        }
         if (l.paramId.isNotEmpty())
             s.lanes.push_back(std::move(l));
     }

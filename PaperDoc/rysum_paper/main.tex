@@ -926,8 +926,8 @@ A voice reads its pipe's mono sample with four-point cubic Hermite interpolation
   r = r_0 \cdot 2^{\Delta c/1200}\cdot D,
 \end{equation}
 where $r_0$ converts the file rate (\SI{48}{kHz}) to the host rate and contains the static tuning shift,
-$\Delta c$ the sum of all time-varying pitch offsets in cents (stop wind, wind wobble, global wind
-gusts, tremulant, modulation) and $D$ the Doppler factor (\S\ref{sec:distance}). When the read
+$\Delta c$ the sum of all time-varying pitch offsets in cents (stop wind, wind wobble, the gusts
+of the \ui{Windunruhe}, tremulant, modulation) and $D$ the Doppler factor (\S\ref{sec:distance}). When the read
 position approaches the loop end it crossfades linearly into the corresponding position one loop length earlier
 (crossfade up to \SI{30}{ms}, at most a third of the loop); the loop points were chosen for high correlation,
 so a linear fade suffices. On key release the voice crossfades within \SI{40}{ms} from
@@ -977,13 +977,23 @@ pitch of the key: the action seems to sing.
 
 \paragraph{Stop pulls.} Pulling or pushing a stop plays one of the recorded stop-knob sounds.
 
-\paragraph{Blower.} \ui{Wind (global)} plays the blower loop (since the second session the clean \SI{3.7}{s} loop of
-\S\ref{sec:recording}). In Ambisonics it is encoded
-omnidirectionally; with \ui{Gebläse ringsum} (Effects page) four uncorrelated parts of the recording are
-placed in a tetrahedron so that the blower surrounds the listener. Above about 35\,\%, \ui{Wind
-(global)} also makes the wind supply unstable: a shared gust signal (one value per 16 samples, the same
-for all pipes, since they share a wind chest) modulates pitch and level of every pipe, increasingly
-wildly towards 100\,\%.
+\paragraph{Motor.}\label{sec:motor} The knob \ui{Motor} of the \ui{Traktur} sets how loud the blower is heard and nothing else. Its
+position $k$ gives the gain $24k^2$ of the blower loop (since the second session the clean \SI{3.7}{s} loop of
+\S\ref{sec:recording}): the recording is as quiet as it was beside the organ (about \SI{-50}{dBFS}, most of its energy
+below \SI{80}{Hz}), so the upper half of the knob lifts it far above its recorded level:
+half way it lies about \SI{10}{dB(A)} under a single Gedackt pipe $c'$, at the top about \SI{2}{dB(A)} above it. So that a loud motor does not reveal the short loop, its playhead
+wanders: every \SIrange{0.5}{1.5}{s} it fades over within \SI{250}{ms}, with equal power, to another place of the
+recording. In Ambisonics it is encoded omnidirectionally; with \ui{Gebläse ringsum} (Effects page) four uncorrelated
+parts of the recording are placed in a tetrahedron so that the blower surrounds the listener.
+
+\paragraph{Unsteady wind.}\label{sec:gusts} \ui{Windunruhe} (Effects, \ui{Lebendige Orgel}, 0 by default) makes the wind supply
+unstable: a shared gust signal (one value per 16 samples, the same for all pipes, since they share a wind chest)
+modulates pitch and level of every pipe, by $190u^2$ cents and $0.75u^2$ at the setting $u$, so increasingly wildly
+towards 100\,\%; the motor's noise, where it is heard, swells with the gusts. Until December 2026 this was the upper part of the motor's knob, then called \ui{Wind (global)}: with the
+position $w$ the blower had the gain $2w$, and the gusts $u=(w-0.35)/0.65$ came with it above 35\,\%. States saved before are
+translated when they are loaded. The motor keeps its loudness, $k=\sqrt{w/12}$. Patches, scenes and curves of the \ui{Verlauf}
+keep their gusts as \ui{Windunruhe}, as do projects that hold one of the factory patches made with them; every other
+project opens with a steady wind, because its knob had been turned up to hear the motor.
 
 \paragraph{Wind on and off.}\label{sec:windoff} \ui{Wind} on the console (above \ui{Testton}, on by default) switches the
 organ's wind supply. Off, the blower coasts down -- its speed $m$ falls to 0 in $\min(30, 15r)$ seconds, its noise with
@@ -1296,7 +1306,7 @@ off), $\gamma$ the grain amount, $e(t)$ a signal-following envelope (so the grai
 sound, not in silence), $n$ white noise, $c$ sparse decaying crackle impulses (rate $\propto\gamma^2$),
 and $d(t)$ a dropout gain that drops to zero for \SIrange{20}{250}{ms} with \SI{3}{ms} ramps.
 \ui{Windschwankung} adds a slow random pitch and level wobble per voice (three sines at random rates),
-which, like the global wind, becomes disproportionately wilder towards 100\,\%.
+which, like the \ui{Windunruhe}, becomes disproportionately wilder towards 100\,\%.
 
 \subsection{Spatial degradation (\ui{Verfall $\cdot$ Raum})}
 \label{sec:spacedeg}
@@ -3754,7 +3764,7 @@ controller (\enquote{CC 30 $\cdot$ K1}), and the line at the bottom explains the
 CC & Function & CC & Function \\
 \midrule
 1     & tremulant depth (mod wheel)      & 27--33 & stop wind (same order) \\
-11    & \ui{Wind (global)} / swell        & 34     & Praestant 16′ wind \\
+11    & \ui{Motor} (loudness)             & 34     & Praestant 16′ wind \\
 19    & Praestant 16′ on/off              & 64     & sustain \\
 20--26& stops on/off (Praestant \dots\ Trompete) & 66 & \ui{Freeze} (sostenuto) \\
 \bottomrule
@@ -4368,7 +4378,7 @@ the archive too. A star marks a favourite (\fn{Documents/Rysum/Favoriten.txt}, o
 \includegraphics[width=\linewidth]{screens/ui_spieltisch.jpg}
 \caption{\ui{Spieltisch} (console). Top: the stops as photographs of the real stop knobs -- click to pull or
 push -- each with volume and wind. Middle: \ui{Traktur} (key click, click into the attack, release click,
-stop pull, global wind), \ui{Verfall} (amount, grain, bit depth, sample rate, wind wobble, dropouts; per pipe
+stop pull, motor), \ui{Verfall} (amount, grain, bit depth, sample rate, wind wobble, dropouts; per pipe
 or sum) and \ui{Ausgang} (meters, master volume, voice count, library status, and the scene buttons \ui{A}--\ui{D} with \ui{Überblenden}). Bottom: a photograph of the
 keyboard and a playable keyboard strip showing the short octave.}
 \label{fig:ui1}
@@ -4539,6 +4549,7 @@ Arranging & a row of 12 chosen pipes within \SI{0.02}{m} of their places, low no
 The room & Ctrl+wheel $1.00\rightarrow1.50\rightarrow1.00$; lanterns kept with the project, Shift+K and Ctrl+K remove; the ears stay behind and come back \\
 Illusions & \ui{Selbstspiel} at most 34 voices; \ui{Wachsen \& Brechen} a pipe of half the length has twice the zero crossings, 187 breaks in \SI{4}{s}, all back when switched off; \ui{Flüstern} \SI{16.6}{dB} between the ears at \SI{15}{cm}, a carried pipe at \SI{20}{cm} \SI{13.9}{dB}, through the plug-in (binaural) \SI{3.7}{dB} $\rightarrow$ \SI{12.7}{dB}; \ui{Zeit als Entfernung} a second back exactly, \SI{4.9}{s} back through the plug-in, then the present again; \ui{Hörraum} \SI{2.63}{s} $\rightarrow$ \SI{10.52}{s} at four times the size \\
 Audience & the page is served with its font and photograph and nothing else; a tap knocks once, a second within \SI{90}{ms} does not; a swipe drives the pipes from \SI{4.99}{m} to \SI{7.26}{m}; a drag to the right blows them \SI{1.8}{m} to the right; an idle connection holds nothing up; a second instance takes the next port; switched off, the port is closed \\
+Motor & with a chord held (stereo and 3rd order, also with tremulant and little wind) the output at any setting of the knob is the output at 0 plus the motor alone, within $1.2\times10^{-7}$; silent at 0, \SI{-37}{dB} at 50\,\% and \SI{-25}{dB} at 100\,\% (rms per stereo channel, peak \SI{-13}{dB}); within \SI{0.6}{dB} from stereo to 7th order; one loop length later uncorrelated with itself (0.03); switched off, silent after \SI{17}{s} \\
 Unstable wind & (the model of 14 November) full wind still bit-identical to the classic model; at a steady 22\,\% wind the mouth tone of c′ lies around \SI{759}{Hz} and later \SI{761}{Hz} (\SI{5.1}{ct}), its strongest line \SI{17.7}{dB} above its surroundings (a band, not a whistle); struck twice: 760/763\,Hz; falling wind: \SI{776}{Hz} $\rightarrow$ \SI{530}{Hz} and \SI{8.7}{dB} quieter; e′ at the same wind \SI{1422}{Hz}; at 12\,\% wind the energy above \SI{2.5}{kHz} rises from $-106$ to \SI{-69}{dB} (Praestant) \\
 Other & immersive view fills the window and hides the controls; 368 buttons can be assigned to MIDI, a CC flips a page, a note a switch, a held button follows \\
 \bottomrule

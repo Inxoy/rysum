@@ -213,7 +213,7 @@ int RysumProcessor::diceGroupOf(const juce::String &id) const
     if (id.startsWith("sim") && id != "simOrder")
         return dgSaal;
     if (id == "detune" || id.startsWith("trem") || id == "freezeSmear" || id == "freezeRelease" ||
-        id == "windModel")
+        id == "windModel" || id == "windUnruhe")
         return dgKlang;
     if (id == "click" || id == "clickBlend" || id == "releaseClick" || id == "stopPull" ||
         id == "wind" || id.startsWith("deg") || id.startsWith("spc") || id.startsWith("clickRes"))
@@ -351,6 +351,16 @@ void RysumProcessor::dice(bool wild, bool everything)
             id == "fxEchoSync")
         {
             setNorm(prm, rng.nextFloat() < 0.3f ? 1.0f : 0.0f);
+            continue;
+        }
+        if (id == "wind") // (the motor stays beneath the pipes)
+        {
+            setNorm(prm, 0.5f * rng.nextFloat());
+            continue;
+        }
+        if (id == "windUnruhe")
+        {
+            setNorm(prm, rng.nextFloat() < 0.6f ? 0.0f : 0.6f * rng.nextFloat());
             continue;
         }
         if (id == "simOn" || id == "lucOn")

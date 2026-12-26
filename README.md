@@ -186,9 +186,10 @@ about equally loud (measured K-weighted loudness of all pipes, including their d
 *Lautst.* (volume, −48…+12 dB) and *Wind* – how far the stop is drawn: below 100 % the
 pipes get quieter, flatter, unsteady and duller, at 0 % they are silent (move it while
 holding chords). *Traktur* is the noise layer (key click, how much of the click goes into
-the pipe's attack position, release click, stop-pull sound, *Wind (global)*: blower noise,
-and above ~35 % an increasingly unstable wind supply that shakes the pitch and level of
-all pipes together – wild at 100 %). *Verfall* is the degradation: amount, grain,
+the pipe's attack position, release click, stop-pull sound, *Motor*: how loud the organ's
+motor is heard, the blower behind the pipes, from silent (0 %) through quietly
+beneath a soft stop (50 %) to a little louder than a single soft pipe (100 %) – only that,
+the pipes stay exactly as they are). *Verfall* is the degradation: amount, grain,
 bit depth, sample rate, unstable wind (pitch/level wobble), dropouts – applied to
 each pipe before it is placed in space ("pro Pfeife") or to the whole output
 ("Summe"); *Windschwankung* also gets disproportionately wilder towards 100 %. The
@@ -542,7 +543,7 @@ follow the pipes. Everything is off in older patches.
 - *Knistern*: short crackles at every sounding pipe – they move with the pipe, so the ear finds
   it. *Dichte* per pipe (Hz), *Länge* of a crackle (ms).
 - *Windlecks*: up to eight hissing leaks at fixed places (they can wander). *Gebläse ringsum*:
-  the blower noise (*Wind* on the Spieltisch) comes from all sides instead of one signal.
+  the blower noise (*Motor* on the Spieltisch) comes from all sides instead of one signal.
 - *Obertöne verteilen*: above *Trennung* (× the pipe's fundamental) each pipe's sound is moved
   sideways (randomly left or right per pipe) – the fundamental stays at the pipe. *Kreisen*
   turns the upper part around you.
@@ -922,7 +923,7 @@ With *MIDI-CC an* (Klang page):
 
 | CC | function |
 |----|----------|
-| 11 | Wind (global) / swell |
+| 11 | Motor (loudness of the blower) |
 | 20–26 | stops on/off (Praestant, Gedackt, Octave 4′, Octave 2′, Sesquialtera, Mixtur, Trompete) |
 | 19 | Praestant 16′ on/off |
 | 27–33 | stop wind (same order) |

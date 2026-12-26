@@ -769,7 +769,7 @@ void KlangView::paint(juce::Graphics &g)
     g.setColour(col::dim);
     auto midiText = midiBox.withTrimmedTop(midiTextTop);
     const char *lines[]{
-        "CC 11       Wind (global) / Schweller",
+        "CC 11       Motor (Lautst\xc3\xa4rke)",
         "CC 20-26    Register an/aus (Praestant ... Trompete)",
         "CC 27-33    Register-Wind",
         "CC 66       Freeze (Sostenuto-Pedal)",

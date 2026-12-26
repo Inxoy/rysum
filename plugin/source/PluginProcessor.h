@@ -1227,7 +1227,7 @@ private:
         int doppler = 0, air = 0, distAmount = 0, temperament = 0, pitch = 0, detune = 0,
             tremOn = 0, tremRate = 0, tremDepth = 0, freeze = 0, freezeSmear = 0, freezeRelease = 0,
             motionSync = 0, master = 0, output = 0, click = 0, clickBlend = 0, releaseClick = 0,
-            stopPull = 0, wind = 0, degAmount = 0, degGrain = 0, degBits = 0, degRate = 0,
+            stopPull = 0, wind = 0, windUnrest = 0, degAmount = 0, degGrain = 0, degBits = 0, degRate = 0,
             degWobble = 0, degDropouts = 0, degMode = 0, irDry = 0, irWet = 0, binYaw = 0,
             windModel = 0, mtsCont = 0, mpe = 0, mpeBend = 0, mpeGlide = 0, mpeSmooth = 0, lucOn = 0, lucMix = 0, lucMode = 0;
         std::array<int, rysum::kNumLfos> lfoShape{}, lfoRate{}, lfoSync{}, lfoDiv{}, lfoSpread{},
