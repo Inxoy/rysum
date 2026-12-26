@@ -3015,7 +3015,7 @@ The windows belong to the picture only; the acoustics do not know them. The pict
 until it takes less than about \SI{13}{ms}. On the built-in graphics of a Ryzen~5 5500U, $1280\times760$ with four samples per pixel takes 13--\SI{20}{ms} at full
 resolution. \fn{RysumUiSnapshot} with \code{RYSUM\_WALK\_PHOTO} draws seventeen views of rooms and lights in a hidden context and checks exposure, contrast and OpenGL errors.
 Not covered: lamps cast no shadows, mirrors show the room softly and without the pipes, a loaded model has no windows (the red room has its own lamps), and the 360-degree
-recording and the films keep the print. If the card cannot compile the shaders, the print is drawn and a message says so.
+recording and the films of the presets keep the print (a film from a score can show the photograph, \S\ref{sec:video}). If the card cannot compile the shaders, the print is drawn and a message says so.
 
 \paragraph{Relief.}\label{sec:relief} The print and \ui{Fotoreal} read the same nine layers. A tile is 0.4 to \SI{6.4}{m} wide and its height field goes \SI{30}{mm} deep in ashlar, 18 in
 panelling, 12 in carpet, 10 in plaster, 8 in slabs, 7 in boards and \SI{110}{mm} in the folds of a curtain, times twice the control \ui{Relief} (\fn{lookRelief}, 0.5 at
@@ -4293,6 +4293,19 @@ with their in and out points and transitions, the captions, and the slots of the
 the shots in ffmpeg, lowers the organ under every voice slot with a gain envelope taken from the plan (not from the
 recorded take, so a draft without the voice sounds like the finished film), burns in the captions and sets the
 loudness to $-14$\,LUFS. Recording the voice is then the only manual step.
+
+A \emph{film score} (JSON) replaces the camera presets where a preset is not enough. It writes the camera, the light
+and the controls down over time beside the music. A shot is a list of places the camera passes at given seconds (eye,
+point looked at, field of view, focus), joined by a monotone cubic curve that is usually at rest at its ends; a place may
+be a pipe, so the camera goes with it. Any parameter can be automated by its id, a room can change under held notes, and
+pipes can be sent to places. The program then draws the photograph (\S\ref{sec:ui}) in an OpenGL context without a window,
+or the \ui{Klangfeld} with its points and shells refined in proportion to the film's width. Two rules of the live picture
+are lifted for a photographed film. The live exposure adapts like an eye, and in the dark the sounding pipes share a fixed amount of
+light, so one pipe lights the room about as brightly as ten. Both keep a player from standing in the dark, and both make a slow
+extinguishing invisible. The score may fix the exposure, and every pipe keeps its own power. A long film is
+rendered in parts: what lies before a part is played and not drawn. The sound of the finished film gets one gain to
+$-18$\,LUFS and at most $-1.2$\,dBTP, without compression. The series \emph{Filme f\"ur eine Orgel} in the repository
+(six scripts, each with its music and its score as a short Python program) is made this way.
 
 The text on screen is set in the plugin's own type and colours: Rysum Fell and UnifrakturMaguntia, the \texttt{col::}
 palette with rubric initials, and title cards on the near-black ground with a seeded grain. A style file holds
