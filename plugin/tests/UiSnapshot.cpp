@@ -3929,6 +3929,7 @@ public:
                     k1 == k0 + 1 && k2 == k1);
 
                 // ---- holding the picture plays the phone's pipe like a key; letting go (or a phone gone quiet) ends it
+                // (the phone gets any pipe: b rings for 1.86 s after its key, the longest of the stop - 250 blocks are 2.7 s)
                 const int myKey = au->hands()[0].key, otherKey = (myKey + 17) % kNumKeys;
                 {
                     auto sounds = [&] { return ((proc->engine.soundingMask[0].load() >> myKey) & 1u) != 0u; };
@@ -3944,7 +3945,7 @@ public:
                     const bool still = sounds();
                     http("POST /act?p=testphone1&a=o");
                     au->tickForTest();
-                    run(150, {});
+                    run(250, {});
                     const bool gone = !sounds() && au->holdingCount() == 0;
                     say("audience: holding the picture plays the phone's pipe (" + juce::String(before ? "sounding before: chance gave it a pipe of the chord held here" : "silent") +
                             " -> " + (held ? "sounds" : "silent") + ", " + (still ? "held on" : "cut") + "), letting go ends it (" +
@@ -3956,7 +3957,7 @@ public:
                     const bool held2 = sounds();
                     juce::Thread::sleep((int)AudienceHands::kHoldTimeoutMs + 150); // (the phone goes quiet)
                     au->tickForTest();
-                    run(150, {});
+                    run(250, {});
                     say("audience: a phone that goes quiet while holding lets its pipe go after " +
                             juce::String(AudienceHands::kHoldTimeoutMs / 1000.0, 1) + " s",
                         held2 && !sounds() && au->holdingCount() == 0);
