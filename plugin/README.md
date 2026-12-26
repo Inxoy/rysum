@@ -1966,7 +1966,6 @@ With *MIDI-CC an* (Klang page):
 
 | CC | function |
 |----|----------|
-| 11 | Motor (loudness of the blower) |
 | 20–26 | stops on/off (Praestant, Gedackt, Octave 4′, Octave 2′, Sesquialtera, Mixtur, Trompete) |
 | 19 | Praestant 16′ on/off |
 | 27–33 | stop wind (same order) |
@@ -2002,8 +2001,9 @@ works the same way in Ableton, Reaper and the standalone app:
   - ×: remove.
   - Top right shows the last controller that came in (number, channel, value). Use it to find
     out what a knob sends.
-- A learned CC takes precedence over the fixed mapping above. For example, if you learn CC 11
-  onto something else, it no longer moves the motor. The fixed mapping can be switched off
+- A learned CC takes precedence over the fixed mapping above. For example, if you learn CC 1
+  onto something else, it no longer moves the tremulant. The expression pedal (CC 11) moves nothing
+  until you learn it onto a control. The fixed mapping can be switched off
   completely (*MIDI-CC an*). Learned assignments always work.
 - The assignments belong to your setup, not to the sound. They are saved in the project / session
   and in `Documents\Rysum\MIDI-Regler.xml`, and every new instance starts with the last ones

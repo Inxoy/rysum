@@ -3485,12 +3485,9 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
             int target = -1;
             float value = 0.0f;
             const int ns = kNumStops;
-            if (cc == 11)
-            {
-                target = 0;
-                value = static_cast<float>(v) / 127.0f;
-            } // expression -> global wind
-            else if (cc >= 20 && cc <= 26)
+            // (CC 11, the expression pedal, moves nothing by itself since the global wind became the motor: target 0 is
+            // unused. It can still be learned onto any control)
+            if (cc >= 20 && cc <= 26)
             {
                 target = 1 + (cc - 20);
                 value = v >= 64 ? 1.0f : 0.0f;

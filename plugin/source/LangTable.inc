@@ -341,7 +341,6 @@
 {"Windmodell", "Wind model"},
 {"Bei wenig Wind pfeift jede Pfeife ihren Schneidenton: ruhig bei ruhigem Wind, tiefer und leiser, wenn der Wind sinkt; die M\xc3\xbcndung zischt. Voller Wind: unver\xc3\xa4ndert.", "With little wind every pipe whistles its edge tone: calm with calm wind, lower and quieter when the wind sinks; the mouth hisses. Full wind: unchanged."},
 {"Ein halb gezogenes Register wird leiser, tiefer, dumpfer und unruhig.", "A half-drawn stop gets quieter, lower, duller and unsteady."},
-{"CC 11       Motor (Lautst\xc3\xa4rke)", "CC 11       Motor (loudness)"},
 {"CC 20-26    Register an/aus (Praestant ... Trompete)", "CC 20-26    Stops on/off (Praestant ... Trompete)"},
 {"CC 27-33    Register-Wind", "CC 27-33    Stop wind"},
 {"CC 66       Freeze (Sostenuto-Pedal)", "CC 66       Freeze (sostenuto pedal)"},

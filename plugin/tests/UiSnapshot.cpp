@@ -5696,14 +5696,18 @@ public:
             std::cout << "MIDI learn button: " << learnNoFlip << on << stays << off
                       << ((learnNoFlip && on && stays && off) ? "  ok" : "  FAIL") << std::endl;
 
-            P("wind")->setValueNotifyingHost(0.0f);
+            P("tremDepth")->setValueNotifyingHost(0.0f);
+            cc(1, 1, 64);
+            const bool wheel = std::abs(P("tremDepth")->getValue() - 64.0f / 127.0f) < 0.01f; // (the fixed map)
+            P("tremDepth")->setValueNotifyingHost(0.0f);
             const int over = proc->learnMidiFor(proc->getParamIndex("click"));
-            cc(1, 11, 100);
-            cc(1, 11, 127);
+            cc(1, 1, 100);
+            cc(1, 1, 127);
             const bool clickMoved = std::abs(P("click")->getValue() - 1.0f) < 0.002f,
-                       windStill = P("wind")->getValue() < 0.001f;
-            std::cout << "learned CC 11 replaces the fixed map: "
-                      << ((clickMoved && windStill) ? "ok" : "FAIL") << std::endl;
+                       tremStill = P("tremDepth")->getValue() < 0.001f;
+            std::cout << "learned CC 1 replaces the fixed map: " << wheel << clickMoved << tremStill
+                      << ((wheel && clickMoved && tremStill) ? "  ok" : "  FAIL") << std::endl;
+            P("tremDepth")->setValueNotifyingHost(P("tremDepth")->getDefaultValue());
             proc->clearMidiMap(over);
             P("click")->setValueNotifyingHost(P("click")->getDefaultValue());
             P("tremOn")->setValueNotifyingHost(0.0f);

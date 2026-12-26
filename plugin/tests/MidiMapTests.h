@@ -262,7 +262,7 @@ inline void midiMapTests(RysumProcessor &proc, juce::Component &content)
             thrown > 0.99f && std::abs(par("cloudMix4")->getValue() - 0.2f) < 0.005f);
 
         // the device's port is also a MIDI input of the app: its faders are not a second controller (the seventh sends
-        // CC 11, the expression pedal's), a real pedal still is one
+        // CC 11, the expression pedal's), and a real expression pedal leaves the motor alone, too
         {
             auto played = [&](int channel, int number, int value)
             {
@@ -287,8 +287,8 @@ inline void midiMapTests(RysumProcessor &proc, juce::Component &content)
             const bool sostenuto = par("freeze")->getValue() > 0.5f;
             par("freeze")->setValueNotifyingHost(0.0f);
             say("the device's side button is no sostenuto pedal, a pedal is one", !side && sostenuto);
-            say("the seventh fader leaves the global wind alone: " + juce::String(fader, 2) + ", a pedal moves it: " + juce::String(pedal, 2),
-                std::abs(touch - 0.25f) < 0.01f && std::abs(fader - 0.25f) < 0.01f && std::abs(pedal - 100.0f / 127.0f) < 0.01f);
+            say("the seventh fader leaves the motor alone: " + juce::String(fader, 2) + ", an expression pedal the motor: " + juce::String(pedal, 2),
+                std::abs(touch - 0.25f) < 0.01f && std::abs(fader - 0.25f) < 0.01f && std::abs(pedal - 0.25f) < 0.01f);
         }
 
         // learned like any other controller, on the free page
