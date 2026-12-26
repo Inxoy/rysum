@@ -24,6 +24,7 @@
 #include "VoxStop.h"
 #include "Walk3D.h"
 #include "Pano360.h"
+#include "RecordExport.h"
 #include <map>
 
 // the effect version ("Rysum FX", for audio tracks) is the same code built with IsSynth = 0
@@ -848,6 +849,22 @@ public:
     static juce::File getRenderFolder() { return getVideoRoot().getChildFile("video-renders"); }
     /** where takes go: <video root>/video-renders/takes */
     static juce::File getTakeFolder();
+    // ---- Aufnahme (Recorder.h): notes and sound recorded together, played back, exported (RecordExport.h)
+    rysum::Recorder recorder{*this};
+    rysum::RecordExporter exporter{*this};
+    /** (an export playing notes again) this block's notes, taken in where the recorder's come in */
+    juce::MidiBuffer *playedMidi = nullptr;
+    /** a second organ with this one's pipes and the given state, without devices, links or files of its own: for
+        playing notes again faster than time. twoChannels: AmbiX and loudspeakers become the headphone mix. */
+    std::unique_ptr<RysumProcessor> makeSilentTwin(const juce::MemoryBlock &state, double rate, int block,
+                                                   bool twoChannels, juce::String &error);
+    /** the kind of output chosen now */
+    rysum::RecFormat outputFormat() const;
+    /** a controller that is assigned to a control or a button, or moves one by the fixed map */
+    bool isControllerMapped(int cc, int channel) const;
+    /** the sound of a saved state (as a patch loads: one undo step; output, MIDI and the piece stay) */
+    bool applySoundOf(const juce::MemoryBlock &state);
+
     /** (RysumVideo, tests) a take being replayed: its blocks' inputs replace the live ones */
     rysum::TakePlayer *takePlayer = nullptr;
 
@@ -1464,6 +1481,7 @@ private:
     // takes: 0 none, 1 armed (the next block starts it), 2 recording, 3 to stop, 4 stopped
     std::unique_ptr<rysum::TakeRecorder> takeRec;
     std::atomic<int> takeState{0};
+    bool silentTwin = false; // (see makeSilentTwin: writes no files, opens no ports, loads no plugins)
 
     void updateNoteMaps();
     bool handleTrigger(int code, int channel, int value); // audio thread; true = mapped
