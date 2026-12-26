@@ -41,6 +41,19 @@
 //                              "Glitch" effects, as the 3D view shows them; with a take: from its start on)
 //     --notes <f.csv>          with --take: write its note attacks (seconds from the take's start, note, velocity,
 //                              channel) and stop - for effects that follow the attacks
+//   RysumVideo --score <film.json> --midi <f.mid> --samples <folder> --out <folder>: a film from its score - camera
+//     paths, light and any parameter over time, room changes under held notes, the photographic picture ("Fotoreal")
+//     or the Klangfeld (FilmScore.h describes the file; it holds the Besetzung's fields as well). One picture,
+//     <name>_film.video.mp4, and the sound. With it:
+//     --size <WxH>             the picture (default 1920x1080; small ones for drafts)
+//     --over <f>               draw the photograph f times larger and make it smaller (default 1)
+//     --field-width <px>       how fine the Klangfeld's light is gathered (default 1280, at most the picture's width)
+//     --part <a-b>             only the pictures from a to b seconds (what comes before is played, not drawn), no
+//                              sound: long films in pieces, put together afterwards
+//     --sound-only             no pictures, only the sound
+//     --stills <s,s,...>       only these moments, as PNG files (to try a camera or a light)
+//   RysumVideo --params <text> --samples <folder>: the parameters whose id or name contains the text (all = every one), with
+//     their ranges and defaults, and stop
 //   RysumVideo --overlay <spec.json> --out <folder> [--formats ...] [--name base] [--style f] [--png <s>]:
 //     the Rysum style alone, for an edit: title cards, lower thirds, captions/subtitles, dips and the grain, as a
 //     transparent video (<name>_<format>.overlay.mov, PNG frames with alpha) to lay over the cut film;
@@ -55,6 +68,7 @@
 #include "RoomSim.h"
 #include "Take.h"
 #include "FilmStyle.h"
+#include "FilmScore.h"
 #include "WalkView.h"
 
 #include <cstdio>
@@ -143,6 +157,7 @@ struct Besetzung
     juce::String title, patch, room;
     double tempo = 1.0;
     bool fold = true;
+    bool controllers = false; // pitch bend, controllers and pressure too, not only notes
     std::vector<Voice> voices;
 };
 
@@ -186,6 +201,7 @@ bool readBesetzung(const juce::File &f, Besetzung &b, juce::String &err)
         b.tempo = juce::jlimit(0.1, 4.0, (double)v["tempo"]);
     if (v.hasProperty("fold"))
         b.fold = (bool)v["fold"];
+    b.controllers = (bool)v.getProperty("controllers", false);
     if (auto *arr = v["voices"].getArray())
         for (const auto &x : *arr)
         {
@@ -358,6 +374,12 @@ std::vector<TimedMidi> loadPiece(const juce::File &f, const Besetzung &b, bool l
                     sounding.erase(it);
                     endTime = juce::jmax(endTime, t);
                 }
+            }
+            else if (b.controllers && (m.isPitchWheel() || m.isController() || m.isChannelPressure()))
+            {
+                auto c = m;
+                c.setChannel(ch);
+                out.push_back({t, c});
             }
             else if (m.isSustainPedalOn() || m.isSustainPedalOff())
                 out.push_back({t, juce::MidiMessage::controllerEvent(ch, 64, m.getControllerValue())});
@@ -597,6 +619,7 @@ bool settle(RysumProcessor &p, int kBlock)
 }
 
 int testTake(const Args &args);
+int testScore(const Args &args);
 
 // ---------------------------------------------------------------------------------------------------------
 // captions and the overlay (FilmStyle.h)
@@ -808,11 +831,373 @@ int renderOverlay(const Args &args)
     return 0;
 }
 
+/** a film from its score: the plugin is ready (patch, room, stops, first values), the notes are read */
+int renderScore(const Args &args, const rysum::film::Score &score, RysumProcessor &proc, Film &film, const std::vector<TimedMidi> &piece,
+                const juce::String &base, const juce::File &outDir, int fps, const Besetzung &bes)
+{
+    using namespace rysum::film;
+    juce::ignoreUnused(bes);
+    constexpr int kBlock = 800;
+    auto &walk = *film.walk;
+    const int spf = 48000 / fps, frames = (int)std::ceil(score.seconds * fps), total = frames * spf, latency = juce::jmax(0, proc.getLatencySamples());
+    const bool soundOnly = args.has("sound-only");
+    std::vector<int> stills;
+    for (const auto &s : juce::StringArray::fromTokens(args.get("stills"), ",", ""))
+        stills.push_back((int)std::llround(s.getDoubleValue() * fps));
+    std::sort(stills.begin(), stills.end());
+    int first = 0, last = frames;
+    const bool part = args.has("part");
+    if (part)
+    {
+        first = juce::jlimit(0, frames, (int)std::llround(args.get("part").upToFirstOccurrenceOf("-", false, false).getDoubleValue() * fps));
+        last = juce::jlimit(first, frames, (int)std::llround(args.get("part").fromFirstOccurrenceOf("-", false, false).getDoubleValue() * fps));
+    }
+    if (!stills.empty())
+        last = juce::jmin(frames, stills.back() + 1);
+    auto setReal = [&](const juce::String &id, float v)
+    {
+        if (auto *q = proc.apvts.getParameter(id))
+            if (const float n = q->convertTo0to1(v); std::abs(n - q->getValue()) > 1.0e-6f)
+                q->setValueNotifyingHost(n);
+    };
+
+    // the middle of the pipes and the way to the listener's place ("space": "stage")
+    V3 organ{5, 5, 2}, base0{5, 5, 1.6f}, away{0, -1, 0}, aside{1, 0, 0};
+    auto findStage = [&]
+    {
+        walk.frameForTest();
+        const auto r = walk.filmRoom();
+        const auto hp = rysum::listenerPos(r);
+        base0 = {hp.x, hp.y, hp.z};
+        V3 lo, hi;
+        if (walk.filmPipeBounds(lo, hi))
+            organ = (lo + hi) * 0.5f;
+        V3 d{base0.x - organ.x, base0.y - organ.y, 0.0f};
+        away = rysum::dot(d, d) > 0.25f ? rysum::normalised(d) : V3{0, -1, 0};
+        aside = {-away.y, away.x, 0.0f}; // (to the right of one who looks from there to the pipes)
+        std::cout << "stage: Saal " << juce::String(r.W(), 1) << " x " << juce::String(r.L(), 1) << " x " << juce::String(r.H(), 1)
+                  << " m, listener " << juce::String(base0.x, 1) << " / " << juce::String(base0.y, 1) << " / " << juce::String(base0.z, 1)
+                  << ", pipes from " << juce::String(lo.x, 1) << " / " << juce::String(lo.y, 1) << " / " << juce::String(lo.z, 1) << " to "
+                  << juce::String(hi.x, 1) << " / " << juce::String(hi.y, 1) << " / " << juce::String(hi.z, 1) << std::endl;
+    };
+    findStage();
+
+    // the score's events
+    size_t nextEvent = 0;
+    double roomUntil = -1.0e9; // (the room's tail is still being made anew: wait for it as it goes along)
+    bool roomChanged = false;
+    auto waitForRoom = [&]
+    {
+        for (int i = 0; i < 1200; ++i)
+        {
+            pump(25);
+            if (i > 11 && proc.settledForRender(false))
+                break;
+        }
+    };
+    auto doEvent = [&](const Event &e)
+    {
+        if (e.v.hasProperty("room"))
+        {
+            const auto &rooms = rysum::builtInRooms();
+            for (int i = 0; i < (int)rooms.size(); ++i)
+                if (juce::String::fromUTF8(rooms[(size_t)i].name).startsWithIgnoreCase(e.v["room"].toString()))
+                {
+                    walk.loadBuiltInRoomForTest(i);
+                    std::cout << "  " << juce::String(e.t, 2) << " s: " << juce::String::fromUTF8(rooms[(size_t)i].name) << std::endl;
+                }
+            setReal("simOn", 1.0f);
+            waitForRoom();
+            roomUntil = e.t + 4.0;
+            roomChanged = true;
+            findStage();
+        }
+        using Act = rysum::OrganEngine::Act;
+        if (e.v.hasProperty("act"))
+        {
+            static const std::map<juce::String, Act> acts{{"shock", Act::Shock}, {"home", Act::Home}, {"throw", Act::Throw}, {"strike", Act::Strike}, {"clap", Act::Clap}, {"wind", Act::Wind}, {"whirl", Act::Whirl}};
+            if (const auto it = acts.find(e.v["act"].toString()); it != acts.end())
+            {
+                const auto a = readV3(e.v["v"]);
+                proc.engine.playerAct(it->second, (int)e.v.getProperty("stop", -1), (int)e.v.getProperty("key", -1), {a.x, a.y, a.z},
+                                      (float)(double)e.v.getProperty("amount", 1.0));
+            }
+            else
+                std::cout << "unknown act " << e.v["act"].toString() << std::endl;
+        }
+        if (e.v.hasProperty("dark")) // ("Licht aus": the sounding pipes are the only lamps)
+            proc.walkDark = (bool)e.v["dark"];
+        if (const auto &ar = e.v["arrange"]; ar.isObject())
+        {
+            const int s = juce::jlimit(0, rysum::kNumStops - 1, (int)ar["stop"]);
+            auto *keys = ar["keys"].getArray();
+            auto *at = ar["at"].getArray();
+            if (keys != nullptr && at != nullptr)
+            {
+                for (int i = 0; i < juce::jmin(keys->size(), at->size()); ++i)
+                {
+                    const int k = juce::jlimit(0, rysum::kNumKeys - 1, (int)(*keys)[i]);
+                    const auto p = readV3((*at)[i]);
+                    proc.engine.goX[(size_t)s][(size_t)k] = p.x;
+                    proc.engine.goY[(size_t)s][(size_t)k] = p.y;
+                    proc.engine.goZ[(size_t)s][(size_t)k] = p.z;
+                    proc.engine.goMask[(size_t)s].fetch_or((uint64_t)1 << k);
+                }
+                proc.engine.playerAct(Act::Arrange);
+            }
+        }
+    };
+
+    // the sound, block by block, with what the score moves
+    const double pre = juce::jmax(0.0, score.preroll);
+    juce::AudioBuffer<float> buf(juce::jmax(proc.getTotalNumInputChannels(), proc.getTotalNumOutputChannels()), kBlock);
+    juce::AudioBuffer<float> audio(2, total + latency);
+    audio.clear();
+    size_t next = 0;
+    int64_t done = -(int64_t)std::llround(pre * fps) * spf;
+    double lastPump = -1.0e9;
+    auto advance = [&](int64_t upto)
+    {
+        while (done < upto)
+        {
+            const int n = (int)juce::jmin((int64_t)kBlock, upto - done);
+            const double t = (double)done / 48000.0, tEnd = (double)(done + n) / 48000.0;
+            while (nextEvent < score.events.size() && score.events[nextEvent].t < tEnd)
+                doEvent(score.events[nextEvent++]);
+            for (const auto &[id, l] : score.lines)
+                setReal(id, l.at(t));
+            if (t < roomUntil && t - lastPump > 0.25)
+            {
+                lastPump = t;
+                waitForRoom();
+            }
+            juce::MidiBuffer mb;
+            while (next < piece.size() && piece[next].t < tEnd)
+            {
+                mb.addEvent(piece[next].m, juce::jlimit(0, n - 1, (int)((int64_t)std::floor(piece[next].t * 48000.0) - done)));
+                ++next;
+            }
+            juce::AudioBuffer<float> blk(buf.getArrayOfWritePointers(), buf.getNumChannels(), n);
+            blk.clear();
+            proc.processBlock(blk, mb);
+            const int64_t a = juce::jmax((int64_t)0, done), b = juce::jmin((int64_t)(total + latency), done + n);
+            for (int c = 0; c < 2 && a < b; ++c)
+                audio.copyFrom(c, (int)a, blk, c, (int)(a - done), (int)(b - a));
+            done += n;
+        }
+    };
+
+    // the camera
+    int shotNow = -1;
+    std::map<int, std::pair<int, V3>> eased; // (a pipe's place, followed softly: the frame it is of, where)
+    auto poseAt = [&](int fr) -> Pose
+    {
+        const auto &sh = score.shots[(size_t)score.shotAt((double)fr / fps)];
+        auto where = [&](const Place &pl) -> V3
+        {
+            auto turned = [&](V3 p) { return sh.stage ? aside * p.x + away * p.y + V3{0, 0, p.z} : p; };
+            if (pl.stop < 0)
+                return sh.stage ? V3{organ.x, organ.y, 0.0f} + turned(pl.p) : pl.p;
+            const int id = pl.stop * 100 + pl.key;
+            V3 at = organ;
+            walk.filmPipe(pl.stop, pl.key, at);
+            auto it = eased.find(id);
+            if (it == eased.end())
+                it = eased.emplace(id, std::make_pair(fr, at)).first;
+            else if (it->second.first != fr)
+            {
+                it->second.second = it->second.second + (at - it->second.second) * (1.0f - std::exp(-1.0f / (0.3f * (float)fps)));
+                it->second.first = fr;
+            }
+            return it->second.second + turned(pl.p);
+        };
+        return poseOf(sh, (double)fr / fps, where);
+    };
+    const bool earsFixed = score.v["ears"].toString() == "fixed";
+    auto &en = proc.engine;
+    const float fx = en.viewX, fy = en.viewY, fyaw = en.viewYaw, fpitch = en.viewPitch;
+    auto camera = [&](int fr) -> Pose
+    {
+        const int s = score.shotAt((double)fr / fps);
+        if (s != shotNow)
+        {
+            shotNow = s;
+            eased.clear();
+            const auto &look = score.shots[(size_t)s].look;
+            setReal("fieldOn", look == "field" ? 1.0f : 0.0f);
+            setReal("lookPhoto", look == "photo" ? 1.0f : 0.0f);
+        }
+        const auto p = poseAt(fr);
+        const auto c = lookAt(p.eye, p.at);
+        walk.setFilmClock(1000.0 * fr / fps);
+        walk.setFilmCamera(c.x, c.y, c.z, c.yaw, c.pitch, p.fov);
+        if (earsFixed)
+        {
+            en.viewX = fx; en.viewY = fy; en.viewYaw = fyaw; en.viewPitch = fpitch;
+            en.viewZ = 0.0f;
+        }
+        return p;
+    };
+    bool follows = false;
+    for (const auto &s : score.shots)
+        for (const auto &k : s.keys)
+            follows = follows || k.eye.stop >= 0 || k.at.stop >= 0;
+
+    const int w = film.fmt.w, h = film.fmt.h;
+    const int fieldW = juce::jmin(w, (int)args.num("field-width", 1280));
+    PhotoStage photo;
+    if (!soundOnly)
+    {
+        bool any = false;
+        for (const auto &s : score.shots)
+            any = any || s.look == "photo";
+        juce::String why;
+        if (any && !photo.open(w, h, (float)juce::jlimit(1.0, 3.0, args.num("over", 1.0)), why))
+        {
+            std::cout << "the photograph cannot be drawn here: " << why << std::endl;
+            return 2;
+        }
+        if (stills.empty())
+        {
+            film.file = outDir.getChildFile(base + (part ? "_" + args.get("part") : juce::String()) + "_film.video.mp4");
+            film.file.deleteFile();
+            film.pipe = openEncoder(args.get("ffmpeg", "ffmpeg"), w, h, fps, "-c:v libx264 -preset medium -crf " + juce::String(juce::jlimit(0, 51, (int)args.num("crf", 16))) + " -pix_fmt yuv420p -movflags +faststart", film.file);
+            if (film.pipe == nullptr)
+            {
+                std::cout << "cannot start ffmpeg" << std::endl;
+                return 2;
+            }
+        }
+    }
+    camera(0);
+    advance(0); // (the preroll)
+    findStage();
+    camera(0);
+    const int warm = juce::jmax(0, first - 5 * fps);
+    int drawnShot = -1;
+    double picMs = 0.0;
+    int drawn = 0;
+    juce::Image img;
+    rysum::LightFrame air;
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+    for (int fr = 0; fr < last; ++fr)
+    {
+        const double t = (double)fr / fps;
+        if (roomChanged)
+            findStage(); // (the pipes stand in the new room only after its first sound)
+        const auto pose = camera(fr);
+        const bool atStill = std::binary_search(stills.begin(), stills.end(), fr);
+        bool draw = !soundOnly && fr >= warm;
+        if (draw && !stills.empty())
+        {
+            // (the moments before a still too: what glows, trails and drifts has a past)
+            const auto it = std::lower_bound(stills.begin(), stills.end(), fr);
+            draw = it != stills.end() && *it - fr <= (score.shots[(size_t)shotNow].look == "field" ? 2 * fps : fps);
+        }
+        if (!draw && follows)
+            walk.filmPhoto(air, 0.0f);
+        if (draw)
+        {
+            const double p0 = juce::Time::getMillisecondCounterHiRes();
+            const auto &look = score.shots[(size_t)shotNow].look;
+            const bool cut = shotNow != drawnShot || roomChanged;
+            drawnShot = shotNow;
+            roomChanged = false;
+            if (look == "field")
+                img = walk.filmField(1.0 / fps, fieldW, score.exposure.at(t) > 0.0f ? score.exposure.at(t) : 1.0f);
+            else if (look == "photo")
+            {
+                const auto &f = walk.filmPhoto(air, pose.focus);
+                if ((stills.empty() || atStill) && !photo.draw(f, air, img, cut || atStill ? 90 : 0, score, t))
+                {
+                    std::cout << "the graphics card gave up" << std::endl;
+                    return 2;
+                }
+            }
+            else
+                img = walk.createComponentSnapshot(walk.getLocalBounds(), true, 1.0f);
+            if (atStill || (stills.empty() && fr >= first))
+            {
+                {
+                    juce::Graphics g(film.frame);
+                    g.fillAll(juce::Colours::black);
+                    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+                    g.drawImage(img, film.frame.getBounds().toFloat());
+                    float lit = score.picture.pts.empty() ? 1.0f : juce::jlimit(0.0f, 1.0f, score.picture.at(t));
+                    if (score.fadeIn > 0.0)
+                        lit *= smoother((float)(t / score.fadeIn));
+                    if (score.fadeOut > 0.0)
+                        lit *= smoother((float)((score.seconds - t - 1.0 / fps) / score.fadeOut));
+                    if (lit < 1.0f)
+                        g.fillAll(juce::Colours::black.withAlpha(1.0f - lit));
+                    drawTitles(g, score.titles, w, h, t);
+                }
+                if (atStill)
+                {
+                    const auto png = outDir.getChildFile(base + "_" + juce::String(t, 2).replaceCharacter('.', '_') + ".png");
+                    png.deleteFile();
+                    juce::FileOutputStream os(png);
+                    juce::PNGImageFormat().writeImageToStream(film.frame, os);
+                    std::cout << "still: " << png.getFullPathName() << std::endl;
+                }
+                else
+                {
+                    juce::Image::BitmapData bd(film.frame, juce::Image::BitmapData::readOnly);
+                    for (int y = 0; y < h; ++y)
+                        std::fwrite(bd.getLinePointer(y), 4, (size_t)w, film.pipe);
+                }
+            }
+            picMs += juce::Time::getMillisecondCounterHiRes() - p0;
+            ++drawn;
+        }
+        advance((int64_t)(fr + 1) * spf);
+        if (fr % (fps * 5) == 0)
+            std::cout << "  " << juce::String(t, 1) << " s of " << juce::String((double)last / fps, 1) << "  ("
+                      << juce::String((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0, 0) << " s so far, "
+                      << juce::String(drawn > 0 ? picMs / drawn : 0.0, 0) << " ms a picture)" << std::endl;
+    }
+    if (film.pipe != nullptr)
+    {
+        closeEncoder(film.pipe);
+        film.pipe = nullptr;
+        std::cout << "video: " << film.file.getFullPathName() << "  " << w << "x" << h << ", " << last - first << " frames at " << fps << " fps" << std::endl;
+    }
+    if (!part && stills.empty())
+    {
+        advance(total + latency);
+        if (latency > 0)
+            for (int c = 0; c < 2; ++c)
+                std::memmove(audio.getWritePointer(c), audio.getReadPointer(c) + latency, sizeof(float) * (size_t)total);
+        const int fi = juce::jmin(total, (int)(score.soundIn * 48000.0)), fo = juce::jmin(total, (int)(score.soundOut * 48000.0));
+        for (int c = 0; c < 2; ++c)
+        {
+            if (fi > 0)
+                audio.applyGainRamp(c, 0, fi, 0.0f, 1.0f);
+            // (a half cosine: the tail of the room dies away under it, not at its end)
+            auto *x = audio.getWritePointer(c);
+            for (int i = 0; i < fo; ++i)
+                x[total - fo + i] *= 0.5f + 0.5f * std::cos(juce::MathConstants<float>::pi * (float)i / (float)fo);
+        }
+        const float raw = audio.getMagnitude(0, total);
+        const double want = args.num("peak", -1.0);
+        if (want < 0.0 && raw > 1.0e-6f)
+            audio.applyGain((float)juce::Decibels::decibelsToGain(want) / raw);
+        const auto wavFile = outDir.getChildFile(base + ".wav");
+        writeWav(wavFile, audio, total, 48000.0);
+        std::cout << "sound: " << wavFile.getFullPathName() << "  (the plugin's peak " << juce::String(juce::Decibels::gainToDecibels(raw), 1) << " dBFS)" << std::endl;
+    }
+    std::cout << "took " << juce::String((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0, 1) << " s" << std::endl;
+    walk.setLookAndFeel(nullptr);
+    return 0;
+}
+
 int run(const Args &args)
 {
     const auto cwd = juce::File::getCurrentWorkingDirectory();
     if (args.has("test-take"))
         return testTake(args);
+    if (args.has("test-score"))
+        return testScore(args);
     if (args.has("overlay"))
         return renderOverlay(args);
     // a take: a performance recorded in the plugin
@@ -868,16 +1253,29 @@ int run(const Args &args)
                      "       [--seconds s] [--start s] [--tail s] [--tempo f] [--fps n] [--output binaural|stereo]\n"
                      "       [--ears camera|fixed] [--caption text] [--name base] [--ffmpeg exe] [--crf n]\n"
                      "       RysumVideo --take f.rysumtake [--info | --notes f.csv] [--camera performed|follow|<preset>] ...\n"
+                     "       RysumVideo --score film.json --midi f.mid ... | --params <text> | --test-score <folder>\n"
                      "       RysumVideo --test-take <folder> --samples <folder>"
                   << std::endl;
         return 2;
     }
+    // a film's score (FilmScore.h)
+    std::unique_ptr<rysum::film::Score> score;
+    if (args.has("score") && take == nullptr)
+    {
+        score = std::make_unique<rysum::film::Score>();
+        juce::String err;
+        if (!score->load(cwd.getChildFile(args.get("score")), err))
+        {
+            std::cout << err << std::endl;
+            return 2;
+        }
+    }
     // the piece and its Besetzung
     Besetzung bes;
-    if (args.has("besetzung"))
+    if (args.has("besetzung") || score != nullptr)
     {
         juce::String err;
-        if (!readBesetzung(cwd.getChildFile(args.get("besetzung")), bes, err))
+        if (!readBesetzung(cwd.getChildFile(args.get("besetzung", args.get("score"))), bes, err))
         {
             std::cout << err << std::endl;
             return 2;
@@ -903,7 +1301,7 @@ int run(const Args &args)
     else
         piece = demoPiece(pieceEnd);
 
-    const int fps = juce::jlimit(1, 120, (int)args.num("fps", take != nullptr ? 60 : 30));
+    const int fps = juce::jlimit(1, 120, (int)args.num("fps", take != nullptr ? 60 : score != nullptr ? score->fps : 30));
     // (a take plays at the rate it was recorded at; its blocks fall where they fell, the frames between them)
     const double sr = take != nullptr ? take->sampleRate : 48000.0;
     if (take == nullptr && 48000 % fps != 0)
@@ -914,7 +1312,7 @@ int run(const Args &args)
     const int spf = 48000 / fps;
     const double start = juce::jmax(0.0, args.num("start", 0.0));
     const double tail = juce::jmax(0.0, args.num("tail", take != nullptr ? 2.0 : 4.0));
-    const double seconds = args.has("seconds") ? juce::jmax(1.0, args.num("seconds", 10.0))
+    const double seconds = score != nullptr ? score->seconds : args.has("seconds") ? juce::jmax(1.0, args.num("seconds", 10.0))
                                                : juce::jmin(90.0, juce::jmax(2.0, pieceEnd - start + tail));
     const bool cut = start + seconds < pieceEnd + tail - 0.01;
     const int frames = (int)std::ceil(seconds * fps);
@@ -935,6 +1333,20 @@ int run(const Args &args)
         return 2;
     }
     std::cout << "samples: " << proc->getLoadStatus() << std::endl;
+    if (args.has("params"))
+    {
+        const auto want = args.get("params");
+        for (auto *q : proc->getParameters())
+            if (auto *r = dynamic_cast<juce::RangedAudioParameter *>(q))
+            {
+                if (want != "all" && !r->paramID.containsIgnoreCase(want) && !r->getName(80).containsIgnoreCase(want))
+                    continue;
+                const auto &rg = r->getNormalisableRange();
+                std::cout << r->paramID << "  [" << rg.start << " .. " << rg.end << "] default " << rg.convertFrom0to1(r->getDefaultValue())
+                          << " (" << r->getText(r->getDefaultValue(), 40) << ")  " << r->getName(80) << std::endl;
+            }
+        return 0;
+    }
     pump(400); // (the first timer ticks: factory patches written, defaults loaded)
     juce::AudioProcessor::BusesLayout lay;
     lay.inputBuses.add(juce::AudioChannelSet::stereo());
@@ -1022,10 +1434,18 @@ int run(const Args &args)
     std::vector<Film> films;
     juce::StringArray fmts;
     fmts.addTokens(args.get("formats", "vertical"), ",", {});
+    if (score != nullptr)
+        fmts = {"film"};
     for (auto n : fmts)
     {
         Film f;
         f.fmt = formatFor(n.trim());
+        if (score != nullptr)
+        {
+            const auto size = args.get("size", "1920x1080");
+            f.fmt = {"film", juce::jlimit(64, 7680, size.upToFirstOccurrenceOf("x", false, true).getIntValue()) & ~1,
+                     juce::jlimit(64, 4320, size.fromFirstOccurrenceOf("x", false, true).getIntValue()) & ~1, 50.0f};
+        }
         const auto full = juce::Rectangle<int>(f.fmt.w, f.fmt.h);
         if (pageOnly)
             f.pageArea = full;
@@ -1118,6 +1538,28 @@ int run(const Args &args)
         return true;
     };
     // settle: the room's tails and the headphone decoder built and taken over by the audio thread
+    if (score != nullptr)
+    {
+        proc->walkDark = (bool)score->v.getProperty("dark", false);
+        for (const auto &[id, v] : score->set)
+        {
+            if (proc->apvts.getParameter(id) == nullptr)
+            {
+                std::cout << "the score sets no parameter of this plugin: " << id << std::endl;
+                return 2;
+            }
+            setReal(id, v);
+        }
+        for (const auto &[id, l] : score->lines)
+        {
+            if (proc->apvts.getParameter(id) == nullptr)
+            {
+                std::cout << "the score moves no parameter of this plugin: " << id << std::endl;
+                return 2;
+            }
+            setReal(id, l.at(0.0));
+        }
+    }
     if (take != nullptr)
         player->applyBaseline();
     else if (!applySets())
@@ -1209,6 +1651,9 @@ int run(const Args &args)
     const bool earsFixed = args.get("ears", "camera") == "fixed";
     const float fixX = proc->engine.viewX, fixY = proc->engine.viewY, fixYaw = proc->engine.viewYaw,
                 fixPitch = proc->engine.viewPitch;
+
+    if (score != nullptr)
+        return renderScore(args, *score, *proc, films.front(), piece, base, outDir, fps, bes);
 
     // the encoders
     const juce::String ffmpeg = args.get("ffmpeg", "ffmpeg");
@@ -1588,6 +2033,50 @@ std::pair<int, int> replayTake(const juce::File &samples, const rysum::Take &tak
     }
     p->takePlayer = nullptr;
     return {pl.compared, pl.firstBad};
+}
+
+/** --test-score: a score read from a file, its lines and its camera's curve (no samples, no picture) */
+int testScore(const Args &args)
+{
+    const auto dir = juce::File::getCurrentWorkingDirectory().getChildFile(args.get("test-score"));
+    dir.createDirectory();
+    int bad = 0;
+    auto check = [&](const char *what, bool ok)
+    {
+        std::cout << (ok ? "  ok    " : "  FAIL  ") << what << std::endl;
+        bad += ok ? 0 : 1;
+    };
+    const auto f = dir.getChildFile("test-score.json");
+    f.replaceWithText(R"({ "seconds": 20, "fps": 24, "fade": [1, 2],
+        "auto": { "picture": [[0, 1], [10, 0]], "exposure": [[2, 0.5], [6, 0.1, "linear"], [8, 2, "hold"]], "lookHour": [[0, 6], [10, 8]] },
+        "shots": [ { "from": 0, "keys": [ { "t": 0, "eye": [0, 0, 1], "at": [0, 5, 1], "fov": 60 },
+                                          { "t": 4, "eye": [2, 1, 1], "at": [0, 5, 1], "fov": 50 },
+                                          { "t": 10, "eye": [2, 6, 1], "at": [0, 9, 1], "fov": 50 } ] },
+                   { "from": 10, "look": "field", "ease": "linear", "keys": [ { "t": 10, "eye": [1, 1, 1], "at": [0, 5, 1] } ] } ] })");
+    rysum::film::Score s;
+    juce::String err;
+    check("the score is read", s.load(f, err));
+    check("two shots, the second the Klangfeld", s.shots.size() == 2 && s.shots[1].look == "field");
+    check("a line starts and ends at its points", s.exposure.at(0) == 0.5f && s.exposure.at(99) == 2.0f);
+    check("linear and hold", std::abs(s.exposure.at(4) - 0.3f) < 1.0e-4f && std::abs(s.exposure.at(7.9) - 0.1f) < 1.0e-4f);
+    check("a missing line leaves things as they are", s.glow.pts.empty() && s.glow.at(3) == 0.0f);
+    check("a parameter's line", s.lines.size() == 1 && s.lines[0].first == "lookHour" && std::abs(s.lines[0].second.at(5) - 7.0f) < 1.0e-3f);
+    if (s.shots.empty())
+        return 1;
+    auto pose = [&](double t) { return rysum::film::poseOf(s.shots[0], t, [](const rysum::film::Place &p) { return p.p; }); };
+    check("the camera passes its keys", std::abs(pose(4).eye.x - 2.0f) < 1.0e-3f && std::abs(pose(4).eye.y - 1.0f) < 1.0e-3f && std::abs(pose(10).eye.y - 6.0f) < 1.0e-3f);
+    float over = 0.0f, jump = 0.0f;
+    for (int i = 1; i <= 240; ++i)
+    {
+        const auto a = pose((i - 1) / 24.0), b = pose(i / 24.0);
+        over = std::max({over, b.eye.x - 2.0f, a.eye.y - b.eye.y});
+        jump = std::max({jump, std::abs(b.eye.x - a.eye.x), std::abs(b.eye.y - a.eye.y)});
+    }
+    check("it never swings past a key", over < 1.0e-4f);
+    check("it does not jump", jump < 0.1f);
+    check("it is at rest at its ends", std::abs(pose(0.04).eye.x) < 0.002f && std::abs(pose(9.96).eye.y - 6.0f) < 0.002f);
+    std::cout << (bad == 0 ? "test-score: all ok" : "test-score: FAIL") << std::endl;
+    return bad == 0 ? 0 : 1;
 }
 
 int testTake(const Args &args)
