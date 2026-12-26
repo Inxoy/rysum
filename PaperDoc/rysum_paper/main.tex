@@ -4040,6 +4040,32 @@ that makes a lane give way and is recorded, an LFO on top of a curve ($0.3\dots0
 fronts (near pipes reached before far ones, inwards the other way round), a timetable, saving and reloading the project, a slider following its curve in
 a real window, and that all six pieces load and drive real controls, \ui{Fahrt} brings its path, a saved piece loads back the same and a new one is empty.
 
+\subsection{Recording and export (\ui{Aufnahme})}
+\label{sec:aufnahme}
+A curve in the \ui{Verlauf} is drawn; a performance is played, and wants to be kept. The page \ui{Aufnahme} records it twice at
+once: every MIDI message as it reaches the organ, and the sound that leaves it. Both are taken in the same block and counted by
+the same position, so sample $n$ of the sound file and time $n$ of the notes are the same moment, without any alignment
+afterwards. If the disk cannot keep up, the missing block is written as silence of the same length instead of being dropped, so
+that later notes still lie on their sound. Counting in is a negative position. Keys, bends and pedals already held at zero are
+written there as events, because without them the first chord would be missing.
+
+The two halves serve different ends. The sound is what it was. The notes play the instrument \emph{as it is set now}: another
+registration, another room, another tuning of the same performance. Controllers that moved the registration while recording
+are therefore left out unless asked for, while those that belong to the playing (pedal, bend, pressure, the MPE slide) always
+play. Starting in the middle first sends what a player would be holding there. When playback stops or a loop returns, every note it
+struck is let go, and those of the player's own hands are not touched. Playing along to a recording gives a new one with a
+further track; notes can be moved towards a grid with their lengths kept, and a part can be chosen without cutting
+anything.
+
+The audio thread only copies into ring buffers; a thread of its own writes a 32-bit float file and brings its header
+up to date once a second, so that a crash costs about the last second. The export converts this file (windowed-sinc
+resampling, triangular dither below 32~bits) to WAV or, with the encoder that Windows provides, to MP3, and writes the notes
+as a standard MIDI file. Alternatively a second instance of the organ, which shares the samples in memory and is never heard,
+plays the notes again without regard to real time, until the reverberation has fallen below \SI{-70}{dB}. Ambisonic
+and loudspeaker outputs keep all their channels in a WAV file; as an MP3 has two, ambisonics is decoded binaurally
+(\S\ref{sec:binaural}) and a loudspeaker layout is panned to stereo. In a concert (\S\ref{sec:konzert}) the listeners' voices are
+added to the output only after the recorder has taken it, so they are heard but not recorded, and the page says so.
+
 % =====================================================================
 \section{Playing for listeners on other computers (\ui{Konzert})}
 \label{sec:konzert}
@@ -4560,6 +4586,11 @@ A stop's own effects & level spread (5--95\,\%) of the stop with its own tremula
 \ui{Verlauf} & own clock 1.00267 beats per second at 60 BPM, 2.00533 with a tempo lane at 120 BPM; A--B from beat 1 to 3; chance 50\,\%: 100 of 200 passes moved; an LFO swings $0.30\dots0.70$ around the curve's 0.50; a lane pulls a stop: RMS 0.0039 $\rightarrow$ 0.091; spreading front: near pipes 0.75 while far ones are still at 0.50, inwards the other way round; host clock stopped and playing; mouse: markers, A--B, a Euclidean fill of 5 hits in 8; all six pieces load \\
 3D view & AmbiX out: a held chord at \SI{12.7}{\degree}, with the head turned \SI{90}{\degree} to the left at \SI{-77.3}{\degree} (turned by \SI{-90.0}{\degree}); \ui{Alles zurücksetzen}: model, lanterns, pose and parameters as in a new instance \\
 \ui{Konzert} & the listener's controls equal the player's (0 differ) and the \ui{Verlauf} comes along; two notes \SI{100}{ms} apart are \SI{100.00}{ms} apart at the listener; the \ui{Verlauf} clock trails by 0.193 beats and the motion by 0.096 cycles (expected 0.2 and 0.1); a pipe thrown \SI{6.29}{m} flies within \SI{0.018}{m} of the player's; a listener's carried pipe follows its hand; a late listener hears the held chord; an invited guest is let in from the copied message; the listener's own setup comes back \\
+\ui{Aufnahme} & a synthetic performance (26 notes, bends, pressure, pedal, MPE channels): the sound file equals the output bit for bit, all 69 messages lie on
+their sample; played again its level curve is that of the recording (correlation 0.9999), with another stop it is not (0.66); WAV read back at $-87$ (\SI{16}{bit}) and
+\SI{-139}{dB} (\SI{24}{bit}) from the original, through \SI{44.1}{kHz} and back at \SI{-59}{dB}, MP3 with the curve at 0.996, the MIDI file within
+\SI{0.3}{ms}; the second organ rendered \SI{8.4}{s} in about \SI{1.5}{s}; a folder copied in the middle of a recording is read as rescued, a nearly full disk and closing the program leave
+a finished file; twenty minutes take \SI{439}{MB} on the disk and about \SI{3}{MB} of memory; a listener's voice in a concert is heard but not in the file \\
 \bottomrule
 \end{tabularx}
 \caption{Selected results of the checks of the parts added since 15 November (run of 18 November 2026; all of these passed).}
@@ -4614,6 +4645,9 @@ run); the \ui{Verlauf} in hosts other than the standalone and the test tool.
   \item \textbf{The audience.} Plain HTTP on the local network, without any login: anyone on the network can join, which suits a concert
         hall's own network and not a public one. Windows' firewall and guest networks that isolate their devices are the usual obstacles
         (\S\ref{sec:audience}).
+  \item \textbf{Recording.} It has been tested offline, not yet for hours, with real audio devices or in a host. An overdub is not corrected for the
+        delay of the audio device, and quantising moves notes but not the bends and slides that belong to them. MP3 exists only where
+        Windows brings its encoder.
   \item \textbf{The concert.} \ui{Konzert} runs over plain TCP: the password keeps strangers out, but nothing is encrypted, so the relay and anyone
         on the way can read the playing (and the voices). The player sends every listener its own copy (through a relay too), so the player's upload
         grows with the listeners. Player and listeners must run the same version. It has been tested with player and listener on one computer

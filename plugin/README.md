@@ -1698,6 +1698,43 @@ samples) are replaced by the neighbouring pipe, pitch-shifted to the exact
 meantone pitch. Noise samples you delete from `samples\noise` are simply skipped. Your own sounds live in
 `samples\noise\eigene` (see Effekte); the preprocessing never touches that folder.
 
+### Aufnahme – recording, playing back, exporting
+
+The square with the red dot in the top bar opens the page *Aufnahme* (click it again to go back). It records what you play
+as **notes and sound at once**: every MIDI message (all channels, velocity, bends, pressure, controllers) and the sound that
+goes out, to the sample at the same time. The dot blinks while something is recorded, whatever page is open.
+
+- *● Aufnahme* (key R) begins, pressing it again ends. *Start* chooses when: at once, after one or two bars counted in, with
+  the first key, or with the host's playback (then it also ends with it). *Metronom* clicks on the beats of *Tempo* (the
+  organ's own tempo, or the host's when the organ follows it); the click is only heard, never recorded. Notes already held
+  when it begins belong to the recording.
+- **Playing back** (space bar): *Noten durch die Orgel* plays the notes through the organ *as it is set now*, so you can
+  change stops, room, wind and effects afterwards and while it plays. *Aufgenommener Ton* plays the sound as it was.
+  Controllers that moved stops, wind or assigned controls stay out unless *Regler mitspielen* is on; pedal, bends and MPE
+  always play. *Klang von damals* sets the organ as it was when the recording began (undo takes it back).
+- *+ Dazuspielen*: the chosen recording plays while you play along. The result is a new recording with one more track; the
+  old one stays. Tracks can be switched off, renamed and deleted.
+- **The timeline**: the sound as a waveform, under it the notes of each track. Click: go there. Mouse wheel: closer or
+  wider, with Shift along. In the band above the ruler drag the part that is played, looped and exported (Shift: to the
+  beat, double-click: everything). The recording itself is never cut. *Quantisieren* moves the part's notes to the grid by
+  25 to 100 %, their lengths stay. Ctrl+Z takes back changes to the recording.
+- **The list** on the left: rename (double-click), delete (Del, into the recycle bin), show the folder. Every recording is a
+  folder in `Documents/Rysum/Aufnahmen` with `Ton.wav` (32-bit float, the channels of the output), the notes and the
+  settings. A project remembers which recording was chosen, not the recording itself.
+- **Export**: the recorded sound, or *Noten neu gespielt* – a second, silent organ plays the notes again, with the settings
+  of now or of then, independent of real time, with the reverb to its end. WAV with 16, 24 or 32 bit (float) at the
+  recorded rate or 44.1 to 96 kHz, MP3 with 128 to 320 kbit/s, or a MIDI file (.mid, one track per track, with the tempo).
+  *Pegel* keeps the level (only what would clip is written quieter, and it says so) or brings the loudest place to −1 dB.
+  With AmbiX or a loudspeaker layout as the output a WAV keeps all channels; MP3 has only two, so AmbiX becomes the
+  headphone mix (binaural) and loudspeakers a stereo mix. MP3 uses the encoder that Windows brings along; on other
+  systems, and on editions of Windows without it, the MP3 entries are greyed out.
+- In a **Konzert** the organ is recorded, the voices of the listeners are not, and the page says so.
+- The sound is written while you play, so a long recording does not fill the memory. If the program or the computer
+  crashes, all but the last second or so is there, and the list marks it as rescued. When the disk is nearly full the
+  recording ends and is saved. Closing the program finishes a running recording.
+- In a DAW the plugin can do all this too, but it only runs while the host processes audio. An overdub is not shifted by the
+  delay of your audio device: with a large buffer the new notes lie a little late.
+
 ### Patches
 
 The bar at the top left: ◀ / ▶ step through the patches, the name opens the list,
@@ -2383,6 +2420,9 @@ plugin/
     Scala.h             Scala files (.scl scales, .kbm keyboard mappings)
     Hexboard.h          Hex-Tastatur: layout maths, Lumatone SysEx, LinnStrument CCs (pure functions)
     LaunchLink.*        Launch Control XL 3: its DAW port, pages, encoders, faders, lights and screen
+    Recorder.*          Aufnahme: recording notes and sound, playing back, editing, the files of a recording
+    RecordExport.*      Aufnahme: WAV, MP3 (Media Foundation), MIDI files, the second organ that plays again
+    RecorderView.*      the page Aufnahme
     ProcessorMidi.cpp   the presets of the MIDI assignments, learning from the Launch Control
     HexLink.*           Hex-Tastatur: the controller's MIDI port, the paced / acknowledged sending
     ProcessorHex.cpp    Hex-Tastatur: the tuning per MIDI note, LinnStrument cells -> notes, state
