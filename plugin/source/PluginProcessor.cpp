@@ -4347,6 +4347,7 @@ void RysumProcessor::handleAsyncUpdate()
         if (auto *prm = getParamAt(mmParam[(size_t)i].load()))
             if (std::abs(prm->getValue() - n) > 1.0e-6f)
             {
+                autoHand(mmParam[(size_t)i].load()); // (its lane in the Verlauf gives way, or records it)
                 prm->beginChangeGesture();
                 prm->setValueNotifyingHost(n);
                 prm->endChangeGesture();
@@ -4357,6 +4358,7 @@ void RysumProcessor::handleAsyncUpdate()
         const float v = ccPending[i].exchange(std::numeric_limits<float>::quiet_NaN());
         if (std::isnan(v) || ccTargets[i] == nullptr)
             continue;
+        autoHand(getParamIndex(ccTargets[i]->paramID));
         ccTargets[i]->beginChangeGesture();
         ccTargets[i]->setValueNotifyingHost(ccTargets[i]->convertTo0to1(v));
         ccTargets[i]->endChangeGesture();
@@ -6641,6 +6643,7 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
                 applyMidiMapState(mm);
             // Verlauf: the project's piece (patches leave it as it is)
             autoSet = rysum::autoFromTree(extra.getChildWithName("VERLAUF"));
+            autoForgetUndo(); // (its steps would bring back another project's lanes)
             ++autoVersion;
             pieceName = extra["pieceName"].toString();
             pieceFile = juce::File(extra["pieceFile"].toString());
@@ -7123,6 +7126,7 @@ juce::ValueTree RysumProcessor::midiMapState() const
             t.setProperty("page" + juce::String(p), launchPageName[(size_t)p], nullptr);
     if (launchStopPages != 0)
         t.setProperty("stopPages", launchStopPages, nullptr);
+    t.setProperty("timePages", launchTimePages, nullptr);
     for (const auto &n : launchNames)
     {
         juce::ValueTree e("NAME");
@@ -7171,6 +7175,9 @@ void RysumProcessor::applyMidiMapState(const juce::ValueTree &t)
     for (int p = 0; p < kLaunchPages; ++p)
         launchPageName[(size_t)p] = t["page" + juce::String(p)].toString();
     launchStopPages = (int)t["stopPages"];
+    launchTimePages = (int)t["timePages"];
+    if (!t.hasProperty("timePages"))
+        launchPageForOldTable(t); // (saved before there was a page for the Verlauf)
     launchNames.clear();
     for (auto e : t)
         if (e.hasType("NAME") && isLaunchCode((int)e["code"]))

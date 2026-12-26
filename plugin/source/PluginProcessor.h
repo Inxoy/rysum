@@ -227,10 +227,7 @@ public:
         return autoVersion.load() != pieceSavedVersion;
     }
     /** record: armed lanes write while their control is moved and the clock moves */
-    void setAutoRecord(bool on)
-    {
-        autoRec.store(on);
-    }
+    void setAutoRecord(bool on); // (no lane armed: all of them are, so that pressing it is enough)
     bool isAutoRecord() const
     {
         return autoRec.load();
@@ -246,6 +243,40 @@ public:
     {
         return index >= 0 && index < (int)prmList.size() && autoTouched[(size_t)index].load() != 0;
     }
+    /** a hand moves this parameter with something that does not say when it is let go of (a MIDI
+        controller): its lane gives way for that long, and records. newLane: a control without a
+        lane gets one while recording */
+    void autoHand(int param, bool newLane = true, int ms = 300);
+    void autoHandOff(int param); // (it did say so)
+    /** the same for a lane, whatever it drives (a per-pipe target, a path and the tempo have no
+        control: their value goes into the curve while recording) */
+    void autoHandLane(int lane, float v, int ms = 300);
+    void autoHandLaneOff(int lane);
+    /** what is chosen on the page and on a Launch Control: the same */
+    struct AutoSelection
+    {
+        int lane = -1, point = -1;
+    } autoSel;
+    /** the control a hand moved last (the menu "+ Spur" offers it), -1 = none yet */
+    int getAutoLastTouched() const { return autoLastTouched; }
+    /** steps back in the Verlauf: call before an edit; a recording makes one for each take */
+    void autoPushUndo();
+    bool autoUndo();
+    bool autoRedo();
+    bool canAutoUndo() const { return !autoUndoSteps.empty(); }
+    void autoForgetUndo();
+    juce::String autoLaneName(int lane) const;
+    juce::String autoValueText(int lane, float v) const;
+    /** the lane's value now: the curve's, or the control's while a hand has it */
+    float autoLaneNow(int lane) const;
+    /** the Play and Record buttons of a Launch Control. Empty: they work the Verlauf on every page.
+        Whoever else has a transport sets both; press returns true when it took the button, state
+        true when the two lights are its own (page: 0..15, timeline: it is the page "Verlauf") */
+    struct DeckTransport
+    {
+        std::function<bool(bool record, bool shift, int page, bool timeline)> press;
+        std::function<bool(int page, bool timeline, bool &playing, bool &recording)> state;
+    } deckTransport;
     /** parameters a lane may drive: every continuous one plus a few switches (stops, motion,
         freeze, tremulant, Saal, tuning, Verfall mode) */
     bool isAutoTarget(int i) const;
@@ -371,6 +402,11 @@ public:
     bool isLaunchStopPage(int p) const noexcept
     {
         return p >= 0 && p < kLaunchPages && ((launchStopPages >> p) & 1) != 0;
+    }
+    /** a page whose controls work the Verlauf (TimelineDeck); what is assigned there comes first */
+    bool isLaunchTimePage(int p) const noexcept
+    {
+        return p >= 0 && p < kLaunchPages && ((launchTimePages >> p) & 1) != 0;
     }
     /** a parameter of one stop -> the same of another; anything else stays */
     int paramOfStop(int param, int stop) const;
@@ -1417,7 +1453,8 @@ private:
     juce::String mapPreset;
     std::array<juce::String, (size_t)kLaunchPages> launchPageName;
     std::map<int, juce::String> launchNames;
-    int launchStopPages = 0;
+    int launchStopPages = 0, launchTimePages = 0;
+    void launchPageForOldTable(const juce::ValueTree &t);
     std::deque<std::pair<int, bool>> launchPresses;
     void launchTimer();
     bool mapsInBulk = false; // (message thread) updateNoteMaps waits
@@ -1545,7 +1582,7 @@ private:
     std::vector<int> hostToList;          // processor parameter index -> prmList index
     struct AutoRecSample
     {
-        int lane;
+        int param; // (its lane is looked up when it is written: lanes may have moved meanwhile)
         double t;
         float v;
     };
@@ -1557,11 +1594,37 @@ private:
         bool active = false;
         double t0 = 0.0, tLast = 0.0;
         juce::uint32 lastMs = 0;
+        juce::String id; // the lane's
         std::vector<rysum::AutoPoint> raw, before;
     };
     std::array<AutoPass, rysum::kMaxAutoLanes> autoPass;
     void applyAutomation(const rysum::EngineParams &p); // audio thread, from modulate()
     void autoTick();                                    // message thread, 40 Hz: recording
+    // autoTouched: who has the control - the mouse (a gesture), a controller, a latch
+    enum : uint8_t { heldByGesture = 1, heldByHand = 2, heldByLatch = 4 };
+    struct AutoHand
+    {
+        int param;
+        juce::uint32 until;
+        bool newLane;
+    };
+    struct AutoLaneHand
+    {
+        juce::String id;
+        float v;
+        juce::uint32 until;
+    };
+    std::vector<AutoHand> autoHands;         // message thread
+    std::vector<AutoLaneHand> autoLaneHands; // message thread
+    bool autoLatched = false;
+    int autoLastTouched = -1;
+    void autoLatchNow(int param);
+    int autoLaneOf(int param) const;
+    std::vector<rysum::AutoSet> autoUndoSteps, autoRedoSteps;
+    bool autoTakeOpen = false;       // the take being recorded has its undo step
+    juce::uint32 autoTakeMs = 0;
+    void autoTakeStep();
+    void autoRestore(const rysum::AutoSet &);
     bool autoDirty = false;
     struct GestureWatch : juce::AudioProcessorParameter::Listener
     {
@@ -1575,7 +1638,18 @@ private:
         {
             if (i >= 0 && i < (int)proc.hostToList.size() && proc.hostToList[(size_t)i] >= 0)
             {
-                proc.autoTouched[(size_t)proc.hostToList[(size_t)i]] = starting ? 1 : 0;
+                auto &held = proc.autoTouched[(size_t)proc.hostToList[(size_t)i]];
+                if (starting)
+                {
+                    held.fetch_or(heldByGesture);
+                    if (juce::MessageManager::existsAndIsCurrentThread())
+                    {
+                        proc.autoLatchNow(proc.hostToList[(size_t)i]);
+                        proc.autoLastTouched = proc.hostToList[(size_t)i];
+                    }
+                }
+                else
+                    held.fetch_and((uint8_t)~heldByGesture);
                 proc.undoTouch(proc.hostToList[(size_t)i], true);
                 if (juce::MessageManager::existsAndIsCurrentThread())
                     proc.undoGestures = juce::jmax(0, proc.undoGestures + (starting ? 1 : -1));

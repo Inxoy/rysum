@@ -278,7 +278,7 @@ struct EngineParams
     // ... and what it plays besides the parameters: per-pipe lanes, timed paths (nullptr = none)
     const struct AutoEngineView *autoView = nullptr;
     // the values now of the controls whose lanes act per note (AutoEngineView::note, same order; kMaxAutoLanes)
-    std::array<float, 16> autoNoteBase{};
+    std::array<float, 32> autoNoteBase{};
 
     // distance
     float doppler = 1.0f; // 0 = off, 1 = physical, up to 4 = exaggerated
