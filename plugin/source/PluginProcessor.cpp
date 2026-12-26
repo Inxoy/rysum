@@ -7337,6 +7337,9 @@ juce::File RysumProcessor::getPatchFolder()
     // (RYSUM_PATCH_DIR: the tests' own folder instead of the user's)
     if (const auto dir = juce::SystemStats::getEnvironmentVariable("RYSUM_PATCH_DIR", {}); dir.isNotEmpty())
         return juce::File(dir);
+    // (RYSUM_DATA_DIR: another folder instead of Documents/Rysum - tests and films leave the user's own alone)
+    if (const auto dir = juce::SystemStats::getEnvironmentVariable("RYSUM_DATA_DIR", {}).trim(); dir.isNotEmpty())
+        return juce::File(dir).getChildFile("Patches");
     return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
         .getChildFile("Rysum")
         .getChildFile("Patches");
