@@ -2383,6 +2383,7 @@
 {"Schatten", "Shadows"},
 {"Die Schatten der Pfeifen auf Boden und W\xc3\xa4nden (von der Sonne und den Lampen). 0 = keine Schatten.", "The pipes' shadows on the floor and the walls (from the sun and the lamps). 0 = no shadows."},
 {"Klangfeld", "Sound field"},
+{"Klangfeld an", "Sound field on"},
 {"Zur\xc3\xbc" "ck in den begehbaren Saal", "Back to the Saal you walk in"},
 {"Der Saal und sein Klangfeld als abstraktes Bild: Wellen, Wellenfronten und Spiegelquellen, Nachhall als Dunst, Licht und Korn. Man kreist um den Raum oder geht hinein (W, A, S, D): die Ohren gehen mit.", "The Saal and its sound field as an abstract picture: waves, wavefronts and mirror sources, the reverb as haze, light and grain. You circle around the room or walk into it (W, A, S, D): the ears go along."},
 {"Die Regler des Klangfelds: Nachleuchten, Korn, Wellen, Wellenfronten, Spiegelquellen, Farbrausch, Zeitlupe, Kamerafahrt. Alle lassen sich modulieren (Rechtsklick) und im Verlauf zeichnen.", "The controls of the sound field: afterglow, grain, waves, wavefronts, mirror sources, colour rush, slow motion, camera drift. All can be modulated (right click) and drawn in the Verlauf."},

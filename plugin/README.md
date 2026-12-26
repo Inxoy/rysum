@@ -1452,8 +1452,8 @@ at once – *Klarer Blick* (all off), *Morgenandacht*, *Mittagslicht*, *Abendrot
 does not name goes back to its start, and everything can be changed afterwards.
 
 **Relief** (in the *Atmosphäre*, half-way up at first; needs the graphics card): every material is a texture with depth. Joints
-between ashlars, the gaps between boards and slabs, the frames of a panelling, the folds of a curtain, the pile of
-a carpet and the hammered tin of the pipes shift against each other as you move and throw small shadows from the
+between ashlars, the gaps between boards and slabs, the frames of a panelling, the folds of a curtain, and the pile of
+a carpet shift against each other as you move and throw small shadows from the
 lamp or the sun. The print, *Fotoreal* and the headset share the same surfaces; the *Klangfeld* sets part of its points into
 the joints and folds, so its walls, too, show what they are made of. At 0 the print is as flat as before.
 
@@ -2050,6 +2050,9 @@ At the top of the *MIDI-Regler* list you choose a whole set of assignments (‹ 
 Choose the preset *Novation Launch Control XL 3*, or press *Launch Control XL 3* at the top right of the
 list to switch only the link on. Rysum then talks to the device directly. Nothing has to be set up
 in Novation's Components, and the device's own Custom Modes are not changed.
+
+**To print:** [docs/launch-control/Rysum-Launch-Control-XL3.pdf](../docs/launch-control/Rysum-Launch-Control-XL3.pdf) shows every control of
+every page, how they behave, and an empty sheet for your own (A4 landscape; made by `scripts/make_launch_guide.py` from the program's own table).
 
 Each column is a stop, from the left: Praestant 16′, Praestant 8′, Gedackt, Octave 4′, Octave 2′,
 Sesquialtera, Mixtur, Trompete.

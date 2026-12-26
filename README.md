@@ -677,7 +677,7 @@ loops of different lengths running against each other.
   arms them all); while you hold a control its lane's head says whether it is being written.
   *Latch* off: a control writes for as long as you hold it. *Latch* on: once moved, it goes on
   writing until the clock or the recording stops. Every take is one step for Ctrl+Z.
-- **With a Launch Control XL 3**: page 13 is the Verlauf – lanes on the faders, the clock, the chosen
+- **With a Launch Control XL 3** ([every page to print](docs/launch-control/Rysum-Launch-Control-XL3.pdf)): page 13 is the Verlauf – lanes on the faders, the clock, the chosen
   point and the lane on the encoders. See [plugin/README.md](plugin/README.md#page-13-the-verlauf).
 - **Markers and a repeated section** (the band over the ruler, for performing): double-click the
   band (or press *M* for the clock's place) to set a named marker (A, B, C …; double-click it to

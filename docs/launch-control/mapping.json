@@ -1,0 +1,9674 @@
+[
+  {
+    "page": "Organ",
+    "controls": [
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Wind"
+        ],
+        "ids": [
+          "swind7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Wind"
+        ],
+        "ids": [
+          "swind1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Wind"
+        ],
+        "ids": [
+          "swind2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Wind"
+        ],
+        "ids": [
+          "swind3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Wind"
+        ],
+        "ids": [
+          "swind4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Wind"
+        ],
+        "ids": [
+          "swind5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Wind"
+        ],
+        "ids": [
+          "swind6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ volume"
+        ],
+        "ids": [
+          "vol7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ volume"
+        ],
+        "ids": [
+          "vol0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ volume"
+        ],
+        "ids": [
+          "vol1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ volume"
+        ],
+        "ids": [
+          "vol2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ volume"
+        ],
+        "ids": [
+          "vol3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera volume"
+        ],
+        "ids": [
+          "vol4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur volume"
+        ],
+        "ids": [
+          "vol5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ volume"
+        ],
+        "ids": [
+          "vol6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera cloud Amount"
+        ],
+        "ids": [
+          "cloudMix4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur cloud Amount"
+        ],
+        "ids": [
+          "cloudMix5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ speed"
+        ],
+        "ids": [
+          "rate7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ speed"
+        ],
+        "ids": [
+          "rate0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ speed"
+        ],
+        "ids": [
+          "rate1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ speed"
+        ],
+        "ids": [
+          "rate2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ speed"
+        ],
+        "ids": [
+          "rate3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera speed"
+        ],
+        "ids": [
+          "rate4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur speed"
+        ],
+        "ids": [
+          "rate5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ speed"
+        ],
+        "ids": [
+          "rate6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′"
+        ],
+        "ids": [
+          "stop7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′"
+        ],
+        "ids": [
+          "stop0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′"
+        ],
+        "ids": [
+          "stop1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′"
+        ],
+        "ids": [
+          "stop2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′"
+        ],
+        "ids": [
+          "stop3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera"
+        ],
+        "ids": [
+          "stop4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur"
+        ],
+        "ids": [
+          "stop5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′"
+        ],
+        "ids": [
+          "stop6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Freeze"
+        ],
+        "ids": [
+          "freeze"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Tremulant"
+        ],
+        "ids": [
+          "tremOn"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Wind"
+        ],
+        "ids": [
+          "windOn"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Saal-Simulation"
+        ],
+        "ids": [
+          "simOn"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Motion in tempo"
+        ],
+        "ids": [
+          "motionSync"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Vox humana"
+        ],
+        "ids": [
+          "voxOn"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Bells"
+        ],
+        "ids": [
+          "glkOn"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Lucier on"
+        ],
+        "ids": [
+          "lucOn"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      }
+    ]
+  },
+  {
+    "page": "Wind",
+    "controls": [
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Wind"
+        ],
+        "ids": [
+          "swind7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Wind"
+        ],
+        "ids": [
+          "swind1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Wind"
+        ],
+        "ids": [
+          "swind2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Wind"
+        ],
+        "ids": [
+          "swind3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Wind"
+        ],
+        "ids": [
+          "swind4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Wind"
+        ],
+        "ids": [
+          "swind5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Wind"
+        ],
+        "ids": [
+          "swind6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Breath"
+        ],
+        "ids": [
+          "pipeHauch7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Breath"
+        ],
+        "ids": [
+          "pipeHauch0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Breath"
+        ],
+        "ids": [
+          "pipeHauch1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Breath"
+        ],
+        "ids": [
+          "pipeHauch2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Breath"
+        ],
+        "ids": [
+          "pipeHauch3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Breath"
+        ],
+        "ids": [
+          "pipeHauch4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Breath"
+        ],
+        "ids": [
+          "pipeHauch5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Breath"
+        ],
+        "ids": [
+          "pipeHauch6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Wind leak"
+        ],
+        "ids": [
+          "pipeLeak7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind leak"
+        ],
+        "ids": [
+          "pipeLeak0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Wind leak"
+        ],
+        "ids": [
+          "pipeLeak1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Wind leak"
+        ],
+        "ids": [
+          "pipeLeak2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Wind leak"
+        ],
+        "ids": [
+          "pipeLeak3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Wind leak"
+        ],
+        "ids": [
+          "pipeLeak4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Wind leak"
+        ],
+        "ids": [
+          "pipeLeak5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Wind leak"
+        ],
+        "ids": [
+          "pipeLeak6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Tremulant"
+        ],
+        "ids": [
+          "pipeTrem7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Tremulant"
+        ],
+        "ids": [
+          "pipeTrem0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Tremulant"
+        ],
+        "ids": [
+          "pipeTrem1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Tremulant"
+        ],
+        "ids": [
+          "pipeTrem2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Tremulant"
+        ],
+        "ids": [
+          "pipeTrem3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Tremulant"
+        ],
+        "ids": [
+          "pipeTrem4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Tremulant"
+        ],
+        "ids": [
+          "pipeTrem5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Tremulant"
+        ],
+        "ids": [
+          "pipeTrem6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′"
+        ],
+        "ids": [
+          "stop7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′"
+        ],
+        "ids": [
+          "stop0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′"
+        ],
+        "ids": [
+          "stop1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′"
+        ],
+        "ids": [
+          "stop2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′"
+        ],
+        "ids": [
+          "stop3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera"
+        ],
+        "ids": [
+          "stop4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur"
+        ],
+        "ids": [
+          "stop5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′"
+        ],
+        "ids": [
+          "stop6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Full wind",
+        "params": [
+          "Praestant 16′ Wind"
+        ],
+        "ids": [
+          "swind7"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Full wind",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Full wind",
+        "params": [
+          "Gedackt 8′ Wind"
+        ],
+        "ids": [
+          "swind1"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Full wind",
+        "params": [
+          "Octave 4′ Wind"
+        ],
+        "ids": [
+          "swind2"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Full wind",
+        "params": [
+          "Octave 2′ Wind"
+        ],
+        "ids": [
+          "swind3"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Full wind",
+        "params": [
+          "Sesquialtera Wind"
+        ],
+        "ids": [
+          "swind4"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Full wind",
+        "params": [
+          "Mixtur Wind"
+        ],
+        "ids": [
+          "swind5"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Full wind",
+        "params": [
+          "Trompete 8′ Wind"
+        ],
+        "ids": [
+          "swind6"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      }
+    ]
+  },
+  {
+    "page": "Grains",
+    "controls": [
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Wind"
+        ],
+        "ids": [
+          "swind7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Wind"
+        ],
+        "ids": [
+          "swind1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Wind"
+        ],
+        "ids": [
+          "swind2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Wind"
+        ],
+        "ids": [
+          "swind3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Wind"
+        ],
+        "ids": [
+          "swind4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Wind"
+        ],
+        "ids": [
+          "swind5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Wind"
+        ],
+        "ids": [
+          "swind6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera cloud Amount"
+        ],
+        "ids": [
+          "cloudMix4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur cloud Amount"
+        ],
+        "ids": [
+          "cloudMix5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ cloud Scatter"
+        ],
+        "ids": [
+          "cloudSpread7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Scatter"
+        ],
+        "ids": [
+          "cloudSpread0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ cloud Scatter"
+        ],
+        "ids": [
+          "cloudSpread1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ cloud Scatter"
+        ],
+        "ids": [
+          "cloudSpread2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ cloud Scatter"
+        ],
+        "ids": [
+          "cloudSpread3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera cloud Scatter"
+        ],
+        "ids": [
+          "cloudSpread4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur cloud Scatter"
+        ],
+        "ids": [
+          "cloudSpread5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ cloud Scatter"
+        ],
+        "ids": [
+          "cloudSpread6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ cloud Grain size"
+        ],
+        "ids": [
+          "cloudSize7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Grain size"
+        ],
+        "ids": [
+          "cloudSize0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ cloud Grain size"
+        ],
+        "ids": [
+          "cloudSize1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ cloud Grain size"
+        ],
+        "ids": [
+          "cloudSize2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ cloud Grain size"
+        ],
+        "ids": [
+          "cloudSize3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera cloud Grain size"
+        ],
+        "ids": [
+          "cloudSize4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur cloud Grain size"
+        ],
+        "ids": [
+          "cloudSize5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ cloud Grain size"
+        ],
+        "ids": [
+          "cloudSize6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′"
+        ],
+        "ids": [
+          "stop7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′"
+        ],
+        "ids": [
+          "stop0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′"
+        ],
+        "ids": [
+          "stop1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′"
+        ],
+        "ids": [
+          "stop2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′"
+        ],
+        "ids": [
+          "stop3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera"
+        ],
+        "ids": [
+          "stop4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur"
+        ],
+        "ids": [
+          "stop5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′"
+        ],
+        "ids": [
+          "stop6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.699999988079071
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.699999988079071
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.699999988079071
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.699999988079071
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.699999988079071
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera cloud Amount"
+        ],
+        "ids": [
+          "cloudMix4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.699999988079071
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur cloud Amount"
+        ],
+        "ids": [
+          "cloudMix5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.699999988079071
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.699999988079071
+      }
+    ]
+  },
+  {
+    "page": "Grains, fine",
+    "controls": [
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Wind"
+        ],
+        "ids": [
+          "swind7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Wind"
+        ],
+        "ids": [
+          "swind1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Wind"
+        ],
+        "ids": [
+          "swind2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Wind"
+        ],
+        "ids": [
+          "swind3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Wind"
+        ],
+        "ids": [
+          "swind4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Wind"
+        ],
+        "ids": [
+          "swind5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Wind"
+        ],
+        "ids": [
+          "swind6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ cloud Density"
+        ],
+        "ids": [
+          "cloudDens7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Density"
+        ],
+        "ids": [
+          "cloudDens0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ cloud Density"
+        ],
+        "ids": [
+          "cloudDens1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ cloud Density"
+        ],
+        "ids": [
+          "cloudDens2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ cloud Density"
+        ],
+        "ids": [
+          "cloudDens3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera cloud Density"
+        ],
+        "ids": [
+          "cloudDens4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur cloud Density"
+        ],
+        "ids": [
+          "cloudDens5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ cloud Density"
+        ],
+        "ids": [
+          "cloudDens6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ cloud Time scatter"
+        ],
+        "ids": [
+          "cloudScatter7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Time scatter"
+        ],
+        "ids": [
+          "cloudScatter0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ cloud Time scatter"
+        ],
+        "ids": [
+          "cloudScatter1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ cloud Time scatter"
+        ],
+        "ids": [
+          "cloudScatter2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ cloud Time scatter"
+        ],
+        "ids": [
+          "cloudScatter3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera cloud Time scatter"
+        ],
+        "ids": [
+          "cloudScatter4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur cloud Time scatter"
+        ],
+        "ids": [
+          "cloudScatter5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ cloud Time scatter"
+        ],
+        "ids": [
+          "cloudScatter6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ cloud Pitch random"
+        ],
+        "ids": [
+          "cloudPitchRnd7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Pitch random"
+        ],
+        "ids": [
+          "cloudPitchRnd0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ cloud Pitch random"
+        ],
+        "ids": [
+          "cloudPitchRnd1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ cloud Pitch random"
+        ],
+        "ids": [
+          "cloudPitchRnd2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ cloud Pitch random"
+        ],
+        "ids": [
+          "cloudPitchRnd3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera cloud Pitch random"
+        ],
+        "ids": [
+          "cloudPitchRnd4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur cloud Pitch random"
+        ],
+        "ids": [
+          "cloudPitchRnd5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ cloud Pitch random"
+        ],
+        "ids": [
+          "cloudPitchRnd6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′"
+        ],
+        "ids": [
+          "stop7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′"
+        ],
+        "ids": [
+          "stop0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′"
+        ],
+        "ids": [
+          "stop1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′"
+        ],
+        "ids": [
+          "stop2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′"
+        ],
+        "ids": [
+          "stop3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera"
+        ],
+        "ids": [
+          "stop4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur"
+        ],
+        "ids": [
+          "stop5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′"
+        ],
+        "ids": [
+          "stop6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ cloud Horizontal"
+        ],
+        "ids": [
+          "cloudFlat7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Horizontal"
+        ],
+        "ids": [
+          "cloudFlat0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ cloud Horizontal"
+        ],
+        "ids": [
+          "cloudFlat1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ cloud Horizontal"
+        ],
+        "ids": [
+          "cloudFlat2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ cloud Horizontal"
+        ],
+        "ids": [
+          "cloudFlat3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera cloud Horizontal"
+        ],
+        "ids": [
+          "cloudFlat4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur cloud Horizontal"
+        ],
+        "ids": [
+          "cloudFlat5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ cloud Horizontal"
+        ],
+        "ids": [
+          "cloudFlat6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      }
+    ]
+  },
+  {
+    "page": "Pipes",
+    "controls": [
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Wind"
+        ],
+        "ids": [
+          "swind7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Wind"
+        ],
+        "ids": [
+          "swind1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Wind"
+        ],
+        "ids": [
+          "swind2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Wind"
+        ],
+        "ids": [
+          "swind3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Wind"
+        ],
+        "ids": [
+          "swind4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Wind"
+        ],
+        "ids": [
+          "swind5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Wind"
+        ],
+        "ids": [
+          "swind6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Attack"
+        ],
+        "ids": [
+          "pipeAtt7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Attack"
+        ],
+        "ids": [
+          "pipeAtt0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Attack"
+        ],
+        "ids": [
+          "pipeAtt1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Attack"
+        ],
+        "ids": [
+          "pipeAtt2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Attack"
+        ],
+        "ids": [
+          "pipeAtt3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Attack"
+        ],
+        "ids": [
+          "pipeAtt4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Attack"
+        ],
+        "ids": [
+          "pipeAtt5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Attack"
+        ],
+        "ids": [
+          "pipeAtt6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Overtones level"
+        ],
+        "ids": [
+          "pipeHiGain7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Overtones level"
+        ],
+        "ids": [
+          "pipeHiGain0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Overtones level"
+        ],
+        "ids": [
+          "pipeHiGain1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Overtones level"
+        ],
+        "ids": [
+          "pipeHiGain2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Overtones level"
+        ],
+        "ids": [
+          "pipeHiGain3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Overtones level"
+        ],
+        "ids": [
+          "pipeHiGain4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Overtones level"
+        ],
+        "ids": [
+          "pipeHiGain5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Overtones level"
+        ],
+        "ids": [
+          "pipeHiGain6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Repeat speech"
+        ],
+        "ids": [
+          "pipeRep7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Repeat speech"
+        ],
+        "ids": [
+          "pipeRep0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Repeat speech"
+        ],
+        "ids": [
+          "pipeRep1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Repeat speech"
+        ],
+        "ids": [
+          "pipeRep2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Repeat speech"
+        ],
+        "ids": [
+          "pipeRep3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Repeat speech"
+        ],
+        "ids": [
+          "pipeRep4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Repeat speech"
+        ],
+        "ids": [
+          "pipeRep5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Repeat speech"
+        ],
+        "ids": [
+          "pipeRep6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′"
+        ],
+        "ids": [
+          "stop7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′"
+        ],
+        "ids": [
+          "stop0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′"
+        ],
+        "ids": [
+          "stop1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′"
+        ],
+        "ids": [
+          "stop2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′"
+        ],
+        "ids": [
+          "stop3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera"
+        ],
+        "ids": [
+          "stop4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur"
+        ],
+        "ids": [
+          "stop5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′"
+        ],
+        "ids": [
+          "stop6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Speech only"
+        ],
+        "ids": [
+          "pipeIso7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Speech only"
+        ],
+        "ids": [
+          "pipeIso0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Speech only"
+        ],
+        "ids": [
+          "pipeIso1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Speech only"
+        ],
+        "ids": [
+          "pipeIso2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Speech only"
+        ],
+        "ids": [
+          "pipeIso3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Speech only"
+        ],
+        "ids": [
+          "pipeIso4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Speech only"
+        ],
+        "ids": [
+          "pipeIso5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Speech only"
+        ],
+        "ids": [
+          "pipeIso6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      }
+    ]
+  },
+  {
+    "page": "Motion",
+    "controls": [
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Wind"
+        ],
+        "ids": [
+          "swind7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Wind"
+        ],
+        "ids": [
+          "swind1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Wind"
+        ],
+        "ids": [
+          "swind2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Wind"
+        ],
+        "ids": [
+          "swind3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Wind"
+        ],
+        "ids": [
+          "swind4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Wind"
+        ],
+        "ids": [
+          "swind5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Wind"
+        ],
+        "ids": [
+          "swind6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ motion"
+        ],
+        "ids": [
+          "motion7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ motion"
+        ],
+        "ids": [
+          "motion0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ motion"
+        ],
+        "ids": [
+          "motion1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ motion"
+        ],
+        "ids": [
+          "motion2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ motion"
+        ],
+        "ids": [
+          "motion3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera motion"
+        ],
+        "ids": [
+          "motion4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur motion"
+        ],
+        "ids": [
+          "motion5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ motion"
+        ],
+        "ids": [
+          "motion6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ speed"
+        ],
+        "ids": [
+          "rate7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ speed"
+        ],
+        "ids": [
+          "rate0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ speed"
+        ],
+        "ids": [
+          "rate1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ speed"
+        ],
+        "ids": [
+          "rate2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ speed"
+        ],
+        "ids": [
+          "rate3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera speed"
+        ],
+        "ids": [
+          "rate4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur speed"
+        ],
+        "ids": [
+          "rate5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ speed"
+        ],
+        "ids": [
+          "rate6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ depth"
+        ],
+        "ids": [
+          "depth7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ depth"
+        ],
+        "ids": [
+          "depth0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ depth"
+        ],
+        "ids": [
+          "depth1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ depth"
+        ],
+        "ids": [
+          "depth2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ depth"
+        ],
+        "ids": [
+          "depth3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera depth"
+        ],
+        "ids": [
+          "depth4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur depth"
+        ],
+        "ids": [
+          "depth5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ depth"
+        ],
+        "ids": [
+          "depth6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′"
+        ],
+        "ids": [
+          "stop7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′"
+        ],
+        "ids": [
+          "stop0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′"
+        ],
+        "ids": [
+          "stop1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′"
+        ],
+        "ids": [
+          "stop2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′"
+        ],
+        "ids": [
+          "stop3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera"
+        ],
+        "ids": [
+          "stop4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur"
+        ],
+        "ids": [
+          "stop5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′"
+        ],
+        "ids": [
+          "stop6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Stands still",
+        "params": [
+          "Praestant 16′ speed"
+        ],
+        "ids": [
+          "rate7"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.5,
+        "hi": 0.5
+      },
+      {
+        "name": "Stands still",
+        "params": [
+          "Praestant 8′ speed"
+        ],
+        "ids": [
+          "rate0"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.5,
+        "hi": 0.5
+      },
+      {
+        "name": "Stands still",
+        "params": [
+          "Gedackt 8′ speed"
+        ],
+        "ids": [
+          "rate1"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.5,
+        "hi": 0.5
+      },
+      {
+        "name": "Stands still",
+        "params": [
+          "Octave 4′ speed"
+        ],
+        "ids": [
+          "rate2"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.5,
+        "hi": 0.5
+      },
+      {
+        "name": "Stands still",
+        "params": [
+          "Octave 2′ speed"
+        ],
+        "ids": [
+          "rate3"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.5,
+        "hi": 0.5
+      },
+      {
+        "name": "Stands still",
+        "params": [
+          "Sesquialtera speed"
+        ],
+        "ids": [
+          "rate4"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.5,
+        "hi": 0.5
+      },
+      {
+        "name": "Stands still",
+        "params": [
+          "Mixtur speed"
+        ],
+        "ids": [
+          "rate5"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.5,
+        "hi": 0.5
+      },
+      {
+        "name": "Stands still",
+        "params": [
+          "Trompete 8′ speed"
+        ],
+        "ids": [
+          "rate6"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.5,
+        "hi": 0.5
+      }
+    ]
+  },
+  {
+    "page": "Place",
+    "controls": [
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Wind"
+        ],
+        "ids": [
+          "swind7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Wind"
+        ],
+        "ids": [
+          "swind1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Wind"
+        ],
+        "ids": [
+          "swind2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Wind"
+        ],
+        "ids": [
+          "swind3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Wind"
+        ],
+        "ids": [
+          "swind4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Wind"
+        ],
+        "ids": [
+          "swind5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Wind"
+        ],
+        "ids": [
+          "swind6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Distance"
+        ],
+        "ids": [
+          "layDist7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Distance"
+        ],
+        "ids": [
+          "layDist0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Distance"
+        ],
+        "ids": [
+          "layDist1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Distance"
+        ],
+        "ids": [
+          "layDist2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Distance"
+        ],
+        "ids": [
+          "layDist3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Distance"
+        ],
+        "ids": [
+          "layDist4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Distance"
+        ],
+        "ids": [
+          "layDist5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Distance"
+        ],
+        "ids": [
+          "layDist6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Height"
+        ],
+        "ids": [
+          "layElev7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Height"
+        ],
+        "ids": [
+          "layElev0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Height"
+        ],
+        "ids": [
+          "layElev1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Height"
+        ],
+        "ids": [
+          "layElev2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Height"
+        ],
+        "ids": [
+          "layElev3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Height"
+        ],
+        "ids": [
+          "layElev4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Height"
+        ],
+        "ids": [
+          "layElev5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Height"
+        ],
+        "ids": [
+          "layElev6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Extent"
+        ],
+        "ids": [
+          "pipeWidth7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Extent"
+        ],
+        "ids": [
+          "pipeWidth0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Extent"
+        ],
+        "ids": [
+          "pipeWidth1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Extent"
+        ],
+        "ids": [
+          "pipeWidth2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Extent"
+        ],
+        "ids": [
+          "pipeWidth3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Extent"
+        ],
+        "ids": [
+          "pipeWidth4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Extent"
+        ],
+        "ids": [
+          "pipeWidth5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Extent"
+        ],
+        "ids": [
+          "pipeWidth6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′"
+        ],
+        "ids": [
+          "stop7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′"
+        ],
+        "ids": [
+          "stop0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′"
+        ],
+        "ids": [
+          "stop1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′"
+        ],
+        "ids": [
+          "stop2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′"
+        ],
+        "ids": [
+          "stop3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera"
+        ],
+        "ids": [
+          "stop4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur"
+        ],
+        "ids": [
+          "stop5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′"
+        ],
+        "ids": [
+          "stop6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Close by",
+        "params": [
+          "Praestant 16′ Distance"
+        ],
+        "ids": [
+          "layDist7"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.0,
+        "hi": 0.0
+      },
+      {
+        "name": "Close by",
+        "params": [
+          "Praestant 8′ Distance"
+        ],
+        "ids": [
+          "layDist0"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.0,
+        "hi": 0.0
+      },
+      {
+        "name": "Close by",
+        "params": [
+          "Gedackt 8′ Distance"
+        ],
+        "ids": [
+          "layDist1"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.0,
+        "hi": 0.0
+      },
+      {
+        "name": "Close by",
+        "params": [
+          "Octave 4′ Distance"
+        ],
+        "ids": [
+          "layDist2"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.0,
+        "hi": 0.0
+      },
+      {
+        "name": "Close by",
+        "params": [
+          "Octave 2′ Distance"
+        ],
+        "ids": [
+          "layDist3"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.0,
+        "hi": 0.0
+      },
+      {
+        "name": "Close by",
+        "params": [
+          "Sesquialtera Distance"
+        ],
+        "ids": [
+          "layDist4"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.0,
+        "hi": 0.0
+      },
+      {
+        "name": "Close by",
+        "params": [
+          "Mixtur Distance"
+        ],
+        "ids": [
+          "layDist5"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.0,
+        "hi": 0.0
+      },
+      {
+        "name": "Close by",
+        "params": [
+          "Trompete 8′ Distance"
+        ],
+        "ids": [
+          "layDist6"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.0,
+        "hi": 0.0
+      }
+    ]
+  },
+  {
+    "page": "One stop",
+    "controls": [
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ volume"
+        ],
+        "ids": [
+          "vol0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Scatter"
+        ],
+        "ids": [
+          "cloudSpread0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Grain size"
+        ],
+        "ids": [
+          "cloudSize0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Density"
+        ],
+        "ids": [
+          "cloudDens0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Distance"
+        ],
+        "ids": [
+          "layDist0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Extent"
+        ],
+        "ids": [
+          "pipeWidth0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Time scatter"
+        ],
+        "ids": [
+          "cloudScatter0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Density random"
+        ],
+        "ids": [
+          "cloudRateRnd0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Size random"
+        ],
+        "ids": [
+          "cloudSizeRnd0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Pitch"
+        ],
+        "ids": [
+          "cloudPitch0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Pitch random"
+        ],
+        "ids": [
+          "cloudPitchRnd0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Attack"
+        ],
+        "ids": [
+          "cloudAtt0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Fade out"
+        ],
+        "ids": [
+          "cloudDec0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Distribution"
+        ],
+        "ids": [
+          "cloudShape0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Attack"
+        ],
+        "ids": [
+          "pipeAtt0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Speech sharpness"
+        ],
+        "ids": [
+          "pipeSharp0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Speech only"
+        ],
+        "ids": [
+          "pipeIso0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Repeat speech"
+        ],
+        "ids": [
+          "pipeRep0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Cut-off"
+        ],
+        "ids": [
+          "pipePuff0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Overtones from"
+        ],
+        "ids": [
+          "pipeHiFreq0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Overtones level"
+        ],
+        "ids": [
+          "pipeHiGain0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Overtones velocity"
+        ],
+        "ids": [
+          "pipeHiShape0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ motion"
+        ],
+        "ids": [
+          "motion0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ speed"
+        ],
+        "ids": [
+          "rate0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.75
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ depth"
+        ],
+        "ids": [
+          "depth0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Ellipse"
+        ],
+        "ids": [
+          "ellipse0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Height"
+        ],
+        "ids": [
+          "layElev0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Breath"
+        ],
+        "ids": [
+          "pipeHauch0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind leak"
+        ],
+        "ids": [
+          "pipeLeak0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Tremulant"
+        ],
+        "ids": [
+          "pipeTrem0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′"
+        ],
+        "ids": [
+          "stop0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Full wind",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Amount"
+        ],
+        "ids": [
+          "cloudMix0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.699999988079071
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ cloud Horizontal"
+        ],
+        "ids": [
+          "cloudFlat0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Speech only"
+        ],
+        "ids": [
+          "pipeIso0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Stands still",
+        "params": [
+          "Praestant 8′ speed"
+        ],
+        "ids": [
+          "rate0"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.5,
+        "hi": 0.5
+      },
+      {
+        "name": "Close by",
+        "params": [
+          "Praestant 8′ Distance"
+        ],
+        "ids": [
+          "layDist0"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.0,
+        "hi": 0.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Repeat speech"
+        ],
+        "ids": [
+          "pipeRep0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      }
+    ]
+  },
+  {
+    "page": "Macros",
+    "controls": [
+      {
+        "name": "Storm",
+        "params": [
+          "Tremulant depth",
+          "Tremulant tempo",
+          "Tremulant",
+          "Wind leaks",
+          "Bellows wind consumption",
+          "Praestant 16′ Breath",
+          "Praestant 8′ Breath",
+          "Gedackt 8′ Breath",
+          "Octave 4′ Breath",
+          "Octave 2′ Breath",
+          "Sesquialtera Breath",
+          "Mixtur Breath",
+          "Trompete 8′ Breath"
+        ],
+        "ids": [
+          "tremDepth",
+          "tremRate",
+          "tremOn",
+          "fxLeakLevel",
+          "lvBellows",
+          "pipeHauch7",
+          "pipeHauch0",
+          "pipeHauch1",
+          "pipeHauch2",
+          "pipeHauch3",
+          "pipeHauch4",
+          "pipeHauch5",
+          "pipeHauch6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.100000001490116,
+        "hi": 0.800000011920929
+      },
+      {
+        "name": "Fog",
+        "params": [
+          "Reverb",
+          "Saal scatter",
+          "Air",
+          "Look reverb fog",
+          "Praestant 16′ Extent",
+          "Praestant 8′ Extent",
+          "Gedackt 8′ Extent",
+          "Octave 4′ Extent",
+          "Octave 2′ Extent",
+          "Sesquialtera Extent",
+          "Mixtur Extent",
+          "Trompete 8′ Extent"
+        ],
+        "ids": [
+          "irWet",
+          "simScatter",
+          "air",
+          "lookFog",
+          "pipeWidth7",
+          "pipeWidth0",
+          "pipeWidth1",
+          "pipeWidth2",
+          "pipeWidth3",
+          "pipeWidth4",
+          "pipeWidth5",
+          "pipeWidth6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.699999988079071
+      },
+      {
+        "name": "Atomise",
+        "params": [
+          "Praestant 16′ cloud Amount",
+          "Praestant 8′ cloud Amount",
+          "Gedackt 8′ cloud Amount",
+          "Octave 4′ cloud Amount",
+          "Octave 2′ cloud Amount",
+          "Sesquialtera cloud Amount",
+          "Mixtur cloud Amount",
+          "Trompete 8′ cloud Amount",
+          "Praestant 16′ cloud Scatter",
+          "Praestant 8′ cloud Scatter",
+          "Gedackt 8′ cloud Scatter",
+          "Octave 4′ cloud Scatter",
+          "Octave 2′ cloud Scatter",
+          "Sesquialtera cloud Scatter",
+          "Mixtur cloud Scatter",
+          "Trompete 8′ cloud Scatter",
+          "Praestant 16′ cloud Grain size",
+          "Praestant 8′ cloud Grain size",
+          "Gedackt 8′ cloud Grain size",
+          "Octave 4′ cloud Grain size",
+          "Octave 2′ cloud Grain size",
+          "Sesquialtera cloud Grain size",
+          "Mixtur cloud Grain size",
+          "Trompete 8′ cloud Grain size",
+          "Praestant 16′ cloud Time scatter",
+          "Praestant 8′ cloud Time scatter",
+          "Gedackt 8′ cloud Time scatter",
+          "Octave 4′ cloud Time scatter",
+          "Octave 2′ cloud Time scatter",
+          "Sesquialtera cloud Time scatter",
+          "Mixtur cloud Time scatter",
+          "Trompete 8′ cloud Time scatter"
+        ],
+        "ids": [
+          "cloudMix7",
+          "cloudMix0",
+          "cloudMix1",
+          "cloudMix2",
+          "cloudMix3",
+          "cloudMix4",
+          "cloudMix5",
+          "cloudMix6",
+          "cloudSpread7",
+          "cloudSpread0",
+          "cloudSpread1",
+          "cloudSpread2",
+          "cloudSpread3",
+          "cloudSpread4",
+          "cloudSpread5",
+          "cloudSpread6",
+          "cloudSize7",
+          "cloudSize0",
+          "cloudSize1",
+          "cloudSize2",
+          "cloudSize3",
+          "cloudSize4",
+          "cloudSize5",
+          "cloudSize6",
+          "cloudScatter7",
+          "cloudScatter0",
+          "cloudScatter1",
+          "cloudScatter2",
+          "cloudScatter3",
+          "cloudScatter4",
+          "cloudScatter5",
+          "cloudScatter6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.100000001490116,
+        "hi": 0.899999976158142
+      },
+      {
+        "name": "Far away",
+        "params": [
+          "Emphasise depth",
+          "Distance",
+          "Praestant 16′ Distance",
+          "Praestant 8′ Distance",
+          "Gedackt 8′ Distance",
+          "Octave 4′ Distance",
+          "Octave 2′ Distance",
+          "Sesquialtera Distance",
+          "Mixtur Distance",
+          "Trompete 8′ Distance"
+        ],
+        "ids": [
+          "depthEmph",
+          "distAmount",
+          "layDist7",
+          "layDist0",
+          "layDist1",
+          "layDist2",
+          "layDist3",
+          "layDist4",
+          "layDist5",
+          "layDist6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.25,
+        "hi": 0.899999976158142
+      },
+      {
+        "name": "Whirl",
+        "params": [
+          "Praestant 16′ depth",
+          "Praestant 8′ depth",
+          "Gedackt 8′ depth",
+          "Octave 4′ depth",
+          "Octave 2′ depth",
+          "Sesquialtera depth",
+          "Mixtur depth",
+          "Trompete 8′ depth",
+          "Praestant 16′ speed",
+          "Praestant 8′ speed",
+          "Gedackt 8′ speed",
+          "Octave 4′ speed",
+          "Octave 2′ speed",
+          "Sesquialtera speed",
+          "Mixtur speed",
+          "Trompete 8′ speed",
+          "Doppler",
+          "Praestant 16′ motion",
+          "Praestant 8′ motion",
+          "Gedackt 8′ motion",
+          "Octave 4′ motion",
+          "Octave 2′ motion",
+          "Sesquialtera motion",
+          "Mixtur motion",
+          "Trompete 8′ motion"
+        ],
+        "ids": [
+          "depth7",
+          "depth0",
+          "depth1",
+          "depth2",
+          "depth3",
+          "depth4",
+          "depth5",
+          "depth6",
+          "rate7",
+          "rate0",
+          "rate1",
+          "rate2",
+          "rate3",
+          "rate4",
+          "rate5",
+          "rate6",
+          "doppler",
+          "motion7",
+          "motion0",
+          "motion1",
+          "motion2",
+          "motion3",
+          "motion4",
+          "motion5",
+          "motion6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.076923079788685
+      },
+      {
+        "name": "Decay",
+        "params": [
+          "Decay amount",
+          "Erode room",
+          "Dropouts",
+          "Look walls fade away",
+          "Look wear"
+        ],
+        "ids": [
+          "degAmount",
+          "spcErode",
+          "degDropouts",
+          "lookWalls",
+          "lookWear"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Glass",
+        "params": [
+          "Ice (reflections)",
+          "Detuning",
+          "Look shine",
+          "Praestant 16′ Overtones level",
+          "Praestant 8′ Overtones level",
+          "Gedackt 8′ Overtones level",
+          "Octave 4′ Overtones level",
+          "Octave 2′ Overtones level",
+          "Sesquialtera Overtones level",
+          "Mixtur Overtones level",
+          "Trompete 8′ Overtones level"
+        ],
+        "ids": [
+          "simIce",
+          "detune",
+          "lookShine",
+          "pipeHiGain7",
+          "pipeHiGain0",
+          "pipeHiGain1",
+          "pipeHiGain2",
+          "pipeHiGain3",
+          "pipeHiGain4",
+          "pipeHiGain5",
+          "pipeHiGain6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.569999992847443,
+        "hi": 0.949999988079071
+      },
+      {
+        "name": "Dream",
+        "params": [
+          "Double exposure",
+          "Exposure",
+          "Echoes",
+          "Smear",
+          "Look light trails"
+        ],
+        "ids": [
+          "fxDexMix",
+          "fxExpoMix",
+          "fxEchoLevel",
+          "freezeSmear",
+          "lookTrails"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Wind"
+        ],
+        "ids": [
+          "swind7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Wind"
+        ],
+        "ids": [
+          "swind1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Wind"
+        ],
+        "ids": [
+          "swind2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Wind"
+        ],
+        "ids": [
+          "swind3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Wind"
+        ],
+        "ids": [
+          "swind4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Wind"
+        ],
+        "ids": [
+          "swind5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Wind"
+        ],
+        "ids": [
+          "swind6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ volume"
+        ],
+        "ids": [
+          "vol7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ volume"
+        ],
+        "ids": [
+          "vol0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ volume"
+        ],
+        "ids": [
+          "vol1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ volume"
+        ],
+        "ids": [
+          "vol2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ volume"
+        ],
+        "ids": [
+          "vol3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera volume"
+        ],
+        "ids": [
+          "vol4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur volume"
+        ],
+        "ids": [
+          "vol5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ volume"
+        ],
+        "ids": [
+          "vol6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Volume"
+        ],
+        "ids": [
+          "master"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Motor"
+        ],
+        "ids": [
+          "wind"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Tempo"
+        ],
+        "ids": [
+          "tempo"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Reference pitch"
+        ],
+        "ids": [
+          "pitch"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Direct sound of the IR"
+        ],
+        "ids": [
+          "irDirect"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Saal reverb tail"
+        ],
+        "ids": [
+          "simTail"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Saal size"
+        ],
+        "ids": [
+          "simSize"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Saal High damping"
+        ],
+        "ids": [
+          "simHigh"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′"
+        ],
+        "ids": [
+          "stop7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′"
+        ],
+        "ids": [
+          "stop0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′"
+        ],
+        "ids": [
+          "stop1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′"
+        ],
+        "ids": [
+          "stop2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′"
+        ],
+        "ids": [
+          "stop3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera"
+        ],
+        "ids": [
+          "stop4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur"
+        ],
+        "ids": [
+          "stop5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′"
+        ],
+        "ids": [
+          "stop6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Storm",
+        "params": [
+          "Tremulant depth",
+          "Tremulant tempo",
+          "Tremulant",
+          "Wind leaks",
+          "Bellows wind consumption",
+          "Praestant 16′ Breath",
+          "Praestant 8′ Breath",
+          "Gedackt 8′ Breath",
+          "Octave 4′ Breath",
+          "Octave 2′ Breath",
+          "Sesquialtera Breath",
+          "Mixtur Breath",
+          "Trompete 8′ Breath"
+        ],
+        "ids": [
+          "tremDepth",
+          "tremRate",
+          "tremOn",
+          "fxLeakLevel",
+          "lvBellows",
+          "pipeHauch7",
+          "pipeHauch0",
+          "pipeHauch1",
+          "pipeHauch2",
+          "pipeHauch3",
+          "pipeHauch4",
+          "pipeHauch5",
+          "pipeHauch6"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.800000011920929,
+        "hi": 0.800000011920929
+      },
+      {
+        "name": "Fog",
+        "params": [
+          "Reverb",
+          "Saal scatter",
+          "Air",
+          "Look reverb fog",
+          "Praestant 16′ Extent",
+          "Praestant 8′ Extent",
+          "Gedackt 8′ Extent",
+          "Octave 4′ Extent",
+          "Octave 2′ Extent",
+          "Sesquialtera Extent",
+          "Mixtur Extent",
+          "Trompete 8′ Extent"
+        ],
+        "ids": [
+          "irWet",
+          "simScatter",
+          "air",
+          "lookFog",
+          "pipeWidth7",
+          "pipeWidth0",
+          "pipeWidth1",
+          "pipeWidth2",
+          "pipeWidth3",
+          "pipeWidth4",
+          "pipeWidth5",
+          "pipeWidth6"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.699999988079071,
+        "hi": 0.699999988079071
+      },
+      {
+        "name": "Atomise",
+        "params": [
+          "Praestant 16′ cloud Amount",
+          "Praestant 8′ cloud Amount",
+          "Gedackt 8′ cloud Amount",
+          "Octave 4′ cloud Amount",
+          "Octave 2′ cloud Amount",
+          "Sesquialtera cloud Amount",
+          "Mixtur cloud Amount",
+          "Trompete 8′ cloud Amount",
+          "Praestant 16′ cloud Scatter",
+          "Praestant 8′ cloud Scatter",
+          "Gedackt 8′ cloud Scatter",
+          "Octave 4′ cloud Scatter",
+          "Octave 2′ cloud Scatter",
+          "Sesquialtera cloud Scatter",
+          "Mixtur cloud Scatter",
+          "Trompete 8′ cloud Scatter",
+          "Praestant 16′ cloud Grain size",
+          "Praestant 8′ cloud Grain size",
+          "Gedackt 8′ cloud Grain size",
+          "Octave 4′ cloud Grain size",
+          "Octave 2′ cloud Grain size",
+          "Sesquialtera cloud Grain size",
+          "Mixtur cloud Grain size",
+          "Trompete 8′ cloud Grain size",
+          "Praestant 16′ cloud Time scatter",
+          "Praestant 8′ cloud Time scatter",
+          "Gedackt 8′ cloud Time scatter",
+          "Octave 4′ cloud Time scatter",
+          "Octave 2′ cloud Time scatter",
+          "Sesquialtera cloud Time scatter",
+          "Mixtur cloud Time scatter",
+          "Trompete 8′ cloud Time scatter"
+        ],
+        "ids": [
+          "cloudMix7",
+          "cloudMix0",
+          "cloudMix1",
+          "cloudMix2",
+          "cloudMix3",
+          "cloudMix4",
+          "cloudMix5",
+          "cloudMix6",
+          "cloudSpread7",
+          "cloudSpread0",
+          "cloudSpread1",
+          "cloudSpread2",
+          "cloudSpread3",
+          "cloudSpread4",
+          "cloudSpread5",
+          "cloudSpread6",
+          "cloudSize7",
+          "cloudSize0",
+          "cloudSize1",
+          "cloudSize2",
+          "cloudSize3",
+          "cloudSize4",
+          "cloudSize5",
+          "cloudSize6",
+          "cloudScatter7",
+          "cloudScatter0",
+          "cloudScatter1",
+          "cloudScatter2",
+          "cloudScatter3",
+          "cloudScatter4",
+          "cloudScatter5",
+          "cloudScatter6"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.899999976158142,
+        "hi": 0.899999976158142
+      },
+      {
+        "name": "Far away",
+        "params": [
+          "Emphasise depth",
+          "Distance",
+          "Praestant 16′ Distance",
+          "Praestant 8′ Distance",
+          "Gedackt 8′ Distance",
+          "Octave 4′ Distance",
+          "Octave 2′ Distance",
+          "Sesquialtera Distance",
+          "Mixtur Distance",
+          "Trompete 8′ Distance"
+        ],
+        "ids": [
+          "depthEmph",
+          "distAmount",
+          "layDist7",
+          "layDist0",
+          "layDist1",
+          "layDist2",
+          "layDist3",
+          "layDist4",
+          "layDist5",
+          "layDist6"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.899999976158142,
+        "hi": 0.899999976158142
+      },
+      {
+        "name": "Whirl",
+        "params": [
+          "Praestant 16′ depth",
+          "Praestant 8′ depth",
+          "Gedackt 8′ depth",
+          "Octave 4′ depth",
+          "Octave 2′ depth",
+          "Sesquialtera depth",
+          "Mixtur depth",
+          "Trompete 8′ depth",
+          "Praestant 16′ speed",
+          "Praestant 8′ speed",
+          "Gedackt 8′ speed",
+          "Octave 4′ speed",
+          "Octave 2′ speed",
+          "Sesquialtera speed",
+          "Mixtur speed",
+          "Trompete 8′ speed",
+          "Doppler",
+          "Praestant 16′ motion",
+          "Praestant 8′ motion",
+          "Gedackt 8′ motion",
+          "Octave 4′ motion",
+          "Octave 2′ motion",
+          "Sesquialtera motion",
+          "Mixtur motion",
+          "Trompete 8′ motion"
+        ],
+        "ids": [
+          "depth7",
+          "depth0",
+          "depth1",
+          "depth2",
+          "depth3",
+          "depth4",
+          "depth5",
+          "depth6",
+          "rate7",
+          "rate0",
+          "rate1",
+          "rate2",
+          "rate3",
+          "rate4",
+          "rate5",
+          "rate6",
+          "doppler",
+          "motion7",
+          "motion0",
+          "motion1",
+          "motion2",
+          "motion3",
+          "motion4",
+          "motion5",
+          "motion6"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.076923079788685,
+        "hi": 0.076923079788685
+      },
+      {
+        "name": "Decay",
+        "params": [
+          "Decay amount",
+          "Erode room",
+          "Dropouts",
+          "Look walls fade away",
+          "Look wear"
+        ],
+        "ids": [
+          "degAmount",
+          "spcErode",
+          "degDropouts",
+          "lookWalls",
+          "lookWear"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "Glass",
+        "params": [
+          "Ice (reflections)",
+          "Detuning",
+          "Look shine",
+          "Praestant 16′ Overtones level",
+          "Praestant 8′ Overtones level",
+          "Gedackt 8′ Overtones level",
+          "Octave 4′ Overtones level",
+          "Octave 2′ Overtones level",
+          "Sesquialtera Overtones level",
+          "Mixtur Overtones level",
+          "Trompete 8′ Overtones level"
+        ],
+        "ids": [
+          "simIce",
+          "detune",
+          "lookShine",
+          "pipeHiGain7",
+          "pipeHiGain0",
+          "pipeHiGain1",
+          "pipeHiGain2",
+          "pipeHiGain3",
+          "pipeHiGain4",
+          "pipeHiGain5",
+          "pipeHiGain6"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 0.949999988079071,
+        "hi": 0.949999988079071
+      },
+      {
+        "name": "Dream",
+        "params": [
+          "Double exposure",
+          "Exposure",
+          "Echoes",
+          "Smear",
+          "Look light trails"
+        ],
+        "ids": [
+          "fxDexMix",
+          "fxExpoMix",
+          "fxEchoLevel",
+          "freezeSmear",
+          "lookTrails"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      }
+    ]
+  },
+  {
+    "page": "Sound and room",
+    "controls": [
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Wind"
+        ],
+        "ids": [
+          "swind7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Wind"
+        ],
+        "ids": [
+          "swind1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Wind"
+        ],
+        "ids": [
+          "swind2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Wind"
+        ],
+        "ids": [
+          "swind3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Wind"
+        ],
+        "ids": [
+          "swind4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Wind"
+        ],
+        "ids": [
+          "swind5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Wind"
+        ],
+        "ids": [
+          "swind6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Reverb"
+        ],
+        "ids": [
+          "irWet"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Direct sound of the IR"
+        ],
+        "ids": [
+          "irDirect"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Saal reverb tail"
+        ],
+        "ids": [
+          "simTail"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Saal early reflections"
+        ],
+        "ids": [
+          "simEr"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Saal size"
+        ],
+        "ids": [
+          "simSize"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Saal Absorption walls"
+        ],
+        "ids": [
+          "simAbs"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Saal High damping"
+        ],
+        "ids": [
+          "simHigh"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Saal scatter"
+        ],
+        "ids": [
+          "simScatter"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Volume"
+        ],
+        "ids": [
+          "master"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Motor"
+        ],
+        "ids": [
+          "wind"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Tremulant tempo"
+        ],
+        "ids": [
+          "tremRate"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Tremulant depth"
+        ],
+        "ids": [
+          "tremDepth"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Detuning"
+        ],
+        "ids": [
+          "detune"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Reference pitch"
+        ],
+        "ids": [
+          "pitch"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Doppler"
+        ],
+        "ids": [
+          "doppler"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Smear"
+        ],
+        "ids": [
+          "freezeSmear"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Decay amount"
+        ],
+        "ids": [
+          "degAmount"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Erode room"
+        ],
+        "ids": [
+          "spcErode"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Weather room"
+        ],
+        "ids": [
+          "spcWeather"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Bellows wind consumption"
+        ],
+        "ids": [
+          "lvBellows"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Purity"
+        ],
+        "ids": [
+          "lvPure"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Exposure"
+        ],
+        "ids": [
+          "fxExpoMix"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Double exposure"
+        ],
+        "ids": [
+          "fxDexMix"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Ice (reflections)"
+        ],
+        "ids": [
+          "simIce"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′"
+        ],
+        "ids": [
+          "stop7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′"
+        ],
+        "ids": [
+          "stop0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′"
+        ],
+        "ids": [
+          "stop1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′"
+        ],
+        "ids": [
+          "stop2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′"
+        ],
+        "ids": [
+          "stop3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera"
+        ],
+        "ids": [
+          "stop4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur"
+        ],
+        "ids": [
+          "stop5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′"
+        ],
+        "ids": [
+          "stop6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Decay amount"
+        ],
+        "ids": [
+          "degAmount"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.5
+      },
+      {
+        "name": "",
+        "params": [
+          "Erode room"
+        ],
+        "ids": [
+          "spcErode"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.5
+      },
+      {
+        "name": "",
+        "params": [
+          "Weather room"
+        ],
+        "ids": [
+          "spcWeather"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.5
+      },
+      {
+        "name": "",
+        "params": [
+          "Bellows wind consumption"
+        ],
+        "ids": [
+          "lvBellows"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.5
+      },
+      {
+        "name": "",
+        "params": [
+          "Purity"
+        ],
+        "ids": [
+          "lvPure"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Exposure"
+        ],
+        "ids": [
+          "fxExpoMix"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.5
+      },
+      {
+        "name": "",
+        "params": [
+          "Double exposure"
+        ],
+        "ids": [
+          "fxDexMix"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.5
+      },
+      {
+        "name": "",
+        "params": [
+          "Ice (reflections)"
+        ],
+        "ids": [
+          "simIce"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 0.5
+      }
+    ]
+  },
+  {
+    "page": "Glitch",
+    "controls": [
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Wind"
+        ],
+        "ids": [
+          "swind7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Wind"
+        ],
+        "ids": [
+          "swind1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Wind"
+        ],
+        "ids": [
+          "swind2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Wind"
+        ],
+        "ids": [
+          "swind3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Wind"
+        ],
+        "ids": [
+          "swind4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Wind"
+        ],
+        "ids": [
+          "swind5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Wind"
+        ],
+        "ids": [
+          "swind6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Grain"
+        ],
+        "ids": [
+          "degGrain"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Dropouts"
+        ],
+        "ids": [
+          "degDropouts"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Wind wobble"
+        ],
+        "ids": [
+          "degWobble"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Bit depth"
+        ],
+        "ids": [
+          "degBits"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sample rate"
+        ],
+        "ids": [
+          "degRate"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch stutter"
+        ],
+        "ids": [
+          "degStutter"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch tape splice"
+        ],
+        "ids": [
+          "degSplice"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch hard edges"
+        ],
+        "ids": [
+          "degZero"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Space glitch tempo"
+        ],
+        "ids": [
+          "spcGlRate"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Space glitch Targets per hit"
+        ],
+        "ids": [
+          "spcGlCount"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Space glitch Length max"
+        ],
+        "ids": [
+          "spcGlLenMax"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Space glitch Edges"
+        ],
+        "ids": [
+          "spcGlEdge"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Space glitch Delete"
+        ],
+        "ids": [
+          "spcGlErase"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Space glitch Rotate"
+        ],
+        "ids": [
+          "spcGlRotate"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Space glitch Degrade"
+        ],
+        "ids": [
+          "spcGlDegrade"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Space glitch Rotation angle"
+        ],
+        "ids": [
+          "spcGlAngle"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch datamosh"
+        ],
+        "ids": [
+          "glitchMosh"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch pixel sort"
+        ],
+        "ids": [
+          "glitchSort"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch colour split"
+        ],
+        "ids": [
+          "glitchSplit"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch blocks"
+        ],
+        "ids": [
+          "glitchCrush"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch tears"
+        ],
+        "ids": [
+          "glitchTear"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch scan lines"
+        ],
+        "ids": [
+          "glitchScan"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch stutter"
+        ],
+        "ids": [
+          "glitchStutter"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch on attacks"
+        ],
+        "ids": [
+          "glitchAttack"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′"
+        ],
+        "ids": [
+          "stop7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′"
+        ],
+        "ids": [
+          "stop0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′"
+        ],
+        "ids": [
+          "stop1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′"
+        ],
+        "ids": [
+          "stop2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′"
+        ],
+        "ids": [
+          "stop3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera"
+        ],
+        "ids": [
+          "stop4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur"
+        ],
+        "ids": [
+          "stop5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′"
+        ],
+        "ids": [
+          "stop6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch datamosh"
+        ],
+        "ids": [
+          "glitchMosh"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch pixel sort"
+        ],
+        "ids": [
+          "glitchSort"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch colour split"
+        ],
+        "ids": [
+          "glitchSplit"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch blocks"
+        ],
+        "ids": [
+          "glitchCrush"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch tears"
+        ],
+        "ids": [
+          "glitchTear"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch scan lines"
+        ],
+        "ids": [
+          "glitchScan"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch stutter"
+        ],
+        "ids": [
+          "glitchStutter"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch on attacks"
+        ],
+        "ids": [
+          "glitchAttack"
+        ],
+        "toggle": false,
+        "hold": true,
+        "lo": 1.0,
+        "hi": 1.0
+      }
+    ]
+  },
+  {
+    "page": "3D Saal",
+    "controls": [
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′ Wind"
+        ],
+        "ids": [
+          "swind7"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′ Wind"
+        ],
+        "ids": [
+          "swind0"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′ Wind"
+        ],
+        "ids": [
+          "swind1"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′ Wind"
+        ],
+        "ids": [
+          "swind2"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′ Wind"
+        ],
+        "ids": [
+          "swind3"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera Wind"
+        ],
+        "ids": [
+          "swind4"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur Wind"
+        ],
+        "ids": [
+          "swind5"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′ Wind"
+        ],
+        "ids": [
+          "swind6"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look daylight"
+        ],
+        "ids": [
+          "lookDay"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look time of day"
+        ],
+        "ids": [
+          "lookHour"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look light rays"
+        ],
+        "ids": [
+          "lookRays"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look ray width"
+        ],
+        "ids": [
+          "lookRayWidth"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look reverb fog"
+        ],
+        "ids": [
+          "lookFog"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look dust"
+        ],
+        "ids": [
+          "lookDust"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look dust stirred up"
+        ],
+        "ids": [
+          "lookDustStir"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look shadows"
+        ],
+        "ids": [
+          "lookShadows"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look relief"
+        ],
+        "ids": [
+          "lookRelief"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look light trails"
+        ],
+        "ids": [
+          "lookTrails"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look light trail length"
+        ],
+        "ids": [
+          "lookTrailLen"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look pipe light"
+        ],
+        "ids": [
+          "lookPipeLight"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look pipe light colour"
+        ],
+        "ids": [
+          "lookPipeHue"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look pipe light reach"
+        ],
+        "ids": [
+          "lookPipeReach"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look shine"
+        ],
+        "ids": [
+          "lookShine"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look wear"
+        ],
+        "ids": [
+          "lookWear"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Choreography"
+        ],
+        "ids": [
+          "choreoPattern"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Choreography Length"
+        ],
+        "ids": [
+          "choreoTime"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Choreography Extent"
+        ],
+        "ids": [
+          "choreoAmt"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Glitch decay"
+        ],
+        "ids": [
+          "glitchTime"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look ripples on impact"
+        ],
+        "ids": [
+          "lookRipple"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look depth of field"
+        ],
+        "ids": [
+          "lookFocus"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Look walls fade away"
+        ],
+        "ids": [
+          "lookWalls"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sway with the beating"
+        ],
+        "ids": [
+          "beatSway"
+        ],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 16′"
+        ],
+        "ids": [
+          "stop7"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Praestant 8′"
+        ],
+        "ids": [
+          "stop0"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Gedackt 8′"
+        ],
+        "ids": [
+          "stop1"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 4′"
+        ],
+        "ids": [
+          "stop2"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Octave 2′"
+        ],
+        "ids": [
+          "stop3"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sesquialtera"
+        ],
+        "ids": [
+          "stop4"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Mixtur"
+        ],
+        "ids": [
+          "stop5"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Trompete 8′"
+        ],
+        "ids": [
+          "stop6"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Pressure wave"
+        ],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Choreography"
+        ],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Whirlwind"
+        ],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Call back"
+        ],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Magnet"
+        ],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "3D hall photoreal"
+        ],
+        "ids": [
+          "lookPhoto"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Sound field on"
+        ],
+        "ids": [
+          "fieldOn"
+        ],
+        "toggle": true,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [
+          "Light off"
+        ],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      }
+    ]
+  },
+  {
+    "page": "Timeline",
+    "controls": [
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      }
+    ]
+  },
+  {
+    "page": "",
+    "controls": [
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      }
+    ]
+  },
+  {
+    "page": "",
+    "controls": [
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      }
+    ]
+  },
+  {
+    "page": "",
+    "controls": [
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      },
+      {
+        "name": "",
+        "params": [],
+        "ids": [],
+        "toggle": false,
+        "hold": false,
+        "lo": 0.0,
+        "hi": 1.0
+      }
+    ]
+  }
+]

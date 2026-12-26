@@ -56,6 +56,51 @@ inline void midiMapTests(RysumProcessor &proc, juce::Component &content)
                 proc.getMidiPresetName() == name);
     }
 
+    // the table behind the printed guide (scripts/make_launch_guide.py): what every control does, in the words of the program
+    if (const auto to = juce::SystemStats::getEnvironmentVariable("RYSUM_LAUNCH_DUMP", {}); to.isNotEmpty())
+    {
+        proc.loadMidiPreset(novation, false);
+        juce::Array<juce::var> pages;
+        for (int page = 0; page < P::kLaunchPages; ++page)
+        {
+            juce::Array<juce::var> list;
+            for (int i = 0; i < P::kLaunchControls; ++i)
+            {
+                juce::StringArray params, ids;
+                bool toggle = false, hold = false;
+                float lo = 0.0f, hi = 1.0f;
+                for (int s = 0; s < P::kNumMidiMaps; ++s)
+                    if (const auto m = proc.getMidiMap(s); m.param >= 0 && m.cc == P::launchCode(page, i))
+                    {
+                        auto *p = dynamic_cast<juce::AudioProcessorParameterWithID *>(proc.getParameters()[m.param]);
+                        params.add(rysum::trText(p->getName(64)));
+                        ids.add(p->getParameterID());
+                        toggle = m.toggle;
+                        hold = !m.toggle && juce::exactlyEqual(m.lo, m.hi);
+                        lo = m.lo;
+                        hi = m.hi;
+                    }
+                for (int s = 0; s < P::kNumButtonMaps; ++s)
+                    if (const auto b = proc.getButtonMap(s); b.code == P::launchCode(page, i) && b.target.isNotEmpty())
+                        params.add(proc.buttonTargetName(b.target));
+                auto *o = new juce::DynamicObject();
+                o->setProperty("name", rysum::tr(proc.getLaunchName(P::launchCode(page, i))));
+                o->setProperty("params", params);
+                o->setProperty("ids", ids);
+                o->setProperty("toggle", toggle);
+                o->setProperty("hold", hold);
+                o->setProperty("lo", lo);
+                o->setProperty("hi", hi);
+                list.add(juce::var(o));
+            }
+            auto *o = new juce::DynamicObject();
+            o->setProperty("page", rysum::tr(proc.getLaunchPageName(page)));
+            o->setProperty("controls", list);
+            pages.add(juce::var(o));
+        }
+        say("table of the guide written", juce::File(to).replaceWithText(juce::JSON::toString(juce::var(pages))));
+    }
+
     // the user's own: saved, changed, gone back to; what is in no preset is kept
     {
         P::midiPresetFolder().deleteRecursively(); // (the tests' own folder: RYSUM_MIDI_DIR)
