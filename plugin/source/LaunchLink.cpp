@@ -122,6 +122,7 @@ void LaunchLink::open()
 
 void LaunchLink::close()
 {
+    proc.launchHeard = false;
     if (in != nullptr) in->stop();
     in.reset();
     sender.signalThreadShouldExit();
@@ -149,6 +150,7 @@ juce::String LaunchLink::status() const
 
 void LaunchLink::begin()
 {
+    proc.launchHeard = true;
     known.clear();
     homeShown.clear();
     boundVersion = -1;

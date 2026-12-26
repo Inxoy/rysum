@@ -356,6 +356,9 @@ public:
         return launchLinkPtr.get();
     }
     std::atomic<int> launchPage{0};
+    /** (LaunchLink) the link has the device: what its faders and encoders send there is not also read as an
+        ordinary controller, when its port is a MIDI input of the app or the track as well */
+    std::atomic<bool> launchHeard{false};
     /** what a page is called (German; empty = not named) */
     juce::String getLaunchPageName(int p) const
     {

@@ -261,6 +261,27 @@ inline void midiMapTests(RysumProcessor &proc, juce::Component &content)
         say("a macro thrown to its end while held: " + juce::String(thrown, 2) + ", then " + juce::String(par("cloudMix4")->getValue(), 2),
             thrown > 0.99f && std::abs(par("cloudMix4")->getValue() - 0.2f) < 0.005f);
 
+        // the device's port is also a MIDI input of the app: its faders are not a second controller (the seventh sends
+        // CC 11, the expression pedal's), a real pedal still is one
+        {
+            auto played = [&](int channel, int number, int value)
+            {
+                juce::AudioBuffer<float> audio(juce::jmax(proc.getTotalNumInputChannels(), proc.getTotalNumOutputChannels()), 512);
+                audio.clear();
+                juce::MidiBuffer midi;
+                midi.addEvent(juce::MidiMessage::controllerEvent(channel, number, value), 0);
+                proc.processBlock(audio, midi);
+                spin(60);
+                return par("wind")->getValue();
+            };
+            const float before = par("wind")->getValue();
+            par("wind")->setValueNotifyingHost(0.25f);
+            const float fader = played(16, 11, 100), pedal = played(1, 11, 100);
+            par("wind")->setValueNotifyingHost(before);
+            say("the seventh fader leaves the global wind alone: " + juce::String(fader, 2) + ", a pedal moves it: " + juce::String(pedal, 2),
+                std::abs(fader - 0.25f) < 0.01f && std::abs(pedal - 100.0f / 127.0f) < 0.01f);
+        }
+
         // learned like any other controller, on the free page
         go(12);
         const int slot = proc.learnMidiFor(proc.getParamIndex("air"));

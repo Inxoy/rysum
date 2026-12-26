@@ -3449,6 +3449,9 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
             if (!m.isController())
                 continue;
             const int cc = m.getControllerNumber(), v = m.getControllerValue();
+            // (a Launch Control XL 3 that LaunchLink reads: its seventh fader would be the expression pedal, CC 11)
+            if (launchHeard.load() && m.getChannel() == 16 && ((cc >= 5 && cc <= 12) || (cc >= 77 && cc <= 100)))
+                continue;
             if (handleLearnedCc(cc, m.getChannel(), v))
             {
                 any = true;

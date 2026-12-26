@@ -2039,7 +2039,7 @@ On every page but 8 and 9 the big faders are the **wind** of the stops, and on e
   program only. Switch the Launch Control off as a control surface in Ableton, close Components, and switch the
   link on in one Rysum only. Where Windows gives a port to one program at a time, the line under the button says
   that it is in use, and Rysum tries again every three seconds. Newer Windows 11 lets several programs open it:
-  then there is no warning, and they write over each other's screen and lights. In the standalone app, do not also tick this second port as a MIDI input.
+  then there is no warning, and they write over each other's screen and lights. It may also be ticked as a MIDI input of the standalone app: while the link is on, the faders and encoders count once only.
 - When the link is switched off or Rysum closes, the device goes back to its own mode.
 
 The test: `RYSUM_ONLY_MIDI=1` on RysumUiSnapshot (with a pretended device; with `RYSUM_LAUNCH_REAL=1` it also
