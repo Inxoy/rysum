@@ -815,7 +815,8 @@ Ambisonics bus of the selected order (or a stereo pair), in slices of 64 samples
 (\SI{1.3}{ms} at \SI{48}{kHz}): for every slice, pipe positions, modulation and spatial gains are
 recomputed, and gains are ramped linearly across the slice. MIDI events split the slices so that notes
 start sample-accurately. Up to 384 pipe voices and 48 noise voices can sound at once; when the pool is
-full, the oldest releasing voice (else the oldest voice) is stolen.
+full, the oldest releasing voice (else the oldest voice) is stolen. So that this cut is not heard, the oldest releasing
+voices fade out over \SI{30}{ms} as soon as fewer than 96 voices are free (a ten-finger chord on every stop takes 80).
 
 The plug-in declares its output bus as fifth-order Ambisonics (36 channels), so host projects keep their pins, and
 accepts up to 64; the listener plug-in (\S\ref{sec:konzert}) declares 64. In \ui{Stereo},
@@ -932,7 +933,12 @@ position approaches the loop end it crossfades linearly into the corresponding p
 (crossfade up to \SI{30}{ms}, at most a third of the loop); the loop points were chosen for high correlation,
 so a linear fade suffices. On key release the voice crossfades within \SI{40}{ms} from
 wherever it is to \SI{40}{ms} before the recorded release point and then plays the recorded release,
-so every note ends with the real sound of that pipe's pallet closing.
+so every note ends with the real sound of that pipe's pallet closing. Loop and release are the same tone, but the
+key comes up at any phase of it, and two equal tones in opposite phase cancel each other half-way through a linear fade:
+in the engine, 49 of 150 test key-ups (all stops, three moments each) had a hole deeper than \SI{3}{dB} and 29 one
+deeper than \SI{6}{dB}, some \SI{20}{ms} long. The entry point is therefore moved by up to half a period to where two
+periods of the release correlate best with what the voice is playing (48 positions, about 5000 products per key-up);
+after that the deepest hole of the 150 is \SI{0.6}{dB}.
 
 The \emph{Praestant 16′} reads the Praestant 8′ samples at half speed; every key of the virtual
 16′ uses the 8′ pipe of the same name. Notes held by the sustain pedal (CC64) or by \ui{Halten}

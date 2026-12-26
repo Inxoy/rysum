@@ -69,7 +69,13 @@ every pipe of a stop equally loud: `scripts/loudness_normalize.py`). The loudnes
 (ISO 532-1, in sone) of each pipe's sustain; each pipe gets the gain that brings it to the median
 of its stop, so the stops keep their balance and only the differences from key to key go
 (they were up to 1.7 doublings of loudness, the Gedackt; gains -7.1 to +9.6 dB). The recorded
-library keeps the organ's own voicing.
+library keeps the organ's own voicing. `scripts/declick_layers.py` makes a better declicked copy
+of it (thump and loop ticks gone, the tone untouched; see the paper, *Declicking*); choose its
+folder with **Samples-Ordner …** to compare.
+
+When a key is let go, the voice enters the recorded release in phase with what it is playing (else
+the two would cancel each other for some 20 ms at every few key-ups), and the oldest tails fade out
+before the 384 voices run out, so a new note never cuts one off.
 
 ### Stereo
 Output "Stereo" (dropdown at the top right). The plugin writes to channels 1/2.
