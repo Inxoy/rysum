@@ -1389,6 +1389,7 @@ private:
     void updateGlides(const EngineParams &p);
     /** where a pipe joining a glide starts reading: in phase with the pipe sounding now */
     double alignedStart(const Voice &ref, const Voice &v, double from) const noexcept;
+    double alignedRelease(const Voice &v, double target) const noexcept;
     std::array<int, kNumKeys> pitchOrder{}; // the pipe slots from low to high
     std::array<int, kNumKeys> pitchRank{};  // ... and each slot's place in that order
 

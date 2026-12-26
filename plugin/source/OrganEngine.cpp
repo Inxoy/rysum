@@ -1930,7 +1930,9 @@ void OrganEngine::releaseVoice(Voice &v)
         // crossfade from wherever we are (usually inside the loop) to just before the
         // recorded key release, then let the real release tail play
         v.relXfade = true;
-        v.relPos = target;
+        // (in phase with what sounds now: two stretches of one tone at opposite phases would cancel each other
+        // half-way, a gap of some 20 ms at the key-up; the glitch that asks for hard cuts gets none of this)
+        v.relPos = v.wgSlot < 0 && glitchFor(glitchNow, v).zero <= 0.0001f ? alignedRelease(v, target) : target;
         v.relCount = 0;
         v.relLen = juce::jmax(
             1, (int)(0.04 * sr *
@@ -1971,6 +1973,52 @@ float OrganEngine::centsFor(int noteId, int key) const noexcept
     if (!(hz > 1.0f))
         return 0.0f;
     return 1200.0f * std::log2(hz / slotHz[(size_t)key]);
+}
+
+/** the place within half a period of 'target' (the recorded key-up of the same pipe) whose wave runs in phase
+    with what the voice plays now. Two periods compared, 48 points each, at 48 places: some 5000 products. */
+double OrganEngine::alignedRelease(const Voice &v, double target) const noexcept
+{
+    const Pipe &pp = *v.pipe;
+    const double hz = pp.rawReferenceHz > 0.0 ? pp.rawReferenceHz : pp.measuredHz > 0.0 ? pp.measuredHz : pp.nominalHz;
+    if (!(hz > 1.0) || pp.sample == nullptr || v.data == nullptr || v.length < 4)
+        return target;
+    const double per = pp.sample->sampleRate / hz, from = target - 0.5 * per;
+    constexpr int perPts = 48, n = 2 * perPts;
+    if (!(per > 2.0) || from < 0.0)
+        return target;
+    std::array<float, n> a;
+    std::array<float, n + perPts> b;
+    auto fill = [&v, per, perPts](float *out, int count, double x0)
+    {
+        for (int k = 0; k < count; ++k)
+        {
+            const double x = juce::jlimit(0.0, (double)(v.length - 2), x0 + per * k / perPts);
+            const int i = (int)x;
+            const float t = (float)(x - i);
+            out[k] = v.data[i] + t * (v.data[i + 1] - v.data[i]);
+        }
+    };
+    fill(a.data(), n, v.pos);
+    fill(b.data(), n + perPts, from);
+    float eb = 0.0f, bestScore = -1.0e9f;
+    for (int k = 0; k < n; ++k)
+        eb += b[(size_t)k] * b[(size_t)k];
+    int best = perPts / 2;
+    for (int t = 0; t < perPts; ++t)
+    {
+        float ab = 0.0f;
+        for (int k = 0; k < n; ++k)
+            ab += a[(size_t)k] * b[(size_t)(k + t)];
+        const float score = ab / std::sqrt(juce::jmax(1.0e-12f, eb));
+        if (score > bestScore)
+        {
+            bestScore = score;
+            best = t;
+        }
+        eb += b[(size_t)(n + t)] * b[(size_t)(n + t)] - b[(size_t)t] * b[(size_t)t];
+    }
+    return from + per * best / perPts;
 }
 
 double OrganEngine::alignedStart(const Voice &ref, const Voice &v, double from) const noexcept
@@ -7913,6 +7961,26 @@ void OrganEngine::processChunk(juce::AudioBuffer<float> &out, const juce::MidiBu
                 v.killing = true;
                 v.killStep = step;
             }
+    }
+
+    // ---- a new note takes over the oldest tail when no voice is free, and that cut is a click: so when few are
+    // left (a ten-finger chord on every stop takes 80), the oldest tails fade out (30 ms) before they are needed
+    {
+        constexpr int kSpare = 96;
+        int taken = 0;
+        for (const auto &v : voices)
+            taken += v.active && !v.killing ? 1 : 0;
+        for (int over = taken - (kMaxVoices - kSpare); over > 0; --over)
+        {
+            Voice *oldest = nullptr;
+            for (auto &v : voices)
+                if (v.active && !v.held && !v.frozen && !v.killing && (oldest == nullptr || v.age < oldest->age))
+                    oldest = &v;
+            if (oldest == nullptr)
+                break;
+            oldest->killing = true;
+            oldest->killStep = (float)(1.0 / (0.03 * sr));
+        }
     }
 
     // ---- previews requested by the UI

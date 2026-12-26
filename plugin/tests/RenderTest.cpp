@@ -3931,6 +3931,137 @@ static void testHexboard()
     }
 }
 
+// The key-up: the voice crosses over within 40 ms from the held loop into the recorded release. Both are the same tone,
+// so they must meet in phase - otherwise they cancel each other half-way and every other key-up has a small hole.
+// And with every voice taken, a new note must not cut a sounding tail off.
+static void testKeyUpJoins(std::shared_ptr<const SampleLibrary> lib)
+{
+    constexpr double sr = 48000.0;
+    constexpr int B = 256;
+    auto plainParams = []
+    {
+        EngineParams p;
+        p.stopOn = {};
+        p.outputMode = 0;
+        p.wind = 0;
+        p.stopPull = 0;
+        p.clickLevel = 0;
+        p.releaseClick = 0;
+        return p;
+    };
+    int joins = 0;
+    std::array<int, 2> deep{}, dips{};
+    std::array<double, 2> worst{};
+    juce::String worstName;
+    for (int s = 0; s < 7; ++s)
+        for (int k = 1; k < kNumKeys; k += 5)
+        {
+            const auto &pipe = lib->pipes[(size_t)s][(size_t)k];
+            if (!pipe.valid || !pipe.hasLoop() || pipe.release - pipe.loopEnd > 9600)
+                continue;
+            for (int r = 0; r < 3; ++r)
+            {
+                const int up = pipe.loopStart + 9600 + r * 3331;
+                for (int way = 0; way < 2; ++way) // 0 = as it was (a trace of the hard-cut glitch), 1 = in phase
+                {
+                    OrganEngine e;
+                    e.prepare(sr, B);
+                    e.setLibrary(lib);
+                    auto p = plainParams();
+                    p.stopOn[(size_t)s] = true;
+                    if (way == 0)
+                        p.glitch.zero = 0.0002f;
+                    juce::AudioBuffer<float> b(2, B);
+                    std::vector<float> x;
+                    for (int pos = 0; pos < up + 9600; pos += B)
+                    {
+                        juce::MidiBuffer m;
+                        if (pos == 0)
+                            m.addEvent(juce::MidiMessage::noteOn(1, kPhysKeys[(size_t)k], (juce::uint8)100), 0);
+                        if (pos <= up && up < pos + B)
+                            m.addEvent(juce::MidiMessage::noteOff(1, kPhysKeys[(size_t)k]), up - pos);
+                        e.process(b, m, p);
+                        x.insert(x.end(), b.getReadPointer(0), b.getReadPointer(0) + B);
+                    }
+                    // the level over two periods (10 ms at least): the lowest in the join against the lower end of it
+                    const int w = juce::jmax(480, (int)(2.0 * sr / juce::jmax(30.0, pipe.measuredHz)));
+                    auto level = [&](int at)
+                    {
+                        double sum = 1.0e-20;
+                        for (int i = at - w / 2; i < at + w / 2; ++i)
+                            sum += (double)x[(size_t)i] * x[(size_t)i];
+                        return 10.0 * std::log10(sum);
+                    };
+                    double lo = 1000.0;
+                    for (int i = 300; i <= 1700; i += 50)
+                        lo = juce::jmin(lo, level(up + i));
+                    const double dip = lo - juce::jmin(level(up - w / 2), level(up + 1920 + w / 2));
+                    if (dip < -6.0)
+                        ++deep[(size_t)way];
+                    if (dip < -3.0)
+                        ++dips[(size_t)way];
+                    if (dip < worst[(size_t)way])
+                    {
+                        worst[(size_t)way] = dip;
+                        if (way == 1)
+                            worstName = pipe.file;
+                    }
+                }
+                ++joins;
+            }
+        }
+    std::cout << "key-up joins: " << joins << "; a hole over 6 dB: " << deep[0] << " unaligned, " << deep[1]
+              << " in phase; over 3 dB: " << dips[0] << " / " << dips[1] << "; deepest " << worst[0] << " / " << worst[1]
+              << " dB (" << worstName << ")" << std::endl;
+    check(joins > 100 && deep[1] * 50 <= joins && deep[1] * 5 <= deep[0],
+          "key-up: the loop and the recorded release meet in phase (a hole over 6 dB in 2 % of the joins at most)");
+
+    // all stops, ten-finger chords struck and let go eight times a second: more tails than voices
+    {
+        OrganEngine e;
+        e.prepare(sr, B);
+        e.setLibrary(lib);
+        auto p = plainParams();
+        p.stopOn.fill(true);
+        juce::AudioBuffer<float> b(2, B);
+        std::vector<float> x;
+        int most = 0;
+        const int step = 6000;
+        for (int pos = 0; pos < 24 * step; pos += B)
+        {
+            juce::MidiBuffer m;
+            for (int c = 0; c < 24; ++c)
+                for (int f = 0; f < 10; ++f)
+                {
+                    const int key = kPhysKeys[(size_t)((f * 4 + c * 3) % kNumKeys)];
+                    if (c * step >= pos && c * step < pos + B)
+                        m.addEvent(juce::MidiMessage::noteOn(1, key, (juce::uint8)100), c * step - pos);
+                    const int off = c * step + step - 1200;
+                    if (off >= pos && off < pos + B)
+                        m.addEvent(juce::MidiMessage::noteOff(1, key), off - pos);
+                }
+            e.process(b, m, p);
+            most = juce::jmax(most, e.activeVoices.load());
+            x.insert(x.end(), b.getReadPointer(0), b.getReadPointer(0) + B);
+        }
+        // a cut tail is one step: the second difference against its RMS over the 20 ms around
+        double top = 0.0, sum = 0.0;
+        std::vector<double> d(x.size(), 0.0);
+        for (size_t i = 2; i < x.size(); ++i)
+            d[i] = (double)x[i] - 2.0 * x[i - 1] + x[i - 2];
+        constexpr size_t W = 960;
+        for (size_t i = 2; i + W / 2 < d.size(); ++i)
+        {
+            sum += d[i + W / 2] * d[i + W / 2] - (i > W / 2 + 1 ? d[i - W / 2 - 1] * d[i - W / 2 - 1] : 0.0);
+            if (i > 48000)
+                top = juce::jmax(top, std::abs(d[i]) / std::sqrt(juce::jmax(1.0e-16, sum / (double)W)));
+        }
+        std::cout << "voices: at most " << most << " of 384 at once in fast tutti chords; the sharpest edge " << top
+                  << " x the RMS around it" << std::endl;
+        check(most > 300 && most < 384 && top < 12.0, "voices: the oldest tails fade before a new note needs their voice");
+    }
+}
+
 // the action's own sounds with the real library: key-down / key-up clicks and stop pulls, alone (no pipes), at the
 // default levels. Every event must be heard, none may be cut off or jump.
 static void testActionNoises(std::shared_ptr<const SampleLibrary> lib, const juce::File &outDir)
@@ -4616,6 +4747,12 @@ int main(int argc, char **argv)
     }
     testModal(lib, outDir);
     if (std::getenv("RYSUM_ONLY_MODAL") != nullptr)
+    {
+        std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures)) << std::endl;
+        return failures;
+    }
+    testKeyUpJoins(lib);
+    if (std::getenv("RYSUM_ONLY_KEYUP") != nullptr)
     {
         std::cout << (failures == 0 ? "ALL OK" : "FAILURES: " + std::to_string(failures)) << std::endl;
         return failures;
