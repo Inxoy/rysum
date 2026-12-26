@@ -461,6 +461,43 @@ clipped. Heard, the clicks are much weaker but not gone in every pipe. The libra
 the declicked one; the engine tests run on it as on the original (one check, the energy that \ui{Ansprache
 wiederholen} adds, is tuned to the original attacks and gives \SI{5.0}{dB} against \SI{6.2}{dB}).
 
+\paragraph{By layers (\fn{scripts/declick\_layers.py}).} The spike count above says little about what is left: it is
+relative to the \SI{41}{ms} around, looks only above \SI{2}{kHz} and never into the loop, and it does not see what a
+repair damages. Measured anew -- the loudest bump, dB(A) against the held tone -- 136 of 287 pipes of the released
+library still have one above \SI{-30}{dB} at key-down and 126 at key-up; in 75 pipes the breath before the loop is
+more than \SI{6}{dB} too quiet, and some 35 loops contain a tick that returns with every pass. The successor
+therefore interpolates nothing. The partials, whose frequencies come from the loop, are fitted by least squares in
+frames of three periods (at least \SI{24}{ms}) and passed on unchanged. The rest is split into bands, and a band is
+turned down only where it stands out of the breath on both sides, at key-up where it is louder than the held breath,
+and below 0.75 of the lowest partial, where there is only thump, down to the held level. In the loop only ticks of
+\SI{10}{dB} and more are touched. Key-down, key-up and loop of each pipe are compared with the released library
+separately and fall back to it where the new version measures louder. Gains, loop points, lengths and tuning stay.
+
+\begin{center}\small
+\begin{tabular}{llrrrr}
+\toprule
+loudest bump, dB(A) re held tone & library & median & 90\,\% & worst & pipes $>-30$ \\
+\midrule
+key-down & recorded & $-22.7$ & $-4.4$ & $16.4$ & 206 \\
+ & released & $-31.7$ & $-7.8$ & $14.6$ & 136 \\
+ & layers & $-59.2$ & $-14.6$ & $1.2$ & 73 \\
+key-up & recorded & $-30.2$ & $-9.8$ & $2.7$ & 141 \\
+ & released & $-32.8$ & $-11.7$ & $1.3$ & 126 \\
+ & layers & $-49.1$ & $-23.1$ & $-7.6$ & 56 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The breath is more than \SI{6}{dB} too quiet in 16 pipes instead of 75, and the chiff is unchanged (median
+\SI{0.0}{dB}). By the old score the new library is \emph{worse} (475 spike frames against 283; recorded 1717): once a
+thump is gone, small cracks it had covered stand out. The bump measure shares its idea of a click with the method, so
+a test with a known truth weighs more: on 42 made pipes with recorded clicks added, the waveform error left at
+key-down is as large as the click itself (\SI{0.2}{dB}, worst tenth \SI{28}{dB}, mostly \ui{Mixtur} and
+\ui{Trompete}), at key-up \SI{-4.1}{dB}; the interpolation alone gives 0.0 and \SI{0.1}{dB}. What falls is the
+audible bump over the true one, at key-down in the worst tenth from 35 to \SI{4}{dB}. The method hides clicks rather
+than recovering the sound under them. The learned filter could not be run in this comparison, and no listening test
+has been made; the library is a candidate, not the released one.
+
 \subsection{Equal loudness per stop}
 \label{sec:loudnorm}
 The recorded library keeps every pipe's level (\S\ref{sec:preprocessing}), and within a stop that level varies more than
@@ -815,7 +852,8 @@ Ambisonics bus of the selected order (or a stereo pair), in slices of 64 samples
 (\SI{1.3}{ms} at \SI{48}{kHz}): for every slice, pipe positions, modulation and spatial gains are
 recomputed, and gains are ramped linearly across the slice. MIDI events split the slices so that notes
 start sample-accurately. Up to 384 pipe voices and 48 noise voices can sound at once; when the pool is
-full, the oldest releasing voice (else the oldest voice) is stolen.
+full, the oldest releasing voice (else the oldest voice) is stolen. So that this cut is not heard, the oldest releasing
+voices fade out over \SI{30}{ms} as soon as fewer than 96 voices are free (a ten-finger chord on every stop takes 80).
 
 The plug-in declares its output bus as fifth-order Ambisonics (36 channels), so host projects keep their pins, and
 accepts up to 64; the listener plug-in (\S\ref{sec:konzert}) declares 64. In \ui{Stereo},
@@ -932,7 +970,12 @@ position approaches the loop end it crossfades linearly into the corresponding p
 (crossfade up to \SI{30}{ms}, at most a third of the loop); the loop points were chosen for high correlation,
 so a linear fade suffices. On key release the voice crossfades within \SI{40}{ms} from
 wherever it is to \SI{40}{ms} before the recorded release point and then plays the recorded release,
-so every note ends with the real sound of that pipe's pallet closing.
+so every note ends with the real sound of that pipe's pallet closing. Loop and release are the same tone, but the
+key comes up at any phase of it, and two equal tones in opposite phase cancel each other half-way through a linear fade:
+in the engine, 49 of 150 test key-ups (all stops, three moments each) had a hole deeper than \SI{3}{dB} and 29 one
+deeper than \SI{6}{dB}, some \SI{20}{ms} long. The entry point is therefore moved by up to half a period to where two
+periods of the release correlate best with what the voice is playing (48 positions, about 5000 products per key-up);
+after that the deepest hole of the 150 is \SI{0.6}{dB}.
 
 The \emph{Praestant 16′} reads the Praestant 8′ samples at half speed; every key of the virtual
 16′ uses the 8′ pipe of the same name. Notes held by the sustain pedal (CC64) or by \ui{Halten}
