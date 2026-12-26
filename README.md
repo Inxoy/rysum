@@ -594,7 +594,7 @@ follow the pipes. Everything is off in older patches.
 **Verlauf** – automation over time, like the automation lanes of a DAW, but inside the plugin
 and with things a hand can't do: exact, long, synchronised changes of many controls, textures,
 loops of different lengths running against each other.
-- *+ Spur* adds a lane for a control (up to 16), or right-click any slider → *Im Verlauf
+- *+ Spur* adds a lane for a control (up to 32; the control you moved last stands at the top), or right-click any slider → *Im Verlauf
   automatisieren*. Besides every slider, a few switches can have a lane too: the stops
   (*gezogen*), the motion of each stop and its *harte Sprünge*, Freeze, Tremulant and the wind
   model (*Registerwind*). Switches move in steps. (Saal, Lucier, Stimmung and the IR switches are
@@ -615,16 +615,19 @@ loops of different lengths running against each other.
   next to the mouse shows the time and value of the point under it, or what a click would set.
   Each lane shows what its top and bottom mean.
 - **Tools**: *Punkte* – click into empty space sets a point (on the *Raster*; Shift: off the
-  grid), drag a point to move it (Ctrl: only its value), double-click or Delete removes it,
-  right-click chooses a shape. **Click on the line** to choose that section (it lights up; its shape
+  grid), drag a point to move it (Ctrl: only its value, Alt: only its time), double-click or Delete removes it,
+  right-click chooses a shape or lets you type value and time (*Wert und Zeit eingeben …*). **Click on the line** to choose that section (it lights up; its shape
   is set in *Abschnitt*), drag the line up or down to bend it; Alt + click on the line sets a point
-  there. In a lane that is not chosen yet, the first click only chooses it. *Stift* – draw
+  there. Points and lines can be taken in any lane; a click into the empty space of a lane that is
+  not chosen only chooses it. *Stift* – draw
   freehand; the line is thinned to the points that matter and replaces the points under it.
   *Treppe* – draw one step per grid cell.
 - **Several points**: drag a frame in empty space (Shift: add to the selection), Shift + click a
   point, or Ctrl+A for all points of the lane. Dragging one of them moves them all (they stay
   between the points that are not chosen); Delete removes them; Ctrl+C / Ctrl+X copy / cut, Ctrl+V
-  pastes them under the mouse or at the clock; Esc lets them go.
+  pastes them under the mouse or at the clock, Ctrl+D puts a copy right behind them; Esc lets them go.
+  The **arrow keys** move what is chosen (← → by the grid, ↑ ↓ by 1 %; Shift: finely). With no point
+  chosen, ← → move the clock and ↑ ↓ change the lane.
 - **Lane heads**: *an / aus*, ● (armed for recording) and *…* (the lane's menu: loop, reverse,
   collapse, height, move up / down, clear, delete). Drag a lane's lower edge to give it a height of
   its own (double-click the edge: automatic again). A looping lane marks each repeat (×2, ×3 …)
@@ -658,10 +661,15 @@ loops of different lengths running against each other.
   *Welle* shivers back and forth along the path, *Schleife* makes it a round trip. *Verteilung auf
   der Bahn* still spreads the pipes behind each other like a train. *Fahrplan* again switches it
   off (the stop runs at its *Geschwindigkeit* again).
-- **Recording**: switch on *● Aufnahme*, arm a lane (● in its head) and move its slider while the
-  clock runs: the movement is written into the lane (only where you moved it), thinned to a few
-  points you can edit afterwards. A control that has no lane yet gets one, armed, the moment you
-  touch it while *Aufnahme* is on – so recording can be just: *Aufnahme*, ▶, move what should move.
+- **Recording**: *● Aufnahme* (or *R*), ▶ (or the space bar), move what should move – with the mouse
+  or with a MIDI controller. The movement is written into the control's lane, thinned to a few
+  points you can edit afterwards; the curve before and after it stays as it was. A control that has
+  no lane yet gets one. Switch ● off in a lane's head to protect it (if no lane is armed, *Aufnahme*
+  arms them all); while you hold a control its lane's head says whether it is being written.
+  *Latch* off: a control writes for as long as you hold it. *Latch* on: once moved, it goes on
+  writing until the clock or the recording stops. Every take is one step for Ctrl+Z.
+- **With a Launch Control XL 3**: page 13 is the Verlauf – lanes on the faders, the clock, the chosen
+  point and the lane on the encoders. See [plugin/README.md](plugin/README.md#page-13-the-verlauf).
 - **Markers and a repeated section** (the band over the ruler, for performing): double-click the
   band (or press *M* for the clock's place) to set a named marker (A, B, C …; double-click it to
   rename it), click a marker to jump there, drag it to move it, *Bild auf / Bild ab* jump to the
@@ -685,7 +693,8 @@ loops of different lengths running against each other.
   für einen anderen Regler*: the same curve on another control. *Solo*: while any lane is solo,
   only the solo lanes act (the tempo lane always does).
 - Ctrl+Z / Ctrl+Y undo / redo, Ctrl + mouse wheel zooms, Shift + wheel scrolls in time, the
-  middle mouse button drags the view; *Alles* shows all points.
+  middle mouse button drags the view; *Alles* shows all points. *Pos1* goes to the start. If you move
+  the view away from the running clock it stays there; *F* follows the clock again.
 - The lanes are saved with the project, not in patches: loading a patch mid-piece keeps them.
 - **Pieces** (*Stück ▾*, left in the bar): a piece is the whole Verlauf – its lanes, the clock and
   its tempo, and the drawn paths its timetables ride on – as a file of its own

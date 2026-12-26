@@ -1960,7 +1960,7 @@ At the top of the *MIDI-Regler* list you choose a whole set of assignments (‹ 
 
 | preset | what it expects |
 |---|---|
-| **Novation Launch Control XL 3** | the link described below: twelve filled pages, four free |
+| **Novation Launch Control XL 3** | the link described below: thirteen filled pages, three free |
 | Launch Control XL 3 · nur CC | the same device without the link (faders CC 5–12, encoders 13–36, buttons 37–52): faders wind, encoders volume / speed / depth of the motion |
 | Korg nanoKONTROL2 | faders CC 0–7 volume, knobs 16–23 wind, S 32–39 stops, M 48–55 switches |
 | Akai MIDImix | faders volume, three rows of knobs wind / speed / depth, Mute stops, Rec switches |
@@ -2000,7 +2000,8 @@ On every page but 8 and 9 the big faders are the **wind** of the stops, and on e
 | 10 *Klang und Raum* | reverb and room / volume, wind, tremulant, detune, pitch, Doppler, Verwischen / Verfall, erosion, weathering, bellows, pure tuning, exposure, double exposure, ice | the effect above on / off |
 | 11 *Glitch* | glitches of the pipes / of the room / of the picture | **held:** the picture's glitch at full |
 | 12 *3D-Saal* | light and weather / relief, trails, pipe light, shine, wear / choreography, ripples, focus, walls | shockwave, choreography, whirlwind, call back, magnet (held), *Fotoreal*, *Klangfeld*, light |
-| 13–16 | free | |
+| 13 *Verlauf* | the clock / the chosen point / the chosen lane, see below | tools for points, markers, A–B, undo |
+| 14–16 | free | |
 
 - **Page ▲ ▼** goes through the pages. **Shift + a button** jumps straight to one: the first row is pages 1–8, the
   second 9–16. While Shift is held the buttons light up as the pages, the present one bright.
@@ -2023,11 +2024,15 @@ On every page but 8 and 9 the big faders are the **wind** of the stops, and on e
 
   Nothing jumps: each parameter goes on from where it is, and all of them reach the end together. Pulled right down, a
   macro's parameters are at its lower ends, not where they were before (undo brings that back).
+- **Play and Record** work the Verlauf on every page: Play starts and stops its own clock, Shift+Play goes to the start
+  (or to A while *A–B* is on), Record switches *Aufnahme* on and off, Shift+Record changes between touch and *Latch*. Record blinks while it waits for Play.
+  With the host's clock, start in the host.
 - **Your own.** Every page can be changed: *lernen* in the list, then move the control on the page you want. The list calls the controls
   `LC2 Regler 3.1` (page 2, row 3, first encoder). Two or more entries on the same control make a macro. With *Taster* off and both ends
   of the range at the same place, a button holds that value while it is down and then gives back what was. What you learn on page 8 for a
   parameter of a stop always goes to the chosen stop.
 - A preset loaded before this version keeps its old pages; choose *Novation Launch Control XL 3* once more to get these.
+  Page 13 comes by itself if it was empty and the preset is the built-in one; to have it in a preset of your own, choose the built-in one and save it anew.
 - **The screen** shows the stop or group, the parameter and its value in Rysum's own units.
 - **Encoders** always go on from where the parameter is, also after a patch or a move of the mouse.
   **Shift** makes them ten times finer.
@@ -2042,7 +2047,33 @@ On every page but 8 and 9 the big faders are the **wind** of the stops, and on e
   then there is no warning, and they write over each other's screen and lights. In the standalone app, do not also tick this second port as a MIDI input.
 - When the link is switched off or Rysum closes, the device goes back to its own mode.
 
-The test: `RYSUM_ONLY_MIDI=1` on RysumUiSnapshot (with a pretended device; with `RYSUM_LAUNCH_REAL=1` it also
+#### Page 13: the Verlauf
+
+Left hand on the faders, right hand on the buttons. The same lane and point are chosen here and on screen.
+
+| | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| encoders 1: **clock** | position | zoom | A | B | tempo | grid | | |
+| encoders 2: **point** | which one | time | value | bend | shape | rate | depth | |
+| encoders 3: **lane** | length | stretch | offset | loop | | | | |
+| faders | lane 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| buttons 1 | lane 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| buttons 2 | point ◄ | point ► | set a point | delete it | marker ◄ | marker ► | A–B | undo |
+
+- **To record**: Record, Play, then move the faders. A fader first has to reach its lane's value (`^` / `v` on the screen), so nothing
+  jumps. It writes while a finger is on it, afterwards the curve counts again; with *Latch* it writes until Stop.
+  The encoders and faders of all other pages are recorded in the same way. A macro writes only into lanes that are there already.
+- **Buttons 1** choose a lane (blue). The button *Mute/Select* turns them into mute (green = on), *Solo/Arm* into arm (red = may be written)
+  and, pressed again, solo (yellow).
+- **Track ◄ ►** goes to the next lane; from the ninth on, faders and buttons show the next eight.
+- *Set a point* puts one at the clock, with the value the lane has there (or the one your finger holds).
+- **Shift** makes the times and values fine.
+- What you learn on this page yourself comes before all this.
+
+Play, Record, the two buttons beside the rows and the touch of the faders follow Novation's programmer's guide. They have only been
+tried with a pretended device. A fader that does not report touch is let go of 0.4 s after its last movement.
+
+The test: `RYSUM_ONLY_VERLAUF=1` on RysumUiSnapshot for this page and the Verlauf's recording, `RYSUM_ONLY_MIDI=1` for the rest (with a pretended device; with `RYSUM_LAUNCH_REAL=1` it also
 opens the one plugged in). The tests keep their assignments in a folder of their own (`RYSUM_MIDI_DIR`).
 
 ### MIDI buttons for any button
