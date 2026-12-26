@@ -2453,6 +2453,7 @@ bool RysumProcessor::isBusesLayoutSupported(const BusesLayout &busLayout) const
 void RysumProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     engine.prepare(sampleRate, samplesPerBlock);
+    recorder.prepare(sampleRate);
     inputPlugins.prepare(sampleRate, samplesPerBlock);
     masterBus.prepare(sampleRate);
     referenceTone.prepare(sampleRate);
@@ -3386,6 +3387,14 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         }
     }
 
+    {
+        bool hostPlays = false;
+        if (auto *ph = getPlayHead())
+            if (auto pos = ph->getPosition())
+                hostPlays = pos->getIsPlaying();
+        recorder.blockBegin(buffer.getNumSamples(), tempoNow(), hostPlays, isNonRealtime());
+    }
+
     // Konzert: the audio clock everything is timed by; a listener plays only what the player plays
     const double concertSr = getSampleRate() > 0 ? getSampleRate() : 48000.0;
     const double concertBlockTime = concertAudioTime;
@@ -3435,6 +3444,11 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         takePlayer->midi(midi);
     if (rec != nullptr)
         rec->midi(midi);
+    // Aufnahme: what is played is taken here, what is played back comes in here - so Halten, the arpeggio and a
+    // concert's listeners get it like the keys
+    recorder.blockMidi(midi, keyboardState);
+    if (playedMidi != nullptr)
+        midi.addEvents(*playedMidi, 0, buffer.getNumSamples(), 0);
     applyLatch(midi, buffer.getNumSamples());
     applyNoteArp(midi, buffer.getNumSamples());
 
@@ -4119,6 +4133,18 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
             masterBus.reductionDb.store(0.0f, std::memory_order_relaxed);
     }
 
+    // (Aufnahme: which of these channels are the output)
+    const auto recFormat = speakers ? RecFormat::speakers
+                           : binaural || isBinaural() ? RecFormat::binaural
+                           : params.outputMode > 0    ? RecFormat::ambix
+                                                      : RecFormat::stereo;
+    const int recChannels =
+        juce::jmax(1, juce::jmin(buffer.getNumChannels(),
+                                 speakers                         ? spkRenderer.current() != nullptr ? spkRenderer.current()->numOutChannels : 2
+                                 : recFormat == RecFormat::ambix ? (params.outputMode + 1) * (params.outputMode + 1)
+                                                                  : 2));
+    bool captured = false;
+
     // ---- Konzert: the others' voices on top of everything (not in the room) - at a listener the player's and the
     //      other listeners', at the player the listeners': on both ears or the two front channels, on W in AmbiX,
     //      on every loudspeaker
@@ -4137,6 +4163,9 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         }
         if (talk)
         {
+            // (what the others say is not recorded: the recording gets this block without them)
+            recorder.blockCapture(buffer, recFormat, recChannels);
+            captured = true;
             const float g = concert.getVoiceGain();
             const int nch = buffer.getNumChannels();
             const bool ambix = !binaural && !speakers && params.outputMode > 0;
@@ -4183,6 +4212,9 @@ void RysumProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBu
         crashGoWas = go;
     }
     crash.process(buffer, n);
+    if (!captured)
+        recorder.blockCapture(buffer, recFormat, recChannels);
+    recorder.blockEnd(buffer, recFormat, recChannels);
     if (rec != nullptr)
         rec->endBlock(engine);
 }
@@ -5665,7 +5697,8 @@ void RysumProcessor::startAutoLoad()
 
 void RysumProcessor::timerCallback()
 {
-    hexTimer();
+    if (!silentTwin)
+        hexTimer();
     if (wrapperType != wrapperType_Undefined) // (only the plugin and the standalone: not a listener, a film being made or a test)
         launchTimer();
     {
@@ -5710,7 +5743,7 @@ void RysumProcessor::timerCallback()
     }
     // MIDI controller assignments changed (edited, learned, or a project brought its own): the next
     // new instance starts with them
-    if (midiMapVersion.load() != savedMapVersion && mmLearn.load() < 0 && bmLearn.load() < 0)
+    if (!silentTwin && midiMapVersion.load() != savedMapVersion && mmLearn.load() < 0 && bmLearn.load() < 0)
     {
         savedMapVersion = midiMapVersion.load();
         saveMidiMapDefault();
@@ -5748,7 +5781,7 @@ void RysumProcessor::timerCallback()
     lucPiece.tick(lucBase, juce::roundToInt(apvts.getRawParameterValue("lucGen")->load()),
                   apvts.getRawParameterValue("lucGap")->load(), piecePool, aliveFlag);
     if (lucPiece.state.load() != rysum::LucierPiece::stRecording &&
-        lucPiece.recordingVersion != savedRecordingVersion)
+        lucPiece.recordingVersion != savedRecordingVersion && !silentTwin)
         saveLucierRecording();
     // binaural: (re)design the decoder when the mode is on and its settings changed (~0.5 s
     // debounce)
@@ -6133,6 +6166,8 @@ juce::ValueTree RysumProcessor::makeState(bool forPatch)
         extra.setProperty("pieceName", pieceName, nullptr);
         extra.setProperty("pieceFile", pieceFile.getFullPathName(), nullptr);
         extra.setProperty("pieceChanged", isPieceChanged(), nullptr);
+        if (recorder.currentName().isNotEmpty())
+            extra.setProperty("recording", recorder.currentName(), nullptr); // (the one chosen on the page Aufnahme)
     }
     else if (rysum::builtInRoomIndex(walkModelFile.getFileName()) >= 0 && getWalkMesh() != nullptr)
     {
@@ -6379,7 +6414,7 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
     }
     if (!forPatch)
     {
-        if (auto pl = extra.getChildWithName("PLUGINS"); pl.isValid())
+        if (auto pl = extra.getChildWithName("PLUGINS"); pl.isValid() && !silentTwin)
         {
             // (plugins are made and shown on the message thread)
             if (juce::MessageManager::getInstance()->isThisTheMessageThread())
@@ -6645,6 +6680,8 @@ void RysumProcessor::applyState(juce::ValueTree state, bool forPatch)
             // Verlauf: the project's piece (patches leave it as it is)
             autoSet = rysum::autoFromTree(extra.getChildWithName("VERLAUF"));
             ++autoVersion;
+            if (extra.hasProperty("recording"))
+                recorder.selectByName(extra["recording"].toString());
             pieceName = extra["pieceName"].toString();
             pieceFile = juce::File(extra["pieceFile"].toString());
             pieceSavedVersion = (bool)extra.getProperty("pieceChanged", false) ? -1 : autoVersion.load();
@@ -11649,4 +11686,94 @@ bool RysumProcessor::stopTake(juce::String &error, juce::File *written)
 double RysumProcessor::takeSeconds() const noexcept
 {
     return takeRec != nullptr ? takeRec->seconds() : 0.0;
+}
+
+// ---------------------------------------------------------------------------
+// Aufnahme: what the recorder and the exports need of the processor
+// ---------------------------------------------------------------------------
+rysum::RecFormat RysumProcessor::outputFormat() const
+{
+    const int o = juce::roundToInt(output->load());
+    return o == kSpeakerOutput ? rysum::RecFormat::speakers
+           : isBinaural()      ? rysum::RecFormat::binaural
+           : o == 0            ? rysum::RecFormat::stereo
+                               : rysum::RecFormat::ambix;
+}
+
+bool RysumProcessor::isControllerMapped(int cc, int channel) const
+{
+    for (int i = 0; i < kNumMidiMaps; ++i)
+        if (mmParam[(size_t)i].load() >= 0 && mmCc[(size_t)i].load() == cc)
+            if (const int ch = mmChan[(size_t)i].load(); ch == 0 || ch == channel)
+                return true;
+    for (int i = 0; i < kNumButtonMaps; ++i)
+        if (bmOn[(size_t)i].load() && bmCode[(size_t)i].load() == cc)
+            if (const int ch = bmChan[(size_t)i].load(); ch == 0 || ch == channel)
+                return true;
+    return false;
+}
+
+bool RysumProcessor::applySoundOf(const juce::MemoryBlock &state)
+{
+    auto xml = getXmlFromBinary(state.getData(), (int)state.getSize());
+    if (xml == nullptr)
+        return false;
+    applyState(juce::ValueTree::fromXml(*xml), true);
+    ++patchVersion;
+    return true;
+}
+
+std::unique_ptr<RysumProcessor> RysumProcessor::makeSilentTwin(const juce::MemoryBlock &state, double rate, int block,
+                                                               bool twoChannels, juce::String &error)
+{
+    auto lib = std::atomic_load(&uiLibrary);
+    if (lib == nullptr)
+    {
+        error = rysum::tr("Die Samples sind noch nicht geladen.");
+        return nullptr;
+    }
+    auto t = std::make_unique<RysumProcessor>();
+    // (before its first timer tick and before the state: it looks for no samples, writes no patches, and its
+    //  assignments and plugins stay on paper)
+    t->silentTwin = true;
+    t->autoLoadDone = true;
+    t->irChosen = true;
+    t->customOverride = customOverride;
+    t->customReloading = true; // (the library comes with the own sounds in it)
+    t->onLoaded(lib, {}, samplesFolder);
+    t->setStateInformation(state.getData(), (int)state.getSize());
+    t->latchOn = latchOn.load();
+    const int out = juce::roundToInt(t->output->load());
+    if (twoChannels && (out == kSpeakerOutput || t->outputFormat() == rysum::RecFormat::ambix))
+        if (auto *o = t->apvts.getParameter("output"))
+            o->setValueNotifyingHost(o->convertTo0to1((float)kBinauralOutput));
+    if (auto *o = t->apvts.getParameter("audioThreads"))
+        o->setValueNotifyingHost(o->convertTo0to1(1.0f)); // (one core: the organ that is heard has the others)
+    // the channels its output needs, whatever the device here has
+    const auto f = t->outputFormat();
+    int channels = 2;
+    if (f == rysum::RecFormat::ambix)
+    {
+        const int order = ambixOrderOf(juce::roundToInt(t->output->load()));
+        channels = (order + 1) * (order + 1);
+    }
+    else if (f == rysum::RecFormat::speakers)
+        for (const auto &s : t->spkLayout.speakers)
+            if (!s.imaginary)
+                channels = juce::jmax(channels, s.channel);
+    BusesLayout lay;
+    for (int b = 0; b < t->getBusCount(true); ++b)
+        lay.inputBuses.add(juce::AudioChannelSet::disabled());
+    lay.outputBuses.add(channels == 2 ? juce::AudioChannelSet::stereo()
+                        : f == rysum::RecFormat::ambix ? juce::AudioChannelSet::ambisonic(ambixOrderOf(juce::roundToInt(t->output->load())))
+                                                       : juce::AudioChannelSet::discreteChannels(channels));
+    if (!t->setBusesLayout(lay))
+    {
+        error = rysum::tr("Dieses Ausgabeformat l\xc3\xa4sst sich nicht rechnen.");
+        return nullptr;
+    }
+    t->setNonRealtime(true);
+    t->setRateAndBufferSizeDetails(rate, block);
+    t->prepareToPlay(rate, block);
+    return t;
 }

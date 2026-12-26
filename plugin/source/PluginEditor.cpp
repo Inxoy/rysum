@@ -60,6 +60,10 @@ RysumContent::RysumContent(RysumProcessor &p)
                                "ck)"));
     logoButton.onClick = [this] { showView(current == 6 ? viewBeforeOrgan : 6); };
     addAndMakeVisible(logoButton);
+    recPageButton.setTooltip(rysum::tr("Aufnahme: Noten und Ton aufnehmen, abspielen, als WAV, MP3 oder MIDI exportieren (nochmal klicken: "
+                                       "zur\xc3\xbc" "ck)"));
+    recPageButton.onClick = [this] { showView(current == 13 ? viewBeforeRec : 13); };
+    addAndMakeVisible(recPageButton);
     diceButton.setTooltip(
         rysum::tr("W\xc3\xbcrfeln: zuf\xc3\xa4llige Einstellungen \xe2\x80\x93 sanft "
                                "oder wild, nur in den gew\xc3\xa4hlten Bereichen. "
@@ -82,6 +86,7 @@ RysumContent::RysumContent(RysumProcessor &p)
     addChildComponent(fx);
     addChildComponent(saal);
     addChildComponent(verlauf);
+    addChildComponent(recordings);
     const char *names[]{"Spieltisch", "Raum", "Saal", "Klang", "Effekte", "Modulation", "Verlauf"};
     for (int i = 0; i < kNumTabs; ++i)
     {
@@ -206,7 +211,7 @@ RysumContent::RysumContent(RysumProcessor &p)
             {&organ, "orgel"},         {&speakers, "lautsprecher"}, {&walk, "begehen"},
             {&outInfoButton, "ausgabe-info"}, {&logoButton, "logo"}, {&diceButton, "zufall"},
             {&keysButton, "tastatur"}, {&latchButton, "halten"}, {&fullButton, "vollbild"},
-            {&langButton, "sprache"},
+            {&langButton, "sprache"}, {&recordings, "aufnahme"}, {&recPageButton, "aufnahme-seite"},
             {&outputChoice, "ausgabe"}, {&patchPrev, "patch-zurueck"}, {&patchNext, "patch-vor"},
             {&patchName, "patch"},     {&patchSave, "patch-speichern"}, {&learnOverlay, "midi-tasten"},
             {&undoButton, "rueckgaengig"}, {&redoButton, "wiederholen"}, {&browser, "patches"}};
@@ -593,6 +598,8 @@ void RysumContent::showView(int v)
         viewBeforeOrgan = current;
     if (v == 8 && current != 8)
         viewBeforeOrgan = 2;
+    if (v == 13 && current != 13)
+        viewBeforeRec = current;
     current = v;
     organ.setVisible(v == 6);
     speakers.setVisible(v == 7);
@@ -606,6 +613,8 @@ void RysumContent::showView(int v)
     verlauf.setVisible(v == 9);
     hoer.setVisible(v == 10);
     hexv.setVisible(v == 11);
+    recordings.setVisible(v == 13);
+    recPageButton.setToggleState(v == 13, juce::dontSendNotification);
     for (int i = 0; i < kNumTabs; ++i)
         tabs[(size_t)i].setToggleState(tabView(i) == v, juce::dontSendNotification);
     if (v == 8)
@@ -615,6 +624,8 @@ void RysumContent::showView(int v)
     }
     else if (v == 9 && !proc.computerKeys)
         verlauf.grabKeyboardFocus();
+    else if (v == 13 && !proc.computerKeys)
+        recordings.grabKeyboardFocus();
     else if (proc.computerKeys)
         grabKeyboardFocus();
 }
@@ -629,6 +640,7 @@ void RysumContent::resized()
     verlauf.setBounds(body);
     hoer.setBounds(body);
     hexv.setBounds(body);
+    recordings.setBounds(body);
     fx.setBounds(body);
     saal.setBounds(body);
     organ.setBounds(body);
@@ -638,17 +650,18 @@ void RysumContent::resized()
     browser.setBounds(getLocalBounds().withTrimmedTop(kHeader));
     outInfoButton.setBounds(kOutX + kOutW + 2, 8, kFullX - 5 - (kOutX + kOutW + 2), kHeader - 16);
     logoButton.setBounds(24, 6, 108, 44);
-    // (tightened for the seventh page, Verlauf, and for undo)
-    undoButton.setBounds(136, 14, 21, 28);
-    redoButton.setBounds(158, 14, 21, 28);
-    patchPrev.setBounds(184, 14, 19, 28);
-    patchName.setBounds(204, 14, 84, 28);
-    patchNext.setBounds(289, 14, 19, 28);
-    patchSave.setBounds(310, 14, 60, 28);
-    diceButton.setBounds(374, 14, 46, 28);
-    diceAllButton.setBounds(422, 14, 40, 28);
-    keysButton.setBounds(466, 14, 62, 28);
-    latchButton.setBounds(530, 14, 48, 28);
+    // (tightened for the seventh page, Verlauf, for undo and for the recordings)
+    undoButton.setBounds(133, 14, 20, 28);
+    redoButton.setBounds(154, 14, 20, 28);
+    patchPrev.setBounds(178, 14, 18, 28);
+    patchName.setBounds(197, 14, 78, 28);
+    patchNext.setBounds(276, 14, 18, 28);
+    patchSave.setBounds(296, 14, 57, 28);
+    diceButton.setBounds(356, 14, 45, 28);
+    diceAllButton.setBounds(403, 14, 36, 28);
+    keysButton.setBounds(442, 14, 61, 28);
+    latchButton.setBounds(505, 14, 46, 28);
+    recPageButton.setBounds(553, 14, 25, 28);
     const int tw[]{88, 52, 48, 54, 68, 92, 70};
     // Spieltisch, Klang, Effekte, Modulation, Verlauf, Saal, Raum
     const int tabOrder[]{0, 3, 4, 5, 6, 2, 1};
@@ -906,6 +919,16 @@ void RysumContent::stopButtonLearn()
 void RysumContent::tickBody()
 {
     updatePlayButtons();
+    {
+        // the red dot in the bar: something is being recorded, whatever page is open
+        const bool on = proc.recorder.isRecording(), lit = on && (juce::Time::getMillisecondCounter() / 500) % 2 == 0;
+        if (on != recPageButton.recording || lit != recPageButton.lit)
+        {
+            recPageButton.recording = on;
+            recPageButton.lit = lit;
+            recPageButton.repaint();
+        }
+    }
     // (the card's picture of the 3D view is a window of its own: while something of this window lies over
     //  the view - the overlay for assigning MIDI buttons - the processor draws)
     walk.setGpuBlocked(learnOverlay.isVisible() || browser.isVisible());

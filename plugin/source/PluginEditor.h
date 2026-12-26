@@ -13,11 +13,40 @@
 #include "SpaceView.h"
 #include "SpeakerView.h"
 #include "VerlaufView.h"
+#include "RecorderView.h"
 #include "Theme.h"
 #include "WalkView.h"
 
 /** the full-screen toggle in the header: four corner marks (outwards = go full screen, inwards =
  * back) */
+/** the way to the page "Aufnahme", seen from every page: a ring, a red dot blinking while something is recorded */
+class RecordPageButton : public juce::Button
+{
+public:
+    RecordPageButton() : juce::Button("Aufnahme") {}
+    bool recording = false, lit = false;
+    void paintButton(juce::Graphics &g, bool over, bool down) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced(0.5f);
+        if (getToggleState())
+        {
+            g.setColour(rysum::ui::col::ink);
+            g.fillRect(r);
+        }
+        const auto frame = over || down ? rysum::ui::col::dim : rysum::ui::col::border;
+        g.setColour(frame);
+        g.drawRect(r, 1.0f);
+        g.setColour(frame.withAlpha(0.45f));
+        g.drawRect(r.reduced(2.5f), 0.6f);
+        const auto dot = r.withSizeKeepingCentre(10.0f, 10.0f);
+        g.setColour(rysum::ui::col::rubric.brighter(recording && lit ? 0.6f : 0.15f));
+        if (recording && !lit)
+            g.drawEllipse(dot, 1.4f);
+        else
+            g.fillEllipse(dot);
+    }
+};
+
 class FullscreenButton : public juce::Button
 {
 public:
@@ -230,6 +259,11 @@ public:
     {
         return hoer;
     }
+    /** (the snapshot tool) the Aufnahme page */
+    rysum::ui::RecorderView &recorderPage()
+    {
+        return recordings;
+    }
     /** (the snapshot tool) the Hex-Tastatur page */
     rysum::ui::HexView &hexKeyboard()
     {
@@ -285,6 +319,7 @@ private:
     rysum::ui::VerlaufView verlauf{proc}; // view 9: automation over time
     rysum::ui::HoerschuleView hoer{proc};  // view 10: learning to hear the directions (from the Klang page)
     rysum::ui::HexView hexv{proc};         // view 11: the tuning on a hexagonal keyboard (from the Klang page)
+    rysum::ui::RecorderView recordings{proc}; // view 13: notes and sound recorded, played back, exported
     rysum::ui::PatchBrowser browser{proc};
     rysum::ui::ButtonLearnOverlay learnOverlay{proc, *this};
     juce::TextButton undoButton{juce::String::fromUTF8("\xe2\x86\xb6")}, redoButton{juce::String::fromUTF8("\xe2\x86\xb7")};
@@ -318,6 +353,8 @@ private:
     int keysVelocity = 100;
     void updatePlayButtons();
     FullscreenButton fullButton;
+    RecordPageButton recPageButton;
+    int viewBeforeRec = 0;
     LanguageButton langButton;
     juce::ComboBox outputChoice;
     juce::TextButton patchPrev{juce::String::fromUTF8("\xe2\x97\x80")},
