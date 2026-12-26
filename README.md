@@ -738,7 +738,7 @@ meantone pitch. Noise samples you delete from `samples\noise` are simply skipped
 ### Aufnahme – recordings, and films of them
 
 ● in the bar at the top records what you play, as notes and as sound. The page *Aufnahme* plays recordings back,
-overdubs, quantises and exports them (WAV, FLAC, MP3, MIDI). *Film …* makes a video (MP4) of one: choose a camera, a
+overdubs, quantises and exports them (WAV, MP3, MIDI). *Film …* makes a video (MP4) of one: choose a camera, a
 room and a kind of picture, and the notes play the organ again while the camera moves through the 3D Saal. It is drawn
 by `RysumVideo.exe`, which has to stay next to `Rysum.exe`. Everything about the page is in `plugin/README.md`.
 
