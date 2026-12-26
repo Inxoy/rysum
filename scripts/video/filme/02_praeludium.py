@@ -71,18 +71,25 @@ def compose():
         clean.append((a, min(e, nxt - 0.03), n, v))
     seconds = last + 7.5 + 7.5
     c = (9.7, 9.7)                                      # (the middle of the Rotunde)
-    at = places(c, 2.5, 1.9, 2.3)
+    at = places(c, 2.5, 0.35, 1.7)
+    # the camera: half a round inside the ring of columns, then in between two bass pipes, and up
+    keys, steps = [], 60
+    soft = lambda x: (lambda u: u * u * u * (u * (6 * u - 15) + 10))(min(1.0, max(0.0, x)))
+    for i in range(steps + 1):
+        u = i / steps
+        a = math.radians(120 + 180 * (0.35 * u / 0.74 + 0.65 * soft(u / 0.74) if u < 0.74 else 1.0))
+        go = soft((u - 0.66) / 0.31)
+        r = 4.75 - 4.3 * go
+        keys.append({"t": seconds * u, "eye": [c[0] + r * math.cos(a), c[1] + r * math.sin(a), 1.7 + 0.7 * soft(u / 0.6) - 1.3 * go],
+                     "at": [c[0], c[1], 3.9 + 0.5 * soft(u / 0.6) + 5.0 * go], "fov": 70 + 8 * go})
     score = {
         "title": "Praeludium", "room": "Rotunde", "seconds": round(seconds, 2), "fps": 24, "dark": True, "preroll": 14,
         "fade": [2.5, 5.0], "soundFade": [0.05, 5.0],
         "voices": [{"track": "Praeludium", "stops": ["praestant"]}],
         "set": {"motion0": 12, "rate0": 0, "depth0": 0, "lookPipeLight": 0.7, "lookPipeHue": 0.25, "lookPipeReach": 6.0,
-                "master": -8},
-        "auto": {"exposure": [[0, 0.35]], "glow": [[0, 1.6]]},
-        "shots": [{"from": 0, "ease": "smooth", "keys": [
-            {"t": 0, "eye": [c[0], c[1] - 7.4, 1.5], "at": [c[0], c[1], 3.6], "fov": 62},
-            {"t": last * 0.52, "eye": [c[0] + 5.6, c[1] - 4.4, 3.2], "at": [c[0], c[1], 4.6], "fov": 66},
-            {"t": seconds, "eye": [c[0] + 0.01, c[1] - 0.6, 0.6], "at": [c[0], c[1], 8.0], "fov": 80}]}],
+                "fxChestLevel": 0.08, "master": -8},
+        "auto": {"exposure": [[0, 0.17]], "glow": [[0, 0.9]]},
+        "shots": [{"from": 0, "ease": "glide", "keys": keys}],
         "events": [{"t": -13.0, "arrange": {"stop": 0, "keys": [key_of(n) for n in at], "at": list(at.values())}}],
     }
     return [("Praeludium", clean)], score

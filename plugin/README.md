@@ -1453,7 +1453,7 @@ A loaded model gets the materials and the sun, but no windows.
 It needs the graphics card (*G*). It lowers its resolution in five steps (100 to 50 %) until a picture takes
 less than about 13 ms on the card; **Ctrl+Shift+P** shows the time and the step.
 What it does not do: the lamps throw no shadows, a wall of mirrors shows the room only softly and without the
-pipes, and the 360° recording and the films keep the print.
+pipes, and the 360° recording and the films made by `make-video.ps1` keep the print (films from a score show it).
 
 **Klangfeld** (the switch over the map in the corner of the 3D Saal; the parameter `fieldOn`) shows the
 same Saal and what sounds in it as an abstract picture instead of the Saal's own. Everything else of the
@@ -2196,6 +2196,39 @@ no download.
 [--besetzung …] [--camera …] [--formats vertical,square,landscape] …` (all options are listed at the
 top of the file). It writes `<name>_<format>.video.mp4` (picture only, piped straight into ffmpeg)
 and `<name>.wav`, and the script puts the two together.
+
+### Films from a score
+
+`RysumVideo --score film.json --midi piece.mid --samples … --out …` makes a film whose camera, light and
+controls are written down over time, like another voice beside the music. The file holds the Besetzung's
+fields (`room`, `voices` …) and:
+
+- `shots`: each lasts until the next one begins. Its `keys` are places the camera passes at given seconds
+  (`eye`, `at`, `fov`, `focus`), joined to one smooth curve: at rest at both ends (`"ease": "smooth"`), in
+  passing (`glide`) or straight (`linear`). Places are metres in the Saal, or seen from the pipes
+  (`"space": "stage"`), or a pipe (`{"pipe": [1, 12]}`): the camera then goes with it as it flies.
+- `look` of a shot: `photo` (*Fotoreal*, drawn by the graphics card in a context without a window), `field`
+  (the *Klangfeld*, with as many more points as the picture is larger) or `print`.
+- `set` and `auto`: any parameter by its id, fixed or over time (`"lookHour": [[0, 5.7], [90, 8.4]]`).
+  `picture` in `auto` dims the finished picture. `exposure` fixes the photograph's exposure: left alone it adapts
+  like an eye, and a room whose lamps go out one after another stays equally bright. `glow` is how bright a sounding
+  pipe itself is, `air` how thick the air is (a long room is pale otherwise).
+- `events`: another room under the held notes, the light off (`dark`), pipes that fly to places and stay
+  (`arrange`, for a stop with the motion *Schweben*), a knock, a shockwave, *home*.
+- `titles`: a line in the plugin's Fell type. `fade`, `soundFade`, `preroll` (played before the film begins).
+
+Everything is described at the top of `tools/video/FilmScore.h`. `--stills 5,30` draws single moments,
+`--sound-only` and `--part 0-40` render a long film in pieces (what lies before a part is played, not drawn),
+`--size`, `--over` and `--field-width` set how fine the picture is. `RysumVideo --test-score <folder>` checks how a score is read and the camera's curve. `RysumVideo --params look --samples …` lists the
+parameters whose id or name contains a text, with their ranges.
+
+`py scripts\video\make_film.py 01` makes a finished film of the series *Filme für eine Orgel*
+(`videos\scripts\README.md`): a small Python script per film composes the notes and the score together. The sound gets
+one gain for the whole film (−18 LUFS, never above −1.2 dBTP), no compressor. A contact sheet, a spectrogram and the
+measured levels come with it.
+
+With `RYSUM_DATA_DIR=<folder>` the plugin and the film tool use that folder instead of `Documents\Rysum`
+(patches, models, settings), so renders and tests leave your own files alone.
 
 ### Takes: films of what you played
 

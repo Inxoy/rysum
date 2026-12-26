@@ -1,4 +1,50 @@
-# Rysum – short films for Reels, TikTok, Shorts and YouTube
+# Films of Rysum
+
+Two series live here. [**Filme für eine Orgel**](#filme-für-eine-orgel) are six films made as films: one idea each, carried by
+picture and sound. The [earlier series](#the-earlier-series-short-films-for-reels-tiktok-shorts-and-youtube) (01–21) was written
+for social media.
+
+## Filme für eine Orgel
+
+| | Film | Idea | Music | Room, light | Length |
+|---|---|---|---|---|---|
+| 01 | [Tenebrae](film-01-tenebrae.md) | Fifteen pipes are fifteen candles. They go out one by one, and with them a chord and a room | own, one fifteen-note chord | Krypta, only the pipes give light | 2:09 |
+| 02 | [Praeludium](film-02-praeludium.md) | Harmony has a shape: the pipes on a helix, an octave to a turn | Bach, BWV 846 | Rotunde, only the pipes give light | 1:48 |
+| 03 | [Reine Terz](film-03-reine-terz.md) | A beating chord comes to rest while the sun comes up | own, nine chords | Kathedrale, dawn | 1:58 |
+| 04 | [Kanon der Wände](film-04-kanon-der-waende.md) | An echo is a canon sung by a wall | own, a three-part canon | Kapelle as *Klangfeld* | 1:41 |
+| 05 | [Was bleibt](film-05-was-bleibt.md) | The chord stays, the world round it changes when it resolves | own, a chain of suspensions | six rooms, morning | 1:41 |
+| 06 | [Hinter dem Rücken](film-06-hinter-dem-ruecken.md) | The camera turns; the pipes move only while nobody looks | own, a small passacaglia | Rotunde | 1:47 |
+
+Each script has the concept, the form, a shot list timed against the music, and the light. No voice, no captions; at most a
+title. The films are 16:9, 24 pictures a second, sound for headphones (binaural).
+
+**Why a new series.** The earlier scripts begin with the viewer's thumb: a hook in the first second (*same riff, 8 rooms*), cuts every
+half second, a gag or a question at the end (*which one wins?*). The rooms and the organ are the material of a joke, and captions
+say what the picture could show; in number 03 one C major chord is struck eight times under signs with the rooms' measurements.
+Rendered and looked at, the pictures are one fixed preset each, in the same grey light, whatever is played; nothing in them
+answers the music, and nothing in the music needs a film.
+
+### Making one
+
+```powershell
+py scripts\video\make_film.py 01 --samples C:\path\to\samples --draft      # small and quick
+py scripts\video\make_film.py 01 --stills 10,45,96 --size 960x540         # single moments
+py scripts\video\make_film.py 01 --out $HOME\Videos\Rysum                 # 1920x1080
+```
+
+`scripts/video/filme/NN_*.py` composes the notes and the score of a film together, so a cut or a light can sit exactly on a
+suspension; it writes the MIDI file and `scripts/video/plans/film-NN-*.json`. `make_film.py` calls `RysumVideo`, first for the sound,
+then for the pictures in parts, joins them, sets one gain and measures the result. What a score can say is described at the
+top of `plugin/tools/video/FilmScore.h` and in `plugin/README.md` (*Films from a score*).
+
+What the tool does with it:
+
+- The plugin runs offline, picture by picture, on the film's clock. The camera carries the ears unless the score says `"ears": "fixed"`.
+- *Fotoreal* needs a graphics card with OpenGL 3.2, but no window.
+- The exposure adapts like an eye. Where a light is meant to go out, fix it (`"exposure"`).
+- Pipes that take part in an arrangement need the motion *Schweben* (12) with speed and depth 0.
+
+## The earlier series: short films for Reels, TikTok, Shorts and YouTube
 
 Ideas for short films about Rysum, ranked by **how striking** they are and **how easy** they are to
 make. Each finished idea has a script here (`NN-name.md`, shot by shot, with the voiceover lines) and

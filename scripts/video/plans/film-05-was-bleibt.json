@@ -1,6 +1,6 @@
 {
   "title": "Was bleibt",
-  "room": "Krypta",
+  "room": "Kapelle",
   "seconds": 100.5,
   "fps": 24,
   "preroll": 4,
@@ -16,26 +16,29 @@
     "lookDay": 1,
     "lookHour": 9.5,
     "lookRays": 0.6,
+    "fxChestLevel": 0.08,
     "master": -10
   },
   "auto": {
-    "air": [[0, 0.2]]
+    "air": [[0, 0.05]],
+    "exposure": [[0, 0.26, "hold"], [17.98, 0.3, "hold"], [28.98, 0.32, "hold"], [39.98, 0.27, "hold"], [50.98, 0.24, "hold"], [61.98, 0.15, "hold"], [72.98, 0.26, "hold"]],
+    "glow": [[0, 0.75]]
   },
   "shots": [
-    {"from": 0.0, "space": "stage", "keys": [{"t": 0.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]},
-    {"from": 18.0, "space": "stage", "keys": [{"t": 18.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]},
-    {"from": 29.0, "space": "stage", "keys": [{"t": 29.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]},
-    {"from": 40.0, "space": "stage", "keys": [{"t": 40.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]},
-    {"from": 51.0, "space": "stage", "keys": [{"t": 51.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]},
-    {"from": 62.0, "space": "stage", "keys": [{"t": 62.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]},
-    {"from": 73.0, "space": "stage", "keys": [{"t": 73.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 60}]}
+    {"from": 0.0, "space": "stage", "keys": [{"t": 0.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 72}]},
+    {"from": 18.0, "space": "stage", "keys": [{"t": 18.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 72}]},
+    {"from": 29.0, "space": "stage", "keys": [{"t": 29.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 72}]},
+    {"from": 40.0, "space": "stage", "keys": [{"t": 40.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 72}]},
+    {"from": 51.0, "space": "stage", "keys": [{"t": 51.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 72}]},
+    {"from": 62.0, "space": "stage", "keys": [{"t": 62.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 72}]},
+    {"from": 73.0, "space": "stage", "keys": [{"t": 73.0, "eye": [0.0, 5.2, 1.7], "at": [0.0, 0.0, 2.6], "fov": 72}]}
   ],
   "events": [
-    {"t": 17.958, "room": "Kapelle"},
-    {"t": 28.958, "room": "Kreuzgang"},
-    {"t": 39.958, "room": "Hallenkirche"},
-    {"t": 50.958, "room": "Rotunde"},
+    {"t": 17.958, "room": "Kreuzgang"},
+    {"t": 28.958, "room": "Krypta"},
+    {"t": 39.958, "room": "Rotunde"},
+    {"t": 50.958, "room": "Hallenkirche"},
     {"t": 61.958, "room": "Kathedrale"},
-    {"t": 72.958, "room": "Krypta"}
+    {"t": 72.958, "room": "Kapelle"}
   ]
 }

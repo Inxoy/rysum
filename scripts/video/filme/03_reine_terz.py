@@ -42,12 +42,12 @@ def compose():
         "fade": [5.0, 6.0], "soundFade": [0.05, 5.0], "ears": "fixed",
         "voices": [{"track": "Manual", "stops": ["praestant", "gedackt"]}, {"track": "Pedal", "stops": ["praestant16"]}],
         "set": {"lookDay": 1, "lookRays": 0.8, "lookDust": 0.0, "lookFog": 0.0, "temperament": 6,
-                "lvPureTime": 3.5, "master": -12},
-        "auto": {"exposure": [[0, 0.22]], "air": [[0, 0.25]], "lvPure": [[0, 0], [t0 + 30, 0], [final + 1, 1]],
-                 "lookHour": [[0, 5.7], [final + 4, 8.4], [seconds, 8.7, "linear"]]},
+                "lvPureTime": 3.5, "fxChestLevel": 0.08, "master": -12},
+        "auto": {"exposure": [[0, 0.22], [final, 0.16]], "glow": [[0, 0.45]], "air": [[0, 0.08]], "lvPure": [[0, 0], [t0 + 30, 0], [final + 1, 1]],
+                 "lookHour": [[0, 5.6], [final + 4, 6.5], [seconds, 6.6, "linear"]]},
         "shots": [{"from": 0, "ease": "smooth", "keys": [
-            {"t": 0, "eye": [20, 24, 1.7], "at": [20, 60, 9.0], "fov": 62},
-            {"t": seconds, "eye": [20, 44, 2.6], "at": [20, 80, 11.0], "fov": 62}]}],
+            {"t": 0, "eye": [19.8, 22.5, 1.7], "at": [19.8, 60, 9.0], "fov": 62},
+            {"t": seconds, "eye": [19.8, 28.0, 3.4], "at": [19.8, 60, 10.5], "fov": 62}]}],
     }
     return [("Manual", notes), ("Pedal", bass)], score
 

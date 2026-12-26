@@ -18,7 +18,7 @@ def places():
     for side, notes in ((-1, LOW), (1, HIGH)):
         for i, n in enumerate(notes):
             r = 7 - i
-            at[n] = [X + side * (0.08 + 0.09 * r), FAR - 1.3 * r, 2.0 - 0.09 * r]
+            at[n] = [X + side * (0.12 + 0.07 * r), FAR - 1.3 * r, 2.0 - 0.09 * r]
     at[APEX] = [X, FAR, 2.05]
     return at
 
@@ -43,7 +43,8 @@ def compose():
     back = strep + 6.5
     notes.append((back, back + 11.0, APEX, 90))
     events = [aside(1, [n for n in KEYS if n not in places()]),
-              {"t": -9.0, "arrange": {"stop": 1, "keys": [key_of(n) for n in places()], "at": list(places().values())}}]
+              {"t": -9.0, "arrange": {"stop": 1, "keys": [key_of(n) for n in places()], "at": list(places().values())}},
+              {"t": -5.0, "arrange": {"stop": 1, "keys": [key_of(n) for n in places()], "at": list(places().values())}}]
     seed = 7
     for i in range(46):
         seed = (seed * 1103515245 + 12345) % 2 ** 31
@@ -51,21 +52,24 @@ def compose():
         u = i / 45
         p = places()[n]
         events.append({"t": round(strep + 3.4 * u + 0.05 * ((seed >> 8) % 7) / 7, 3), "act": "strike", "stop": 1, "key": key_of(n),
-                       "v": p, "amount": round(0.25 + 0.75 * (1 - abs(2 * u - 0.8)), 2)})
+                       "v": p, "amount": round(0.5 + 1.5 * max(0.0, 1 - abs(2 * u - 0.8)), 2)})
     seconds = back + 11.0 + 7.0
     score = {
         "title": "Tenebrae", "room": "Krypta", "seconds": round(seconds, 2), "fps": 24, "dark": True, "preroll": 10,
         "fade": [2.0, 3.0], "soundFade": [0.05, 4.0],
         "voices": [{"track": "Kerzen", "stops": ["gedackt"]}],
         "set": {"motion1": 12, "rate1": 0, "depth1": 0, "lookPipeLight": 0.3, "lookPipeHue": 0.35, "lookPipeReach": 7.0,
-                "lookFog": 0.0, "lookWear": 0.5, "master": -8},
-        "auto": {"exposure": [[0, 0.5], [8, 0.5], [19, 0.13], [44, 0.13], [dark - 6, 0.6]], "glow": [[0, 1.6]]},
+                "lookFog": 0.0, "lookWear": 0.5, "lvImpLevel": 9, "fxChestLevel": 0.12},
+        "auto": {"exposure": [[0, 0.5], [8, 0.5], [19, 0.13], [44, 0.13], [dark - 6, 0.6]], "glow": [[0, 0.75]],
+                 # (black is black; the noise in it is loud)
+                 "picture": [[0, 1], [dark, 1], [dark + 1.4, 0], [back, 0], [back + 0.4, 1], [back + 11, 1], [back + 12.2, 0]],
+                 "master": [[0, -8], [strep - 1.5, -8], [strep - 0.5, 4], [strep + 4.5, 4], [strep + 5.5, -8]]},
         "shots": [
             {"from": 0, "keys": [{"t": 0, "eye": [X, 1.7, 1.55], "at": [X, FAR, 1.75], "fov": 54}]},
             # (the camera moves while nothing can be seen)
             {"from": round(dark + 2.5, 2), "ease": "linear",
-             "keys": [{"t": dark, "eye": [X + 0.5, FAR - 3.2, 1.6], "at": [X, FAR, 1.95], "fov": 40},
-                      {"t": seconds, "eye": [X + 0.4, FAR - 2.8, 1.6], "at": [X, FAR, 1.95], "fov": 40}]}],
+             "keys": [{"t": dark, "eye": [X, FAR - 2.45, 1.85], "at": [X, FAR, 1.95], "fov": 36},
+                      {"t": seconds, "eye": [X, FAR - 2.1, 1.88], "at": [X, FAR, 1.95], "fov": 36}]}],
         "events": events,
         "titles": [{"text": "Tenebrae", "from": 0.4, "to": 4.4, "size": 0.05, "y": 0.9, "italic": True}],
     }
