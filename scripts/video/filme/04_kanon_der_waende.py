@@ -38,12 +38,12 @@ def compose():
         "voices": [{"track": "Dux", "stops": ["gedackt"]}, {"track": "Comes", "stops": ["praestant"]},
                    {"track": "Tertius", "stops": ["trompete"]}],
         "set": {"fieldMono": 0.85, "fieldColour": 0.0, "fieldTrails": 0.55, "fieldGrain": 0.4, "fieldShells": 1.0,
-                "fieldEcho": 0.8, "fieldWaves": 0.8, "fieldDrift": 0.0, "master": -10},
-        "auto": {"exposure": [[0, 5]], "fieldSlow": [[0, 0.62], [end, 0.62], [seconds, 0.95]]},
+                "fieldEcho": 0.8, "fieldWaves": 0.8, "fieldDrift": 0.0, "fxChestLevel": 0.05, "master": -10},
+        "auto": {"exposure": [[0, 5], [68, 5], [90, 10]], "fieldSlow": [[0, 0.62], [end, 0.62], [seconds, 0.95]]},
         "shots": [{"from": 0, "look": "field", "ease": "smooth", "keys": [
             {"t": 0, "eye": [6, -9.0, 13.0], "at": [6, 11, 2.5], "fov": 58},
             {"t": seconds * 0.6, "eye": [16, -3.0, 9.0], "at": [6, 12, 3.0], "fov": 58},
-            {"t": seconds, "eye": [8.5, 3.0, 2.2], "at": [6, 18, 3.4], "fov": 66}]}],
+            {"t": seconds, "eye": [9.5, -1.0, 3.4], "at": [6, 8, 2.6], "fov": 62}]}],
     }
     return [("Dux", voices[0]), ("Comes", voices[1]), ("Tertius", voices[2])], score
 

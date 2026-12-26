@@ -43,8 +43,10 @@ def compose():
     back = strep + 6.5
     notes.append((back, back + 11.0, APEX, 90))
     events = [aside(1, [n for n in KEYS if n not in places()]),
-              {"t": -9.0, "arrange": {"stop": 1, "keys": [key_of(n) for n in places()], "at": list(places().values())}},
-              {"t": -5.0, "arrange": {"stop": 1, "keys": [key_of(n) for n in places()], "at": list(places().values())}}]
+              # (low first: the long pipes must get under the beams)
+              {"t": -28.0, "arrange": {"stop": 1, "keys": [key_of(n) for n in places()], "at": [[p[0], p[1], 1.25] for p in places().values()]}}]
+    events += [{"t": t, "arrange": {"stop": 1, "keys": [key_of(n) for n in places()], "at": list(places().values())}}
+               for t in (-20.0, -14.0, -8.0)]
     seed = 7
     for i in range(46):
         seed = (seed * 1103515245 + 12345) % 2 ** 31
@@ -55,7 +57,7 @@ def compose():
                        "v": p, "amount": round(0.5 + 1.5 * max(0.0, 1 - abs(2 * u - 0.8)), 2)})
     seconds = back + 11.0 + 7.0
     score = {
-        "title": "Tenebrae", "room": "Krypta", "seconds": round(seconds, 2), "fps": 24, "dark": True, "preroll": 10,
+        "title": "Tenebrae", "room": "Krypta", "seconds": round(seconds, 2), "fps": 24, "dark": True, "preroll": 29,
         "fade": [2.0, 3.0], "soundFade": [0.05, 4.0],
         "voices": [{"track": "Kerzen", "stops": ["gedackt"]}],
         "set": {"motion1": 12, "rate1": 0, "depth1": 0, "lookPipeLight": 0.3, "lookPipeHue": 0.35, "lookPipeReach": 7.0,

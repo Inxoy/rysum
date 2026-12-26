@@ -14,7 +14,10 @@ a widening shell. No image of a pipe or a wall.
 | 0:00–0:16 | The chapel from outside, a drawing made by one voice | the first voice alone |
 | 0:16–0:30 | The camera begins to circle. Two families of shells cross | the second voice |
 | 0:30–1:01 | The fronts interfere | all three |
-| 1:01–1:24 | It sinks and goes in through the wall | the last phrase, together |
-| 1:24–1:41 | Inside. The shells slow down until they almost stand | the end of the canon, the walls go on |
+| 1:01–1:24 | It sinks to the height of the voices and comes close to them | the last phrase, together |
+| 1:24–1:41 | Two lights go out. What is left on the walls slows down until it almost stands | the end of the canon, the walls go on |
+
+First draft: the camera sank past the voices and looked into an empty room while they were still playing their last phrase.
+Now it stays with them, and the drawing grows brighter as the sound grows less.
 
 `py scripts/video/make_film.py 04`
