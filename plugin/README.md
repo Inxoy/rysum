@@ -2215,6 +2215,8 @@ fields (`room`, `voices` …) and:
   pipe itself is, `air` how thick the air is (a long room is pale otherwise).
 - `events`: another room under the held notes, the light off (`dark`), pipes that fly to places and stay
   (`arrange`, for a stop with the motion *Schweben*), a knock, a shockwave, *home*.
+  Pipes fly straight and bump into walls. In a room whose columns stand where the organ is, gather them in another
+  room during the `preroll` and change the room then (`scripts\video\filme\06_hinter_dem_ruecken.py`).
 - `titles`: a line in the plugin's Fell type. `fade`, `soundFade`, `preroll` (played before the film begins).
 
 Everything is described at the top of `tools/video/FilmScore.h`. `--stills 5,30` draws single moments,
