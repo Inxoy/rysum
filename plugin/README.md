@@ -424,9 +424,10 @@ pipes get quieter, flatter, unsteady and duller, at 0 % they are silent (move it
 holding chords). *Traktur* is the noise layer (key click; *Klick → ins Anschlagen*: how much of the key-down
 and the key-up click comes from the pipes instead of the console – that part is heard from every
 pulled pipe of the key at once, each in its direction and as loud as its distance makes it, with
-its reflections from where the pipes stand; release click, stop-pull sound, *Wind (global)*: blower noise,
-and above ~35 % an increasingly unstable wind supply that shakes the pitch and level of
-all pipes together – wild at 100 %). The recorded clicks are tidied when the library loads:
+its reflections from where the pipes stand; release click, stop-pull sound, *Motor*: how loud the organ's
+motor is heard, the blower behind the pipes, from silent (0 %) through quietly
+beneath a soft stop (50 %) to a little louder than a single soft pipe (100 %) – only that,
+the pipes stay exactly as they are). The recorded clicks are tidied when the library loads:
 recordings of the noise floor or of a late event are left out, and the rest keep their own level
 within 6 dB of the typical one, so every key clicks about equally (key-ups are the quieter
 recordings). *Verfall* is the degradation: amount, grain,
@@ -1049,7 +1050,7 @@ follow the pipes. Everything is off in older patches.
 - *Knistern*: short crackles at every sounding pipe – they move with the pipe, so the ear finds
   it. *Dichte* per pipe (Hz), *Länge* of a crackle (ms).
 - *Windlecks*: up to eight hissing leaks at fixed places (they can wander). *Gebläse ringsum*:
-  the blower noise (*Wind* on the Spieltisch) comes from all sides instead of one signal. *folgen dem
+  the blower noise (*Motor* on the Spieltisch) comes from all sides instead of one signal. *folgen dem
   Balg*: the leaks (the global ones and each stop's own) hiss as hard as the wind pressure of the shared
   bellows (Lebendige Orgel) – softer as it empties, louder when the Kalkant treads (0 = as before).
   *Windladen-Rauschen* (*Rauschen: Farbe*): under every drawn stop's pipes its wind chest rushes, from
@@ -1149,6 +1150,11 @@ thing instead of a set of independent samples:
     or *im Tempo*: every 8 … ¼ bars). In between it sinks as the pipes use the wind
     (*Größe* = seconds a twelve-pipe chord lasts at 100 %). Play too much and the organ runs out
     of breath until the next tread. *Trittgeräusch* = the thump at the console.
+  *Windunruhe* (any wind source): gusts that shake the pitch and level of all pipes together, wild at
+  100 %; 0 % = a steady wind. Until 12/2026 these gusts came with the console's knob *Wind (global)* from
+  35 % up; that knob is now *Motor*, the blower's loudness alone. Saved sounds: the motor stays as loud as
+  it was. Patches, scenes and drawn curves keep their gusts as *Windunruhe*, and so do projects that hold
+  one of the factory patches made with them (13, 26, 28, 47); any other project opens with a steady wind.
   The two bars show the supply and the pressure. The modulation source *Balg (Winddruck)*
   (0 = empty … 1 = full) lets the pressure drive anything else.
 - **Ventil** (pallet) – the pallet under the pipe no longer opens instantly. *Anschlag*: a slowly
@@ -1909,7 +1915,7 @@ With *MIDI-CC an* (Klang page):
 
 | CC | function |
 |----|----------|
-| 11 | Wind (global) / swell |
+| 11 | Motor (loudness of the blower) |
 | 20–26 | stops on/off (Praestant, Gedackt, Octave 4′, Octave 2′, Sesquialtera, Mixtur, Trompete) |
 | 19 | Praestant 16′ on/off |
 | 27–33 | stop wind (same order) |
@@ -1946,7 +1952,7 @@ works the same way in Ableton, Reaper and the standalone app:
   - Top right shows the last controller that came in (number, channel, value). Use it to find
     out what a knob sends.
 - A learned CC takes precedence over the fixed mapping above. For example, if you learn CC 11
-  onto something else, it no longer moves the global wind. The fixed mapping can be switched off
+  onto something else, it no longer moves the motor. The fixed mapping can be switched off
   completely (*MIDI-CC an*). Learned assignments always work.
 - The assignments belong to your setup, not to the sound. They are saved in the project / session
   and in `Documents\Rysum\MIDI-Regler.xml`, and every new instance starts with the last ones
@@ -1996,7 +2002,7 @@ On every page but 8 and 9 the big faders are the **wind** of the stops, and on e
 | 6 *Bewegung* | figure / speed / depth | **held:** the stop stands still |
 | 7 *Ort* | distance / height / size of the source | **held:** the stop is close by |
 | 8 *Ein Register* | everything of one stop, see below | stop on, full wind (held), cloud, level grains, only the attack, stand still (held), close by (held), repeat |
-| 9 *Makros* | wind / volume / master, global wind, tempo, pitch, IR direct sound, tail, size, damping | **held:** the macro thrown to its end |
+| 9 *Makros* | wind / volume / master, motor, tempo, pitch, IR direct sound, tail, size, damping | **held:** the macro thrown to its end |
 | 10 *Klang und Raum* | reverb and room / volume, wind, tremulant, detune, pitch, Doppler, Verwischen / Verfall, erosion, weathering, bellows, pure tuning, exposure, double exposure, ice | the effect above on / off |
 | 11 *Glitch* | glitches of the pipes / of the room / of the picture | **held:** the picture's glitch at full |
 | 12 *3D-Saal* | light and weather / relief, trails, pipe light, shine, wear / choreography, ripples, focus, walls | shockwave, choreography, whirlwind, call back, magnet (held), *Fotoreal*, *Klangfeld*, light |
@@ -2043,7 +2049,8 @@ On every page but 8 and 9 the big faders are the **wind** of the stops, and on e
 - When the link is switched off or Rysum closes, the device goes back to its own mode.
 
 The test: `RYSUM_ONLY_MIDI=1` on RysumUiSnapshot (with a pretended device; with `RYSUM_LAUNCH_REAL=1` it also
-opens the one plugged in). The tests keep their assignments in a folder of their own (`RYSUM_MIDI_DIR`).
+opens the one plugged in). `RYSUM_ONLY_MOTOR=1` tests the motor's knob on RysumRenderTest (sound) and
+RysumUiSnapshot (saved sounds, all outputs). The tests keep their assignments in a folder of their own (`RYSUM_MIDI_DIR`), the patches too if `RYSUM_PATCH_DIR` names one.
 
 ### MIDI buttons for any button
 
